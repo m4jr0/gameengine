@@ -1,0 +1,91 @@
+# Copyright 2026 m4jr0. All Rights Reserved.
+# Use of this source code is governed by the MIT
+# license that can be found in the LICENSE file.
+
+name: Comet builds
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      full_debug:
+        description: Run the extra GCC and MSVC Full Debug jobs
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comet-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.target.compiler }} / ${{ matrix.mode.label || matrix.mode.configuration }}
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { runner: ubuntu-24.04, compiler: GCC, platform: linux }
+          - { runner: windows-2025-vs2026, compiler: MSVC, platform: windows }
+        mode:
+          - { configuration: Debug, suffix: debug }
+          - { configuration: DebugRelease, suffix: debug-release }
+          - { configuration: Release, suffix: release }
+        include: >-
+          ${{ fromJSON(inputs.full_debug
+            && '[
+              {
+                "target": {"runner":"ubuntu-24.04","compiler":"GCC","platform":"linux"},
+                "mode": {"configuration":"Debug","suffix":"debug-full-checks","label":"Full Debug"}
+              },
+              {
+                "target": {"runner":"windows-2025-vs2026","compiler":"MSVC","platform":"windows"},
+                "mode": {"configuration":"Debug","suffix":"debug-full-checks","label":"Full Debug"}
+              }
+            ]' || '[]') }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      COMET_PRESET: ci-${{ matrix.target.platform }}-${{ matrix.mode.suffix }}
+      COMET_CONFIGURATION: ${{ matrix.mode.configuration }}
+      VCPKG_PORTS_REVISION: 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
+      VCPKG_CATCH2_PORT_REVISION: e5c783276d5f9a8d7da1eb7affc9549bdecac5a9
+      VCPKG_MAX_CONCURRENCY: 3
+      COMET_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev xorg-dev libgl1-mesa-dev libglu1-mesa-dev
+
+      - name: Bootstrap vcpkg
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git init .vcpkg
+          git -C .vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+          git -C .vcpkg fetch --depth=1 origin $env:VCPKG_PORTS_REVISION $env:VCPKG_CATCH2_PORT_REVISION $baseline
+          git -C .vcpkg checkout --detach $env:VCPKG_PORTS_REVISION
+          if ($IsWindows) {
+            & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          } else {
+            & ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          }
+
+      - name: Build and generate sandbox resources
+        run: python scripts/comet.py prepare --preset $env:COMET_PRESET --parallel $env:COMET_BUILD_JOBS
+
+      - name: Run tests
+        run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error

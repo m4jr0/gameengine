@@ -3,30 +3,24 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
-#include "comet/core/type/array.h"
+#include "comet/core/container/array.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/memory/allocator/platform_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 
 namespace comet {
 namespace comettests {
-namespace memory {
-enum TestsMemoryTag : comet::memory::MemoryTag {
-  kTestsMemoryTagArray = comet::memory::kEngineMemoryTagUserBase + 1
-};
-}  // namespace memory
-
-namespace internal {
-comet::memory::PlatformAllocator array_allocator{memory::kTestsMemoryTagArray};
+namespace {
+comet::memory::SystemAllocator array_allocator{};
 
 struct TrackedArrayValue {
   inline static s32 alive_count{0};
@@ -34,6 +28,7 @@ struct TrackedArrayValue {
   s32 value{0};
 
   TrackedArrayValue() { ++alive_count; }
+
   explicit TrackedArrayValue(s32 value) : value{value} { ++alive_count; }
 
   TrackedArrayValue(const TrackedArrayValue& other) : value{other.value} {
@@ -56,23 +51,22 @@ struct TrackedArrayValue {
     return value == other.value;
   }
 };
-}  // namespace internal
+}  // namespace
 }  // namespace comettests
 }  // namespace comet
 
 TEST_CASE("Array creation", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   REQUIRE(array.GetSize() == 0);
   REQUIRE(array.GetCapacity() == 0);
   REQUIRE(array.IsEmpty());
-  REQUIRE(array.GetAllocator() ==
-          &comet::comettests::internal::array_allocator);
+  REQUIRE(array.GetAllocator() == &comet::comettests::array_allocator);
 }
 
 TEST_CASE("Array creation with capacity", "[comet]") {
   auto array{comet::Array<comet::s32>::WithCapacity(
-      &comet::comettests::internal::array_allocator, 8)};
+      &comet::comettests::array_allocator, 8)};
 
   REQUIRE(array.GetSize() == 0);
   REQUIRE(array.GetCapacity() == 8);
@@ -80,7 +74,7 @@ TEST_CASE("Array creation with capacity", "[comet]") {
 }
 
 TEST_CASE("Array push and access", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -93,7 +87,7 @@ TEST_CASE("Array push and access", "[comet]") {
 }
 
 TEST_CASE("Array set", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -106,7 +100,7 @@ TEST_CASE("Array set", "[comet]") {
 
 TEST_CASE("Array resize grows and clears trivial values", "[comet]") {
   auto array{comet::Array<comet::s32>::WithCapacity(
-      &comet::comettests::internal::array_allocator, 2)};
+      &comet::comettests::array_allocator, 2)};
 
   array.Resize(4);
 
@@ -119,7 +113,7 @@ TEST_CASE("Array resize grows and clears trivial values", "[comet]") {
 }
 
 TEST_CASE("Array resize shrinks", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -132,7 +126,7 @@ TEST_CASE("Array resize shrinks", "[comet]") {
 }
 
 TEST_CASE("Array remove operations", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -151,7 +145,7 @@ TEST_CASE("Array remove operations", "[comet]") {
 }
 
 TEST_CASE("Array copy constructor performs deep copy", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -164,7 +158,7 @@ TEST_CASE("Array copy constructor performs deep copy", "[comet]") {
 }
 
 TEST_CASE("Array move constructor steals storage", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -180,7 +174,7 @@ TEST_CASE("Array move constructor steals storage", "[comet]") {
 }
 
 TEST_CASE("Array take last", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -195,7 +189,7 @@ TEST_CASE("Array take last", "[comet]") {
 TEST_CASE("Array push from range", "[comet]") {
   comet::s32 source[]{1, 2, 3};
 
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
   array.PushFromRange(source, 3);
 
   REQUIRE(array.GetSize() == 3);
@@ -241,7 +235,7 @@ TEST_CASE("StaticArray zero size", "[comet]") {
 }
 
 TEST_CASE("Array reserve does not change size", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.Reserve(16);
@@ -253,7 +247,7 @@ TEST_CASE("Array reserve does not change size", "[comet]") {
 
 TEST_CASE("Array clear keeps capacity", "[comet]") {
   auto array{comet::Array<comet::s32>::WithCapacity(
-      &comet::comettests::internal::array_allocator, 8)};
+      &comet::comettests::array_allocator, 8)};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -267,7 +261,7 @@ TEST_CASE("Array clear keeps capacity", "[comet]") {
 
 TEST_CASE("Array release frees storage", "[comet]") {
   auto array{comet::Array<comet::s32>::WithCapacity(
-      &comet::comettests::internal::array_allocator, 8)};
+      &comet::comettests::array_allocator, 8)};
 
   array.PushLast(1);
   array.Release();
@@ -278,7 +272,7 @@ TEST_CASE("Array release frees storage", "[comet]") {
 }
 
 TEST_CASE("Array remove first and last", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -295,7 +289,7 @@ TEST_CASE("Array remove first and last", "[comet]") {
 }
 
 TEST_CASE("Array remove missing value is no-op", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -310,7 +304,7 @@ TEST_CASE("Array remove missing value is no-op", "[comet]") {
 TEST_CASE("Array push range appends to existing values", "[comet]") {
   comet::s32 source[]{2, 3, 4};
 
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
   array.PushLast(1);
   array.PushFromRange(source, 3);
 
@@ -322,8 +316,8 @@ TEST_CASE("Array push range appends to existing values", "[comet]") {
 }
 
 TEST_CASE("Array copy assignment performs deep copy", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
-  comet::Array<comet::s32> copy{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
+  comet::Array<comet::s32> copy{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -337,8 +331,8 @@ TEST_CASE("Array copy assignment performs deep copy", "[comet]") {
 }
 
 TEST_CASE("Array move assignment steals storage", "[comet]") {
-  comet::Array<comet::s32> array{&comet::comettests::internal::array_allocator};
-  comet::Array<comet::s32> moved{&comet::comettests::internal::array_allocator};
+  comet::Array<comet::s32> array{&comet::comettests::array_allocator};
+  comet::Array<comet::s32> moved{&comet::comettests::array_allocator};
 
   array.PushLast(1);
   array.PushLast(2);
@@ -353,11 +347,11 @@ TEST_CASE("Array move assignment steals storage", "[comet]") {
 }
 
 TEST_CASE("Array supports non-trivial values", "[comet]") {
-  comet::comettests::internal::TrackedArrayValue::alive_count = 0;
+  comet::comettests::TrackedArrayValue::alive_count = 0;
 
   {
-    comet::Array<comet::comettests::internal::TrackedArrayValue> array{
-        &comet::comettests::internal::array_allocator};
+    comet::Array<comet::comettests::TrackedArrayValue> array{
+        &comet::comettests::array_allocator};
 
     array.EmplaceLast(1);
     array.EmplaceLast(2);
@@ -376,5 +370,5 @@ TEST_CASE("Array supports non-trivial values", "[comet]") {
     REQUIRE(array[2].value == 0);
   }
 
-  REQUIRE(comet::comettests::internal::TrackedArrayValue::alive_count == 0);
+  REQUIRE(comet::comettests::TrackedArrayValue::alive_count == 0);
 }

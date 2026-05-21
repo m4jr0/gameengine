@@ -1,0 +1,30 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#ifndef COMET_RENDER_DRIVER_OPENGL_TYPE_OPENGL_TEXTURE_MAP_H_
+#define COMET_RENDER_DRIVER_OPENGL_TYPE_OPENGL_TEXTURE_MAP_H_
+
+// External. ///////////////////////////////////////////////////////////////////
+#include "glad/glad.h"
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/core/essentials.h"
+#include "comet/data/render/texture.h"
+#include "comet/data/resource/texture/texture_resource.h"
+#include "comet/render/render_handle.h"
+
+namespace comet {
+namespace render {
+namespace gl {
+struct TextureMap {
+  SamplerHandle sampler_handle{};
+  TextureHandle texture_handle{};
+  resource::TextureResourceId texture_resource_id{};
+  TextureType type{TextureType::Unknown};
+};
+}  // namespace gl
+}  // namespace render
+}  // namespace comet
+
+#endif  // COMET_RENDER_DRIVER_OPENGL_TYPE_OPENGL_TEXTURE_MAP_H_

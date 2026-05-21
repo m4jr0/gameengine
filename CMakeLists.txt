@@ -22,23 +22,46 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Global variables #############################################################
 # Executables.
-set(EXECUTABLE_NAME "comet_editor")
+set(COMET_SANDBOX_TARGET "comet_sandbox")
+set(COMET_ASSETC_TARGET "comet_assetc")
 
-# Internal library names.
-set(COMET_LIBRARY_NAME "comet")
+set(COMET_TARGET "comet")
+set(COMET_BUILD_TARGET "comet_build")
+set(COMET_CORE_TARGET "comet_core")
+set(COMET_DATA_TARGET "comet_data")
+set(COMET_RUNTIME_TARGET "comet_runtime")
+set(COMET_PLATFORM_TARGET "comet_platform")
+set(COMET_RENDER_TARGET "comet_render")
+set(COMET_ENGINE_TARGET "comet_engine")
 
 # Other.
 set(MESSAGE_PREFIX "[Comet] ")
 set(VCPKG_REPO "https://github.com/Microsoft/vcpkg.git")
-
-message(STATUS "${MESSAGE_PREFIX}Build type: ${CMAKE_BUILD_TYPE}")
 
 # OS specifics #################################################################
 if(UNIX AND NOT APPLE)
   set(LINUX TRUE)
 endif()
 
+option(COMET_BUILD_FOUNDATION_ONLY
+  "Build only comet_core, comet_data, and the standalone asset compiler"
+  OFF
+)
+
+option(COMET_BUILD_TESTS "Build Comet tests" ON)
+
 # Vcpkg setup ##################################################################
+# Select manifest features before project() loads the toolchain.
+set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON)
+list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES engine tests)
+if(NOT COMET_BUILD_FOUNDATION_ONLY)
+  list(APPEND VCPKG_MANIFEST_FEATURES engine)
+endif()
+if(COMET_BUILD_TESTS)
+  list(APPEND VCPKG_MANIFEST_FEATURES tests)
+endif()
+list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
+
 set(ENV{VCPKG_FEATURE_FLAGS} "versions")
 
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
@@ -119,12 +142,16 @@ message(STATUS
 project("comet_game_engine"
   VERSION 0.1.0
   DESCRIPTION "Simple video game engine"
-  LANGUAGES CXX C ASM
+  LANGUAGES CXX C
 )
 
 if(WIN32)
   enable_language(ASM_MASM)
+else()
+  enable_language(ASM)
 endif()
+
+message(STATUS "${MESSAGE_PREFIX}Build type: ${CMAKE_BUILD_TYPE}")
 
 # Debug feature groups.
 option(COMET_FORCE_DEBUG_DEFINES
@@ -133,7 +160,7 @@ option(COMET_FORCE_DEBUG_DEFINES
 )
 
 option(COMET_FULL_DEBUG_CHECKS
-  "Enable every expensive/full debug check used before merging"
+  "Enable all debug diagnostic groups when COMET_DEBUG is defined"
   OFF
 )
 
@@ -175,10 +202,10 @@ endif()
 
 # Multi-config builds.
 foreach(OUTPUTCONFIG ${CMAKE_CONFIGURATION_TYPES})
-    string(TOUPPER ${OUTPUTCONFIG} OUTPUTCONFIG)
-    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
-    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
-    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
+  string(TOUPPER ${OUTPUTCONFIG} OUTPUTCONFIG)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
+  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${OUTPUTCONFIG} ${CMAKE_BINARY_DIR})
 endforeach()
 
 if(MSVC)
@@ -191,6 +218,7 @@ endif()
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
+
 
 option(COMET_ARE_WARNINGS_ERRORS "Treat warnings as errors" ON)
 option(COMET_IS_TSAN "Enable TSan (ThreadSanitizer)" OFF)
@@ -278,31 +306,42 @@ list(GET VERSION_LIST 0 COMET_VERSION_MAJOR)
 list(GET VERSION_LIST 1 COMET_VERSION_MINOR)
 list(GET VERSION_LIST 2 COMET_VERSION_PATCH)
 
-add_library(${COMET_LIBRARY_NAME})
+function(comet_configure_target target_name)
+  target_compile_features(${target_name}
+    PUBLIC
+      cxx_std_20
+  )
 
-target_compile_definitions(${COMET_LIBRARY_NAME}
-  PUBLIC
-    $<$<OR:$<CONFIG:Debug>,$<CONFIG:DebugRelease>,$<BOOL:${COMET_FORCE_DEBUG_DEFINES}>>:COMET_DEBUG>
+  target_include_directories(${target_name}
+    PUBLIC
+      "${PROJECT_SOURCE_DIR}/src/comet/build/include"
+  )
 
-    $<$<BOOL:${COMET_FULL_DEBUG_CHECKS}>:COMET_FULL_DEBUG_CHECKS>
-    $<$<BOOL:${COMET_DEBUG_LABELIZE_STRING_IDS}>:COMET_DEBUG_LABELIZE_STRING_IDS>
-    $<$<BOOL:${COMET_DEBUG_MEMORY_CHECKS}>:COMET_DEBUG_MEMORY_CHECKS>
-    $<$<BOOL:${COMET_DEBUG_TRACK_ALLOCATIONS}>:COMET_DEBUG_TRACK_ALLOCATIONS>
-    $<$<BOOL:${COMET_DEBUG_LOG_CONTEXT_PREFIX}>:COMET_DEBUG_LOG_CONTEXT_PREFIX>
-    $<$<BOOL:${COMET_DEBUG_ENTITY_CHECKS}>:COMET_DEBUG_ENTITY_CHECKS>
-    $<$<BOOL:${COMET_DEBUG_RENDERING_CHECKS}>:COMET_DEBUG_RENDERING_CHECKS>
+  target_compile_definitions(${target_name}
+    PUBLIC
+      $<$<OR:$<CONFIG:Debug>,$<CONFIG:DebugRelease>,$<BOOL:${COMET_FORCE_DEBUG_DEFINES}>>:COMET_DEBUG>
+      $<$<BOOL:${COMET_FULL_DEBUG_CHECKS}>:COMET_FULL_DEBUG_CHECKS>
+      $<$<BOOL:${COMET_DEBUG_LABELIZE_STRING_IDS}>:COMET_DEBUG_LABELIZE_STRING_IDS>
+      $<$<BOOL:${COMET_DEBUG_MEMORY_CHECKS}>:COMET_DEBUG_MEMORY_CHECKS>
+      $<$<BOOL:${COMET_DEBUG_TRACK_ALLOCATIONS}>:COMET_DEBUG_TRACK_ALLOCATIONS>
+      $<$<BOOL:${COMET_DEBUG_LOG_CONTEXT_PREFIX}>:COMET_DEBUG_LOG_CONTEXT_PREFIX>
+      $<$<BOOL:${COMET_DEBUG_ENTITY_CHECKS}>:COMET_DEBUG_ENTITY_CHECKS>
+      $<$<BOOL:${COMET_DEBUG_RENDERING_CHECKS}>:COMET_DEBUG_RENDERING_CHECKS>
 
-    COMET_NAME="${COMET_NAME}"
-    COMET_VERSION_MAJOR=${COMET_VERSION_MAJOR}
-    COMET_VERSION_MINOR=${COMET_VERSION_MINOR}
-    COMET_VERSION_PATCH=${COMET_VERSION_PATCH}
-    COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
-)
+      COMET_NAME="${COMET_NAME}"
+      COMET_VERSION_MAJOR=${COMET_VERSION_MAJOR}
+      COMET_VERSION_MINOR=${COMET_VERSION_MINOR}
+      COMET_VERSION_PATCH=${COMET_VERSION_PATCH}
+      COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
+  )
 
-target_precompile_headers(${COMET_LIBRARY_NAME}
-  PRIVATE 
-    "${PROJECT_SOURCE_DIR}/src/comet_pch.h"
-)
+  if(MSVC AND COMET_IS_BUILD_PERFORMANCE_SUMMARY)
+    target_compile_options(${target_name}
+      PRIVATE
+        "$<$<OR:$<COMPILE_LANGUAGE:C>,$<COMPILE_LANGUAGE:CXX>>:/Bt+>"
+    )
+  endif()
+endfunction()
 
 if(MSVC)
   if(COMET_IS_BUILD_PERFORMANCE_SUMMARY)
@@ -316,38 +355,57 @@ endif()
 
 # Subdirectories ###############################################################
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/editor")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/tests")
+if(NOT COMET_BUILD_FOUNDATION_ONLY)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/src/sandbox")
+endif()
+if(COMET_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory("${PROJECT_SOURCE_DIR}/src/tests")
+endif()
+add_subdirectory("${PROJECT_SOURCE_DIR}/src/tool")
+
+# Validate the internal CMake dependency graph after all targets exist.
+function(comet_validate_dependencies target_name)
+  foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(dependencies ${target_name} ${property})
+    if(NOT dependencies)
+      continue()
+    endif()
+
+    foreach(dependency IN LISTS dependencies)
+      # Static PRIVATE dependencies can appear as LINK_ONLY entries.
+      string(REPLACE "$<LINK_ONLY:" "" dependency "${dependency}")
+      string(REPLACE ">" "" dependency "${dependency}")
+      if(dependency MATCHES "^comet_(core|data|runtime|platform|render|engine)$"
+          OR dependency STREQUAL "${COMET_TARGET}")
+        if(NOT dependency IN_LIST ARGN)
+          message(FATAL_ERROR
+            "${MESSAGE_PREFIX}${target_name} must not link ${dependency}")
+        endif()
+      endif()
+    endforeach()
+  endforeach()
+endfunction()
+
+comet_validate_dependencies(${COMET_CORE_TARGET})
+comet_validate_dependencies(${COMET_DATA_TARGET} ${COMET_CORE_TARGET})
+comet_validate_dependencies(${COMET_ASSETC_TARGET}
+  ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
+if(NOT COMET_BUILD_FOUNDATION_ONLY)
+  comet_validate_dependencies(${COMET_RUNTIME_TARGET}
+    ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
+  comet_validate_dependencies(${COMET_PLATFORM_TARGET}
+    ${COMET_CORE_TARGET} ${COMET_DATA_TARGET} ${COMET_RUNTIME_TARGET})
+  comet_validate_dependencies(${COMET_RENDER_TARGET}
+    ${COMET_CORE_TARGET} ${COMET_DATA_TARGET}
+    ${COMET_RUNTIME_TARGET} ${COMET_PLATFORM_TARGET})
+  comet_validate_dependencies(${COMET_ENGINE_TARGET}
+    ${COMET_CORE_TARGET} ${COMET_DATA_TARGET}
+    ${COMET_RUNTIME_TARGET} ${COMET_PLATFORM_TARGET} ${COMET_RENDER_TARGET})
+endif()
+
 
 # Post-configure operations ####################################################
-# Copy configuration file.
-message(STATUS
-  "${MESSAGE_PREFIX}Copying configuration file to ${CMAKE_CURRENT_BINARY_DIR}...")
-if(EXISTS "${PROJECT_SOURCE_DIR}/comet_config.cfg")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/comet_config.cfg"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
-# Copy necessary files.
-message(STATUS
-  "${MESSAGE_PREFIX}Copying assets to ${CMAKE_CURRENT_BINARY_DIR}...")
-if(EXISTS "${PROJECT_SOURCE_DIR}/assets")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/assets"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
-# Copy "default" resources if necessary (useful for debugging).
-if(EXISTS "${PROJECT_SOURCE_DIR}/resources")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/resources"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
 # Copy "vk_layer_settings.txt" file if necessary.
 if(EXISTS "${PROJECT_SOURCE_DIR}/vk_layer_settings.txt")
   file(

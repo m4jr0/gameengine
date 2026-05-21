@@ -3,46 +3,37 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
-#include "comet/core/type/hash_set.h"
+#include "comet/core/container/hash_set.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/memory/allocator/platform_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 
 namespace comet {
 namespace comettests {
-namespace memory {
-enum TestsMemoryTag : comet::memory::MemoryTag {
-  kTestsMemoryTagHashSet = comet::memory::kEngineMemoryTagUserBase + 3
-};
-}  // namespace memory
-
-namespace internal {
-comet::memory::PlatformAllocator hash_set_allocator{
-    memory::kTestsMemoryTagHashSet};
-}  // namespace internal
+namespace {
+comet::memory::SystemAllocator hash_set_allocator{};
+}  // namespace
 }  // namespace comettests
 }  // namespace comet
 
 TEST_CASE("HashSet creation", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   REQUIRE(set.IsEmpty());
   REQUIRE(set.GetEntryCount() == 0);
 }
 
 TEST_CASE("HashSet add and contains", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -55,8 +46,7 @@ TEST_CASE("HashSet add and contains", "[comet]") {
 }
 
 TEST_CASE("HashSet set replaces existing value", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Set(1);
   set.Set(1);
@@ -66,8 +56,7 @@ TEST_CASE("HashSet set replaces existing value", "[comet]") {
 }
 
 TEST_CASE("HashSet remove", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -81,8 +70,7 @@ TEST_CASE("HashSet remove", "[comet]") {
 }
 
 TEST_CASE("HashSet find", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(42);
 
@@ -94,8 +82,7 @@ TEST_CASE("HashSet find", "[comet]") {
 }
 
 TEST_CASE("HashSet pop", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(42);
 
@@ -106,8 +93,7 @@ TEST_CASE("HashSet pop", "[comet]") {
 }
 
 TEST_CASE("HashSet clear", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -118,8 +104,7 @@ TEST_CASE("HashSet clear", "[comet]") {
 }
 
 TEST_CASE("HashSet copy performs deep copy", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -136,8 +121,7 @@ TEST_CASE("HashSet copy performs deep copy", "[comet]") {
 }
 
 TEST_CASE("HashSet move preserves entries", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -150,8 +134,7 @@ TEST_CASE("HashSet move preserves entries", "[comet]") {
 }
 
 TEST_CASE("HashSet grows and preserves entries", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   constexpr comet::usize kCount{1024};
 
@@ -167,8 +150,7 @@ TEST_CASE("HashSet grows and preserves entries", "[comet]") {
 }
 
 TEST_CASE("HashSet clear then reuse", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -183,8 +165,7 @@ TEST_CASE("HashSet clear then reuse", "[comet]") {
 }
 
 TEST_CASE("HashSet remove many then add many", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   constexpr comet::s32 kCount{256};
 
@@ -210,8 +191,7 @@ TEST_CASE("HashSet remove many then add many", "[comet]") {
 }
 
 TEST_CASE("HashSet iteration visits each entry once", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -230,10 +210,8 @@ TEST_CASE("HashSet iteration visits each entry once", "[comet]") {
 }
 
 TEST_CASE("HashSet copy assignment performs deep copy", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
-  comet::HashSet<comet::s32> copy{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
+  comet::HashSet<comet::s32> copy{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);
@@ -250,10 +228,8 @@ TEST_CASE("HashSet copy assignment performs deep copy", "[comet]") {
 }
 
 TEST_CASE("HashSet move assignment preserves entries", "[comet]") {
-  comet::HashSet<comet::s32> set{
-      &comet::comettests::internal::hash_set_allocator};
-  comet::HashSet<comet::s32> moved{
-      &comet::comettests::internal::hash_set_allocator};
+  comet::HashSet<comet::s32> set{&comet::comettests::hash_set_allocator};
+  comet::HashSet<comet::s32> moved{&comet::comettests::hash_set_allocator};
 
   set.Add(1);
   set.Add(2);

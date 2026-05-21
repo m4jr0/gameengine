@@ -15,29 +15,56 @@ At the moment, the engine includes a custom fiber-based job system, a frame-cent
 
 ## Build the project
 
-The project can be built on both Windows and Linux (it's been developed on/tested with **MSVC** and **GCC**, respectively), but because it is in active development, some manual steps might be required beforehand (like installing specific packages).
+The project is written in C++20 and tested with **MSVC** on Windows and **GCC** on Linux. You'll need Git, Python 3.8 or newer for the helper scripts, and CMake 4.2 or newer. Since Comet is in active development, you may need to install additional system packages.
 
-To handle its dependencies, **[Vcpkg](https://github.com/microsoft/vcpkg)** is used.
+**[Vcpkg](https://github.com/microsoft/vcpkg)** handles the C++ dependencies.
 
-### With Visual Studio 2022
+### Quick start
 
-First, install the **C++ CMake tools for Windows** component via the **Visual Studio Installer**. Then, open the cloned project directly from **Visual Studio 2022**.
+Clone the repo and run `prepare` from its root. It builds Comet, sets up the sandbox config, and compiles the assets so you can run it right away.
+
+**Linux:**
+
+```sh
+python3 scripts/comet.py prepare --preset linux-release
+cd build/linux-release
+./comet_sandbox
+```
+
+**Windows (PowerShell):**
+
+```powershell
+py -3 scripts/comet.py prepare --preset windows-release
+cd build/windows-release
+.\comet_sandbox.exe
+```
+
+For more options, pass `--help` to `scripts/comet.py` or any of the standalone scripts: `comet_build.py`, `comet_config.py`, and `comet_assets.py`.
+
+### With Visual Studio 2026
+
+Install **Desktop development with C++** and **C++ CMake tools for Windows** via the Visual Studio Installer. Open the cloned repo as a folder and select a Windows CMake preset.
 
 ### With Visual Studio Code
 
-Open the project with **Visual Studio Code**, and with **CTRL+SHIFT+P** execute the `CMake: Configure` command. Then, launch **Comet** with the **Comet (build) [Windows/Unix]** configuration.
+Install the **[C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)** and **[CMake Tools](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cmake-tools)** extensions. Open the repo, run **CMake: Select Configure Preset**, then **CMake: Configure**, and select `comet_sandbox` as the launch target.
 
-**Note:** you will need to install the **[C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)** and **[CMake Tools](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cmake-tools)** extensions.
+### With CLion
+
+Open the repo and use **Load CMake Presets** if the project profiles aren't listed. Select the imported profile for your platform instead of the plain **Debug** profile.
+
+If you launch from an IDE, run `prepare` once with the same preset and use its build directory as the working directory for `comet_sandbox`.
 
 ### With CMake only
 
-On Linux, open a terminal and enter the following commands:
-* `git clone https://github.com/m4jr0/gameengine.git`
-* `cd gameengine && mkdir build && cd build`
-* `cmake -DVCPKG_ROOT=/path/to/gameengine/vcpkg -DIS_VCPKG_CLONE=TRUE ..`
-* `cmake --build .`
+To build without the Python scripts, run these from the repo root:
 
-It should be pretty similar on Windows.
+```sh
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+```
+
+Use `windows-debug` on Windows. Note that these commands build the code only: use the quick start to also set up the sandbox.
 
 ## Current Features
 
@@ -78,13 +105,17 @@ It should be pretty similar on Windows.
 - [Dear ImGui](https://github.com/ocornut/imgui): debug UI and profiling tools
 - [lz4](https://github.com/lz4/lz4): resource compression
 
-### Editor
+### Asset compiler
 
 - [Assimp](https://github.com/assimp/assimp): model importing
 - [stb](https://github.com/nothings/stb): texture loading
-- [JSON for Modern C++ (nlohmann)](https://github.com/nlohmann/json): configuration and metadata
+- [JSON for Modern C++ (nlohmann)](https://github.com/nlohmann/json): asset metadata
 - [Shaderc](https://github.com/google/shaderc): shader compilation
+
+### Tests
+
+- [Catch2](https://github.com/catchorg/Catch2): C++ tests
 
 ## License
 
-This project is under the [MIT license](https://github.com/m4jr0/gameengine/blob/master/LICENSE).
+This project is under the [MIT license](LICENSE).

@@ -5,13 +5,24 @@ They're not deep documentation, just quick explanations and design generalities.
 
 ## Basic idea
 
-**Comet** is a C++17 project following the Google Style Guide. It's a general-purpose 3D game engine built with as few external libraries as possible.
-The project is split into two parts: the engine and the editor. The editor is mostly empty for now and uses a few extra libraries: it's not the focus at the moment.
-Overall, the engine is still basic and experimental; it's mainly a sandbox for trying ideas rather than a finished product.
+**Comet** is a C++20 project with a style based on the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html). It's a general-purpose 3D game engine built with as few external libraries as possible.
+The project includes the engine, a sandbox for trying things out, and a standalone asset compiler.
+Overall, the engine is still basic and experimental; it's mainly a place for trying ideas rather than a finished product.
 
-<p align="center">  
-  <img src="images/comet_editor.png" width="600" alt="The Comet Engine">
-</p>  
+## Project Layout
+
+The engine is split into CMake targets so the asset compiler doesn't have to pull in the whole engine:
+
+| Target | What it's for |
+| --- | --- |
+| `comet_core` | Shared building blocks: containers, memory, jobs, filesystem, logging, and math. |
+| `comet_data` | Resource formats and data shared by the engine and its tools. Depends on core. |
+| `comet_runtime` | Entities, scenes, animation, frame packets, and runtime resource management. |
+| `comet_platform` | Platform, window, and input integration. |
+| `comet_render` | Vulkan and OpenGL rendering. |
+| `comet_engine` | Brings the layers together and runs the engine loop. `comet` is the CMake target for consumers. |
+| `comet_assetc` | Standalone asset compiler. Only links core and data among Comet's targets. |
+| `comet_sandbox` | Playground for trying out the full engine. |
 
 ## Architecture
 
@@ -38,10 +49,10 @@ This model helps separate simulation from rendering cleanly and keeps the engine
 * Allocators:
   * Stack variants (regular, double-frame, fiber, etc.)
   * `FiberFreeListAllocator`
-  * `PlatformAllocator` (wrapped `new`/`delete` for tagging)
+  * `TaggedSystemAllocator` (wrapped `new`/`delete` for tagging)
 * Temporary allocators for one/two-frame objects
 * Optional debugging:
-  * `COMET_TRACK_ALLOCATIONS` (per-tag memory usage)
+  * `COMET_DEBUG_TRACK_ALLOCATIONS` (per-tag memory usage)
   * `COMET_POISON_ALLOCATIONS` / `COMET_POISON_FIBER_STACKS`
 
 ## Rendering
@@ -106,7 +117,6 @@ All input data is snapshotted once per frame into a read-only structure to ensur
 ## Animations
 
 Animation data comes from 3D models and supports skeletons/joints.
-* Optional compression via `COMET_COMPRESS_ANIMATIONS` (enabled by default)
 * Standard pose interpolation from keyframes
 * Blending will come later
 
@@ -186,11 +196,54 @@ This keeps lighting fully data-driven and consistent with the engine's frame-bas
 ## Resources
 
 **Assets:** raw input files (from artists/programmers *(which are also artists, don't be shy!)*).
-**Resources:** engine-ready data (converted by the Editor).
+**Resources:** engine-ready data generated from assets.
 
-* Conversion handled by the Editor
+* Conversion handled by [`comet_assetc`](https://github.com/m4jr0/gameengine/tree/master/src/tool/assetc).
 * Supported resource types: models, animations, shaders, materials, textures
 * Optional **LZ4** compression
+
+Run these commands from the repository root. Replace `-release` with `-debug`
+throughout for a Debug build.
+
+### Option 1: Build and export in one step
+
+```sh
+# Linux.
+python3 scripts/comet.py assets --preset linux-release
+
+# Windows.
+py -3 scripts/comet.py assets --preset windows-release
+```
+
+### Option 2: Build and export manually
+
+1. Configure the Release preset.
+
+   ```sh
+   cmake --preset linux-release   # Linux.
+   cmake --preset windows-release # Windows.
+   ```
+
+2. Build the asset compiler.
+
+   ```sh
+   cmake --build --preset linux-release --target comet_assetc   # Linux.
+   cmake --build --preset windows-release --target comet_assetc # Windows.
+   ```
+
+3. Export the assets.
+
+   ```sh
+   # Linux.
+   ./build/linux-release/comet_assetc --assets assets \
+     --resources build/linux-release/resources \
+     --metadata build/linux-release/asset_metadata
+
+   # Windows.
+   .\build\windows-release\comet_assetc.exe --assets assets `
+     --resources build\windows-release\resources `
+     --metadata build\windows-release\asset_metadata
+   ```
 
 ## Data Structures
 
@@ -211,7 +264,7 @@ Events derive from a base `Event` class and are dispatched via an `EventManager`
 
 ## Configuration
 
-Comet loads settings from a simple `comet_config.cfg` next to the executable.
+Comet reads `comet_config.cfg` from its working directory if the file is present. `scripts/comet.py config` (or `prepare`) generates it in the chosen build directory; without a file, Comet uses its runtime defaults.
 Things like thread counts, renderer backend, and paths can be customized here.
 
 ## Logging
@@ -227,7 +280,7 @@ Requires `COMET_DEBUG` and `COMET_PROFILING`.
 
 Modes:
 * Frame metrics and CPU profiler (`COMET_IMGUI`)
-* Memory tracking (`COMET_TRACK_ALLOCATIONS`)
+* Memory tracking (`COMET_DEBUG_TRACK_ALLOCATIONS`)
 
 <p align="center">  
   <img src="images/profiling.png" width="600" alt="Frame metrics and CPU profiler">
@@ -247,7 +300,7 @@ Modes:
 | `COMET_IMGUI` | Enables the Dear ImGui debug UI |
 | `COMET_HAS_DEBUG_UI` | Internal derived define enabled when debug UI support is available |
 | `COMET_HAS_PROFILER_DEBUG_UI` | Internal derived define for profiler UI support |
-| `COMET_TRACK_ALLOCATIONS` | Tracks memory usage per memory tag |
+| `COMET_DEBUG_TRACK_ALLOCATIONS` | Tracks memory usage per memory tag |
 | `COMET_POISON_ALLOCATIONS` | Fills allocated/freed memory with debug patterns |
 | `COMET_POISON_FIBER_STACKS` | Fills fiber stacks with debug patterns |
 | `COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS` | Allows custom labels for memory tags |
@@ -256,7 +309,6 @@ Modes:
 | `COMET_LOG_USE_FIBER_PREFIX` | Prefixes log lines with the current fiber/thread |
 | `COMET_WIDE_TCHAR` | Uses wide-character paths/strings on Windows |
 | `COMET_NORMALIZE_PATHS` | Normalizes file paths across platforms |
-| `COMET_COMPRESS_ANIMATIONS` | Compresses animation transform data |
 | `COMET_ALLOW_DISABLED_MAIN_THREAD_WORKER` | Allows disabling the main thread worker, required by the OpenGL backend |
 | `COMET_RENDERING_OPENGL_CLIP_CONTROL_ZERO_TO_ONE` | Uses a `[0, 1]` depth range in OpenGL to better match Vulkan-style clip space |
 | `COMET_DEBUG_RENDERING` | Enables rendering-specific debugging features |

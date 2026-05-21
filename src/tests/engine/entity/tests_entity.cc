@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -11,19 +11,20 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
-#include "comet/entity/entity_manager.h"
-#include "comet/entity/entity_memory_context.h"
+#include "comet/runtime/entity/entity_changes_fence.h"
+#include "comet/runtime/entity/entity_manager.h"
+#include "comet/runtime/entity/entity_memory_context.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/concurrency/fiber/fiber.h"
-#include "comet/core/concurrency/job/job.h"
-#include "comet/core/concurrency/job/job_utils.h"
-#include "comet/core/concurrency/job/scheduler.h"
-#include "comet/core/frame/frame_container.h"
+#include "comet/core/fiber/fiber.h"
+#include "comet/core/job/job.h"
+#include "comet/core/job/job_utils.h"
+#include "comet/core/job/scheduler.h"
+#include "comet/runtime/frame/frame_container.h"
 
 namespace comet {
 namespace comettests {
@@ -97,11 +98,35 @@ struct EntityScope {
 }  // namespace comettests
 }  // namespace comet
 
+TEST_CASE("Entity changes fence waits for its pending batch",
+          "[comet::entity]") {
+  using namespace comet;
+  using namespace comet::comettests;
+
+  auto& em{EntityManager::Get()};
+  EntityScope scope{};
+  const auto id{scope.Generate()};
+  em.AddComponents(id, DummyMeshComponent{});
+
+  entity::EntityChangesFence fence{};
+  fence.Begin();
+  REQUIRE(fence.GetTargetGeneration() == em.GetPendingUpdateGeneration());
+  REQUIRE_FALSE(fence.Poll());
+  REQUIRE_FALSE(Has<DummyMeshComponent>(id));
+
+  FlushAndRequireNoPending();
+
+  REQUIRE(fence.Poll());
+  REQUIRE(Has<DummyMeshComponent>(id));
+  REQUIRE(em.GetUpdateGeneration() == fence.GetTargetGeneration());
+  REQUIRE(em.GetPendingUpdateGeneration() == fence.GetTargetGeneration() + 1);
+}
+
 TEST_CASE("Entity pending structural changes", "[comet::entity]") {
   using namespace comet;
   using namespace comet::comettests;
 
-  auto& em{entity::EntityManager::Get()};
+  auto& em{EntityManager::Get()};
   EntityScope scope{};
   const auto baseline_count{em.GetEntityCount()};
 
@@ -573,7 +598,7 @@ TEST_CASE(
   using namespace comet;
   using namespace comet::comettests;
 
-  auto& em{entity::EntityManager::Get()};
+  auto& em{EntityManager::Get()};
   EntityScope scope{};
   const auto baseline_count{em.GetEntityCount()};
 
@@ -647,7 +672,7 @@ TEST_CASE("Entity pending writes are safe while committed reads stay stable",
   using namespace comet;
   using namespace comet::comettests;
 
-  auto& em{entity::EntityManager::Get()};
+  auto& em{EntityManager::Get()};
   EntityScope scope{};
 
   constexpr usize kEntityCount{256};
@@ -713,7 +738,7 @@ TEST_CASE("Entity pending writes are safe while committed reads stay stable",
                        "Entity pending threading stress test",
                        "ready counter is null");
 
-          auto& em{entity::EntityManager::Get()};
+          auto& em{EntityManager::Get()};
           auto& ids{*params->ids};
 
           params->ready_count->fetch_add(1, std::memory_order_release);

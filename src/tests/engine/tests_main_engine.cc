@@ -2,78 +2,101 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-// Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
-////////////////////////////////////////////////////////////////////////////////
-
-// External. ///////////////////////////////////////////////////////////////////
-#define CATCH_CONFIG_MAIN
-
-#include "catch.hpp"
-#include "catch2/reporters/catch_reporter_event_listener.hpp"
-#include "catch2/reporters/catch_reporter_registrars.hpp"
-////////////////////////////////////////////////////////////////////////////////
-
-#include "comet/core/concurrency/job/job.h"
-#include "comet/core/concurrency/job/scheduler.h"
-#include "comet/core/concurrency/provider/thread_provider_manager.h"
-#include "comet/core/concurrency/thread/thread.h"
-#include "comet/core/conf/configuration_manager.h"
-#include "comet/core/conf/configuration_value.h"
-#include "comet/core/frame/frame_manager.h"
+#include "catch2/catch_session.hpp"
+#include "comet/core/id/string_id.h"
+#include "comet/core/job/job_utils.h"
+#include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"
-#include "comet/core/memory/allocation_tracking.h"
-#include "comet/core/memory/tagged_heap.h"
-#include "comet/core/type/gid.h"
-#include "comet/core/type/string_id.h"
-#include "comet/entity/entity_manager.h"
-#include "comet/event/event_manager.h"
+#include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/thread/thread.h"
+#include "comet/runtime/conf/conf_manager.h"
+#include "comet/runtime/conf/config_keys.h"
+#include "comet/runtime/entity/entity_manager.h"
+#include "comet/runtime/event/event_manager.h"
+#include "comet/runtime/frame/frame_allocator.h"
+#include "comet/runtime/memory/allocation_tracking.h"
+#include "comet/runtime/memory/tagged_heap.h"
+#include "tests_pch.h"
 
-class TestsEventListener : public Catch::EventListenerBase {
- public:
-  using Catch::EventListenerBase::EventListenerBase;
-
-  void testRunStarting(Catch::TestRunInfo const&) override {
-    comet::thread::Thread::AttachMainThread();
-    COMET_INITIALIZE_ALLOCATION_TRACKING();
-    COMET_LOG_INITIALIZE();
-    auto& configuration_manager{comet::conf::ConfigurationManager::Get()};
-    configuration_manager.Initialize();
-    configuration_manager.SetBool(comet::conf::kCoreIsMainThreadWorkerDisabled,
-                                  true);
-    comet::job::Scheduler::Get().Initialize();
-
-    comet::job::JobDescr job_descr{};
-    job_descr.stack_size = comet::job::JobStackSize::Large;
-    job_descr.priority = comet::job::JobPriority::High;
-    job_descr.entry_point = [](comet::job::JobParamsHandle) {};
-    comet::job::Scheduler::Get().Run(job_descr, false);
-
-    comet::memory::TaggedHeap::Get().Initialize();
-    comet::thread::ThreadProviderManager::Get().Initialize();
-    comet::event::EventManager::Get().Initialize();
-    comet::frame::FrameManager::Get().Initialize();
-    comet::gid::InitializeGids();
-    comet::entity::EntityManager::Get().Initialize();
-  }
-
-  void testRunEnded(Catch::TestRunStats const&) override {
-    auto& scheduler{comet::job::Scheduler::Get()};
-    scheduler.RequestShutdown();
-
-    comet::entity::EntityManager::Get().Shutdown();
-    comet::gid::DestroyGids();
-    comet::frame::FrameManager::Get().Shutdown();
-    comet::event::EventManager::Get().Shutdown();
-    comet::thread::ThreadProviderManager::Get().Shutdown();
-    comet::memory::TaggedHeap::Get().Destroy();
-    scheduler.Shutdown();
-    comet::conf::ConfigurationManager::Get().Shutdown();
-    COMET_LOG_DESTROY();
-    comet::thread::Thread::DetachMainThread();
-    COMET_STRING_ID_DESTROY();
-    COMET_DESTROY_ALLOCATION_TRACKING();
-  }
+namespace {
+// Keep the test runner on a fiber so ECS tests can yield and wait for jobs.
+struct TestRun {
+  Catch::Session* session;
+  int result{EXIT_FAILURE};
 };
+}  // namespace
 
-CATCH_REGISTER_LISTENER(TestsEventListener)
+int main(int argc, char** argv) {
+  Catch::Session session;
+  if (const auto result{session.applyCommandLine(argc, argv)}; result != 0) {
+    return result;
+  }
+
+  using namespace comet;
+  memory::SystemAllocator allocator;
+  thread::Thread::AttachMainThread();
+  COMET_INITIALIZE_ALLOCATION_TRACKING();
+  COMET_LOG_INITIALIZE();
+  memory::AttachDefaultAllocator(&allocator);
+  stringid::InitializeLabels(allocator);
+
+  auto& config{conf::ConfManager::Get()};
+  config.Initialize();
+  config.SetU64(conf::kCoreTaggedHeapCapacity, 256 * 1024 * 1024);
+  memory::TaggedHeap::Get().Initialize();
+
+  const job::SchedulerConfig scheduler_config{
+      .worker_lifecycle = {
+          .attach =
+              [] {
+                auto* scratch{&memory::GetDefaultAllocator()};
+                frame::AttachFrameAllocator(scratch);
+                frame::AttachDoubleFrameAllocator(scratch);
+              },
+          .detach =
+              [] {
+                frame::DetachDoubleFrameAllocator();
+                frame::DetachFrameAllocator();
+              },
+      },
+      .allocators = {&allocator, &allocator, &allocator, &allocator, &allocator,
+                     &allocator, &allocator, &allocator, &allocator},
+      .job_queue_capacity = 1024,
+      .counter_count = 256,
+      .large_fiber_count = 32,
+      .gigantic_fiber_count = 4,
+      .external_library_fiber_count = 2,
+      .forced_fiber_worker_count = 3,
+      .forced_io_worker_count = 1,
+  };
+  auto& scheduler{job::Scheduler::Get()};
+  scheduler.Configure(scheduler_config);
+  scheduler.Initialize();
+
+  TestRun run{&session};
+  scheduler.Run(job::GenerateJobDescr(
+      job::JobPriority::High,
+      [](job::JobParamsHandle handle) {
+        auto& test{*static_cast<TestRun*>(handle)};
+        auto& events{event::EventManager::Get()};
+        auto& entities{entity::EntityManager::Get()};
+        events.Initialize();
+        entities.Initialize();
+        test.result = test.session->run();
+        entities.Shutdown();
+        events.Shutdown();
+        job::Scheduler::Get().RequestShutdown();
+      },
+      &run, job::JobStackSize::ExternalLibrary, nullptr, "engine_tests"));
+  scheduler.Shutdown();
+
+  memory::TaggedHeap::Get().Destroy();
+  config.Shutdown();
+  memory::DetachDefaultAllocator();
+  COMET_LOG_DESTROY();
+  COMET_STRING_ID_DESTROY();
+  COMET_DESTROY_ALLOCATION_TRACKING();
+  thread::Thread::DetachMainThread();
+  return run.result;
+}

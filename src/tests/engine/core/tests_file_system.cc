@@ -3,28 +3,34 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/core/file_system/file_system.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <filesystem>
+#include "comet/core/core_define.h"
 
-#include "catch.hpp"
+// External. ///////////////////////////////////////////////////////////////////
+#include <string>
+#include <string_view>
+
+#ifndef COMET_WINDOWS
+#include <unistd.h>
+#endif  // !COMET_WINDOWS
+
+#include "catch2/catch_test_macros.hpp"
 #include "catch2/reporters/catch_reporter_event_listener.hpp"
 #include "catch2/reporters/catch_reporter_registrars.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/c_string.h"
-#include "comet/core/type/array.h"
-#include "comet/core/type/tstring.h"
-
-#ifndef COMET_NORMALIZE_PATHS
-#define COMET_NORMALIZE_PATHS
-#endif  // !COMET_NORMALIZE_PATHS
+#include "comet/core/container/array.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/string/c_string.h"
+#include "comet/core/string/tmp_tchar_buffer.h"
+#include "comet/core/string/tstring.h"
 
 namespace comet {
 namespace comettests {
@@ -60,7 +66,7 @@ TString FormatAbsolutePath(CTStringView absolute_path, tchar to_search,
       absolute_path.GetCTStr(), absolute_path.GetLength(), to_search, count)};
 
   if (index_to_cut == kInvalidIndex) {
-    return TString{""};
+    return TString{};
   }
 
   return TString{
@@ -77,10 +83,10 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     REQUIRE(comet::CreateFile(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test")), true));
 
-    comet::schar checksum[33];
+    comet::schar checksum[comet::kSha256DigestSize + 1];
     comet::GetChecksum(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test")),
-        checksum, 33);
+        checksum, sizeof(checksum));
 
     REQUIRE(!comet::CreateFile(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test2/"))));
@@ -315,9 +321,6 @@ TEST_CASE("File system management", "[comet::filesystem]") {
             COMET_TCHAR("/home/comet/"));
 #endif  // COMET_WINDOWS
 
-    const auto normalized_path{
-        std::filesystem::path{COMET_TCHAR("..")}.lexically_normal()};
-
     REQUIRE(comet::GetNormalizedPath(COMET_TCHAR("..")) == COMET_TCHAR(".."));
 
     REQUIRE(comet::GetNormalizedPath(COMET_TCHAR("TEST")) ==
@@ -488,7 +491,7 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     comet::CreateFile(empty_file_path);
     comet::CreateFile(non_empty_file_path);
 
-    WriteStrToFile(non_empty_file_path, "Hello World");
+    REQUIRE(WriteStrToFile(non_empty_file_path, "Hello World"));
 
     REQUIRE(comet::IsPathEmpty(empty_directory_path));
     REQUIRE(!comet::IsPathEmpty(non_empty_directory_path));
@@ -500,4 +503,221 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     REQUIRE(!comet::Remove(comet::comettests::tmp_dir));
     REQUIRE(comet::Remove(comet::comettests::tmp_dir, true));
   }
+}
+TEST_CASE("Paths release scoped scratch buffers", "[comet::filesystem]") {
+  using namespace comet;
+
+  class ScratchTracker final : public memory::Allocator {
+   public:
+    ScratchTracker() { memory::AttachScratchAllocator(this); }
+
+    ~ScratchTracker() override { memory::DetachScratchAllocator(); }
+
+    void* AllocateAligned(usize size, memory::Alignment alignment) override {
+      ++allocations;
+      return allocator_.AllocateAligned(size, alignment);
+    }
+
+    void Deallocate(void* ptr) override {
+      ++deallocations;
+      allocator_.Deallocate(ptr);
+    }
+
+    usize allocations{0};
+    usize deallocations{0};
+
+   private:
+    memory::SystemAllocator allocator_{};
+  };
+
+  ScratchTracker scratch{};
+  SECTION("Filesystem paths") {
+    REQUIRE(GetNormalizedPath(COMET_TCHAR("path")) == COMET_TCHAR("path"));
+    REQUIRE(scratch.allocations == 0);
+
+    const TString path{kMaxPathLength, COMET_TCHAR('a')};
+    REQUIRE(GetNormalizedPath(path) == path);
+    REQUIRE(scratch.allocations == 1);
+    REQUIRE(scratch.deallocations == 1);
+  }
+
+  SECTION("Native paths are borrowed") {
+    const auto* path{COMET_TCHAR("native/path")};
+    const TmpTCharBuffer buffer{path, GetLength(path)};
+    REQUIRE(buffer.GetView().GetCTStr() == path);
+    REQUIRE(scratch.allocations == 0);
+  }
+
+  SECTION("Converted paths use inline storage or scoped scratch") {
+#ifdef COMET_WIDE_TCHAR
+    using SourceChar = schar;
+#else
+    using SourceChar = wchar;
+#endif
+    const auto count{TmpTCharBuffer::kInlineCapacity};
+    const std::basic_string<SourceChar> inline_source(
+        count - 1, static_cast<SourceChar>('a'));
+    const std::basic_string<SourceChar> scratch_source(
+        count, static_cast<SourceChar>('b'));
+
+    const TmpTCharBuffer inline_buffer{inline_source.c_str(),
+                                       inline_source.size()};
+    REQUIRE(inline_buffer.GetView().GetLength() == count - 1);
+    REQUIRE(GetLength(inline_buffer.GetView().GetCTStr()) == count - 1);
+    REQUIRE(scratch.allocations == 0);
+
+    {
+      const TmpTCharBuffer scratch_buffer{scratch_source.c_str(),
+                                          scratch_source.size()};
+      const auto path{scratch_buffer.GetView()};
+      REQUIRE(path.GetLength() == count);
+      REQUIRE(GetLength(path.GetCTStr()) == count);
+      REQUIRE(path[count - 1] == COMET_TCHAR('b'));
+      REQUIRE(inline_buffer.GetView()[count - 2] == COMET_TCHAR('a'));
+      REQUIRE(scratch.allocations == 1);
+      REQUIRE(scratch.deallocations == 0);
+    }
+
+    REQUIRE(scratch.deallocations == 1);
+  }
+}
+
+TEST_CASE("Recursive directory scans filter entries without following links",
+          "[comet::filesystem]") {
+  using namespace comet;
+  const auto root{comettests::current_dir /
+                  COMET_TCHAR("comettests_recursive_files")};
+  const auto nested{root / COMET_TCHAR("space dir/leaf.txt")};
+  const auto top{root / COMET_TCHAR("top.txt")};
+  const auto empty{root / COMET_TCHAR("empty")};
+
+  if (Exists(root)) {
+    REQUIRE(Remove(root, true));
+  }
+
+  REQUIRE(CreateFile(nested, true));
+  REQUIRE(CreateFile(top, true));
+  REQUIRE(CreateDirectory(empty));
+
+#ifndef COMET_WINDOWS
+  const auto linked{root / COMET_TCHAR("linked.txt")};
+  const auto broken{root / COMET_TCHAR("broken.txt")};
+  const auto cycle{root / COMET_TCHAR("space dir/cycle")};
+
+  REQUIRE(symlink(top.GetCTStr(), linked.GetCTStr()) == 0);
+  REQUIRE(symlink((root / COMET_TCHAR("missing")).GetCTStr(),
+                  broken.GetCTStr()) == 0);
+  REQUIRE(symlink(root.GetCTStr(), cycle.GetCTStr()) == 0);
+#endif  // !COMET_WINDOWS
+
+  struct Scan {
+    usize top_count{0};
+    usize nested_count{0};
+    usize file_count{0};
+    usize directory_count{0};
+    usize link_count{0};
+  } scan{};
+
+  const auto collect = [](CTStringView path, CTStringView relative,
+                          DirectoryEntryFlagBits type, void* context) {
+    auto& result{*static_cast<Scan*>(context)};
+
+    if (type == kDirectoryEntryFlagBitsFile) {
+      REQUIRE(IsFile(path));
+      ++result.file_count;
+
+      if (relative == COMET_TCHAR("top.txt")) {
+        ++result.top_count;
+      } else if (relative == COMET_TCHAR("space dir/leaf.txt")) {
+        ++result.nested_count;
+      }
+    } else if (type == kDirectoryEntryFlagBitsDirectory) {
+      REQUIRE(IsDirectory(path));
+      ++result.directory_count;
+    } else {
+      REQUIRE(type == kDirectoryEntryFlagBitsLink);
+      ++result.link_count;
+    }
+  };
+
+  REQUIRE(ForEachDirectoryEntryRecursively(empty, kDirectoryEntryFlagBitsAll,
+                                           collect, &scan));
+  REQUIRE(scan.file_count + scan.directory_count + scan.link_count == 0);
+  REQUIRE_FALSE(ForEachDirectoryEntryRecursively(
+      top, kDirectoryEntryFlagBitsAll, collect, &scan));
+  REQUIRE_FALSE(ForEachDirectoryEntryRecursively(root / COMET_TCHAR("missing"),
+                                                 kDirectoryEntryFlagBitsAll,
+                                                 collect, &scan));
+
+  REQUIRE(ForEachDirectoryEntryRecursively(root, kDirectoryEntryFlagBitsFile,
+                                           collect, &scan));
+  REQUIRE(scan.file_count == 2);
+  REQUIRE(scan.top_count == 1);
+  REQUIRE(scan.nested_count == 1);
+  REQUIRE(scan.directory_count == 0);
+  REQUIRE(scan.link_count == 0);
+
+  scan = {};
+  REQUIRE(ForEachDirectoryEntryRecursively(
+      root, kDirectoryEntryFlagBitsDirectory | kDirectoryEntryFlagBitsLink,
+      collect, &scan));
+  REQUIRE(scan.file_count == 0);
+  REQUIRE(scan.directory_count == 2);
+#ifndef COMET_WINDOWS
+  REQUIRE(scan.link_count == 3);
+#else
+  REQUIRE(scan.link_count == 0);
+#endif  // !COMET_WINDOWS
+
+  scan = {};
+  REQUIRE(ForEachDirectoryEntryRecursively(root, kDirectoryEntryFlagBitsNone,
+                                           collect, &scan));
+  REQUIRE(scan.file_count + scan.directory_count + scan.link_count == 0);
+#ifndef COMET_WINDOWS
+  REQUIRE(unlink(linked.GetCTStr()) == 0);
+  REQUIRE(unlink(broken.GetCTStr()) == 0);
+  REQUIRE(unlink(cycle.GetCTStr()) == 0);
+#endif  // !COMET_WINDOWS
+  REQUIRE(Remove(root, true));
+}
+
+TEST_CASE("Canonical paths keep containment checks component-aware",
+          "[comet::filesystem]") {
+  using namespace comet;
+  const auto root{comettests::current_dir /
+                  COMET_TCHAR("comettests_canonical_paths")};
+  const auto input{root / COMET_TCHAR("assets")};
+  REQUIRE(CreateDirectory(input, true));
+
+  const auto canonical{GetCanonicalPath(input)};
+  REQUIRE_FALSE(canonical.IsEmpty());
+  REQUIRE(IsPathWithin(canonical, canonical));
+
+  const auto future{input / COMET_TCHAR("new/nested")};
+  REQUIRE(GetCanonicalPath(future).IsEmpty());
+  REQUIRE(IsPathWithin(GetCanonicalPath(future, true), canonical));
+
+  const auto sibling{root / COMET_TCHAR("assets-more/nested")};
+  REQUIRE_FALSE(IsPathWithin(GetCanonicalPath(sibling, true), canonical));
+  REQUIRE(IsPathWithin(GetCanonicalPath(future, true),
+                       GetCanonicalPath(input / COMET_TCHAR("."))));
+  REQUIRE_FALSE(IsPathWithin(CTStringView{}, canonical));
+
+#ifndef COMET_WINDOWS
+  const auto link{root / COMET_TCHAR("shortcut")};
+  REQUIRE(symlink(input.GetCTStr(), link.GetCTStr()) == 0);
+  REQUIRE(GetCanonicalPath(link) == canonical);
+  REQUIRE(IsPathWithin(GetCanonicalPath(link / COMET_TCHAR("new"), true),
+                       canonical));
+  REQUIRE(unlink(link.GetCTStr()) == 0);
+#endif  // !COMET_WINDOWS
+
+  const auto utf8_path{GetPathFromUtf8("assets \xc3\xa9")};
+  REQUIRE_FALSE(utf8_path.IsEmpty());
+
+  const NarrowPathBuffer narrow{CTStringView{COMET_TCHAR("assets/default")}};
+  REQUIRE(narrow.GetData() != nullptr);
+  REQUIRE(std::string_view{narrow.GetData()} == "assets/default");
+
+  REQUIRE(Remove(root, true));
 }

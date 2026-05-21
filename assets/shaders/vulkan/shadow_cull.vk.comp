@@ -110,12 +110,12 @@ void GenerateFrustumPlanes(mat4 viewProj) {
   // -w <= x <= w
   // -w <= y <= w
   //  0 <= z <= w
-  sharedFrustumPlanes[0] = NormalizePlane(row3 + row0);  // Left
-  sharedFrustumPlanes[1] = NormalizePlane(row3 - row0);  // Right
-  sharedFrustumPlanes[2] = NormalizePlane(row3 + row1);  // Bottom
-  sharedFrustumPlanes[3] = NormalizePlane(row3 - row1);  // Top
-  sharedFrustumPlanes[4] = NormalizePlane(row2);         // Near
-  sharedFrustumPlanes[5] = NormalizePlane(row3 - row2);  // Far
+  sharedFrustumPlanes[0] = NormalizePlane(row3 + row0);  // Left.
+  sharedFrustumPlanes[1] = NormalizePlane(row3 - row0);  // Right.
+  sharedFrustumPlanes[2] = NormalizePlane(row3 + row1);  // Bottom.
+  sharedFrustumPlanes[3] = NormalizePlane(row3 - row1);  // Top.
+  sharedFrustumPlanes[4] = NormalizePlane(row2);         // Near.
+  sharedFrustumPlanes[5] = NormalizePlane(row3 - row2);  // Far.
 }
 
 bool isAabbInOrOnPlane(vec4 plane, vec3 center, vec3 extents) {
@@ -169,15 +169,15 @@ bool IsWorldAabbVisible(vec3 center, vec3 extents) {
 void main() {
   uint drawIndex = gl_GlobalInvocationID.x;
 
-  if (drawIndex >= constants.drawCount) {
-    return;
-  }
-
   if (gl_LocalInvocationIndex == 0) {
     GenerateFrustumPlanes(constants.viewProj);
   }
 
   barrier();
+
+  if (drawIndex >= constants.drawCount) {
+    return;
+  }
 
   uint proxyId = inProxyInstances[drawIndex].proxyId;
   ProxyLocalData proxyData = inProxyLocalDatas[proxyId];

@@ -35,7 +35,7 @@
 *.sln
 *.vcxproj*
 .vs/
-Debug/
+/Debug/
 x64/
 enc_temp_folder/
 *.user
@@ -61,5 +61,6 @@ vcpkg/
 .vcpkg/
 
 # Others
-build/
+/build/
+__pycache__/
 dependencies/

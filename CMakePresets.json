@@ -4,7 +4,7 @@
     {
       "name": "windows-base",
       "displayName": "Windows Base",
-      "generator": "Visual Studio 17 2022",
+      "generator": "Visual Studio 18 2026",
       "architecture": "x64",
       "toolset": "v145",
       "binaryDir": "${sourceDir}/build/${presetName}",
@@ -244,6 +244,60 @@
         "COMET_FORCE_DEBUG_DEFINES": "ON",
         "COMET_DEBUG_RENDERING_CHECKS": "ON"
       }
+    },
+    {
+      "name": "ci-base",
+      "hidden": true,
+      "toolchainFile": "${sourceDir}/.vcpkg/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_ROOT": null,
+        "IS_VCPKG_CLONE": null,
+        "COMET_BUILD_FOUNDATION_ONLY": "OFF",
+        "COMET_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "ci-windows-debug",
+      "displayName": "CI MSVC Debug",
+      "inherits": ["ci-base", "windows-debug"]
+    },
+    {
+      "name": "ci-windows-debug-full-checks",
+      "displayName": "CI MSVC Full Debug",
+      "inherits": ["ci-base", "windows-debug-full-checks"]
+    },
+    {
+      "name": "ci-windows-debug-release",
+      "displayName": "CI MSVC DebugRelease",
+      "inherits": ["ci-base", "windows-debug-release"],
+      "cacheVariables": {
+        "CMAKE_MAP_IMPORTED_CONFIG_DEBUGRELEASE": "Release;"
+      }
+    },
+    {
+      "name": "ci-windows-release",
+      "displayName": "CI MSVC Release",
+      "inherits": ["ci-base", "windows-release"]
+    },
+    {
+      "name": "ci-linux-debug",
+      "displayName": "CI GCC Debug",
+      "inherits": ["ci-base", "linux-debug"]
+    },
+    {
+      "name": "ci-linux-debug-full-checks",
+      "displayName": "CI GCC Full Debug",
+      "inherits": ["ci-base", "linux-debug-full-checks"]
+    },
+    {
+      "name": "ci-linux-debug-release",
+      "displayName": "CI GCC DebugRelease",
+      "inherits": ["ci-base", "linux-debug-release"]
+    },
+    {
+      "name": "ci-linux-release",
+      "displayName": "CI GCC Release",
+      "inherits": ["ci-base", "linux-release"]
     }
   ],
 
@@ -365,6 +419,42 @@
     {
       "name": "linux-release-rendering",
       "configurePreset": "linux-release-rendering"
+    },
+    {
+      "name": "ci-linux-debug",
+      "configurePreset": "ci-linux-debug"
+    },
+    {
+      "name": "ci-linux-debug-full-checks",
+      "configurePreset": "ci-linux-debug-full-checks"
+    },
+    {
+      "name": "ci-linux-debug-release",
+      "configurePreset": "ci-linux-debug-release"
+    },
+    {
+      "name": "ci-linux-release",
+      "configurePreset": "ci-linux-release"
+    },
+    {
+      "name": "ci-windows-debug",
+      "configurePreset": "ci-windows-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ci-windows-debug-full-checks",
+      "configurePreset": "ci-windows-debug-full-checks",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ci-windows-debug-release",
+      "configurePreset": "ci-windows-debug-release",
+      "configuration": "DebugRelease"
+    },
+    {
+      "name": "ci-windows-release",
+      "configurePreset": "ci-windows-release",
+      "configuration": "Release"
     }
   ]
 }

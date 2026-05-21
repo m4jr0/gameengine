@@ -9,19 +9,31 @@
 ################################################################################
 
 # Subdirectories ###############################################################
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/animation")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/core")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/debugging")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/engine")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/event")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/entity")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/environment")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/geometry")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/input")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/math")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/physics")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/profiler")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/rendering")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/resource")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/scene")
-add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet/time")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/core")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(NOT COMET_BUILD_FOUNDATION_ONLY)
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/runtime")
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/platform")
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/render")
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/engine")
+endif()
+
+# Public Comet target ##########################################################
+if(NOT COMET_BUILD_FOUNDATION_ONLY)
+add_library(${COMET_TARGET} INTERFACE)
+
+target_include_directories(${COMET_TARGET}
+  INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/build/include"
+)
+
+target_sources(${COMET_TARGET}
+  INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/build/include/comet/build/build_define.h"
+)
+
+target_link_libraries(${COMET_TARGET}
+  INTERFACE
+    ${COMET_ENGINE_TARGET}
+)
+endif()

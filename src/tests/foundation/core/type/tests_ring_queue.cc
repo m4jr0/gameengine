@@ -3,11 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
-#include "comet/core/type/ring_queue.h"
+#include "comet/core/container/ring_queue.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -16,23 +16,17 @@
 #include <thread>
 #include <vector>
 
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/memory/allocator/platform_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 #include "tests/dummies/dummy_object.h"
 
 namespace comet {
 namespace comettests {
-namespace memory {
-enum TestsMemoryTag : comet::memory::MemoryTag {
-  kTestsMemoryTagGeneral = comet::memory::kEngineMemoryTagUserBase + 1
-};
-}  // namespace memory
-
 namespace {
-comet::memory::PlatformAllocator allocator{memory::kTestsMemoryTagGeneral};
+comet::memory::SystemAllocator allocator{};
 
 comet::usize GetStressThreadCount() {
   const auto hw{std::thread::hardware_concurrency()};
