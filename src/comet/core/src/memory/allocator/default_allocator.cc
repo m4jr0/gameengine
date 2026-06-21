@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_core_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -15,9 +15,9 @@
 namespace comet {
 namespace memory {
 namespace {
+// Provide a fallback until a default allocator is attached.
 SystemAllocator fallback_allocator{};
-Allocator* default_allocator{
-    &fallback_allocator};  // >:3 Don't forget setting the default allocator!
+Allocator* default_allocator{&fallback_allocator};
 bool is_custom_allocator_attached{false};
 }  // namespace
 

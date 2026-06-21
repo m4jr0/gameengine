@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_core_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -12,7 +12,7 @@
 
 #include "comet/core/file_system/file_system_label.h"
 #include "comet/core/file_system/slash_helper.h"
-#include "comet/core/hash.h"
+#include "comet/core/hash/hash.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/type_trait.h"
@@ -62,7 +62,7 @@ tchar* AllocateTmpPath(usize len) {
   return GetScratchAllocator().AllocateMany<tchar>(len + 1);
 }
 
-const tchar* internal::GetTmpCopyWithNormalizedSlashes(CTStringView str) {
+const tchar* GetTmpCopyWithNormalizedSlashes(CTStringView str) {
 #ifdef COMET_WINDOWS
   auto* tmp{AllocateTmpPath(str.GetLength())};
 

@@ -1,0 +1,59 @@
+name: Comet foundation builds
+
+on:
+  push:
+    branches: [refactor/finalization]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comet-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.compiler }} / ${{ matrix.configuration }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, compiler: GCC, configuration: Debug, preset: ci-linux-debug}
+          - {runner: ubuntu-24.04, compiler: GCC, configuration: Release, preset: ci-linux-release}
+          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Debug, preset: ci-windows-debug}
+          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Release, preset: ci-windows-release}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      COMET_PRESET: ${{ matrix.preset }}
+      COMET_CONFIGURATION: ${{ matrix.configuration }}
+      # Includes the upstream kubazip 0.3.15#1 port. The manifest baseline stays pinned.
+      VCPKG_PORTS_REVISION: 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
+      # Make the fixed port revision available in the shallow Windows/Linux checkouts.
+      VCPKG_CATCH2_PORT_REVISION: e5c783276d5f9a8d7da1eb7affc9549bdecac5a9
+      VCPKG_MAX_CONCURRENCY: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bootstrap vcpkg
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git init .vcpkg
+          git -C .vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+          git -C .vcpkg fetch --depth=1 origin $env:VCPKG_PORTS_REVISION $env:VCPKG_CATCH2_PORT_REVISION $baseline
+          git -C .vcpkg checkout --detach $env:VCPKG_PORTS_REVISION
+          if ($IsWindows) {
+            & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          } else {
+            & ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          }
+      - name: Configure
+        run: cmake --preset $env:COMET_PRESET
+      - name: Build asset compiler and tests
+        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --target comet_assetc comet_foundation_tests --parallel 3
+      - name: Run foundation tests
+        run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error

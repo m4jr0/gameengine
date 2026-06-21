@@ -30,7 +30,7 @@ class ProfilerDataCollector {
  private:
   ProfilerDataCollector() = default;
 
-  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator_{kEngineMemoryTagDebug};
   ProfilerData data_{&allocator_};
 };
 }  // namespace profiler

@@ -19,8 +19,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/compiler.h"
-#include "comet/core/define.h"
-#include "comet/core/type/primitive.h"
+#include "comet/core/core_define.h"
+#include "comet/core/primitive.h"
 
 #if defined(_MSC_VER)
 #if defined(_CPPRTTI)
@@ -43,6 +43,12 @@ concept AssertFieldKey = std::is_convertible_v<T, const schar*> ||
                          std::is_convertible_v<T, const wchar*> ||
                          std::is_convertible_v<T, std::string_view>;
 
+// Synchronize registration and removal with active diagnostics callbacks.
+// Do not register or unregister from inside a callback.
+using CriticalErrorDiagnosticsCallback = void (*)(std::ostream& output);
+
+void SetCriticalErrorDiagnostics(CriticalErrorDiagnosticsCallback callback);
+void UnsetCriticalErrorDiagnostics();
 void HandleCriticalError();
 
 namespace internal {

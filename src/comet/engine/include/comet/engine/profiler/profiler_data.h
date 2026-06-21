@@ -10,7 +10,7 @@
 #include "comet/runtime/memory/memory.h"
 
 #ifdef COMET_PROFILING
-#include "comet/render/type/common.h"
+#include "comet/data/render/driver.h"
 #include "comet/runtime/profiler/profiler.h"
 
 namespace comet {
@@ -25,7 +25,7 @@ struct ProfilerData {
   u32 rendering_draw_count{0};
 #endif  // COMET_DEBUG_RENDERING
 
-  rendering::DriverType rendering_driver_type{rendering::DriverType::Unknown};
+  render::DriverType rendering_driver_type{render::DriverType::Unknown};
   usize memory_use{0};
   usize entity_count{0};
   usize entity_capacity{0};

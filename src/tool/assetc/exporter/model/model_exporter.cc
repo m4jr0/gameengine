@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "assetc_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -12,29 +12,21 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "assimp/postprocess.h"
+#include <filesystem>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/c_string.h"
-#include "comet/core/concurrency/job/job_utils.h"
-#include "comet/core/concurrency/job/scheduler.h"
-#include "comet/core/file_system/file_system.h"
-#include "comet/core/logger/logging.h"
-#include "comet/core/type/array.h"
-#include "comet/rendering/label/texture_label.h"
-#include "comet/rendering/type/texture.h"
-#include "comet/resource/resource_manager.h"
-#include "comet/resource/shader/shader_resource.h"
-#include "comet/resource/texture/texture_resource.h"
-#include "editor/asset/asset_utils.h"
-#include "editor/asset/exporter/model/utils/model_exporter_utils.h"
+#include "comet/core.h"
+#include "comet/data.h"
+#include "asset_utils.h"
+#include "exporter/model/utils/model_exporter_utils.h"
 
 #ifdef COMET_FIBER_DEBUG_LABEL
-#include "comet/core/concurrency/fiber/fiber.h"
+#include "comet/core/fiber/fiber.h"
 #endif  // COMET_FIBER_DEBUG_LABEL
 
 namespace comet {
-namespace editor {
-namespace asset {
+namespace tool {
+namespace assetc {
 bool ModelExporter::IsCompatible(CTStringView extension) const {
   return extension == COMET_TCHAR("obj") || extension == COMET_TCHAR("fbx") ||
          extension == COMET_TCHAR("dae") || extension == COMET_TCHAR("gltf") ||
@@ -91,22 +83,22 @@ void ModelExporter::LoadMaterialTextures(CTStringView resource_path,
     COMET_LOG_WARNING(
         LoggerType::External, "ModelExporter::LoadMaterialTextures",
         "texture count is greater than one, ignoring excess textures",
-        "texture_type", rendering::GetTextureTypeLabel(texture_type),
+        "texture_type", render::GetTextureTypeLabel(texture_type),
         "texture_count", texture_count);
   }
 
   resource::TextureMapResource* map{nullptr};
 
   switch (texture_type) {
-    case rendering::TextureType::Diffuse:
+    case render::TextureType::Diffuse:
       map = &material.descr.diffuse_map;
       break;
 
-    case rendering::TextureType::Specular:
+    case render::TextureType::Specular:
       map = &material.descr.specular_map;
       break;
 
-    case rendering::TextureType::Normal:
+    case render::TextureType::Normal:
       map = &material.descr.normal_map;
       break;
 
@@ -114,7 +106,7 @@ void ModelExporter::LoadMaterialTextures(CTStringView resource_path,
       COMET_LOG_WARNING(LoggerType::External,
                         "ModelExporter::LoadMaterialTextures",
                         "texture type is unsupported", "texture_type",
-                        rendering::GetTextureTypeLabel(texture_type));
+                        render::GetTextureTypeLabel(texture_type));
       return;
   }
 
@@ -167,10 +159,10 @@ void ModelExporter::LoadMaterialTextures(CTStringView resource_path,
   map->u_repeat_mode = GetTextureRepeatMode(raw_u_repeat_mode);
   map->v_repeat_mode = GetTextureRepeatMode(raw_v_repeat_mode);
   map->w_repeat_mode =
-      rendering::TextureRepeatMode::Repeat;  // No AI_MATKEY_MAPPINGMODE_W.
+      render::TextureRepeatMode::Repeat;  // No AI_MATKEY_MAPPINGMODE_W.
 
-  map->min_filter_mode = rendering::TextureFilterMode::Linear;
-  map->mag_filter_mode = rendering::TextureFilterMode::Linear;
+  map->min_filter_mode = render::TextureFilterMode::Linear;
+  map->mag_filter_mode = render::TextureFilterMode::Linear;
 }
 
 void ModelExporter::OnSceneLoading(job::IOJobParamsHandle params_handle) {
@@ -179,12 +171,11 @@ void ModelExporter::OnSceneLoading(job::IOJobParamsHandle params_handle) {
                "scene context is null");
 
 #ifdef COMET_WIDE_TCHAR
-  const auto length{GetLength(scene_context->asset_abs_path)};
-  auto* scene_path{scene_context->allocator->AllocateMany<schar>(length + 1)};
-  Copy(scene_path, scene_context->asset_abs_path, length);
-  scene_path[length] = COMET_TCHAR('\0');
+  const auto narrow_scene_path{
+      std::filesystem::path{scene_context->asset_abs_path}.string()};
+  const auto* scene_path{narrow_scene_path.c_str()};
 #else
-  auto* scene_path{scene_context->asset_abs_path};
+  const auto* scene_path{scene_context->asset_abs_path};
 #endif  // COMET_WIDE_TCHAR
 
   COMET_LOG_DEBUG(LoggerType::External, "ModelExporter::OnSceneLoading",
@@ -223,10 +214,6 @@ void ModelExporter::OnSceneLoading(job::IOJobParamsHandle params_handle) {
   COMET_LOG_DEBUG(LoggerType::External, "ModelExporter::OnSceneLoading",
                   "scene loaded", "asset_path", scene_path);
 
-#ifdef COMET_WIDE_TCHAR
-  scene_context->allocator->Deallocate(scene_path);
-  scene_path = nullptr;
-#endif  // COMET_WIDE_TCHAR
 }
 
 void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
@@ -251,17 +238,17 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
                                            scene_context->asset_path)};
 
     scene_context->AddResourceFile(
-        resource::ResourceManager::Get().GetSkeletons()->Pack(
-            resources.skeleton, exporter->compression_mode_));
+        resource::PackSkeletonResource(
+            resources.skeleton, exporter->compression_mode_, scene_context->allocator));
 
     scene_context->AddResourceFile(
-        resource::ResourceManager::Get().GetSkeletalModels()->Pack(
-            resources.model, exporter->compression_mode_));
+        resource::PackSkeletalModelResource(
+            resources.model, exporter->compression_mode_, scene_context->allocator));
 
     for (const auto& clip : resources.animation_clips) {
       scene_context->AddResourceFile(
-          resource::ResourceManager::Get().GetAnimationClips()->Pack(
-              clip, exporter->compression_mode_));
+          resource::PackAnimationClipResource(
+              clip, exporter->compression_mode_, scene_context->allocator));
     }
 
   } else {
@@ -269,8 +256,8 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
                                          scene_context->asset_path)};
 
     scene_context->AddResourceFile(
-        resource::ResourceManager::Get().GetStaticModels()->Pack(
-            resources.model, exporter->compression_mode_));
+        resource::PackStaticModelResource(
+            resources.model, exporter->compression_mode_, scene_context->allocator));
   }
 
   COMET_LOG_DEBUG(LoggerType::External, "ModelExporter::OnModelProcessing",
@@ -310,11 +297,11 @@ void ModelExporter::LoadMaterials(SceneContext* scene_context) const {
     material.descr.shader_resource_id = resource::ShaderResourceId::Invalid();
 
     InitializeDefaultTextureMap(material.descr.diffuse_map,
-                                rendering::TextureType::Diffuse);
+                                render::TextureType::Diffuse);
     InitializeDefaultTextureMap(material.descr.specular_map,
-                                rendering::TextureType::Specular);
+                                render::TextureType::Specular);
     InitializeDefaultTextureMap(material.descr.normal_map,
-                                rendering::TextureType::Normal);
+                                render::TextureType::Normal);
 
     if (aiGetMaterialFloat(raw_material, AI_MATKEY_SHININESS,
                            &material.descr.shininess) != AI_SUCCESS) {
@@ -363,8 +350,8 @@ void ModelExporter::LoadMaterials(SceneContext* scene_context) const {
     material.type_id = resource::MaterialResource::kResourceTypeId;
 
     scene_context->AddResourceFile(
-        resource::ResourceManager::Get().GetMaterials()->Pack(
-            material, compression_mode_));
+        resource::PackMaterialResource(
+            material, compression_mode_, scene_context->allocator));
   }
 }
 
@@ -408,6 +395,6 @@ void ModelExporter::SceneContext::AddResourceFile(
   fiber::FiberLockGuard lock{resource_mutex};
   resource_files->PushLast(file);
 }
-}  // namespace asset
-}  // namespace editor
+}  // namespace assetc
+}  // namespace tool
 }  // namespace comet

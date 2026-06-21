@@ -12,7 +12,7 @@
 #include "comet/runtime/manager.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/runtime/profiler/profiler.h"
-#include "comet/runtime/thread/thread_provider.h"
+#include "comet/core/thread/thread_provider.h"
 
 namespace comet {
 namespace profiler {
@@ -30,8 +30,8 @@ class ProfilerManager : public Manager {
   void StartFrame(frame::FrameCount frame_count);
   void EndFrame();
 
-  void StartProfiling(const schar* label);
-  void StopProfiling();
+  ProfileToken StartProfiling(const schar* label);
+  void StopProfiling(ProfileToken token);
 
   void Record();
   void StopRecording();
@@ -54,7 +54,7 @@ class ProfilerManager : public Manager {
   bool is_recording_{false};
   bool is_frame_recording_{false};
 
-  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator_{kEngineMemoryTagDebug};
 
   ThreadProfilerContexts thread_contexts_{&allocator_};
   ProfilerRecordContext record_context_{&allocator_};

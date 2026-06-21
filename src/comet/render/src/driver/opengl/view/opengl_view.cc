@@ -3,8 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet/rendering/comet_rendering_pch.h"
-#include "comet_pch.h"
+#include "comet_render_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -12,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace gl {
 View::View(const ViewDescr& descr)
     : pass_descr_{descr.pass_descr},
@@ -67,7 +66,7 @@ void View::Draw(const ViewUpdate&) {}
 
 void View::End(const ViewUpdate&) {}
 
-void View::SetSize(WindowSize width, WindowSize height) {
+void View::SetSize(RenderSize width, RenderSize height) {
   if (width_ == width && height_ == height) {
     return;
   }
@@ -110,5 +109,5 @@ void View::OnInitialize() {}
 
 void View::OnDestroy() {}
 }  // namespace gl
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet

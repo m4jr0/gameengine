@@ -3,25 +3,25 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_data_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/data/resource_file.h"
+#include "comet/data/resource/resource_file.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <fstream>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/c_string.h"
-#include "comet/core/compression.h"
+#include "comet/core/string/c_string.h"
+#include "comet/core/compression/compression.h"
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/memory/memory_utils.h"
+#include "comet/core/profiler/profiler.h"
 #include "comet/core/type_trait.h"
-#include "comet/math/math_scalar.h"
-#include "comet/profiler/profiler.h"
+#include "comet/core/math/math_scalar.h"
 
 namespace comet {
 namespace resource {
@@ -222,10 +222,8 @@ bool ReadResourceFile(CTStringView path, ResourceFile& file) {
                file.packed_data_size);
 
   if (!in_file.good()) {
-    COMET_LOG_ERROR(LoggerType::Resource ", " resource::ReadResourceFile
-                    ",
-                    "failed to read resource file payload",
-                    "path", path);
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFile",
+                    "failed to read resource file payload", "path", path);
     CloseFile(in_file);
     return false;
   }

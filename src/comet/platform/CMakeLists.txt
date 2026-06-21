@@ -16,15 +16,19 @@ comet_configure_target(${COMET_PLATFORM_TARGET})
 find_package(glfw3 CONFIG REQUIRED)
 find_package(glad CONFIG REQUIRED)
 find_package(Vulkan REQUIRED)
+find_package(imgui CONFIG REQUIRED)
 
 # Source files #################################################################
 set(COMET_PLATFORM_SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform.h"
+
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/input/glfw_input_backend.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/glfw/empty/empty_glfw_window.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/glfw/glfw_window.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/glfw/opengl/opengl_glfw_window.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/glfw/vulkan/vulkan_glfw_window.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/window.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/window_common.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/platform/window/window_event.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/src/input/glfw_input_backend.cc"
@@ -49,6 +53,12 @@ target_include_directories(${COMET_PLATFORM_TARGET}
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
+# Precompiled headers ##########################################################
+target_precompile_headers(${COMET_PLATFORM_TARGET}
+  PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/comet_platform_pch.h"
+)
+
 # Linking ######################################################################
 target_link_libraries(${COMET_PLATFORM_TARGET}
   PUBLIC
@@ -57,4 +67,6 @@ target_link_libraries(${COMET_PLATFORM_TARGET}
     glfw
     glad::glad
     Vulkan::Vulkan
+  PRIVATE
+    imgui::imgui
 )

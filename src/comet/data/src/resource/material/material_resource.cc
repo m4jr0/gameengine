@@ -3,15 +3,16 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_data_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/data/resource/material/material_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/frame/frame_string.h"
-#include "comet/core/type/string_id.h"
+#include "comet/core/id/string_id_allocator.h"
+#include "comet/core/id/string_id.h"
+#include "comet/core/memory/memory_utils.h"
 
 namespace comet {
 namespace resource {
@@ -78,13 +79,15 @@ MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
 
   constexpr auto kMaxStackBufferSize{512};
   schar* buffer{nullptr};
+  memory::UniquePtr<schar[]> heap_buffer{};
   schar stack_buffer[kMaxStackBufferSize]{'\0'};
   constexpr schar kAttributeSeparator{'|'};
 
   if (total_len + 1 <= kMaxStackBufferSize) {
     buffer = stack_buffer;
   } else {
-    buffer = GenerateFrameString<schar>(total_len + 1);
+    heap_buffer.reset(new schar[total_len + 1]);
+    buffer = heap_buffer.get();
   }
 
   usize cursor{0};
@@ -110,8 +113,86 @@ MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
 
 MaterialResource::Id MaterialResource::GetId() const noexcept { return Id{id}; }
 
+ResourceFile PackMaterialResource(const MaterialResource& resource,
+                                  CompressionMode compression_mode,
+                                  memory::Allocator* allocator) {
+  COMET_ASSERT(allocator != nullptr, "resource::PackMaterialResource",
+               "allocator is null");
+  COMET_ASSERT(resource.type_id == MaterialResource::kResourceTypeId,
+               "resource::PackMaterialResource",
+               "material resource type id is invalid");
+
+  ResourceFile file{};
+  file.resource_id = resource.id;
+  file.resource_type_id = MaterialResource::kResourceTypeId;
+  file.compression_mode = compression_mode;
+  file.descr = Array<u8>{allocator};
+  file.data = Array<u8>{allocator};
+
+  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
+  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
+
+  Array<u8> data{allocator};
+  data.Resize(GetMaterialResourceSize(resource));
+  usize cursor{0};
+  auto* buffer{data.GetData()};
+
+  memory::CopyMemory(&buffer[cursor], &resource.id, kResourceIdSize);
+  cursor += kResourceIdSize;
+
+  memory::CopyMemory(&buffer[cursor], &resource.type_id, kResourceTypeIdSize);
+  cursor += kResourceTypeIdSize;
+
+  COMET_ASSERT(cursor == data.GetSize(), "resource::PackMaterialResource",
+               "packed material size mismatch", "cursor", cursor,
+               "data_size", data.GetSize());
+
+  PackPodResourceDescr(resource.descr, file);
+  PackResourceData(data, file);
+  return file;
+}
+
 usize GetMaterialResourceSize(const MaterialResource&) {
   return sizeof(RawResourceId) + sizeof(ResourceTypeId);
 }
+void UnpackMaterialResource(const ResourceFile& file,
+                                     memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator,
+                                     MaterialResource* resource) {
+  COMET_ASSERT(resource != nullptr, "MaterialResourceHandler::Unpack",
+               "material resource is null");
+
+  UnpackPodResourceDescr<MaterialResourceDescr>(file, resource->descr);
+
+  (void)payload_allocator;
+  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
+  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
+  constexpr auto kDataSize{kResourceIdSize + kResourceTypeIdSize};
+  COMET_ASSERT(scratch_allocator != nullptr, "resource::UnpackMaterialResource", "scratch allocator is null");
+  Array<u8> data{scratch_allocator};
+  data.Resize(kDataSize);
+  UnpackResourceData(file, data, kDataSize);
+
+  const auto* buffer{data.GetData()};
+  usize cursor{0};
+
+  memory::CopyMemory(&resource->id, &buffer[cursor], kResourceIdSize);
+  cursor += kResourceIdSize;
+
+  memory::CopyMemory(&resource->type_id, &buffer[cursor], kResourceTypeIdSize);
+  cursor += kResourceTypeIdSize;
+  COMET_ASSERT(resource->type_id == MaterialResource::kResourceTypeId,
+               "MaterialResourceHandler::Unpack",
+               "material resource type id is invalid", "resource_type_id",
+               resource->type_id, "expected_type_id",
+               MaterialResource::kResourceTypeId);
+
+  COMET_ASSERT(cursor == data.GetSize(), "MaterialResourceHandler::Unpack",
+               "unpacked material size mismatch", "cursor", cursor, "data_size",
+               data.GetSize());
+
+}
+
+
 }  // namespace resource
 }  // namespace comet

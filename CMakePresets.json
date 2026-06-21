@@ -4,7 +4,7 @@
     {
       "name": "windows-base",
       "displayName": "Windows Base",
-      "generator": "Visual Studio 17 2022",
+      "generator": "Visual Studio 18 2026",
       "architecture": "x64",
       "toolset": "v145",
       "binaryDir": "${sourceDir}/build/${presetName}",
@@ -244,6 +244,37 @@
         "COMET_FORCE_DEBUG_DEFINES": "ON",
         "COMET_DEBUG_RENDERING_CHECKS": "ON"
       }
+    },
+    {
+      "name": "foundation-ci",
+      "hidden": true,
+      "toolchainFile": "${sourceDir}/.vcpkg/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_ROOT": null,
+        "IS_VCPKG_CLONE": null,
+        "COMET_BUILD_FOUNDATION_ONLY": "ON",
+        "COMET_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "ci-windows-debug",
+      "displayName": "CI MSVC Debug",
+      "inherits": ["foundation-ci", "windows-debug"]
+    },
+    {
+      "name": "ci-windows-release",
+      "displayName": "CI MSVC Release",
+      "inherits": ["foundation-ci", "windows-release"]
+    },
+    {
+      "name": "ci-linux-debug",
+      "displayName": "CI GCC Debug",
+      "inherits": ["foundation-ci", "linux-debug"]
+    },
+    {
+      "name": "ci-linux-release",
+      "displayName": "CI GCC Release",
+      "inherits": ["foundation-ci", "linux-release"]
     }
   ],
 

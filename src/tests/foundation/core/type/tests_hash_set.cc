@@ -3,31 +3,24 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "tests_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
-#include "comet/core/type/hash_set.h"
+#include "comet/core/container/hash_set.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/memory/allocator/platform_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 
 namespace comet {
 namespace comettests {
-namespace memory {
-enum TestsMemoryTag : comet::memory::MemoryTag {
-  kTestsMemoryTagHashSet = comet::memory::kEngineMemoryTagUserBase + 3
-};
-}  // namespace memory
-
 namespace internal {
-comet::memory::PlatformAllocator hash_set_allocator{
-    memory::kTestsMemoryTagHashSet};
+comet::memory::SystemAllocator hash_set_allocator{};
 }  // namespace internal
 }  // namespace comettests
 }  // namespace comet

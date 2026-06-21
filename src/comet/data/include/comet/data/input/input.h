@@ -95,6 +95,12 @@ enum class KeyCode : s32 {
   X = 88,
   Y = 89,
   Z = 90,
+  LeftBracket = 91,
+  Backslash = 92,
+  RightBracket = 93,
+  GraveAccent = 96,
+  World1 = 161,
+  World2 = 162,
 
   Escape = 256,
   Enter = 257,
@@ -106,6 +112,59 @@ enum class KeyCode : s32 {
   Left = 263,
   Down = 264,
   Up = 265,
+  PageUp = 266,
+  PageDown = 267,
+  Home = 268,
+  End = 269,
+  CapsLock = 280,
+  ScrollLock = 281,
+  NumLock = 282,
+  PrintScreen = 283,
+  Pause = 284,
+
+  F1 = 290,
+  F2 = 291,
+  F3 = 292,
+  F4 = 293,
+  F5 = 294,
+  F6 = 295,
+  F7 = 296,
+  F8 = 297,
+  F9 = 298,
+  F10 = 299,
+  F11 = 300,
+  F12 = 301,
+  F13 = 302,
+  F14 = 303,
+  F15 = 304,
+  F16 = 305,
+  F17 = 306,
+  F18 = 307,
+  F19 = 308,
+  F20 = 309,
+  F21 = 310,
+  F22 = 311,
+  F23 = 312,
+  F24 = 313,
+  F25 = 314,
+
+  KeyPad0 = 320,
+  KeyPad1 = 321,
+  KeyPad2 = 322,
+  KeyPad3 = 323,
+  KeyPad4 = 324,
+  KeyPad5 = 325,
+  KeyPad6 = 326,
+  KeyPad7 = 327,
+  KeyPad8 = 328,
+  KeyPad9 = 329,
+  KeyPadDecimal = 330,
+  KeyPadDivide = 331,
+  KeyPadMultiply = 332,
+  KeyPadSubtract = 333,
+  KeyPadAdd = 334,
+  KeyPadEnter = 335,
+  KeyPadEqual = 336,
 
   LeftShift = 340,
   LeftControl = 341,
@@ -115,11 +174,13 @@ enum class KeyCode : s32 {
   RightControl = 345,
   RightAlt = 346,
   RightSuper = 347,
+  Menu = 348,
 };
 
 namespace internal {
 constexpr s32 kKeyBaseOffset{32};
-constexpr usize kKeyCount{316};
+constexpr usize kKeyCount{static_cast<s32>(KeyCode::Menu) -
+                          kKeyBaseOffset + 1};
 constexpr usize kMouseButtonCount{8};
 }  // namespace internal
 }  // namespace input

@@ -6,11 +6,12 @@
 #define COMET_RUNTIME_RESOURCE_SHADER_SHADER_RESOURCE_HANDLER_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/type/array.h"
-#include "comet/resource/handler/resource_handler.h"
-#include "comet/resource/resource.h"
-#include "comet/resource/shader/shader_resource.h"
-#include "comet/resource/type/common.h"
+#include "comet/core/container/array.h"
+#include "comet/data/resource/resource_file.h"
+#include "comet/runtime/resource/resource_handler.h"
+#include "comet/data/resource/resource.h"
+#include "comet/data/resource/shader/shader_resource.h"
+#include "comet/data/resource/common.h"
 
 namespace comet {
 namespace resource {
@@ -31,28 +32,6 @@ class ShaderResourceHandler
   void Unpack(const ResourceFile& file, ResourceLifeSpan life_span,
               ShaderResource* resource) override;
 
- private:
-  Array<u8> DumpDescr(const ShaderResourceDescr& descr);
-
-  void DumpShaderModules(const ShaderResourceDescr& descr, u8* buffer,
-                         usize& cursor);
-  void DumpShaderDefines(const ShaderResourceDescr& descr, u8* buffer,
-                         usize& cursor);
-  void DumpBindings(const ShaderResourceDescr& descr, u8* buffer,
-                    usize& cursor);
-  void DumpPushConstants(const ShaderResourceDescr& descr, u8* buffer,
-                         usize& cursor);
-
-  void ParseDescr(const Array<u8>& dumped_descr, ShaderResourceDescr& descr);
-
-  void ParseShaderModules(const u8* buffer, ShaderResourceDescr& descr,
-                          usize& cursor);
-  void ParseShaderDefines(const u8* buffer, ShaderResourceDescr& descr,
-                          usize& cursor);
-  void ParseBindings(const u8* buffer, ShaderResourceDescr& descr,
-                     usize& cursor);
-  void ParsePushConstants(const u8* buffer, ShaderResourceDescr& descr,
-                          usize& cursor);
 };
 }  // namespace resource
 }  // namespace comet

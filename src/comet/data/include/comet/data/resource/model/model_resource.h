@@ -6,14 +6,15 @@
 #define COMET_DATA_RESOURCE_MODEL_MODEL_RESOURCE_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/type/array.h"
-#include "comet/geometry/type/mesh.h"
-#include "comet/geometry/type/skeleton.h"
-#include "comet/math/matrix.h"
-#include "comet/math/vector.h"
-#include "comet/resource/material/material_resource.h"
-#include "comet/resource/resource.h"
-#include "comet/resource/resource_id.h"
+#include "comet/core/container/array.h"
+#include "comet/data/geometry/mesh.h"
+#include "comet/data/geometry/skeleton.h"
+#include "comet/core/math/matrix.h"
+#include "comet/core/math/vector.h"
+#include "comet/data/resource/resource_file.h"
+#include "comet/data/resource/material/material_resource.h"
+#include "comet/data/resource/resource.h"
+#include "comet/data/resource/resource_id.h"
 
 namespace comet {
 namespace resource {
@@ -109,6 +110,27 @@ usize GetModelSize(const SkeletalModelResource& resource);
 
 usize GetSkeletonJointSize();
 usize GetSkeletonSize(const SkeletonResource& resource);
+ResourceFile PackStaticModelResource(const StaticModelResource& resource,
+    CompressionMode compression_mode, memory::Allocator* allocator);
+
+ResourceFile PackSkeletalModelResource(const SkeletalModelResource& resource,
+    CompressionMode compression_mode, memory::Allocator* allocator);
+
+ResourceFile PackSkeletonResource(const SkeletonResource& resource,
+    CompressionMode compression_mode, memory::Allocator* allocator);
+
+void UnpackStaticModelResource(const ResourceFile& file,
+    memory::Allocator* scratch_allocator, memory::Allocator* payload_allocator,
+    StaticModelResource* resource);
+
+void UnpackSkeletalModelResource(const ResourceFile& file,
+    memory::Allocator* scratch_allocator, memory::Allocator* payload_allocator,
+    SkeletalModelResource* resource);
+
+void UnpackSkeletonResource(const ResourceFile& file,
+    memory::Allocator* scratch_allocator, memory::Allocator* payload_allocator,
+    SkeletonResource* resource);
+
 }  // namespace resource
 }  // namespace comet
 

@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_runtime_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -14,9 +14,8 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/c_string.h"
-#include "comet/math/math_scalar.h"
-#include "comet/profiler/profiler_manager.h"
+#include "comet/core/string/c_string.h"
+#include "comet/core/math/math_scalar.h"
 
 #ifdef COMET_PROFILING
 namespace comet {
@@ -183,11 +182,6 @@ ProfilerRecordContext& ProfilerRecordContext::operator=(
   return *this;
 }
 
-ProfiledScope::ProfiledScope(const schar* label) {
-  ProfilerManager::Get().StartProfiling(label);
-}
-
-ProfiledScope::~ProfiledScope() { ProfilerManager::Get().StopProfiling(); }
 }  // namespace profiler
 }  // namespace comet
 #endif  // COMET_PROFILING

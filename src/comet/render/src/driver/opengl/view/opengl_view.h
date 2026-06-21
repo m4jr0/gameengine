@@ -6,20 +6,20 @@
 #define COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_VIEW_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/frame/frame_packet.h"
-#include "comet/rendering/driver/opengl/opengl_frame_state.h"
-#include "comet/rendering/driver/opengl/type/opengl_view.h"
-#include "comet/rendering/type/camera.h"
-#include "comet/rendering/type/common.h"
-#include "comet/rendering/type/texture.h"
-#include "comet/rendering/type/view.h"
+#include "comet/runtime/frame/frame_packet.h"
+#include "comet/render/driver/opengl/opengl_frame_state.h"
+#include "comet/render/driver/opengl/type/opengl_view.h"
+#include "comet/runtime/camera/camera.h"
+#include "comet/render/common.h"
+#include "comet/data/render/texture.h"
+#include "comet/render/view.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace gl {
 struct ViewUpdate {
   frame::FramePacket* packet{nullptr};
-  const RenderCameraData* camera_data{nullptr};
+  const CameraViewData* camera_data{nullptr};
   CameraKind camera_kind{CameraKind::Game};
   CameraFlags camera_flags{kCameraFlagBitsNone};
   usize camera_index{kInvalidIndex};
@@ -42,8 +42,8 @@ struct ViewPassDescr {
 
 struct ViewDescr {
   ViewRenderStage render_stage{ViewRenderStage::Unknown};
-  WindowSize width{0};
-  WindowSize height{0};
+  RenderSize width{0};
+  RenderSize height{0};
   f32 clear_color[4]{kColorBlackRgb[0], kColorBlackRgb[1], kColorBlackRgb[2],
                      1.0f};
   RenderingViewId id{kInvalidRenderingViewId};
@@ -68,7 +68,7 @@ class View {
   virtual void Draw(const ViewUpdate&);
   virtual void End(const ViewUpdate&);
 
-  virtual void SetSize(WindowSize width, WindowSize height);
+  virtual void SetSize(RenderSize width, RenderSize height);
 
   CameraFlags GetCameraFlags() const noexcept;
   void SetCameraFlags(CameraFlags flags) noexcept;
@@ -93,8 +93,8 @@ class View {
 
   CameraFlags camera_flags_{kCameraFlagBitsNone};
 
-  WindowSize width_{0};
-  WindowSize height_{0};
+  RenderSize width_{0};
+  RenderSize height_{0};
 
   f32 clear_color_[4]{kColorBlackRgb[0], kColorBlackRgb[1], kColorBlackRgb[2],
                       1.0f};
@@ -107,7 +107,7 @@ class View {
   ViewRenderStage render_stage_{ViewRenderStage::SceneOverlay};
 };
 }  // namespace gl
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_VIEW_H_

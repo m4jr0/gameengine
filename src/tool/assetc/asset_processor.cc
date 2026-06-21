@@ -2,56 +2,26 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#include "tools/assetc/asset_manager.h"
+// Header. /////////////////////////////////////////////////////////////////////
+#include "asset_processor.h"
+////////////////////////////////////////////////////////////////////////////////
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <filesystem>
 #include <string>
 
-#include "comet/core/file_system/file_system.h"
-#include "comet/core/logger/logging.h"
-#include "comet/core/type/tstring.h"
 #include "nlohmann/json.hpp"
-#include "tools/assetc/asset_utils.h"
-#include "tools/assetc/exporter/model/model_exporter.h"
-#include "tools/assetc/exporter/shader/shader_exporter.h"
-#include "tools/assetc/exporter/shader/shader_module_exporter.h"
-#include "tools/assetc/exporter/texture/texture_exporter.h"
+////////////////////////////////////////////////////////////////////////////////
+
+#include "asset_utils.h"
+#include "exporter/model/model_exporter.h"
+#include "exporter/shader/shader_exporter.h"
+#include "exporter/shader/shader_module_exporter.h"
+#include "exporter/texture/texture_exporter.h"
 
 namespace comet {
 namespace tool {
-namespace asset {
-
-AssetProcessor::AssetProcessor(const AssetcConfig& config) : config_{config} {
-  root_asset_path_ = config_.asset_root;
-  Clean(root_asset_path_);
-
-  root_resource_path_ = config_.resource_root;
-  Clean(root_resource_path_);
-
-  library_meta_path_.Reserve(root_asset_path_.GetLength() + 8 +
-                             kCometAssetMetadataFileExtension.GetLength() + 1);
-  library_meta_path_ = root_asset_path_;
-  library_meta_path_ /= COMET_TCHAR("library.");
-  library_meta_path_ += kCometAssetMetadataFileExtension;
-  Clean(library_meta_path_);
-}
-
-AssetProcessor::~AssetProcessor() {
-  if (is_initialized_) {
-    ShutdownExporters();
-  }
-
-  root_asset_path_.Release();
-  root_resource_path_.Release();
-  library_meta_path_.Release();
-}
-
-bool AssetProcessor::Run() {
-  InitializeExporters();
-  Refresh();
-  ShutdownExporters();
-  return true;
-}
-
+namespace assetc {
 void AssetProcessor::Initialize(const AssetcConfig& config) {
   COMET_ASSERT(!is_initialized_, "AssetProcessor::Initialize",
                "asset manager is already initialized");
@@ -69,17 +39,17 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
 
   library_meta_path_ = root_asset_path_;
   library_meta_path_ /= COMET_TCHAR("library.");
-  library_meta_path_ += kCometAssetMetadataFileExtension;
+  library_meta_path_ += kCometEditorAssetMetadataFileExtension;
   Clean(library_meta_path_);
 
   RefreshLibraryMetadataFile();
 
   exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator_};
   exporters_.Reserve(4);
-  exporters_.PushLast(std::make_unique<ModelExporter>());
-  exporters_.PushLast(std::make_unique<ShaderExporter>());
-  exporters_.PushLast(std::make_unique<ShaderModuleExporter>());
-  exporters_.PushLast(std::make_unique<TextureExporter>());
+  exporters_.PushLast(memory::UniquePtr<ModelExporter>{new ModelExporter{}});
+  exporters_.PushLast(memory::UniquePtr<ShaderExporter>{new ShaderExporter{}});
+  exporters_.PushLast(memory::UniquePtr<ShaderModuleExporter>{new ShaderModuleExporter{}});
+  exporters_.PushLast(memory::UniquePtr<TextureExporter>{new TextureExporter{}});
 
   for (const auto& exporter : exporters_) {
     exporter->SetRootResourcePath(root_resource_path_);
@@ -118,33 +88,6 @@ const TString& AssetProcessor::GetResourcesRootPath() const noexcept {
   return root_resource_path_;
 }
 
-void AssetProcessor::InitializeExporters() {
-  if (is_initialized_) {
-    return;
-  }
-
-  RefreshLibraryMetadataFile();
-
-  exporters_ = Array<memory::UniquePtr<AssetExporter>>{&exporters_allocator_};
-  exporters_.Reserve(4);
-  exporters_.PushLast(std::make_unique<ModelExporter>());
-  exporters_.PushLast(std::make_unique<ShaderExporter>());
-  exporters_.PushLast(std::make_unique<ShaderModuleExporter>());
-  exporters_.PushLast(std::make_unique<TextureExporter>());
-
-  for (const auto& exporter : exporters_) {
-    exporter->SetRootResourcePath(root_resource_path_);
-    exporter->SetRootAssetPath(root_asset_path_);
-  }
-
-  is_initialized_ = true;
-}
-
-void AssetProcessor::ShutdownExporters() {
-  is_initialized_ = false;
-  exporters_.Release();
-}
-
 void AssetProcessor::RefreshLibrary() {
   RefreshFolder(root_asset_path_);
   RefreshLibraryMetadataFile();
@@ -163,10 +106,10 @@ void AssetProcessor::RefreshFolder(CTStringView asset_abs_path) {
   TString metadata_file_path{};
   metadata_file_path.Reserve(
       parent_path.GetLength() + folder_name.GetLength() + 1 +
-      kCometAssetFolderMetadataFileExtension.GetLength());
+      kCometEditorAssetFolderMetadataFileExtension.GetLength());
   metadata_file_path = parent_path;
   metadata_file_path /= folder_name;
-  metadata_file_path += kCometAssetFolderMetadataFileExtension;
+  metadata_file_path += kCometEditorAssetFolderMetadataFileExtension;
 
   if (asset_abs_path != root_asset_path_) {
     SetAndGetMetadata(metadata_file_path);
@@ -212,7 +155,7 @@ void AssetProcessor::RefreshAsset(CTStringView asset_abs_path) {
 }
 
 bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
-                                   CTStringView metadata_file_path) const {
+                                     CTStringView metadata_file_path) const {
   if (is_force_refresh_ || asset_abs_path == root_asset_path_ ||
       !Exists(metadata_file_path)) {
     return true;
@@ -221,7 +164,7 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   const auto existing_metadata = GetMetadata(metadata_file_path);
 
   const auto update_time{existing_metadata.value(
-      kCometAssetMetadataKeyUpdateTime, static_cast<f64>(-1))};
+      kCometEditorAssetMetadataKeyUpdateTime, static_cast<f64>(-1))};
 
   const auto modification_time{GetLastModificationTime(asset_abs_path)};
 
@@ -229,12 +172,12 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
     return true;
   }
 
-  if (!existing_metadata.contains(kCometAssetMetadataKeyResourceFiles)) {
+  if (!existing_metadata.contains(kCometEditorAssetMetadataKeyResourceFiles)) {
     return true;
   }
 
   const auto& resource_files{
-      existing_metadata[kCometAssetMetadataKeyResourceFiles]};
+      existing_metadata[kCometEditorAssetMetadataKeyResourceFiles]};
 
   if (!resource_files.is_array()) {
     COMET_LOG_WARNING(LoggerType::External, "AssetProcessor::IsRefreshNeeded",
@@ -245,7 +188,6 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
 
   TString item_abs_path{};
   item_abs_path.Reserve(kMaxPathLength);
-  tchar item_path[kMaxPathLength + 1]{};
 
   for (const auto& item : resource_files) {
     if (!item.is_string()) {
@@ -258,12 +200,10 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
       return true;
     }
 
-    Copy(item_path, path_str.c_str(), path_str.size());
-    item_path[path_str.size()] = COMET_TCHAR('\0');
-
+    const auto native_path{std::filesystem::path{path_str}.native()};
     item_abs_path.Clear();
     item_abs_path /= root_resource_path_;
-    item_abs_path /= item_path;
+    item_abs_path /= native_path.c_str();
 
     if (!Exists(item_abs_path)) {
       return true;
@@ -273,6 +213,6 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   return false;
 }
 
-}  // namespace asset
+}  // namespace assetc
 }  // namespace tool
 }  // namespace comet

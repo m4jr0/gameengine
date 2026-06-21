@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_pch.h"
+#include "comet_runtime_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
@@ -11,8 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/memory_utils.h"
-#include "comet/core/type/array.h"
-#include "comet/rendering/type/texture.h"
+#include "comet/core/container/array.h"
+#include "comet/data/render/texture.h"
 
 namespace comet {
 namespace resource {
@@ -21,94 +21,16 @@ TextureResourceHandler::TextureResourceHandler(
     : Base{descr} {}
 
 ResourceFile TextureResourceHandler::Pack(const TextureResource& resource,
-                                          CompressionMode compression_mode) {
-  COMET_ASSERT(resource.type_id == TextureResource::kResourceTypeId,
-               "TextureResourceHandler::Pack",
-               "texture resource type id is invalid", "resource_type_id",
-               resource.type_id, "expected_type_id",
-               TextureResource::kResourceTypeId);
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = TextureResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{byte_allocator_};
-  file.data = Array<u8>{byte_allocator_};
-
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-  const auto data_size{resource.data.GetSize()};
-
-  Array<u8> data{byte_allocator_};
-  data.Resize(GetTextureResourceSize(resource));
-
-  usize cursor{0};
-  auto* buffer{data.GetData()};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id, kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-
-  memory::CopyMemory(&buffer[cursor], resource.data.GetData(), data_size);
-  cursor += data_size;
-
-  COMET_ASSERT(cursor == data.GetSize(), "TextureResourceHandler::Pack",
-               "packed texture size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
-
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
-  return file;
+    CompressionMode compression_mode) {
+  return PackTextureResource(resource, compression_mode, byte_allocator_);
 }
 
 void TextureResourceHandler::Unpack(const ResourceFile& file,
-                                    ResourceLifeSpan life_span,
-                                    TextureResource* resource) {
-  COMET_ASSERT(resource != nullptr, "TextureResourceHandler::Unpack",
-               "texture resource is null");
-
-  UnpackPodResourceDescr<TextureResourceDescr>(file, resource->descr);
-
-  Array<u8> data{byte_allocator_};
-  UnpackResourceData(file, data);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-
-  COMET_ASSERT(data.GetSize() >= kResourceIdSize + kResourceTypeIdSize,
-               "TextureResourceHandler::Unpack", "texture data is too small",
-               "data_size", data.GetSize());
-  const auto payload_size{data.GetSize() - kResourceIdSize -
-                          kResourceTypeIdSize};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor], kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-  COMET_ASSERT(resource->type_id == TextureResource::kResourceTypeId,
-               "TextureResourceHandler::Unpack",
-               "texture resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               TextureResource::kResourceTypeId);
-
-  resource->data = Array<u8>{ResolveAllocator(byte_allocator_, life_span)};
-  resource->data.Resize(payload_size);
-  memory::CopyMemory(resource->data.GetData(), &buffer[cursor], payload_size);
-  cursor += payload_size;
-
-  COMET_ASSERT(cursor == data.GetSize(), "TextureResourceHandler::Unpack",
-               "unpacked texture size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
-
+    ResourceLifeSpan life_span, TextureResource* resource) {
+  UnpackTextureResource(file, byte_allocator_,
+      ResolveAllocator(byte_allocator_, life_span), resource);
   resource->life_span = life_span;
 }
-
 TextureResource* TextureResourceHandler::GetDefaultTextureResource() {
   if (default_texture_ == nullptr) {
     constexpr auto kDimension{256};
@@ -128,7 +50,7 @@ TextureResource* TextureResourceHandler::GetDefaultTextureResource() {
                  "TextureResourceHandler::GetDefaultTextureResource",
                  "default texture size is zero");
 
-    descr.format = rendering::TextureFormat::Rgba8;
+    descr.format = render::TextureFormat::Rgba8;
     descr.resolution[0] = kDimension;
     descr.resolution[1] = kDimension;
     descr.channel_count = kChannelCount;
@@ -186,7 +108,7 @@ TextureResource* TextureResourceHandler::GetDefaultDiffuseTextureResource() {
                  "TextureResourceHandler::GetDefaultDiffuseTextureResource",
                  "default diffuse texture size is zero");
 
-    descr.format = rendering::TextureFormat::Rgba8;
+    descr.format = render::TextureFormat::Rgba8;
     descr.resolution[0] = kDimension;
     descr.resolution[1] = kDimension;
     descr.channel_count = kChannelCount;
@@ -225,7 +147,7 @@ TextureResource* TextureResourceHandler::GetDefaultSpecularTextureResource() {
                  "TextureResourceHandler::GetDefaultSpecularTextureResource",
                  "default specular texture size is zero");
 
-    descr.format = rendering::TextureFormat::Rgba8;
+    descr.format = render::TextureFormat::Rgba8;
     descr.resolution[0] = kDimension;
     descr.resolution[1] = kDimension;
     descr.channel_count = kChannelCount;
@@ -264,7 +186,7 @@ TextureResource* TextureResourceHandler::GetDefaultNormalTextureResource() {
                  "TextureResourceHandler::GetDefaultNormalTextureResource",
                  "default normal texture size is zero");
 
-    descr.format = rendering::TextureFormat::Rgba8;
+    descr.format = render::TextureFormat::Rgba8;
     descr.resolution[0] = kDimension;
     descr.resolution[1] = kDimension;
     descr.channel_count = kChannelCount;

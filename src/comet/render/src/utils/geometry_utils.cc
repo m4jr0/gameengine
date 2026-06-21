@@ -3,69 +3,20 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet/rendering/comet_rendering_pch.h"
-#include "comet_pch.h"
+#include "comet_render_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "render/utils/geometry_utils.h"
+#include "comet/render/utils/geometry_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/math/math_scalar.h"
-#include "comet/math/numeric_utils.h"
-#include "comet/math/plane.h"
-#include "comet/rendering/type/texture.h"
+#include "comet/core/math/math_scalar.h"
+#include "comet/core/math/numeric_utils.h"
+#include "comet/core/math/plane.h"
+#include "comet/data/render/texture.h"
 
 namespace comet {
-namespace rendering {
-namespace internal {
-math::Vec3 GetFallbackTangentAxis(const math::Vec3& normal) {
-  return math::Abs(normal.y) < .999f ? math::Vec3{.0f, 1.0f, .0f}
-                                     : math::Vec3{1.0f, .0f, .0f};
-}
-
-math::Vec3 SanitizeNormal(math::Vec3 normal) {
-  if (!math::IsAlmostZero(math::GetSquaredMagnitude(normal))) {
-    math::Normalize(normal);
-    return normal;
-  }
-
-  return math::Vec3{.0f, 1.0f, .0f};
-}
-}  // namespace internal
-
-math::Vec4 GenerateTangentWithSign(const math::Vec3& raw_normal,
-                                   const math::Vec3& raw_tangent,
-                                   const math::Vec3* raw_bitangent) {
-  const auto normal{internal::SanitizeNormal(raw_normal)};
-  auto tangent{raw_tangent};
-
-  if (math::IsAlmostZero(math::GetSquaredMagnitude(tangent))) {
-    tangent = math::Cross(internal::GetFallbackTangentAxis(normal), normal);
-  }
-
-  tangent = tangent - normal * math::Dot(normal, tangent);
-
-  if (math::IsAlmostZero(math::GetSquaredMagnitude(tangent))) {
-    tangent = math::Cross(internal::GetFallbackTangentAxis(normal), normal);
-  }
-
-  math::Normalize(tangent);
-  auto sign{1.0f};
-
-  if (raw_bitangent != nullptr) {
-    auto bitangent{*raw_bitangent};
-
-    if (!math::IsAlmostZero(math::GetSquaredMagnitude(bitangent))) {
-      math::Normalize(bitangent);
-      sign = math::Dot(math::Cross(normal, tangent), bitangent) < .0f ? -1.0f
-                                                                      : 1.0f;
-    }
-  }
-
-  return math::Vec4{tangent.x, tangent.y, tangent.z, sign};
-}
-
+namespace render {
 void GenerateGeometry(const math::Aabb& aabb,
                       Array<geometry::SkinnedVertex>& vertices,
                       Array<geometry::Index>& indices, bool is_visible) {
@@ -309,5 +260,5 @@ void GenerateGeometry(const Frustum& frustum,
   indices.PushLast(kBottomRightNearIndex);
   indices.PushLast(kBottomLeftNearIndex);
 }
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet

@@ -3,35 +3,17 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet/rendering/comet_rendering_pch.h"
-#include "comet_pch.h"
+#include "comet_render_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/label/common_label.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/debug_label.h"
+#include "comet/core/debug/debug_label.h"
 
 namespace comet {
-namespace rendering {
-const schar* GetDriverTypeLabel(DriverType type) {
-  switch (type) {
-    case DriverType::Unknown:
-      return "unknown";
-    case DriverType::Empty:
-      return "empty";
-    case DriverType::OpenGl:
-      return "opengl";
-    case DriverType::Vulkan:
-      return "vulkan";
-    case DriverType::Direct3d12:
-      return "direct3d12";
-    default:
-      return kUnknownLabel;
-  }
-}
-
+namespace render {
 const schar* GetAntiAliasingTypeLabel(AntiAliasingType type) {
   switch (type) {
     case AntiAliasingType::None:
@@ -54,5 +36,5 @@ const schar* GetAntiAliasingTypeLabel(AntiAliasingType type) {
       return kUnknownLabel;
   }
 }
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet

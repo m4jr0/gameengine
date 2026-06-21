@@ -14,6 +14,8 @@ comet_configure_target(${COMET_CORE_TARGET})
 
 # Packages #####################################################################
 find_package(lz4 REQUIRED)
+find_package(glm CONFIG REQUIRED)
+find_path(COMET_PICOSHA2_INCLUDE_DIR NAMES picosha2.h REQUIRED)
 
 if(WIN32)
   find_path(DETOURS_INCLUDE_DIRS "detours/detours.h" REQUIRED)
@@ -22,12 +24,16 @@ endif()
 
 # Source files #################################################################
 set(COMET_CORE_SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/core_define.h"
+
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/back_insert_iterator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/comparator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/inplace_merge.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/iterator_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/set_difference.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/algorithm/sort.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/command_line/command_line.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/compiler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/compression/compression.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/array.h"
@@ -41,8 +47,8 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/ring_queue.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/debug/debug.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/debug/debug_label.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/define.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/essentials.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/profiler/profiler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber_context.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber_label.h"
@@ -54,7 +60,13 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/file_system/file_system_type.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/file_system/slash_helper.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/format/buffer_formatter.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/handle/handle.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/handle/handle_pool.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/hash/hash.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/id/gid.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/id/gid_pool.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/id/string_id.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/id/string_id_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/job.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/job_fence.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/job_label.h"
@@ -64,6 +76,7 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/scheduler_pools.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/worker.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/worker_context.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/job/worker_hooks.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/logger/logger.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/logger/logger_label.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/logger/logger_type.h"
@@ -96,20 +109,16 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/time/chrono.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/time/date.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/time/time_utils.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/gid.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/gid_pool.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/handle.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/handle_pool.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/string_id.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type/string_id_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/type_trait.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/version.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/windows.h"
 
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/command_line/command_line.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/compression/compression.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/container/bitset.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/container/region_map.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/debug/debug.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/profiler/profiler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/fiber/fiber.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/fiber/fiber_context.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/fiber/fiber_label.cc"
@@ -120,6 +129,10 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/file_system/file_system_label.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/file_system/slash_helper.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/hash/hash.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/id/gid.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/id/gid_pool.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/id/string_id.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/id/string_id_allocator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/job/job.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/job/job_fence.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/job/job_label.cc"
@@ -138,11 +151,7 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/math/plane.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/math/quaternion.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/math/vector.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/allocation_tracking.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/memory_label.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/memory_utils.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/tagged_heap.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/virtual_memory.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/allocator/allocator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/allocator/default_allocator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/memory/allocator/stateful_allocator.cc"
@@ -155,10 +164,6 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/time/chrono.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/time/date.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/time/time_utils.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/type/gid.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/type/gid_pool.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/type/string_id.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/type/string_id_allocator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/version.cc"
 )
 
@@ -190,6 +195,7 @@ target_sources(${COMET_CORE_TARGET}
 target_include_directories(${COMET_CORE_TARGET}
   PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${COMET_PICOSHA2_INCLUDE_DIR}"
   PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
@@ -201,8 +207,16 @@ if(WIN32)
   )
 endif()
 
+# Precompiled headers ##########################################################
+target_precompile_headers(${COMET_CORE_TARGET}
+  PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/comet_core_pch.h"
+)
+
 # Linking ######################################################################
 target_link_libraries(${COMET_CORE_TARGET}
+  PUBLIC
+    glm::glm
   PRIVATE
     lz4::lz4
 )
