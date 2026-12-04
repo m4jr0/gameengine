@@ -431,27 +431,29 @@ inline T* ResourceHandler<Tag, T>::LoadInternal(Id id,
   file.descr = Array<u8>{byte_allocator_};
   file.data = Array<u8>{byte_allocator_};
 
-  const auto& resource_abs_path{
-      internal::GenerateTlsResourceAbsPath(root_path_, id.GetValue())};
-  COMET_ASSERT(!resource_abs_path.IsEmpty(), "ResourceHandler::LoadInternal",
-               "resource path is empty", "resource_id", id);
-
-  T* resource{nullptr};
-
-  if (LoadResourceFile(resource_abs_path, file)) {
-    resource = resource_allocator_.AllocateOneAndPopulate<T>();
-    COMET_ASSERT(resource != nullptr, "ResourceHandler::LoadInternal",
-                 "resource allocation failed", "resource_id", id);
-
-    Unpack(file, life_span, resource);
-    return resource;
+  if (!LoadResourceFile(internal::GenerateResourceAbsPath(root_path_,
+                                                          id.GetValue()),
+                        file)) {
+    COMET_LOG_ERROR(LoggerType::Resource, "ResourceHandler::LoadInternal",
+                    "resource file load failed", "resource_id", id,
+                    "resource_label", COMET_STRING_ID_LABEL(id.GetValue()));
+    return nullptr;
   }
 
-  COMET_LOG_ERROR(LoggerType::Resource, "ResourceHandler::LoadInternal",
-                  "resource file load failed", "resource_id", id,
-                  "resource_label", COMET_STRING_ID_LABEL(id.GetValue()));
+  if (file.resource_type_id != T::kResourceTypeId) {
+    COMET_LOG_ERROR(LoggerType::Resource, "ResourceHandler::LoadInternal",
+                    "unexpected resource type", "resource_id", id,
+                    "expected_type", T::kResourceTypeId,
+                    "actual_type", file.resource_type_id);
+    return nullptr;
+  }
 
-  return nullptr;
+  auto* resource{resource_allocator_.AllocateOneAndPopulate<T>()};
+  COMET_ASSERT(resource != nullptr, "ResourceHandler::LoadInternal",
+               "resource allocation failed", "resource_id", id);
+
+  Unpack(file, life_span, resource);
+  return resource;
 }
 
 template <typename Tag, typename T>

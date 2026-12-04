@@ -43,6 +43,7 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
     "${PROJECT_SOURCE_DIR}/src/tests/engine/core/tests_file_system.cc"
     "${PROJECT_SOURCE_DIR}/src/tests/engine/entity/tests_entity.cc"
     "${PROJECT_SOURCE_DIR}/src/tests/engine/entity/tests_entity.h"
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/resource/tests_resource_paths.cc"
   )
   target_include_directories(${ENGINE_TESTS_EXECUTABLE_NAME}
     PRIVATE "${PROJECT_SOURCE_DIR}/src/tests"

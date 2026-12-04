@@ -12,42 +12,55 @@
 #include "comet/runtime/resource/resource_file_loader.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <fstream>
+
 #include "comet/core/job/job.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
 
 namespace comet {
 namespace resource {
-bool LoadResourceFile(CTStringView path, ResourceFile& file) {
+bool LoadResourceFile(TString path, ResourceFile& file) {
   COMET_ASSERT(!path.IsEmpty(), "resource::LoadResourceFile", "path is empty");
 
   struct JobParams {
-    bool is_loaded{false};
-    const tchar* path{nullptr};
-    ResourceFile* file{nullptr};
-  };
+    CTStringView path;
+    ResourceFile& file;
+    std::ifstream stream{};
+    bool success{false};
+  } params{path, file};
 
-  JobParams params{};
-  params.path = path.GetCTStr();
-  params.file = &file;
+  // The path is owned by this invocation while other fibers run on the worker.
+  auto& scheduler{job::Scheduler::Get()};
+  {
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(job::GenerateIOJobDescr(
+        [](job::IOJobParamsHandle handle) {
+          auto& params{*static_cast<JobParams*>(handle)};
+          params.success =
+              ReadResourceFileHeader(params.path, params.stream, params.file);
+        },
+        &params, guard.GetCounter()));
+  }
+  if (!params.success) {
+    return false;
+  }
 
-  job::CounterGuard guard{};
-
-  job::Scheduler::Get().KickAndWait(job::GenerateIOJobDescr(
-      [](job::IOJobParamsHandle params_handle) {
-        auto* params{reinterpret_cast<JobParams*>(params_handle)};
-        COMET_ASSERT(params != nullptr, "resource::LoadResourceFile",
-                     "job params are null");
-        COMET_ASSERT(params->path != nullptr, "resource::LoadResourceFile",
-                     "path is null");
-        COMET_ASSERT(params->file != nullptr, "resource::LoadResourceFile",
-                     "resource file output is null");
-
-        params->is_loaded = ReadResourceFile(params->path, *params->file);
-      },
-      &params, guard.GetCounter()));
-
-  return params.is_loaded;
+  // Resource buffers use fiber-only allocators. Allocate on the caller's fiber;
+  // the I/O worker only fills the buffers and closes the stream.
+  file.descr.Resize(file.packed_descr_size);
+  file.data.Resize(file.packed_data_size);
+  {
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(job::GenerateIOJobDescr(
+        [](job::IOJobParamsHandle handle) {
+          auto& params{*static_cast<JobParams*>(handle)};
+          params.success =
+              ReadResourceFilePayload(params.path, params.stream, params.file);
+        },
+        &params, guard.GetCounter()));
+  }
+  return params.success;
 }
 }  // namespace resource
 }  // namespace comet

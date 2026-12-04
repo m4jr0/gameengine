@@ -183,16 +183,27 @@ bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
 }
 
 bool ReadResourceFile(CTStringView path, ResourceFile& file) {
-  COMET_ASSERT(!path.IsEmpty(), "resource::ReadResourceFile", "path is empty");
-
   std::ifstream in_file;
+  if (!ReadResourceFileHeader(path, in_file, file)) {
+    return false;
+  }
+  file.descr.Resize(file.packed_descr_size);
+  file.data.Resize(file.packed_data_size);
+  return ReadResourceFilePayload(path, in_file, file);
+}
 
-  if (!OpenFileToReadFrom(path, in_file, false, true)) {
-    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFile",
+bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
+                            ResourceFile& file) {
+  COMET_ASSERT(!path.IsEmpty(), "resource::ReadResourceFileHeader",
+               "path is empty");
+
+  if (!OpenFileToReadFrom(path, in_file, true, true)) {
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
                     "unable to open resource file", "path", path);
     return false;
   }
 
+  const auto file_end{in_file.tellg()};
   in_file.seekg(0);
 
   in_file.read(reinterpret_cast<schar*>(&file.resource_type_id),
@@ -208,15 +219,36 @@ bool ReadResourceFile(CTStringView path, ResourceFile& file) {
   in_file.read(reinterpret_cast<schar*>(&file.data_size),
                sizeof(file.data_size));
 
-  if (!in_file.good()) {
-    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFile",
+  const auto payload_start{in_file.tellg()};
+  if (!in_file.good() || payload_start < std::streampos{0} ||
+      payload_start > file_end) {
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
                     "failed to read resource file header", "path", path);
     CloseFile(in_file);
     return false;
   }
 
-  file.descr.Resize(file.packed_descr_size);
-  file.data.Resize(file.packed_data_size);
+  const auto payload_size{static_cast<usize>(file_end - payload_start)};
+  if (file.packed_descr_size > payload_size ||
+      file.packed_data_size > payload_size - file.packed_descr_size) {
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
+                    "resource payload is shorter than its header declares",
+                    "path", path);
+    CloseFile(in_file);
+    return false;
+  }
+  return true;
+}
+
+bool ReadResourceFilePayload(CTStringView path, std::ifstream& in_file,
+                             ResourceFile& file) {
+  if (file.descr.GetSize() != file.packed_descr_size ||
+      file.data.GetSize() != file.packed_data_size) {
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFilePayload",
+                    "resource payload buffers are not sized", "path", path);
+    CloseFile(in_file);
+    return false;
+  }
 
   in_file.read(reinterpret_cast<schar*>(file.descr.GetData()),
                file.packed_descr_size);
@@ -224,7 +256,7 @@ bool ReadResourceFile(CTStringView path, ResourceFile& file) {
                file.packed_data_size);
 
   if (!in_file.good()) {
-    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFile",
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFilePayload",
                     "failed to read resource file payload", "path", path);
     CloseFile(in_file);
     return false;

@@ -7,6 +7,8 @@
 
 #include "comet/core/compression/compression.h"
 #include "comet/core/container/array.h"
+#include <iosfwd>
+
 #include "comet/core/essentials.h"
 #include "comet/core/memory/memory.h"
 #include "comet/core/string/tstring.h"
@@ -85,6 +87,13 @@ void UnpackPodResourceDescr(const ResourceFile& file,
 
 bool SaveResourceFile(CTStringView path, const ResourceFile& file);
 bool ReadResourceFile(CTStringView path, ResourceFile& file);
+
+// On success the stream remains open, positioned at the payload. Resize the
+// two buffers before reading it; this lets callers choose where allocation runs.
+bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
+                            ResourceFile& file);
+bool ReadResourceFilePayload(CTStringView path, std::ifstream& in_file,
+                             ResourceFile& file);
 }  // namespace resource
 }  // namespace comet
 

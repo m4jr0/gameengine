@@ -374,8 +374,8 @@ struct LifeSpanAllocators {
   memory::Allocator* immortal{nullptr};
 };
 
-TString& GenerateTlsResourceAbsPath(CTStringView root_resource_path,
-                                    RawResourceId resource_id);
+TString GenerateResourceAbsPath(CTStringView root_resource_path,
+                                RawResourceId resource_id);
 }  // namespace internal
 }  // namespace resource
 }  // namespace comet
