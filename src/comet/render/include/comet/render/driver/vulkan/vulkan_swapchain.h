@@ -69,9 +69,6 @@ class Swapchain {
 
   VkResult QueuePresent();
 
-  void HandlePreSwapchainReload();
-  void HandlePostSwapchainReload();
-
   bool IsPresentationAvailable() const noexcept;
 
   bool IsInitialized() const noexcept;

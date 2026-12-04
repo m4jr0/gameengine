@@ -51,9 +51,32 @@ void VulkanDriver::Update(frame::FramePacket* packet) {
 
   window_->Update();
 
+  if (view_handler_ == nullptr) {
+    // At startup a minimized or not-yet-configured surface can have no extent.
+    // Handlers require the Context image data bound by a successful swapchain.
+    if (!swapchain_->Reload()) {
+      packet->can_present = false;
+      return;
+    }
+
+    InitializeHandlers();
+  }
+
   HandleSwapchainState(packet);
+
+  if (!swapchain_->IsInitialized()) {
+    return;
+  }
+
   PreDraw(packet);
+
+  if (!swapchain_->IsInitialized()) {
+    return;
+  }
+
   Draw(packet);
+  draw_count_.store(render_proxy_handler_->GetVisibleCount(),
+                    std::memory_order_relaxed);
 
   if (packet->can_present) {
     PostDraw();
@@ -71,7 +94,7 @@ void VulkanDriver::SetSize(platform::WindowSize width, platform::WindowSize heig
 platform::Window* VulkanDriver::GetWindow() { return window_.get(); }
 
 u32 VulkanDriver::GetDrawCount() const {
-  return render_proxy_handler_->GetVisibleCount();
+  return draw_count_.load(std::memory_order_relaxed);
 }
 
 void VulkanDriver::OnInitialize() {
@@ -137,7 +160,9 @@ void VulkanDriver::OnInitialize() {
   swapchain_ = std::make_unique<Swapchain>(swapchain_descr);
   swapchain_->Initialize();
 
-  InitializeHandlers();
+  if (swapchain_->IsInitialized()) {
+    InitializeHandlers();
+  }
 
   camera::CameraManager::Get().SetProjectionFlags(camera::kProjectionFlagBitsInvertY |
                                           camera::kProjectionFlagBitsDepthZeroToOne);
@@ -147,6 +172,7 @@ void VulkanDriver::OnShutdown() {
   device_->WaitIdle();
 
   DestroyHandlers();
+  draw_count_.store(0, std::memory_order_relaxed);
   swapchain_->Destroy();
   context_->Destroy();
   device_->Destroy();
@@ -509,15 +535,12 @@ void VulkanDriver::DestroyInstance() {
 
 void VulkanDriver::ApplyWindowResize() {
   device_->WaitIdle();
-  swapchain_->HandlePreSwapchainReload();
-  context_->HandlePreSwapchainReload();
-
   if (!swapchain_->Reload()) {
     return;
   }
 
+  context_->HandlePreSwapchainReload();
   context_->HandlePostSwapchainReload();
-  swapchain_->HandlePostSwapchainReload();
   const auto& extent{swapchain_->GetExtent()};
   view_handler_->SetSize(extent.width,
                          extent.height);

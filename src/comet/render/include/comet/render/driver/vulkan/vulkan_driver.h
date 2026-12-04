@@ -6,6 +6,8 @@
 #define COMET_RENDER_DRIVER_VULKAN_VULKAN_DRIVER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <atomic>
+
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -108,6 +110,7 @@ class VulkanDriver : public Driver {
   u8 vulkan_patch_version_{0};
   u8 vulkan_variant_version_{0};
   u8 max_frames_in_flight_{2};
+  std::atomic<u32> draw_count_{0};
 
   memory::UniquePtr<platform::VulkanGlfwWindow> window_{nullptr};
   memory::UniquePtr<Swapchain> swapchain_{nullptr};

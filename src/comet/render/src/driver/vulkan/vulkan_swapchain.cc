@@ -10,6 +10,10 @@
 #include "comet/render/driver/vulkan/vulkan_swapchain.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cstdio>
+#include <cstdlib>
+#include <utility>
+
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/runtime/profiler/profiler.h"
@@ -22,6 +26,18 @@
 namespace comet {
 namespace render {
 namespace vk {
+namespace {
+void RequireWsiSuccess(VkResult result, const char* operation) {
+  if (result != VK_SUCCESS) {
+    // These are runtime failures, not debug-only invariants. Do not continue
+    // with invalid Vulkan handles or uninitialized query results in Release.
+    std::fprintf(stderr, "Vulkan WSI: %s failed (VkResult %d)\n", operation,
+                 static_cast<int>(result));
+    std::abort();
+  }
+}
+}  // namespace
+
 void QuerySwapchainSupportDetails(VkPhysicalDevice physical_device_handle,
                                   VkSurfaceKHR surface_handle,
                                   SwapchainSupportDetails& details) {
@@ -32,49 +48,40 @@ void QuerySwapchainSupportDetails(VkPhysicalDevice physical_device_handle,
                "vulkan_swapchain::QuerySwapchainSupportDetails",
                "surface handle is invalid");
 
-  COMET_CHECK_VK(
-      vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
-          physical_device_handle, surface_handle, &details.capabilities),
-      "vulkan_swapchain::QuerySwapchainSupportDetails",
-      "surface capabilities query failed");
+  RequireWsiSuccess(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+                        physical_device_handle, surface_handle,
+                        &details.capabilities),
+                    "surface capabilities query");
 
-  u32 format_count;
-
-  COMET_CHECK_VK(vkGetPhysicalDeviceSurfaceFormatsKHR(
-                     physical_device_handle, surface_handle, &format_count,
-                     VK_NULL_HANDLE),
-                 "vulkan_swapchain::QuerySwapchainSupportDetails",
-                 "surface format count query failed");
+  u32 format_count{0};
+  RequireWsiSuccess(vkGetPhysicalDeviceSurfaceFormatsKHR(
+                        physical_device_handle, surface_handle, &format_count,
+                        nullptr),
+                    "surface format count query");
+  details.formats.Resize(format_count);
 
   if (format_count != 0) {
+    RequireWsiSuccess(vkGetPhysicalDeviceSurfaceFormatsKHR(
+                          physical_device_handle, surface_handle, &format_count,
+                          details.formats.GetData()),
+                      "surface format query");
     details.formats.Resize(format_count);
-
-    COMET_CHECK_VK(vkGetPhysicalDeviceSurfaceFormatsKHR(
-                       physical_device_handle, surface_handle, &format_count,
-                       details.formats.GetData()),
-                   "vulkan_swapchain::QuerySwapchainSupportDetails",
-                   "surface format query failed");
   }
 
-  u32 present_mode_count;
-
-  COMET_CHECK_VK(vkGetPhysicalDeviceSurfacePresentModesKHR(
-                     physical_device_handle, surface_handle,
-                     &present_mode_count, VK_NULL_HANDLE),
-                 "vulkan_swapchain::QuerySwapchainSupportDetails",
-                 "present mode count query failed");
-
-  COMET_ASSERT(present_mode_count > 0,
-               "vulkan_swapchain::QuerySwapchainSupportDetails",
-               "present mode count is zero");
-
+  u32 present_mode_count{0};
+  RequireWsiSuccess(vkGetPhysicalDeviceSurfacePresentModesKHR(
+                        physical_device_handle, surface_handle,
+                        &present_mode_count, nullptr),
+                    "surface present mode count query");
   details.present_modes.Resize(present_mode_count);
 
-  COMET_CHECK_VK(vkGetPhysicalDeviceSurfacePresentModesKHR(
-                     physical_device_handle, surface_handle,
-                     &present_mode_count, details.present_modes.GetData()),
-                 "vulkan_swapchain::QuerySwapchainSupportDetails",
-                 "present mode query failed");
+  if (present_mode_count != 0) {
+    RequireWsiSuccess(vkGetPhysicalDeviceSurfacePresentModesKHR(
+                          physical_device_handle, surface_handle,
+                          &present_mode_count, details.present_modes.GetData()),
+                      "surface present mode query");
+    details.present_modes.Resize(present_mode_count);
+  }
 }
 
 VkSurfaceFormatKHR ChooseSwapSurfaceFormat(
@@ -175,6 +182,11 @@ void Swapchain::Initialize() {
     return;
   }
 
+  if (details.formats.IsEmpty() || details.present_modes.IsEmpty()) {
+    RequireWsiSuccess(VK_ERROR_INITIALIZATION_FAILED,
+                      "finding a supported surface format and present mode");
+  }
+
   const auto surface_format{ChooseSwapSurfaceFormat(details.formats)};
   const auto present_mode{ChooseSwapPresentMode(
       details.present_modes, is_vsync_, is_triple_buffering_)};
@@ -199,32 +211,49 @@ void Swapchain::Initialize() {
 
   create_info.oldSwapchain = old_handle_;
 
-  COMET_CHECK_VK(
-      vkCreateSwapchainKHR(device, &create_info,
-                           MemoryCallbacks::Get().GetAllocCallbacksHandle(),
-                           &handle_),
-      "Swapchain::Initialize", "swapchain creation failed");
+  const auto result{vkCreateSwapchainKHR(
+      device, &create_info, MemoryCallbacks::Get().GetAllocCallbacksHandle(),
+      &handle_)};
 
+  // Passing oldSwapchain retires it even if the new swapchain was not created.
   if (old_handle_ != VK_NULL_HANDLE) {
     vkDestroySwapchainKHR(device, old_handle_,
                           MemoryCallbacks::Get().GetAllocCallbacksHandle());
     old_handle_ = VK_NULL_HANDLE;
   }
 
-  COMET_CHECK_VK(
-      vkGetSwapchainImagesKHR(device, handle_, &image_count, VK_NULL_HANDLE),
-      "Swapchain::Initialize", "swapchain image count query failed");
+  if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+    handle_ = VK_NULL_HANDLE;
+    is_reload_needed_ = true;
+    return;
+  }
 
-  COMET_ASSERT(image_count > 0, "Swapchain::Initialize",
-               "swapchain image count is zero");
+  RequireWsiSuccess(result, "swapchain creation");
 
-  images_.Reserve(image_count);
+  if (handle_ == VK_NULL_HANDLE) {
+    RequireWsiSuccess(VK_ERROR_INITIALIZATION_FAILED,
+                      "obtaining a usable swapchain handle");
+  }
+
+  RequireWsiSuccess(vkGetSwapchainImagesKHR(device, handle_, &image_count, nullptr),
+                    "swapchain image count query");
+
+  if (image_count == 0) {
+    RequireWsiSuccess(VK_ERROR_INITIALIZATION_FAILED, "finding swapchain images");
+  }
+
   frame::FrameArray<VkImage> image_handles{};
   image_handles.Resize(image_count);
+  RequireWsiSuccess(vkGetSwapchainImagesKHR(device, handle_, &image_count,
+                                           image_handles.GetData()),
+                    "swapchain image query");
 
-  COMET_CHECK_VK(vkGetSwapchainImagesKHR(device, handle_, &image_count,
-                                         image_handles.GetData()),
-                 "Swapchain::Initialize", "swapchain image query failed");
+  if (image_count == 0) {
+    RequireWsiSuccess(VK_ERROR_INITIALIZATION_FAILED, "obtaining swapchain images");
+  }
+
+  image_handles.Resize(image_count);
+  images_.Reserve(image_count);
 
   for (const auto image_handle : image_handles) {
     Image image{};
@@ -238,18 +267,13 @@ void Swapchain::Initialize() {
   InitializeImageViews();
   InitializeRenderSemaphores();
 
-  if (!is_reload_needed_) {
-    InitializeColorResources();
-    InitializeDepthResources();
-  }
-
+  InitializeColorResources();
+  InitializeDepthResources();
+  is_reload_needed_ = false;
   is_initialized_ = true;
 }
 
 void Swapchain::Destroy() {
-  COMET_ASSERT(is_initialized_, "Swapchain::Destroy",
-               "swapchain is not initialized");
-
   context_->UnbindImageData();
   DestroyRenderSemaphores();
   DestroyImageViews();
@@ -280,29 +304,25 @@ void Swapchain::Destroy() {
 }
 
 bool Swapchain::Reload() {
-  // Copy data needed the first time.
-  if (!is_reload_needed_) {
-    is_initialized_ = false;
-    old_handle_ = handle_;
-    DestroyImageViews();
-    DestroyRenderSemaphores();
-  }
-
-  // Reload has been requested, but no draw area is available at this moment.
-  if (!is_reload_needed_ && !IsPresentationAvailable()) {
+  // Retain a live swapchain while minimized so no resources are torn down
+  // until a replacement is possible.
+  if (window_->IsFlat()) {
     is_reload_needed_ = true;
     return false;
   }
 
-  Initialize();
-
-  if (!is_initialized_) {
-    return false;
+  if (is_initialized_) {
+    is_initialized_ = false;
+    old_handle_ = std::exchange(handle_, VkSwapchainKHR{});
+    context_->UnbindImageData();
+    DestroyRenderSemaphores();
+    DestroyImageViews();
+    DestroyDepthResources();
+    DestroyColorResources();
   }
 
-  old_handle_ = VK_NULL_HANDLE;
-  is_reload_needed_ = false;
-  return true;
+  Initialize();
+  return is_initialized_;
 }
 
 VkResult Swapchain::AcquireNextImage(VkSemaphore semaphore_handle) {
@@ -350,16 +370,6 @@ VkResult Swapchain::QueuePresent() {
   present_info.pResults = VK_NULL_HANDLE;
 
   return vkQueuePresentKHR(present_queue_handle, &present_info);
-}
-
-void Swapchain::HandlePreSwapchainReload() {
-  DestroyDepthResources();
-  DestroyColorResources();
-}
-
-void Swapchain::HandlePostSwapchainReload() {
-  InitializeDepthResources();
-  InitializeColorResources();
 }
 
 bool Swapchain::IsPresentationAvailable() const noexcept {
