@@ -8,7 +8,6 @@
 #include "comet/core/essentials.h"
 #include "comet/core/string/tstring.h"
 #include "comet/data/resource/resource_id.h"
-#include "comet/data/resource/runtime/loaded_resource_handle.h"
 
 namespace comet {
 namespace animation {

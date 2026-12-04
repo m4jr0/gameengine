@@ -10,6 +10,7 @@
 #include "comet/data/animation/utils/animation_clip_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/compression/compression.h"
 #include "comet/core/math/math_compression.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/math/quaternion.h"
@@ -32,14 +33,14 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   compressed_pose.translation_z = static_cast<u16>(translation_z);
 
   compressed_pose.rotation_x = static_cast<u16>(
-      math::CompressF32Rl(pose.rotation.x, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(pose.rotation.x, -1.0f, 1.0f, kCompressionBitCount));
   compressed_pose.rotation_y = static_cast<u16>(
-      math::CompressF32Rl(pose.rotation.y, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(pose.rotation.y, -1.0f, 1.0f, kCompressionBitCount));
   compressed_pose.rotation_z = static_cast<u16>(
-      math::CompressF32Rl(pose.rotation.z, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(pose.rotation.z, -1.0f, 1.0f, kCompressionBitCount));
 
   compressed_pose.scale =
-      static_cast<u16>(math::CompressF32Rl(pose.scale, kCompressionBitCount));
+      static_cast<u16>(CompressF32Rl(pose.scale, kCompressionBitCount));
 
   return compressed_pose;
 }
@@ -65,7 +66,7 @@ JointPose DecompressJointPose(const CompressedJointPose& compressed_pose) {
   math::Normalize(pose.rotation);
 
   pose.scale =
-      math::DecompressF32Rl(compressed_pose.scale, kCompressionBitCount);
+      DecompressF32Rl(compressed_pose.scale, kCompressionBitCount);
 
   return pose;
 }

@@ -13,6 +13,7 @@
 
 #include "comet/core.h"
 #include "comet/data.h"
+#include "comet/data/geometry/tangent.h"
 #include "exporter/model/model_export.h"
 
 namespace comet {
@@ -66,10 +67,10 @@ void PopulateVertex(const aiMesh* raw_mesh, usize index, TVertex& vertex) {
                                     raw_mesh->mBitangents[index].z}};
 
     vertex.tangent =
-        render::GenerateTangentWithSign(normal, tangent, &bitangent);
+        geometry::GenerateTangentWithSign(normal, tangent, &bitangent);
   } else {
     vertex.tangent =
-        render::GenerateTangentWithSign(normal, math::Vec3{.0f}, nullptr);
+        geometry::GenerateTangentWithSign(normal, math::Vec3{.0f}, nullptr);
   }
 
   if (raw_mesh->mTextureCoords[0] != nullptr) {

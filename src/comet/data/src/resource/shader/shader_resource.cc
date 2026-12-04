@@ -14,6 +14,7 @@
 #include "comet/core/id/string_id.h"
 #include "comet/core/id/string_id_allocator.h"
 #include "comet/core/memory/memory_utils.h"
+#include "comet/data/render/utils/shader_utils.h"
 
 namespace comet {
 namespace resource {

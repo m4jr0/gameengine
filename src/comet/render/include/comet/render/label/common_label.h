@@ -6,11 +6,11 @@
 #define COMET_RENDER_LABEL_COMMON_LABEL_H_
 
 #include "comet/core/essentials.h"
+#include "comet/data/render/driver.h"
 #include "comet/render/common.h"
 
 namespace comet {
 namespace render {
-const schar* GetDriverTypeLabel(DriverType type);
 const schar* GetAntiAliasingTypeLabel(AntiAliasingType type);
 }  // namespace render
 }  // namespace comet

@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/data.h"
+#include "comet/data/render/driver.h"
 #include "exporter/shader/utils/shader_module_export_utils.h"
 
 namespace comet {

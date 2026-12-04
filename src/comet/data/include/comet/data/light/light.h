@@ -41,12 +41,6 @@ struct LightProperties {
   f32 outer_angle{.0f};
 };
 
-struct LightDescr {
-  LightProperties props{};
-  LightShadow shadow{};
-  entity::EntityId entity_id{entity::kInvalidEntityId};
-};
-
 struct ShadowSettings {
   u32 resolution{2048};
   f32 max_distance{30.0f};

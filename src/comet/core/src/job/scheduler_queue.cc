@@ -12,6 +12,7 @@
 
 #include <utility>
 
+#include "comet/core/fiber/fiber_context.h"
 #include "comet/core/fiber/fiber_utils.h"
 #include "comet/core/job/job_label.h"
 #include "comet/core/type_trait.h"

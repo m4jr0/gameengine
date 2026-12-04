@@ -142,11 +142,13 @@ message(STATUS
 project("comet_game_engine"
   VERSION 0.1.0
   DESCRIPTION "Simple video game engine"
-  LANGUAGES CXX C ASM
+  LANGUAGES CXX C
 )
 
 if(WIN32)
   enable_language(ASM_MASM)
+else()
+  enable_language(ASM)
 endif()
 
 message(STATUS "${MESSAGE_PREFIX}Build type: ${CMAKE_BUILD_TYPE}")

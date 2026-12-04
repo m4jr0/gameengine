@@ -97,13 +97,6 @@ ResourceFile PackAnimationClipResource(
   constexpr auto kFrameCountSize{sizeof(animation::FrameIndex)};
   constexpr auto kSampleCountSize{sizeof(usize)};
   constexpr auto kJointPoseCountSize{sizeof(usize)};
-  constexpr auto kJointPoseRotationXSize{sizeof(u16)};
-  constexpr auto kJointPoseRotationYSize{sizeof(u16)};
-  constexpr auto kJointPoseRotationZSize{sizeof(u16)};
-  constexpr auto kJointPoseTranslationXSize{sizeof(u16)};
-  constexpr auto kJointPoseTranslationYSize{sizeof(u16)};
-  constexpr auto kJointPoseTranslationZSize{sizeof(u16)};
-  constexpr auto kJointPoseScaleSize{sizeof(u16)};
   constexpr auto kIsLoopSize{sizeof(bool)};
 
   const auto& clip{resource.clip};

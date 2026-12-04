@@ -18,7 +18,7 @@
 namespace comet {
 namespace job {
 namespace {
-void ValidateSchedulerConfig(const SchedulerConfig& config) {
+void ValidateSchedulerConfig([[maybe_unused]] const SchedulerConfig& config) {
   COMET_ASSERT(config.allocators.job_queue_allocator != nullptr,
                "job::ValidateSchedulerConfig", "job queue allocator is null");
   COMET_ASSERT(config.allocators.worker_allocator != nullptr,

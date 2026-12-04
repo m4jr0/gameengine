@@ -32,9 +32,11 @@ jobs:
       COMET_CONFIGURATION: ${{ matrix.configuration }}
       # Includes the upstream kubazip 0.3.15#1 port. The manifest baseline stays pinned.
       VCPKG_PORTS_REVISION: 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
+      # Make the fixed port revision available in the shallow Windows/Linux checkouts.
+      VCPKG_CATCH2_PORT_REVISION: e5c783276d5f9a8d7da1eb7affc9549bdecac5a9
       VCPKG_MAX_CONCURRENCY: 3
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Bootstrap vcpkg
@@ -42,7 +44,7 @@ jobs:
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           git init .vcpkg
           git -C .vcpkg remote add origin https://github.com/microsoft/vcpkg.git
-          git -C .vcpkg fetch --depth=1 origin $env:VCPKG_PORTS_REVISION $baseline
+          git -C .vcpkg fetch --depth=1 origin $env:VCPKG_PORTS_REVISION $env:VCPKG_CATCH2_PORT_REVISION $baseline
           git -C .vcpkg checkout --detach $env:VCPKG_PORTS_REVISION
           if ($IsWindows) {
             & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
@@ -52,7 +54,7 @@ jobs:
       - name: Configure
         run: |
           $toolchain = Join-Path $PWD '.vcpkg/scripts/buildsystems/vcpkg.cmake'
-          cmake --preset $env:COMET_PRESET "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -DCOMET_BUILD_FOUNDATION_ONLY=ON -DCOMET_BUILD_TESTS=ON
+          cmake --preset $env:COMET_PRESET "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -U VCPKG_ROOT -U IS_VCPKG_CLONE -DCOMET_BUILD_FOUNDATION_ONLY=ON -DCOMET_BUILD_TESTS=ON
       - name: Build asset compiler and tests
         run: cmake --build --preset $env:COMET_PRESET --target comet_assetc comet_foundation_tests --parallel 3
       - name: Run foundation tests

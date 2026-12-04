@@ -21,12 +21,14 @@ AnimationClipId GenerateQualifiedAnimationClipId(CTStringView file_path,
                "animation_id::GenerateQualifiedAnimationClipId",
                "animation file path is empty");
 
-  auto hash{BeginHash()};
-  hash = ContinueHash(hash, file_path);
-  hash = ContinueHash(hash, "|", 1);
-  hash = ContinueHash(hash, animation_name);
-
-  return AnimationClipId{EndHash(hash)};
+  // The exporter and runtime must generate the same ID for the same clip.
+  const auto name_length{GetLength(animation_name)};
+  TString qualified_name{};
+  qualified_name.Reserve(file_path.GetLength() + 1 + name_length);
+  qualified_name.Append(file_path.GetCTStr(), file_path.GetLength());
+  qualified_name.Append(COMET_TCHAR("|"), 1);
+  qualified_name.Append(animation_name, name_length);
+  return GenerateAnimationClipId(CTStringView{qualified_name});
 }
 
 AnimationClipId GenerateAnimationClipId(const schar* qualified_name) {

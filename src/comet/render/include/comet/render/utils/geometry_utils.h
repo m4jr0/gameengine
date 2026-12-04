@@ -8,15 +8,14 @@
 #include "comet/core/essentials.h"
 #include "comet/core/container/array.h"
 #include "comet/data/geometry/mesh.h"
+#include "comet/data/geometry/tangent.h"
 #include "comet/core/math/bounding_volume.h"
 #include "comet/core/math/vector.h"
 #include "comet/render/frustum.h"
 
 namespace comet {
 namespace render {
-math::Vec4 GenerateTangentWithSign(const math::Vec3& raw_normal,
-                                   const math::Vec3& raw_tangent,
-                                   const math::Vec3* raw_bitangent = nullptr);
+using geometry::GenerateTangentWithSign;
 
 void GenerateGeometry(const math::Aabb& aabb,
                       Array<geometry::SkinnedVertex>& vertices,

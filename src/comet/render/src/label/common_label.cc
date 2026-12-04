@@ -14,23 +14,6 @@
 
 namespace comet {
 namespace render {
-const schar* GetDriverTypeLabel(DriverType type) {
-  switch (type) {
-    case DriverType::Unknown:
-      return "unknown";
-    case DriverType::Empty:
-      return "empty";
-    case DriverType::OpenGl:
-      return "opengl";
-    case DriverType::Vulkan:
-      return "vulkan";
-    case DriverType::Direct3d12:
-      return "direct3d12";
-    default:
-      return kUnknownLabel;
-  }
-}
-
 const schar* GetAntiAliasingTypeLabel(AntiAliasingType type) {
   switch (type) {
     case AntiAliasingType::None:

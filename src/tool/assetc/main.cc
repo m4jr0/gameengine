@@ -9,7 +9,9 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <string>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_processor.h"
@@ -35,6 +37,10 @@ void PrintUsage() {
   std::puts("  -r, --resources   Compiled resource directory (default: resources)");
 }
 
+std::filesystem::path ToNativePath(const schar* utf8) {
+  return std::filesystem::path{std::u8string{utf8, utf8 + std::strlen(utf8)}};
+}
+
 ArgumentResult ParseArguments(int argc, char** argv, Arguments& arguments) {
   command_line::Option options[]{
       {"help", false, false, nullptr, 'h'},
@@ -55,9 +61,9 @@ ArgumentResult ParseArguments(int argc, char** argv, Arguments& arguments) {
     return ArgumentResult::Help;
   }
   // Convert UTF-8 paths to native paths.
-  arguments.asset_path = std::filesystem::u8path(
+  arguments.asset_path = ToNativePath(
       options[2].is_present ? options[2].value : "assets");
-  arguments.resource_path = std::filesystem::u8path(
+  arguments.resource_path = ToNativePath(
       options[3].is_present ? options[3].value : "resources");
   arguments.force = options[1].is_present;
   return ArgumentResult::Success;
@@ -89,7 +95,6 @@ job::SchedulerConfig GenerateSchedulerConfig(memory::Allocator* allocator) {
 
 void InitializeServices(memory::Allocator* allocator,
                         job::SchedulerConfig& scheduler_config) {
-  COMET_INITIALIZE_ALLOCATION_TRACKING();
   thread::Thread::AttachMainThread();
   COMET_LOG_INITIALIZE();
 
@@ -116,7 +121,6 @@ void ShutdownServices() {
 
   COMET_LOG_DESTROY();
   thread::Thread::DetachMainThread();
-  COMET_DESTROY_ALLOCATION_TRACKING();
 }
 
 void ProcessAssets(const Arguments& arguments, memory::Allocator* allocator) {

@@ -10,7 +10,7 @@
 #include "comet/core/math/plane.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "math_scalar.h"
+#include "comet/core/math/math_scalar.h"
 
 namespace comet {
 namespace math {

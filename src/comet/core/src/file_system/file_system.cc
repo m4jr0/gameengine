@@ -62,7 +62,7 @@ tchar* AllocateTmpPath(usize len) {
   return GetScratchAllocator().AllocateMany<tchar>(len + 1);
 }
 
-const tchar* internal::GetTmpCopyWithNormalizedSlashes(CTStringView str) {
+const tchar* GetTmpCopyWithNormalizedSlashes(CTStringView str) {
 #ifdef COMET_WINDOWS
   auto* tmp{AllocateTmpPath(str.GetLength())};
 

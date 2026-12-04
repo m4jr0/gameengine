@@ -10,6 +10,7 @@
 #include "comet/core/job/scheduler_pools.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/fiber/fiber_context.h"
 #include "comet/core/fiber/fiber_utils.h"
 
 namespace comet {
