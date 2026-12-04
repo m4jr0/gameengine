@@ -20,10 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, compiler: GCC, configuration: Debug, preset: linux-debug}
-          - {runner: ubuntu-24.04, compiler: GCC, configuration: Release, preset: linux-release}
-          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Debug, preset: windows-debug}
-          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Release, preset: windows-release}
+          - {runner: ubuntu-24.04, compiler: GCC, configuration: Debug, preset: ci-linux-debug}
+          - {runner: ubuntu-24.04, compiler: GCC, configuration: Release, preset: ci-linux-release}
+          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Debug, preset: ci-windows-debug}
+          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Release, preset: ci-windows-release}
     defaults:
       run:
         shell: pwsh
@@ -52,10 +52,8 @@ jobs:
             & ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
           }
       - name: Configure
-        run: |
-          $toolchain = Join-Path $PWD '.vcpkg/scripts/buildsystems/vcpkg.cmake'
-          cmake --preset $env:COMET_PRESET "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -U VCPKG_ROOT -U IS_VCPKG_CLONE -DCOMET_BUILD_FOUNDATION_ONLY=ON -DCOMET_BUILD_TESTS=ON
+        run: cmake --preset $env:COMET_PRESET
       - name: Build asset compiler and tests
-        run: cmake --build --preset $env:COMET_PRESET --target comet_assetc comet_foundation_tests --parallel 3
+        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --target comet_assetc comet_foundation_tests --parallel 3
       - name: Run foundation tests
         run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error
