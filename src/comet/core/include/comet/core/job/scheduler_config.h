@@ -54,6 +54,18 @@ struct SchedulerConfig {
 
   bool is_main_thread_worker_disabled{false};
 };
+namespace internal {
+constexpr usize ResolveFiberWorkerCount(usize thread_budget, usize io_workers,
+                                        usize requested, bool main_disabled) {
+  // Worker zero is reserved for the main thread; when it only pumps the
+  // main-thread queue, at least one other worker must run fiber jobs.
+  const usize minimum{main_disabled ? 2u : 1u};
+  if (requested == 0) {
+    requested = thread_budget > io_workers ? thread_budget - io_workers : 0;
+  }
+  return requested < minimum ? minimum : requested;
+}
+}  // namespace internal
 }  // namespace job
 }  // namespace comet
 

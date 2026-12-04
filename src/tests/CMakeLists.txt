@@ -9,6 +9,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/dummies/dummy_object.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/dummies/dummy_object.h"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/tests_main_foundation.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/job/tests_scheduler_config.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_command_line.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_c_string_format.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_array.cc"

@@ -53,14 +53,14 @@ void Yield() { std::this_thread::yield(); }
 
 usize GetMaxConcurrentThreadCount() {
   const auto max_thread_count{std::thread::hardware_concurrency()};
-  COMET_CASSERT(max_thread_count > internal::kReservedThreadCount,
-                "no thread available");
-  return max_thread_count - internal::kReservedThreadCount;
+  const auto reserved{internal::kReservedThreadCount};
+  return max_thread_count > reserved ? max_thread_count - reserved : 0;
 }
 
 usize GetConcurrentThreadCountLeft() {
-  return GetMaxConcurrentThreadCount() -
-         internal::active_thread_count.load(std::memory_order_acquire);
+  const auto budget{GetMaxConcurrentThreadCount()};
+  const auto active{internal::active_thread_count.load(std::memory_order_acquire)};
+  return budget > active ? budget - active : 0;
 }
 
 usize GetCurrentThreadCount() {

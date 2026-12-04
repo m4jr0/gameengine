@@ -149,26 +149,12 @@ void Scheduler::Initialize() {
 
   is_shutdown_required_.store(false, std::memory_order_release);
 
-  const auto concurrent_thread_count{thread::GetConcurrentThreadCountLeft()};
-  fiber_worker_count_ = config_->forced_fiber_worker_count;
-  io_worker_count_ = config_->forced_io_worker_count;
-
-  if (io_worker_count_ == 0) {
-    io_worker_count_ = config_->default_io_worker_count;
-  }
-
-  if (fiber_worker_count_ == 0) {
-    const auto thread_count{concurrent_thread_count};
-
-    if (thread_count > io_worker_count_) {
-      fiber_worker_count_ = thread_count - io_worker_count_;
-    } else {
-      COMET_LOG_WARNING(LoggerType::Core, "Scheduler::Initialize",
-                        "io worker count is too high for current architecture",
-                        "io_worker_count", io_worker_count_);
-      fiber_worker_count_ = thread_count;
-    }
-  }
+  io_worker_count_ = config_->forced_io_worker_count != 0
+                         ? config_->forced_io_worker_count
+                         : config_->default_io_worker_count;
+  fiber_worker_count_ = internal::ResolveFiberWorkerCount(
+      thread::GetConcurrentThreadCountLeft(), io_worker_count_,
+      config_->forced_fiber_worker_count, config_->is_main_thread_worker_disabled);
 
   COMET_LOG_INFO(LoggerType::Core, "Scheduler::Initialize",
                  "worker counts resolved", "fiber_worker_count",
