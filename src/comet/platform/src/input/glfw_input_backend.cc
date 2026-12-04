@@ -20,33 +20,33 @@ void GlfwInputBackend::AttachWindow(GLFWwindow* window) {
 
 #ifdef COMET_IMGUI
   glfwSetScrollCallback(window_, [](GLFWwindow* handle, f64 x, f64 y) {
-    if (is_imgui_enabled_) {
+    if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_ScrollCallback(handle, x, y);
     }
   });
 
   glfwSetCursorPosCallback(window_, [](GLFWwindow* handle, f64 x, f64 y) {
-    if (is_imgui_enabled_) {
+    if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_CursorPosCallback(handle, x, y);
     }
   });
 
   glfwSetKeyCallback(window_, [](GLFWwindow* handle, s32 key, s32 scan_code,
                                  s32 action, s32 mods) {
-    if (is_imgui_enabled_) {
+    if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_KeyCallback(handle, key, scan_code, action, mods);
     }
   });
 
   glfwSetMouseButtonCallback(
       window_, [](GLFWwindow* handle, s32 button, s32 action, s32 mods) {
-        if (is_imgui_enabled_) {
+        if (is_imgui_ready_.load(std::memory_order_acquire)) {
           ImGui_ImplGlfw_MouseButtonCallback(handle, button, action, mods);
         }
       });
 
   glfwSetCharCallback(window_, [](GLFWwindow* handle, u32 code_point) {
-    if (is_imgui_enabled_) {
+    if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_CharCallback(handle, code_point);
     }
   });
@@ -109,7 +109,10 @@ void GlfwInputBackend::ApplyUserUpdate(const InputUserUpdate& update) {
 }
 
 #ifdef COMET_IMGUI
-void GlfwInputBackend::EnableImGui() { is_imgui_enabled_ = true; }
+void GlfwInputBackend::SetImGuiReady(bool is_ready) {
+  // Vulkan can defer renderer setup when the window has no drawable extent.
+  is_imgui_ready_.store(is_ready, std::memory_order_release);
+}
 #endif  // COMET_IMGUI
 }  // namespace input
 }  // namespace comet

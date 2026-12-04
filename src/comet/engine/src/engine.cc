@@ -433,12 +433,6 @@ void Engine::InitializeInput() {
   auto& renderer{render::RenderManager::Get()};
   glfw_input_backend_.AttachWindow(renderer.GetWindowHandle());
 
-#ifdef COMET_IMGUI
-  if (renderer.GetDriverType() != render::DriverType::Empty) {
-    input::GlfwInputBackend::EnableImGui();
-  }
-#endif  // COMET_IMGUI
-
   auto& input_manager{input::InputManager::Get()};
   input_manager.AttachBackend(&glfw_input_backend_);
   input_manager.Initialize();

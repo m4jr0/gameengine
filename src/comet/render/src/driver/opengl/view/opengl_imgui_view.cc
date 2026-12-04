@@ -17,6 +17,7 @@
 #include "imgui_impl_opengl3.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/platform/input/glfw_input_backend.h"
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/render/debug_ui_registry.h"
 
@@ -59,9 +60,11 @@ void ImGuiView::OnInitialize() {
   ImGui_ImplGlfw_InitForOpenGL(window_->GetHandle(), false);
   ImGui_ImplOpenGL3_Init();
   ImGui::StyleColorsDark();
+  input::GlfwInputBackend::SetImGuiReady(true);
 }
 
 void ImGuiView::OnDestroy() {
+  input::GlfwInputBackend::SetImGuiReady(false);
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();

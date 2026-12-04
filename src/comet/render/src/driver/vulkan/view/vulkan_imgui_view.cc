@@ -20,6 +20,7 @@
 #include "comet/core/container/c_array.h"
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/core/memory/memory_utils.h"
+#include "comet/platform/input/glfw_input_backend.h"
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/render/debug_ui_registry.h"
 #include "comet/render/driver/vulkan/utils/vulkan_view_utils.h"
@@ -186,9 +187,11 @@ void ImGuiView::OnInitialize() {
 
   ImGui_ImplVulkan_Init(&imgui_info);
   ImGui::StyleColorsDark();
+  input::GlfwInputBackend::SetImGuiReady(true);
 }
 
 void ImGuiView::OnDestroy() {
+  input::GlfwInputBackend::SetImGuiReady(false);
   ImGui_ImplGlfw_Shutdown();
   ImGui_ImplVulkan_Shutdown();
 
