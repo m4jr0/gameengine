@@ -31,6 +31,9 @@
       "name": "shaderc"
     }
   ],
+  "overrides": [
+    { "name": "kubazip", "version": "0.3.15#1" }
+  ],
   "features": {
     "engine": {
       "description": "Full Comet engine graphics and window backends",

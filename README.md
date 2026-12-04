@@ -19,9 +19,9 @@ The project can be built on both Windows and Linux (it's been developed on/teste
 
 To handle its dependencies, **[Vcpkg](https://github.com/microsoft/vcpkg)** is used.
 
-### With Visual Studio 2022
+### With Visual Studio 2026
 
-First, install the **C++ CMake tools for Windows** component via the **Visual Studio Installer**. Then, open the cloned project directly from **Visual Studio 2022**.
+First, install the **C++ CMake tools for Windows** component via the **Visual Studio Installer**. Then, open the cloned project directly from **Visual Studio 2026**. The Windows CMake presets require CMake 4.2 or newer.
 
 ### With Visual Studio Code
 
