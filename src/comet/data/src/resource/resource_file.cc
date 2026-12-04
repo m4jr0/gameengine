@@ -222,10 +222,8 @@ bool ReadResourceFile(CTStringView path, ResourceFile& file) {
                file.packed_data_size);
 
   if (!in_file.good()) {
-    COMET_LOG_ERROR(LoggerType::Resource ", " resource::ReadResourceFile
-                    ",
-                    "failed to read resource file payload",
-                    "path", path);
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFile",
+                    "failed to read resource file payload", "path", path);
     CloseFile(in_file);
     return false;
   }

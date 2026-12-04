@@ -17,6 +17,7 @@
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/container/iterator.h"
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace internal {
