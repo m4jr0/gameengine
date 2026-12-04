@@ -6,6 +6,7 @@
 #define COMET_CORE_CORE_DEFINE_H_
 
 #include "comet/build/build_define.h"
+#include "comet/core/os.h"
 
 // Preprocessor utilities.
 #define COMET_COMMA ,

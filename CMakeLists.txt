@@ -333,11 +333,6 @@ function(comet_configure_target target_name)
       COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
   )
 
-  target_precompile_headers(${target_name}
-    PRIVATE
-      "${PROJECT_SOURCE_DIR}/src/comet_pch.h"
-  )
-
   if(MSVC AND COMET_IS_BUILD_PERFORMANCE_SUMMARY)
     target_compile_options(${target_name}
       PRIVATE

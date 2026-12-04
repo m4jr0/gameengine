@@ -61,5 +61,5 @@ vcpkg/
 .vcpkg/
 
 # Others
-build/
+/build/
 dependencies/
