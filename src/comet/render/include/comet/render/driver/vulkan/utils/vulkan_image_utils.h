@@ -17,7 +17,7 @@
 #include "comet/render/driver/vulkan/vulkan_device.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 void GenerateImage(Image& image, const Device& device, u32 width, u32 height,
                    u32 mip_levels, u32 array_layers,
@@ -56,7 +56,7 @@ void GenerateMipmaps(VkCommandBuffer command_buffer_handle,
                      VkImage image_handle, VkFormat format, u32 width,
                      u32 height, u32 mip_levels, u32 layer_count = 1);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_IMAGE_UTILS_H_

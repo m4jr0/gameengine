@@ -27,16 +27,16 @@ class PhysicsManager : public Manager {
 
   void Update(frame::FramePacket* packet);
 
-  TransformRootComponent GenerateTransformRootComponent() const;
-  TransformComponent GenerateTransformComponent(
+  transform::TransformRootComponent GenerateTransformRootComponent() const;
+  transform::TransformComponent GenerateTransformComponent(
       entity::EntityId root_entity_id,
       entity::EntityId parent_entity_id = entity::kInvalidEntityId,
       math::Mat4 local = math::Mat4{1.0f},
       math::Mat4 global = math::Mat4{1.0f}) const;
 
   void DestroyTransformRootComponent(
-      TransformRootComponent* transform_root_cmp) const;
-  void DestroyTransformComponent(TransformComponent* transform_cmp) const;
+      transform::TransformRootComponent* transform_root_cmp) const;
+  void DestroyTransformComponent(transform::TransformComponent* transform_cmp) const;
 
   u32 GetFrameRate() const noexcept;
   f64 GetFrameTime() const noexcept;
@@ -48,7 +48,7 @@ class PhysicsManager : public Manager {
   void UpdateEntityTransforms(frame::FramePacket* packet);
 
   void UpdateTree(frame::FramePacket* packet, entity::EntityId root_entity_id,
-                  const TransformComponent* root_transform_cmp) const;
+                  const transform::TransformComponent* root_transform_cmp) const;
 
   u32 counter_{0};
   u32 frame_rate_{0};

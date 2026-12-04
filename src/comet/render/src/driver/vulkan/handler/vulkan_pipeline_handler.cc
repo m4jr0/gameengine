@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/render/driver/vulkan/handler/vulkan_pipeline_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -259,6 +260,8 @@ PipelineBindType PipelineHandler::GetBindType(PipelineHandle handle) const {
 }
 
 void PipelineHandler::OnInitialize() {
+  pipeline_pool_.Initialize(&memory::GetDefaultAllocator());
+  layout_pool_.Initialize(&memory::GetDefaultAllocator());
   allocator_.Initialize();
 
   constexpr usize kDefaultCapacity(16);
@@ -285,8 +288,8 @@ void PipelineHandler::OnShutdown() {
   pipelines_.Release();
   layouts_.Release();
 
-  pipeline_pool_.Destroy();
-  layout_pool_.Destroy();
+  pipeline_pool_.Shutdown();
+  layout_pool_.Shutdown();
 
   bound_pipeline_.Invalidate();
 

@@ -9,6 +9,8 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/handle/handle_pool.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/container/array.h"
@@ -18,7 +20,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_pipeline.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 
 struct PipelineHandlerDescr : HandlerDescr {
@@ -85,7 +87,7 @@ class PipelineHandler : public Handler {
 };
 
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDER_VULKAN_PIPELINE_HANDLER_H_

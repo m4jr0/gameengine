@@ -9,7 +9,7 @@
 #include "comet/core/memory/memory.h"
 #include "comet/runtime/memory/memory_tag.h"
 #include "comet/engine/engine_client.h"
-#include "sandbox/camera_handler.h"
+#include "camera_handler.h"
 
 namespace comet {
 namespace sandbox {

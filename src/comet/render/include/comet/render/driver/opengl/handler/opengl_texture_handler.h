@@ -9,6 +9,7 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
@@ -64,9 +65,9 @@ class TextureHandler : public Handler {
 
   RuntimeTextureId next_runtime_texture_id_{0};
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator allocator_{sizeof(Texture), 256,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   SharedInstanceRegistry<TextureKey, TextureTag, Texture> textures_{};
 };

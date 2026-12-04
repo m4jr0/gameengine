@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/core/time/date.h"
 #include "comet/runtime/profiler/profiler_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,8 +42,8 @@ void ProfilerManager::StartFrame(frame::FrameCount frame_count) {
     record_context_.start_frame_count = frame_count;
   }
 
-  recording_frame_context_ = {&allocator_};
-  recording_frame_context_.start_time = GetTimestampNanoSeconds();
+  recording_frame_context_ = FrameProfilerContext{&allocator_};
+  recording_frame_context_.start_time = time::GetTimestampNanoSeconds();
   recording_frame_context_.frame_count = frame_count;
   is_frame_recording_ = true;
 }
@@ -76,7 +77,7 @@ ProfileToken ProfilerManager::StartProfiling(const schar* label) {
   }
 
   auto& thread_context{thread_contexts_.Get()};
-  const auto now{GetTimestampNanoSeconds()};
+  const auto now{time::GetTimestampNanoSeconds()};
   auto node{std::make_unique<ProfilerNode>(&allocator_, label, now)};
 
   if (thread_context.active_nodes.empty()) {
@@ -103,7 +104,7 @@ void ProfilerManager::StopProfiling(ProfileToken token) {
     return;
   }
 
-  const auto now{GetTimestampNanoSeconds()};
+  const auto now{time::GetTimestampNanoSeconds()};
   auto* node{thread_context.active_nodes.top()};
   node->end_time = now;
   node->elapsed_time_ms =
@@ -175,7 +176,7 @@ void ProfilerManager::RecordFrame() {
         thread_id, std::move(thread_contexts_.GetFromIndex(i)));
   }
 
-  recording_frame_context_.end_time = GetTimestampNanoSeconds();
+  recording_frame_context_.end_time = time::GetTimestampNanoSeconds();
   recording_frame_context_.elapsed_time_ms =
       static_cast<ProfilerElapsedTime>(recording_frame_context_.end_time -
                                        recording_frame_context_.start_time) /

@@ -13,13 +13,13 @@
 #ifdef COMET_DEBUG
 
 #include "comet/core/logger/logging.h"
-#include "comet/platform/window/window.h"
+#include "comet/platform/window/glfw/empty/empty_glfw_window.h"
 
 namespace comet {
 namespace render {
 namespace empty {
 EmptyDriver::EmptyDriver(const EmptyDriverDescr& descr) : Driver{descr} {
-  WindowDescr window_descr{};
+  platform::WindowDescr window_descr{};
   window_descr.width = descr.window_width;
   window_descr.height = descr.window_height;
   SetName(window_descr, descr.app_name, descr.app_name_len);

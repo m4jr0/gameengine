@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/resource/resource_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,7 +82,7 @@ void ResourceAllocator::OnInitialize() {
   small_allocator_ = memory::FiberFreeListAllocator{
       kSmallAllocatorAllocationUnitSize_,
       kSmallAllocatorCapacity_ / kSmallAllocatorAllocationUnitSize_,
-      kEngineMemoryTagResource};
+      memory::kEngineMemoryTagResource};
   small_allocator_.Initialize();
 
   COMET_ASSERT(small_allocator_.IsInitialized(),

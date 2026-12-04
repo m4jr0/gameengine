@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_CONF_CONF_MANAGER_H_
 #define COMET_RUNTIME_CONF_CONF_MANAGER_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/string/tstring.h"
@@ -83,7 +84,7 @@ class ConfManager : public Manager {
  private:
   static constexpr auto kConfigFileRelativePath_{
       COMET_CTSTRING_VIEW("./comet_config.cfg")};
-  memory::PlatformAllocator allocator_{kEngineMemoryTagConfig};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagConfig};
   ConfValues values_{};
 };
 }  // namespace conf

@@ -14,7 +14,7 @@
 #include "comet/render/render_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 enum class AttachmentType : u8 { Unknown = 0, Color, Depth, Stencil, Resolve };
 
@@ -81,7 +81,7 @@ struct RenderPass {
   Array<VulkanRenderTarget> render_targets{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_RENDER_PASS_H_

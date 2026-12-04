@@ -14,7 +14,7 @@
 #include "comet/data/resource/shader/shader_module_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct ShaderModule {
   resource::ShaderModuleResourceId id{};
@@ -25,7 +25,7 @@ struct ShaderModule {
   VkShaderStageFlagBits stage{VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_SHADER_MODULE_H_

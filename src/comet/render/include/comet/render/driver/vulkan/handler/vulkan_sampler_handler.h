@@ -5,6 +5,8 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_SAMPLER_HANDLER_H_
 #define COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_SAMPLER_HANDLER_H_
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/runtime/shared_instance_registry.h"
@@ -13,7 +15,7 @@
 #include "comet/render/render_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 using SamplerHandlerDescr = HandlerDescr;
 
@@ -50,7 +52,7 @@ class SamplerHandler : public Handler {
   SharedInstanceRegistry<SamplerKey, SamplerTag, Sampler> samplers_{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_SAMPLER_HANDLER_H_

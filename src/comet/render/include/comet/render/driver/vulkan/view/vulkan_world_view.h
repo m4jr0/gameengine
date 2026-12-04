@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_WORLD_VIEW_H_
 #define COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_WORLD_VIEW_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/render/driver/vulkan/handler/vulkan_camera_handler.h"
 #include "comet/render/driver/vulkan/handler/vulkan_lighting_handler.h"
@@ -14,13 +15,13 @@
 #include "comet/render/driver/vulkan/handler/vulkan_texture_handler.h"
 #include "comet/render/driver/vulkan/view/vulkan_view.h"
 #include "comet/render/render_handle.h"
-#include "comet/render/type/light.h"
+#include "comet/data/light/light.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct WorldViewDescr : ViewDescr {
-  const ShadowSettings* shadow_settings{nullptr};
+  const light::ShadowSettings* shadow_settings{nullptr};
   CameraHandler* camera_handler{nullptr};
   ShaderHandler* shader_handler{nullptr};
   const TextureHandler* texture_handler{nullptr};
@@ -51,9 +52,9 @@ class WorldView : public View {
   void UpdateWorldPassShaderData(const frame::FramePacket* packet);
   void DrawWorld(const ViewUpdate& update);
 
-  void SetViewportAndScissor(const ViewportRect& viewport) const;
+  void SetViewportAndScissor(const camera::ViewportRect& viewport) const;
 
-  const ShadowSettings* shadow_settings_{nullptr};
+  const light::ShadowSettings* shadow_settings_{nullptr};
 
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};
@@ -65,7 +66,7 @@ class WorldView : public View {
   ShaderHandle world_shader_{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_WORLD_VIEW_H_

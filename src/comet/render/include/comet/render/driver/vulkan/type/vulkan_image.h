@@ -13,7 +13,7 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct Image {
   VkImage handle{VK_NULL_HANDLE};
@@ -22,7 +22,7 @@ struct Image {
   VmaAllocator allocator_handle{VK_NULL_HANDLE};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_IMAGE_H_

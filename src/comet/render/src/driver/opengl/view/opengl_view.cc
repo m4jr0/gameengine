@@ -10,6 +10,8 @@
 #include "comet/render/driver/opengl/view/opengl_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 namespace comet {
 namespace render {
 namespace gl {
@@ -53,7 +55,7 @@ void View::Destroy() {
   clear_color_[2] = kColorBlackRgb[2];
   clear_color_[3] = 1.0f;
   pass_descr_ = {};
-  camera_flags_ = kCameraFlagBitsNone;
+  camera_flags_ = camera::kCameraFlagBitsNone;
   render_stage_ = ViewRenderStage::Unknown;
   is_initialized_ = false;
 }
@@ -75,11 +77,11 @@ void View::SetSize(RenderSize width, RenderSize height) {
   height_ = height;
 }
 
-CameraFlags View::GetCameraFlags() const noexcept { return camera_flags_; }
+camera::CameraFlags View::GetCameraFlags() const noexcept { return camera_flags_; }
 
-void View::SetCameraFlags(CameraFlags flags) noexcept { camera_flags_ = flags; }
+void View::SetCameraFlags(camera::CameraFlags flags) noexcept { camera_flags_ = flags; }
 
-bool View::SupportsCamera(CameraFlagBits bit) const noexcept {
+bool View::SupportsCamera(camera::CameraFlagBits bit) const noexcept {
   return (camera_flags_ & bit) != 0;
 }
 

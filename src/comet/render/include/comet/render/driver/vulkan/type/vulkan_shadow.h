@@ -11,21 +11,21 @@
 
 #include "comet/core/essentials.h"
 #include "comet/core/math/matrix.h"
-#include "comet/render/type/light.h"
+#include "comet/data/light/light.h"
 #include "comet/runtime/light/light_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 constexpr u32 kMaxShadowViewProjCount{6};
 constexpr u32 kMaxShadowCascades{4};
 constexpr u32 kMaxShadowLayerCount{128};
 
 struct ShadowResource {
-  LightHandle light_handle{};
+  light::LightHandle light_handle{};
   bool is_dirty{false};
 
-  ShadowType type{ShadowType::None};
+  light::ShadowType type{light::ShadowType::None};
 
   u32 resolution{0};
   f32 max_distance{.0f};
@@ -48,8 +48,8 @@ struct ShadowResource {
 };
 
 struct ShadowRenderJob {
-  LightHandle light_handle{};
-  ShadowType type{ShadowType::None};
+  light::LightHandle light_handle{};
+  light::ShadowType type{light::ShadowType::None};
 
   u32 view_proj_index{0};
   math::Mat4 view_proj{1.0f};
@@ -92,7 +92,7 @@ struct ShadowCullBatchRange {
 #endif  // COMET_DEBUG_RENDERING
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_SHADOW_H_

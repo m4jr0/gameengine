@@ -9,6 +9,8 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/container/array.h"
@@ -163,11 +165,11 @@ class ShaderHandler : public Handler {
 
   const MaterialHandler* GetMaterialHandler() const;
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator general_allocator_{
-      64, 256, kEngineMemoryTagRender};
+      64, 256, memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator shader_instance_allocator_{
-      sizeof(Shader), 1024, kEngineMemoryTagRender};
+      sizeof(Shader), 1024, memory::kEngineMemoryTagRender};
   SharedInstanceRegistry<ShaderKey, ShaderTag, Shader> shaders_{};
   mutable const Shader* bound_shader_{nullptr};
   mutable GlNativeVertexAttributeHandle bound_vertex_attribute_native_handle_{

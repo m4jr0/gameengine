@@ -7,9 +7,11 @@
 
 #include "comet/core/essentials.h"
 #include "comet/runtime/manager.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/container/array.h"
 #include "comet/core/handle/handle.h"
+#include "comet/core/handle/handle_pool.h"
 #include "comet/runtime/camera/camera_handle.h"
 #include "comet/core/math/matrix.h"
 #include "comet/core/math/quaternion.h"
@@ -139,7 +141,7 @@ class CameraManager : public Manager {
   CameraProjectionFlags projection_flags_{kProjectionFlagBitsDepthZeroToOne};
 
   memory::FiberFreeListAllocator allocator_{sizeof(CameraEntry), 16,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   HandlePool<CameraTag> camera_pool_{};
   Array<CameraEntry> cameras_{};

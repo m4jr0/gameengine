@@ -11,6 +11,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/fiber/fiber_primitive.h"
 #include "comet/runtime/continuation/continuation_phase.h"
 #include "comet/core/essentials.h"
@@ -101,7 +102,7 @@ class ContinuationManager : public Manager {
     return handle;
   }
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagContinuation};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagContinuation};
   mutable fiber::FiberMutex mutex_{};
   bool is_polling_[kContinuationPhaseCount_]{false};
   Continuations continuations_[kContinuationPhaseCount_]{};

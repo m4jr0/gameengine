@@ -14,7 +14,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_texture_map.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 VkShaderStageFlags ResolveStageFlags(ShaderStageFlags flags);
 
@@ -56,7 +56,7 @@ VkCompareOp GetVkCompareOp(CompareOp op);
 VkDescriptorType GetVkDescriptorType(ShaderBindingType type);
 VkShaderStageFlagBits GetVkStage(ShaderStage stage);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_SHADER_UTILS_H_

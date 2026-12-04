@@ -208,7 +208,7 @@ class LoadingTracker {
   mutable fiber::FiberMutex mtx_{};
   Map<ResourceIdLifeSpanPair, LoadingResourceState<T>*> loading_{};
   memory::FiberFreeListAllocator state_allocator_{
-      sizeof(LoadingResourceState<T>), 128, kEngineMemoryTagResource};
+      sizeof(LoadingResourceState<T>), 128, memory::kEngineMemoryTagResource};
   memory::Allocator* ptr_allocator_{nullptr};
 };
 

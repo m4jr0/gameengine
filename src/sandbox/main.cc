@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/engine/engine.h"
-#include "sandbox/sandbox.h"
+#include "sandbox.h"
 
 int main() {
   comet::sandbox::Sandbox sandbox{};

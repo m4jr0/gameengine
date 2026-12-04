@@ -72,7 +72,7 @@ class FiberFreeListAllocator : public StatefulAllocator {
   usize block_size_{0};
   usize initial_block_count_{0};
   usize free_block_count_{0};
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   mutable fiber::FiberMutex mutex_{};
   Block* head_{nullptr};
   Block* tail_{nullptr};

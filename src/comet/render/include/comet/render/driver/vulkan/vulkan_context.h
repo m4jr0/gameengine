@@ -134,7 +134,7 @@ class Context {
   u64 upload_timeline_value_{0};
   usize max_object_count_{0};
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagRender};
   Array<FrameData> frame_data_{};
 
   VkInstance instance_handle_{VK_NULL_HANDLE};

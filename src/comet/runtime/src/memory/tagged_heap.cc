@@ -3,10 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_core_pch.h"
+#include "comet_runtime_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/tagged_heap.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -65,7 +66,7 @@ void TaggedHeap::Initialize() {
       Bitset::GetWordCountFromBitCount(total_block_count_) *
               sizeof(Bitset::Word) * (kMaxTagCount_ + 1) +
           alignof(Bitset::Word),
-      kEngineMemoryTagTaggedHeap};
+      memory::kEngineMemoryTagTaggedHeap};
   bitset_allocator_.Initialize();
   global_block_map_ = Bitset::WithSize(&bitset_allocator_, total_block_count_);
 
@@ -73,7 +74,7 @@ void TaggedHeap::Initialize() {
     for (auto& entry : bucket) {
       entry.block_map =
           Bitset::WithSize(&bitset_allocator_, total_block_count_);
-      entry.tag = kEngineMemoryTagInvalid;
+      entry.tag = memory::kEngineMemoryTagInvalid;
     }
   }
 
@@ -89,7 +90,7 @@ void TaggedHeap::Destroy() {
   for (auto& bucket : tag_block_maps_) {
     for (auto& entry : bucket) {
       entry.block_map.Release();
-      entry.tag = kEngineMemoryTagInvalid;
+      entry.tag = memory::kEngineMemoryTagInvalid;
     }
   }
 
@@ -286,7 +287,7 @@ TaggedHeap::TagBlockMap* TaggedHeap::FindOrAddTag(MemoryTag tag) {
       return &entry;
     }
 
-    if (entry.tag == kEngineMemoryTagInvalid) {
+    if (entry.tag == memory::kEngineMemoryTagInvalid) {
       entry.tag = tag;
       return &entry;
     }

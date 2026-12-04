@@ -10,6 +10,8 @@
 #include "comet/render/driver/vulkan/handler/vulkan_lighting_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/light/light_handle.h"
+
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/render/driver/vulkan/utils/vulkan_buffer_utils.h"
 #include "comet/render/driver/vulkan/utils/vulkan_image_utils.h"
@@ -22,7 +24,7 @@
 #include "comet/data/render/texture.h"
 #include "comet/runtime/camera/camera_utils.h"
 #include "comet/render/utils/culling_utils.h"
-#include "comet/data/render/utils/light_utils.h"
+#include "comet/data/light/light_utils.h"
 
 namespace comet {
 namespace render {
@@ -67,7 +69,7 @@ void LightingHandler::Update(const frame::FramePacket* packet) {
   UploadGpuLights(frame_index);
 }
 
-const LightProxy* LightingHandler::Get(LightHandle handle) const {
+const LightProxy* LightingHandler::Get(light::LightHandle handle) const {
   const auto* proxy{TryGetLight(handle)};
   COMET_ASSERT(proxy != nullptr, "LightingHandler::Get",
                "light proxy does not exist", "light_handle", handle);
@@ -75,7 +77,7 @@ const LightProxy* LightingHandler::Get(LightHandle handle) const {
 }
 
 const LightProxy* LightingHandler::TryGetLight(
-    LightHandle handle) const noexcept {
+    light::LightHandle handle) const noexcept {
   if (!handle) {
     return nullptr;
   }
@@ -309,14 +311,14 @@ void LightingHandler::RemoveLights(const frame::RemovedLights* lights) {
 }
 
 void LightingHandler::AddShadowForLight(const LightProxy& light) {
-  const auto shadow_type{ResolveShadowType(light.props, light.shadow)};
+  const auto shadow_type{light::ResolveShadowType(light.props, light.shadow)};
 
-  if (shadow_type == ShadowType::None) {
+  if (shadow_type == light::ShadowType::None) {
     return;
   }
 
-  if (!IsShadowSupportedForLight(light.props, light.shadow)) {
-    if (shadow_type == ShadowType::PointCubemap) {
+  if (!light::IsShadowSupportedForLight(light.props, light.shadow)) {
+    if (shadow_type == light::ShadowType::PointCubemap) {
       COMET_LOG_WARNING(LoggerType::Rendering,
                         "LightingHandler::AddShadowForLight",
                         "point cubemap shadows not implemented", "light_handle",
@@ -341,11 +343,11 @@ void LightingHandler::AddShadowForLight(const LightProxy& light) {
 }
 
 void LightingHandler::UpdateShadowForLight(const LightProxy& light) {
-  const auto shadow_type{ResolveShadowType(light.props, light.shadow)};
-  const auto is_supported{IsShadowSupportedForLight(light.props, light.shadow)};
+  const auto shadow_type{light::ResolveShadowType(light.props, light.shadow)};
+  const auto is_supported{light::IsShadowSupportedForLight(light.props, light.shadow)};
   auto* existing{TryGetShadowResource(light.handle)};
 
-  if (shadow_type == ShadowType::None || !is_supported) {
+  if (shadow_type == light::ShadowType::None || !is_supported) {
     if (existing != nullptr) {
       RemoveShadowForLight(light.handle);
     }
@@ -364,7 +366,7 @@ void LightingHandler::UpdateShadowForLight(const LightProxy& light) {
   existing->is_dirty = true;
 }
 
-void LightingHandler::RemoveShadowForLight(LightHandle light_handle) {
+void LightingHandler::RemoveShadowForLight(light::LightHandle light_handle) {
   auto* resource{TryGetShadowResource(light_handle)};
 
   if (resource == nullptr) {
@@ -422,8 +424,8 @@ void LightingHandler::RebuildRenderJobs(const frame::FramePacket* packet) {
     proxies_[light_index].shadow_entry_count = resource.view_proj_count;
     proxies_[light_index].is_dirty = true;
 
-    if (light->props.type == LightType::Directional &&
-        resource.type == ShadowType::DirectionalOrtho) {
+    if (light->props.type == light::LightType::Directional &&
+        resource.type == light::ShadowType::DirectionalOrtho) {
       PopulateCascadeSplits(
           camera_data, resource.max_distance, resource.view_proj_count,
           light->shadow.cascade_lambda, resource.cascade_splits);
@@ -458,8 +460,8 @@ void LightingHandler::RebuildRenderJobs(const frame::FramePacket* packet) {
 
         cascade_near = cascade_far;
       }
-    } else if (light->props.type == LightType::Spot &&
-               resource.type == ShadowType::SpotPerspective) {
+    } else if (light->props.type == light::LightType::Spot &&
+               resource.type == light::ShadowType::SpotPerspective) {
       resource.cascade_splits[0] = resource.max_distance;
       resource.view_proj[0] =
           ComputeSpotLightViewProj(light->props, resource.max_distance);
@@ -560,12 +562,12 @@ void LightingHandler::UploadGpuShadowData(FrameInFlightIndex frame_index) {
     gpu_data[i].view_proj = job.view_proj;
 
     const auto split_near{
-        (resource->type == ShadowType::DirectionalOrtho &&
+        (resource->type == light::ShadowType::DirectionalOrtho &&
          job.view_proj_index > 0)
             ? resource->cascade_splits[job.view_proj_index - 1]
             : .0f};
 
-    const auto split_far{(resource->type == ShadowType::DirectionalOrtho)
+    const auto split_far{(resource->type == light::ShadowType::DirectionalOrtho)
                              ? resource->cascade_splits[job.view_proj_index]
                              : resource->max_distance};
 
@@ -581,7 +583,7 @@ void LightingHandler::UploadGpuShadowData(FrameInFlightIndex frame_index) {
 }
 
 GpuLight LightingHandler::GenerateGpuLight(const LightProxy& light) const {
-  const auto shadow_type{ResolveShadowType(light.props, light.shadow)};
+  const auto shadow_type{light::ResolveShadowType(light.props, light.shadow)};
 
   return {
       .position_type =
@@ -710,7 +712,7 @@ void LightingHandler::FreeShadowLayers(s32 first_layer, u32 layer_count) {
   }
 }
 
-void LightingHandler::InitializeShadowResource(LightHandle light_handle,
+void LightingHandler::InitializeShadowResource(light::LightHandle light_handle,
                                                const LightProxy& light,
                                                ShadowResource& resource) {
   COMET_ASSERT(render_pass_handle_, "LightingHandler::InitializeShadowResource",
@@ -728,7 +730,7 @@ void LightingHandler::InitializeShadowResource(LightHandle light_handle,
   resource = {};
   resource.is_dirty = true;
   resource.light_handle = light_handle;
-  resource.type = ResolveShadowType(light.props, light.shadow);
+  resource.type = light::ResolveShadowType(light.props, light.shadow);
   resource.resolution = shadow_settings_->resolution;
   resource.extent = {shadow_settings_->resolution,
                      shadow_settings_->resolution};
@@ -737,7 +739,7 @@ void LightingHandler::InitializeShadowResource(LightHandle light_handle,
   resource.bias_slope = light.shadow.bias_slope;
   resource.gpu_shadow_index = -1;
 
-  if (resource.type == ShadowType::DirectionalOrtho) {
+  if (resource.type == light::ShadowType::DirectionalOrtho) {
     resource.view_proj_count = math::Min<u32>(
         math::Max<u32>(light.shadow.cascade_count, 1u), kMaxShadowCascades_);
   } else {
@@ -802,11 +804,11 @@ void LightingHandler::RecreateShadowResourceIfNeeded(ShadowResource& resource,
                                                      const LightProxy& light) {
   bool is_resolution_changed{resource.resolution !=
                              shadow_settings_->resolution};
-  const auto resolved_type{ResolveShadowType(light.props, light.shadow)};
+  const auto resolved_type{light::ResolveShadowType(light.props, light.shadow)};
   bool is_type_changed{resource.type != resolved_type};
   u32 desired_count{1};
 
-  if (resolved_type == ShadowType::DirectionalOrtho) {
+  if (resolved_type == light::ShadowType::DirectionalOrtho) {
     desired_count = math::Min<u32>(
         math::Max<u32>(light.shadow.cascade_count, 1u), kMaxShadowCascades_);
   }
@@ -823,7 +825,7 @@ void LightingHandler::RecreateShadowResourceIfNeeded(ShadowResource& resource,
 }
 
 ShadowResource* LightingHandler::TryGetShadowResource(
-    LightHandle light_handle) noexcept {
+    light::LightHandle light_handle) noexcept {
   if (!light_handle) {
     return nullptr;
   }
@@ -844,7 +846,7 @@ ShadowResource* LightingHandler::TryGetShadowResource(
 }
 
 const ShadowResource* LightingHandler::TryGetShadowResource(
-    LightHandle light_handle) const noexcept {
+    light::LightHandle light_handle) const noexcept {
   if (!light_handle) {
     return nullptr;
   }
@@ -882,7 +884,7 @@ bool LightingHandler::IsShadowSlotAlive(usize index) const noexcept {
   return resource.light_handle.IsValid();
 }
 
-void LightingHandler::PopulateCascadeSplits(const CameraViewData* camera_data,
+void LightingHandler::PopulateCascadeSplits(const camera::CameraViewData* camera_data,
                                             f32 max_distance, u32 cascade_count,
                                             f32 lambda, f32* out_splits) const {
   COMET_ASSERT(out_splits != nullptr, "LightingHandler::PopulateCascadeSplits",
@@ -913,7 +915,7 @@ math::Mat4 LightingHandler::ComputeDirectionalCascadeViewProj(
 
   center /= corners.GetSize();
   math::Vec3 dir{math::GetNormalizedCopy(light_dir)};
-  const auto light_up{ComputeStableUpVector(dir)};
+  const auto light_up{camera::ComputeStableUpVector(dir)};
 
   const auto cascade_depth{cascade_far - cascade_near};
   const auto caster_extrusion{cascade_depth *
@@ -921,7 +923,7 @@ math::Mat4 LightingHandler::ComputeDirectionalCascadeViewProj(
 
   const auto light_distance{cascade_far + caster_extrusion};
   const auto light_position{center - dir * light_distance};
-  const auto light_view{LookAt(light_position, center, light_up)};
+  const auto light_view{camera::LookAt(light_position, center, light_up)};
 
   auto min_x{kF32Max};
   auto max_x{-kF32Max};
@@ -954,22 +956,22 @@ math::Mat4 LightingHandler::ComputeDirectionalCascadeViewProj(
   max_z += shadow_settings_->receiver_pad_z;
 
   return GenerateOrthographicMatrix(min_x, max_x, min_y, max_y, -max_z, -min_z,
-                                    ClipSpaceDepthRange::ZeroToOne) *
+                                    camera::ClipSpaceDepthRange::ZeroToOne) *
          light_view;
 }
 
 math::Mat4 LightingHandler::ComputeSpotLightViewProj(
-    const LightProperties& props, f32 max_distance) const {
+    const light::LightProperties& props, f32 max_distance) const {
   const auto dir{math::GetNormalizedCopy(props.direction)};
-  const auto up{ComputeStableUpVector(dir)};
-  const auto view{LookAt(props.position, props.position + dir, up)};
+  const auto up{camera::ComputeStableUpVector(dir)};
+  const auto view{camera::LookAt(props.position, props.position + dir, up)};
 
   const auto fov_y{props.outer_angle * 2.0f};
   const auto aspect{1.0f};
   const auto near_plane{.1f};
 
   const auto proj{GeneratePerspectiveMatrix(
-      fov_y, aspect, near_plane, max_distance, ClipSpaceDepthRange::ZeroToOne)};
+      fov_y, aspect, near_plane, max_distance, camera::ClipSpaceDepthRange::ZeroToOne)};
 
   return proj * view;
 }

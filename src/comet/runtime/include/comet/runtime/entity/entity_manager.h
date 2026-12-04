@@ -13,6 +13,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/id/gid_pool.h"
 #include "comet/core/fiber/fiber_primitive.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/manager.h"
@@ -318,10 +319,10 @@ class EntityManager : public Manager {
   mutable fiber::FiberMutex pending_mutex_{};
 
   internal::EntityPendingAllocator pending_allocators_[2]{
-      {kPendingAllocatorCapacity_, kEngineMemoryTagPendingEntity1,
-       kEngineMemoryTagPendingEntity1Extended},
-      {kPendingAllocatorCapacity_, kEngineMemoryTagPendingEntity2,
-       kEngineMemoryTagPendingEntity2Extended}};
+      {kPendingAllocatorCapacity_, memory::kEngineMemoryTagPendingEntity1,
+       memory::kEngineMemoryTagPendingEntity1Extended},
+      {kPendingAllocatorCapacity_, memory::kEngineMemoryTagPendingEntity2,
+       memory::kEngineMemoryTagPendingEntity2Extended}};
 
   PendingEntities pending_entities_[2]{};
   u8 write_pending_index_{0};
@@ -347,7 +348,7 @@ class EntityManager : public Manager {
   mutable fiber::FiberSharedMutex entity_id_mutex_{};
   Archetype* root_archetype_{nullptr};
   Array<ArchetypePtr> archetypes_{};
-  gid::BreedHandler entity_id_handler_{};
+  gid::GidPool entity_id_handler_{};
   Records records_{};
   RegisteredComponentTypeMap known_component_types_{};
 };

@@ -7,6 +7,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,14 +36,14 @@ GeometryManager& GeometryManager::Get() {
 }
 
 GeometryManager::GeometryManager()
-    : mesh_allocator_{sizeof(Mesh), 1024, kEngineMemoryTagGeometry},
+    : mesh_allocator_{sizeof(Mesh), 1024, memory::kEngineMemoryTagGeometry},
       mesh_array_allocator_{sizeof(Mesh*), 1024,
-                            kEngineMemoryTagGeometry},
+                            memory::kEngineMemoryTagGeometry},
       mesh_map_allocator_{sizeof(Pair<MeshId, MeshHandle>), 1024,
-                          kEngineMemoryTagGeometry},
+                          memory::kEngineMemoryTagGeometry},
       vertex_allocator_{sizeof(SkinnedVertex), 1024,
-                        kEngineMemoryTagGeometry},
-      index_allocator_{sizeof(Index), 1024, kEngineMemoryTagGeometry} {}
+                        memory::kEngineMemoryTagGeometry},
+      index_allocator_{sizeof(Index), 1024, memory::kEngineMemoryTagGeometry} {}
 
 MeshHandle GeometryManager::GetOrGenerate(
     const resource::MeshResource& resource) {
@@ -436,6 +438,7 @@ void GeometryManager::DestroySkeletonComponent(
 }
 
 void GeometryManager::OnInitialize() {
+  mesh_pool_.Initialize(&memory::GetDefaultAllocator());
   mesh_allocator_.Initialize();
   mesh_array_allocator_.Initialize();
   mesh_map_allocator_.Initialize();
@@ -457,7 +460,7 @@ void GeometryManager::OnShutdown() {
 
   meshes_.Release();
   mesh_handles_by_id_.Release();
-  mesh_pool_.Destroy();
+  mesh_pool_.Shutdown();
 
   index_allocator_.Destroy();
   vertex_allocator_.Destroy();

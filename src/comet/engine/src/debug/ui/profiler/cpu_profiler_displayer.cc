@@ -20,7 +20,9 @@ namespace comet {
 namespace debug {
 void CpuProfilerDisplayer::Draw(const profiler::ProfilerData& profiler_data,
                                 const CpuProfilerGraph::Controls& controls) {
-  context_.frame_contexts = &profiler_data.record_context.frame_contexts;
+  context_.frame_contexts = profiler_data.record_context == nullptr
+                                ? nullptr
+                                : &profiler_data.record_context->frame_contexts;
 
   ImGui::Text("PROFILING");
 

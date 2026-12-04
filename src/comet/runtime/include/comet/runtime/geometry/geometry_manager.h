@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_GEOMETRY_GEOMETRY_MANAGER_H_
 #define COMET_RUNTIME_GEOMETRY_GEOMETRY_MANAGER_H_
 
+#include "comet/core/handle/handle_pool.h"
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"

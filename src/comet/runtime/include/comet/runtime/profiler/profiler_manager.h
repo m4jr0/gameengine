@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_PROFILER_PROFILER_MANAGER_H_
 #define COMET_RUNTIME_PROFILER_PROFILER_MANAGER_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 
 #ifdef COMET_PROFILING
@@ -54,7 +55,7 @@ class ProfilerManager : public Manager {
   bool is_recording_{false};
   bool is_frame_recording_{false};
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagDebug};
 
   ThreadProfilerContexts thread_contexts_{&allocator_};
   ProfilerRecordContext record_context_{&allocator_};

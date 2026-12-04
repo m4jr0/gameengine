@@ -6,16 +6,16 @@
 #define COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_LIGHT_H_
 
 #include "comet/core/essentials.h"
-#include "comet/render/type/light.h"
+#include "comet/data/light/light.h"
 #include "comet/runtime/light/light_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct LightProxy {
-  LightHandle handle{};
-  LightProperties props{};
-  LightShadow shadow{};
+  light::LightHandle handle{};
+  light::LightProperties props{};
+  light::LightShadow shadow{};
 
   s32 gpu_shadow_index{-1};   // First shadow entry in shadow SSBO.
   u32 shadow_entry_count{0};  // Cascade count for dir, 1 for spot, 0 for none.
@@ -31,7 +31,7 @@ struct GpuLight {
   math::Vec4 spot_data{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_LIGHT_H_

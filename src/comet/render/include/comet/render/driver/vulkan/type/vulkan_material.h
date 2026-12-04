@@ -13,7 +13,7 @@
 #include "comet/data/resource/material/material_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct MaterialDescr {
   resource::MaterialResourceId id{};
@@ -37,7 +37,7 @@ struct Material {
   TextureMap normal_map{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_MATERIAL_H_

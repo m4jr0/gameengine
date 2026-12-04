@@ -5,7 +5,7 @@
 #ifndef COMET_RUNTIME_MEMORY_ALLOCATION_TRACKING_H_
 #define COMET_RUNTIME_MEMORY_ALLOCATION_TRACKING_H_
 
-#include "comet/core/define.h"
+#include "comet/core/core_define.h"
 
 // TODO(m4jr0): Improve allocation tracking for MSVC and other compilers.
 // Currently, tracking is partially functional on MSVC and not working properly
@@ -36,7 +36,7 @@
 namespace comet {
 namespace memory {
 struct MemoryTagUseSnapshot {
-  memory::MemoryTag tag{kEngineMemoryTagInvalid};
+  memory::MemoryTag tag{memory::kEngineMemoryTagInvalid};
   usize size{0};
 };
 
@@ -121,7 +121,7 @@ struct MemoryUse {
   std::atomic<usize> total_allocated{0};
   std::atomic<usize> total_freed{0};
 
-  memory::PlatformAllocator allocator{kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator{memory::kEngineMemoryTagDebug};
   TrackedAllocations allocations{&allocator};
   TrackedTags tags{&allocator};
 

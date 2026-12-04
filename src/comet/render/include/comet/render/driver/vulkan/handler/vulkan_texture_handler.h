@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_TEXTURE_HANDLER_H_
 #define COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_TEXTURE_HANDLER_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
@@ -12,10 +13,10 @@
 #include "comet/render/driver/vulkan/handler/vulkan_handler.h"
 #include "comet/render/driver/vulkan/type/vulkan_texture.h"
 #include "comet/render/render_handle.h"
-#include "comet/resource/texture/texture_resource.h"
+#include "comet/data/resource/texture/texture_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 using TextureHandlerDescr = HandlerDescr;
 
@@ -69,7 +70,7 @@ class TextureHandler : public Handler {
   SharedInstanceRegistry<TextureKey, TextureTag, Texture> textures_{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_TEXTURE_HANDLER_H_

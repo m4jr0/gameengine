@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/camera/camera_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -389,6 +390,7 @@ const schar* CameraManager::GetDebugLabel(CameraHandle handle) const {
 #endif  // COMET_DEBUG
 
 void CameraManager::OnInitialize() {
+  camera_pool_.Initialize(&memory::GetDefaultAllocator());
   allocator_.Initialize();
   cameras_ = Array<CameraEntry>{&allocator_};
 
@@ -406,7 +408,7 @@ void CameraManager::OnShutdown() {
 
   main_camera_.Invalidate();
   cameras_.Release();
-  camera_pool_.Destroy();
+  camera_pool_.Shutdown();
   allocator_.Destroy();
 }
 

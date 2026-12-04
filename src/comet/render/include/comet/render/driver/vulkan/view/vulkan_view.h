@@ -15,22 +15,22 @@
 #include "comet/render/driver/vulkan/type/vulkan_view.h"
 #include "comet/render/driver/vulkan/vulkan_context.h"
 #include "comet/render/render_handle.h"
-#include "comet/render/type/camera.h"
+#include "comet/runtime/camera/camera.h"
 #include "comet/render/common.h"
-#include "comet/render/type/texture.h"
-#include "comet/render/type/view.h"
+#include "comet/data/render/texture.h"
+#include "comet/render/view.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct ViewUpdate {
   frame::FramePacket* packet{nullptr};
-  const CameraViewData* camera_data{nullptr};
-  CameraKind camera_kind{CameraKind::Game};
-  CameraFlags camera_flags{kCameraFlagBitsNone};
+  const camera::CameraViewData* camera_data{nullptr};
+  camera::CameraKind camera_kind{camera::CameraKind::Game};
+  camera::CameraFlags camera_flags{camera::kCameraFlagBitsNone};
   usize camera_index{kInvalidIndex};
   bool is_debug_draw_enabled{false};
-  ViewportRect viewport{};
+  camera::ViewportRect viewport{};
 };
 
 struct ViewPassDescr {
@@ -77,9 +77,9 @@ class View {
 
   virtual void SetSize(RenderSize width, RenderSize height);
 
-  CameraFlags GetCameraFlags() const noexcept;
-  void SetCameraFlags(CameraFlags flags) noexcept;
-  bool SupportsCamera(CameraFlagBits bit) const noexcept;
+  camera::CameraFlags GetCameraFlags() const noexcept;
+  void SetCameraFlags(camera::CameraFlags flags) noexcept;
+  bool SupportsCamera(camera::CameraFlagBits bit) const noexcept;
 
   ViewRenderStage GetRenderStage() const noexcept;
   void SetRenderStage(ViewRenderStage stage) noexcept;
@@ -98,7 +98,7 @@ class View {
   bool is_initialized_{false};
   ViewPassDescr pass_descr_{};
 
-  CameraFlags camera_flags_{kCameraFlagBitsNone};
+  camera::CameraFlags camera_flags_{camera::kCameraFlagBitsNone};
 
   RenderSize width_{0};
   RenderSize height_{0};
@@ -117,7 +117,7 @@ class View {
   ViewRenderStage render_stage_{ViewRenderStage::SceneOverlay};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_VIEW_H_

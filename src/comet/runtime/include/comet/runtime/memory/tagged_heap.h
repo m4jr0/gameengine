@@ -71,7 +71,7 @@ class TaggedHeap {
                                               kTagsPerBucketCount_};
 
   struct TagBlockMap {
-    MemoryTag tag{kEngineMemoryTagUntagged};
+    MemoryTag tag{memory::kEngineMemoryTagUntagged};
     Bitset block_map{};
   };
 

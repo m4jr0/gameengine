@@ -49,7 +49,7 @@ class DebugUiRegistry {
 
   bool is_initialized_{false};
   CallbackId next_callback_id_{1};
-  memory::PlatformAllocator allocator_{kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagDebug};
   Array<Entry> entries_{};
 };
 }  // namespace render

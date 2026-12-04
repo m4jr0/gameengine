@@ -36,7 +36,7 @@ VulkanDriver::VulkanDriver(const VulkanDriverDescr& descr)
       vulkan_patch_version_{descr.vulkan_patch_version},
       vulkan_variant_version_{descr.vulkan_variant_version},
       max_frames_in_flight_{static_cast<u8>(descr.max_frames_in_flight)} {
-  WindowDescr window_descr{};
+  platform::WindowDescr window_descr{};
   window_descr.width = descr.window_width;
   window_descr.height = descr.window_height;
   SetName(window_descr, app_name_, app_name_len_);
@@ -139,8 +139,8 @@ void VulkanDriver::OnInitialize() {
 
   InitializeHandlers();
 
-  CameraManager::Get().SetProjectionFlags(kProjectionFlagBitsInvertY |
-                                          kProjectionFlagBitsDepthZeroToOne);
+  camera::CameraManager::Get().SetProjectionFlags(camera::kProjectionFlagBitsInvertY |
+                                          camera::kProjectionFlagBitsDepthZeroToOne);
 }
 
 void VulkanDriver::OnShutdown() {

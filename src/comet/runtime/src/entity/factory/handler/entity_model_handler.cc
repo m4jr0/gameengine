@@ -33,9 +33,9 @@ void RegisterGeneratedGeometry(EntityId root_entity_id) {
     return;
   }
 
-  entity_manager.ForEachChild<MeshComponentType, physics::TransformComponent>(
+  entity_manager.ForEachChild<MeshComponentType, transform::TransformComponent>(
       [&](EntityId entity_id, MeshComponentType& mesh_cmp,
-          physics::TransformComponent& transform_cmp) {
+          transform::TransformComponent& transform_cmp) {
         packet->RegisterNewGeometry(entity_id, &mesh_cmp, &transform_cmp);
       },
       root_entity_id);
@@ -203,9 +203,9 @@ void ModelHandler::DestroyStaticNow(EntityId entity_id) const {
   auto* model_cmp{
       entity_manager.GetComponent<geometry::StaticModelComponent>(entity_id)};
   auto* transform_root_cmp{
-      entity_manager.GetComponent<physics::TransformRootComponent>(entity_id)};
+      entity_manager.GetComponent<transform::TransformRootComponent>(entity_id)};
   auto* transform_cmp{
-      entity_manager.GetComponent<physics::TransformComponent>(entity_id)};
+      entity_manager.GetComponent<transform::TransformComponent>(entity_id)};
 
   if (model_cmp != nullptr) {
     geometry_manager.DestroyStaticModelComponent(model_cmp);
@@ -236,9 +236,9 @@ void ModelHandler::DestroySkeletalNow(EntityId entity_id) const {
   auto* model_cmp{
       entity_manager.GetComponent<geometry::SkeletalModelComponent>(entity_id)};
   auto* transform_root_cmp{
-      entity_manager.GetComponent<physics::TransformRootComponent>(entity_id)};
+      entity_manager.GetComponent<transform::TransformRootComponent>(entity_id)};
   auto* transform_cmp{
-      entity_manager.GetComponent<physics::TransformComponent>(entity_id)};
+      entity_manager.GetComponent<transform::TransformComponent>(entity_id)};
   auto* skeleton_cmp{
       entity_manager.GetComponent<geometry::SkeletonComponent>(entity_id)};
   auto* animation_cmp{
@@ -302,7 +302,7 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
       geometry::GeometryManager::Get().GenerateStaticMeshComponent(
           mesh, params->id, params->root_entity_id)};
 
-  physics::TransformComponent transform_cmp{};
+  transform::TransformComponent transform_cmp{};
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
   transform_cmp.local = mesh.transform;
@@ -333,7 +333,7 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
       geometry::GeometryManager::Get().GenerateSkinnedMeshComponent(
           mesh, params->id, params->root_entity_id)};
 
-  physics::TransformComponent transform_cmp{};
+  transform::TransformComponent transform_cmp{};
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
   transform_cmp.local = mesh.transform;

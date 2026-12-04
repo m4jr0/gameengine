@@ -9,6 +9,9 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/free_list_allocator.h"
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/shared_instance_registry.h"
 #include "comet/render/driver/opengl/handler/opengl_handler.h"
@@ -44,9 +47,9 @@ class SamplerHandler : public Handler {
   Sampler* GenerateSampler(const SamplerDescr& descr);
 
   memory::FiberFreeListAllocator allocator_{sizeof(Sampler), 256,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
   SharedInstanceRegistry<SamplerKey, SamplerTag, Sampler> samplers_{};
 };
 }  // namespace gl

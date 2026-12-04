@@ -13,7 +13,7 @@
 #include "comet/core/container/array.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 VkDescriptorPool GenerateDescriptorPool(VkDevice device_handle,
                                         u32 max_descriptor_set_count,
@@ -57,7 +57,7 @@ void SetDescriptorSetLabels(const VkDescriptorSet* set_handles, u32 count,
 #define COMET_VK_SET_DESCRIPTOR_SET_LABELS(set_handles, count, prefix)
 #endif  // COMET_RENDERING_USE_DEBUG_LABELS
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_DESCRIPTOR_UTILS_H_

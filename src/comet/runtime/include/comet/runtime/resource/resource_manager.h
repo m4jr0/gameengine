@@ -55,17 +55,17 @@ class ResourceManager : public Manager {
 
   TString root_resource_path_{};
   memory::PlatformAllocator platform_allocator_{
-      kEngineMemoryTagResource};
+      memory::kEngineMemoryTagResource};
 
   memory::FiberStackAllocator global_allocator_{
       2097152,  // 2 MiB. TODO(m4jr0): Configure this in settings.
-      kEngineMemoryTagResourceGlobal,
-      kEngineMemoryTagResourceGlobalExtended};
+      memory::kEngineMemoryTagResourceGlobal,
+      memory::kEngineMemoryTagResourceGlobalExtended};
 
   memory::FiberStackAllocator scene_allocator_{
       2097152,  // 2 MiB. TODO(m4jr0): Configure this in settings.
-      kEngineMemoryTagResourceScene,
-      kEngineMemoryTagResourceSceneExtended};
+      memory::kEngineMemoryTagResourceScene,
+      memory::kEngineMemoryTagResourceSceneExtended};
 
   memory::UniquePtr<MaterialResourceHandler> materials_{nullptr};
   memory::UniquePtr<StaticModelResourceHandler> static_models_{nullptr};
@@ -77,7 +77,7 @@ class ResourceManager : public Manager {
   memory::UniquePtr<TextureResourceHandler> textures_{nullptr};
 
   memory::FiberFreeListAllocator ptr_allocator_{
-      sizeof(void*), 4096, kEngineMemoryTagResource};
+      sizeof(void*), 4096, memory::kEngineMemoryTagResource};
   internal::ResourceAllocator byte_allocator_{};
 };
 }  // namespace resource

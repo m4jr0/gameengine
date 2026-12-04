@@ -11,23 +11,23 @@
 
 #include "comet/core/essentials.h"
 #include "comet/render/driver/vulkan/type/vulkan_sampler.h"
-#include "comet/render/type/texture.h"
+#include "comet/data/render/texture.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 SamplerKey GenerateSamplerKey(const SamplerDescr& descr);
 
 VkFilter GetFilter(TextureFilterMode filter);
 VkSamplerAddressMode GetSamplerAddressMode(TextureRepeatMode repeat_mode);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 namespace std {
 template <>
 struct hash<VkSamplerCreateInfo> {
-  comet::rendering::vk::SamplerKey operator()(
+  comet::render::vk::SamplerKey operator()(
       const VkSamplerCreateInfo& sampler_info) const;
 };
 }  // namespace std

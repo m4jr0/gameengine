@@ -12,7 +12,7 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 using FrameIndex = u64;
 constexpr auto kInvalidFrameIndex{static_cast<FrameIndex>(-1)};
@@ -42,7 +42,7 @@ struct FrameData {
   bool has_upload_submission{false};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_FRAME_H_

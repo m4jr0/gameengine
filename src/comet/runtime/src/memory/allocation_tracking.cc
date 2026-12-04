@@ -3,10 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_core_pch.h"
+#include "comet_runtime_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/allocation_tracking.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -147,23 +148,23 @@ void TrackedTags::DecreaseTag(usize size, MemoryTag memory_tag) {
 
 void TrackedTags::IncreaseTaggedHeapPool(usize size) {
   std::unique_lock lock{tagged_heap_mutex};
-  tagged_heap_tags.GetOrAdd(kEngineMemoryTagTaggedHeap) += size;
+  tagged_heap_tags.GetOrAdd(memory::kEngineMemoryTagTaggedHeap) += size;
 }
 
 void TrackedTags::DecreaseTaggedHeapPool(usize size) {
   std::unique_lock lock{tagged_heap_mutex};
-  tagged_heap_tags.GetOrAdd(kEngineMemoryTagTaggedHeap) -= size;
+  tagged_heap_tags.GetOrAdd(memory::kEngineMemoryTagTaggedHeap) -= size;
 }
 
 void TrackedTags::IncreaseTaggedHeap(usize size, MemoryTag memory_tag) {
   std::unique_lock lock{tagged_heap_mutex};
-  tagged_heap_tags.GetOrAdd(kEngineMemoryTagTaggedHeap) -= size;
+  tagged_heap_tags.GetOrAdd(memory::kEngineMemoryTagTaggedHeap) -= size;
   tagged_heap_tags.GetOrAdd(memory_tag) += size;
 }
 
 void TrackedTags::DecreaseTaggedHeap(MemoryTag memory_tag) {
   std::unique_lock lock{tagged_heap_mutex};
-  tagged_heap_tags.GetOrAdd(kEngineMemoryTagTaggedHeap) +=
+  tagged_heap_tags.GetOrAdd(memory::kEngineMemoryTagTaggedHeap) +=
       tagged_heap_tags.GetOrAdd(memory_tag);
   tagged_heap_tags.Set(memory_tag, static_cast<usize>(0));
 }

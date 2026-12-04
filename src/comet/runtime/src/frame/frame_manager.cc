@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/frame/frame_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,16 +36,16 @@ FrameManager::FrameManager()
       io_frame_allocator_capacity_{
           COMET_CONF_U32(conf::kCoreIOFrameAllocatorBaseCapacity)},
       fiber_frame_allocator_{fiber_frame_allocator_capacity_,
-                             kEngineMemoryTagFrame,
-                             kEngineMemoryTagFrameExtended},
+                             memory::kEngineMemoryTagFrame,
+                             memory::kEngineMemoryTagFrameExtended},
       io_frame_allocator_{io_frame_allocator_capacity_,
-                          kEngineMemoryTagFrame},
+                          memory::kEngineMemoryTagFrame},
       fiber_double_frame_allocator_{
-          fiber_frame_allocator_capacity_, kEngineMemoryTagDoubleFrame,
-          kEngineMemoryTagDoubleFrameExtended1,
-          kEngineMemoryTagDoubleFrameExtended2},
+          fiber_frame_allocator_capacity_, memory::kEngineMemoryTagDoubleFrame,
+          memory::kEngineMemoryTagDoubleFrameExtended1,
+          memory::kEngineMemoryTagDoubleFrameExtended2},
       io_double_frame_allocator_{io_frame_allocator_capacity_,
-                                 kEngineMemoryTagDoubleFrame} {}
+                                 memory::kEngineMemoryTagDoubleFrame} {}
 
 void FrameManager::Update() {
   auto& continuation_manager{ContinuationManager::Get()};
@@ -116,7 +117,7 @@ void FrameManager::OnInitialize() {
   io_double_frame_allocator_.Initialize();
 
   frame_packets_ = memory::AllocateMany<FramePacket>(kFramePacketCount_,
-                                                     kEngineMemoryTagGid);
+                                                     memory::kEngineMemoryTagGid);
 
   for (usize i{0}; i < kFramePacketCount_; ++i) {
     auto& packet{frame_packets_[i]};

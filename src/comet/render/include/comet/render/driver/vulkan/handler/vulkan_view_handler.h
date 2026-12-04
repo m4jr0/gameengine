@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_VIEW_HANDLER_H_
 #define COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_VIEW_HANDLER_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
@@ -21,8 +22,8 @@
 #include "comet/render/driver/vulkan/handler/vulkan_texture_handler.h"
 #include "comet/render/driver/vulkan/view/vulkan_view.h"
 #include "comet/render/common.h"
-#include "comet/render/type/light.h"
-#include "comet/render/type/view.h"
+#include "comet/data/light/light.h"
+#include "comet/render/view.h"
 #include "comet/platform/window/glfw/vulkan/vulkan_glfw_window.h"
 
 #ifdef COMET_DEBUG_RENDERING
@@ -33,7 +34,7 @@ namespace comet {
 namespace render {
 namespace vk {
 struct ViewHandlerDescr : HandlerDescr {
-  const ShadowSettings* shadow_settings{nullptr};
+  const light::ShadowSettings* shadow_settings{nullptr};
   CameraHandler* camera_handler{nullptr};
   ShaderHandler* shader_handler{nullptr};
   TextureHandler* texture_handler{nullptr};
@@ -46,7 +47,7 @@ struct ViewHandlerDescr : HandlerDescr {
   DebugHandler* debug_handler{nullptr};
 #endif  // COMET_DEBUG_RENDERING
 
-  VulkanGlfwWindow* window{nullptr};
+  platform::VulkanGlfwWindow* window{nullptr};
   Array<RenderingViewDescr>* rendering_view_descrs{nullptr};
 };
 
@@ -97,10 +98,10 @@ class ViewHandler : public Handler {
   void RunCullingDebugGeneration();
 
   ViewUpdate GenerateViewUpdate(frame::FramePacket* packet,
-                                const CameraView* camera_view,
+                                const camera::CameraView* camera_view,
                                 usize camera_index) const;
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagRender};
 
   Array<memory::UniquePtr<View>> offscreen_views_{};
   Array<memory::UniquePtr<View>> scene_views_{};
@@ -113,7 +114,7 @@ class ViewHandler : public Handler {
 
   FrameIndex prepared_frame_{kInvalidFrameIndex};
 
-  const ShadowSettings* shadow_settings_{nullptr};
+  const light::ShadowSettings* shadow_settings_{nullptr};
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};
   TextureHandler* texture_handler_{nullptr};
@@ -126,7 +127,7 @@ class ViewHandler : public Handler {
   DebugHandler* debug_handler_{nullptr};
 #endif  // COMET_DEBUG_RENDERING
 
-  VulkanGlfwWindow* window_{nullptr};
+  platform::VulkanGlfwWindow* window_{nullptr};
   Array<RenderingViewDescr>* rendering_view_descrs_{nullptr};
 };
 }  // namespace vk

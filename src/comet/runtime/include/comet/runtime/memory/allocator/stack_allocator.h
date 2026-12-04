@@ -39,7 +39,7 @@ class StackAllocator : public StatefulAllocator {
  private:
   using StackAllocatorMarker = u8*;
 
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   usize capacity_{0};
   u8* root_{nullptr};
   StackAllocatorMarker marker_{nullptr};
@@ -55,7 +55,7 @@ class FiberStackAllocator : public StatefulAllocator {
  public:
   FiberStackAllocator() = delete;
   FiberStackAllocator(usize base_capacity, MemoryTag memory_tag,
-                      MemoryTag extended_memory_tag = kEngineMemoryTagInvalid);
+                      MemoryTag extended_memory_tag = memory::kEngineMemoryTagInvalid);
   FiberStackAllocator(const FiberStackAllocator&) = delete;
   FiberStackAllocator(FiberStackAllocator&&) = delete;
   FiberStackAllocator& operator=(const FiberStackAllocator&) = delete;
@@ -89,8 +89,8 @@ class FiberStackAllocator : public StatefulAllocator {
   void AllocateCommonMemory();
   void ExtendCommonMemory(usize capacity);
 
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
-  MemoryTag extended_memory_tag_{kEngineMemoryTagInvalid};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
+  MemoryTag extended_memory_tag_{memory::kEngineMemoryTagInvalid};
   usize base_capacity_{0};
   usize extended_capacity_{0};
   usize thread_capacity_{0};
@@ -148,7 +148,7 @@ class IOStackAllocator : public StatefulAllocator {
 
   using ThreadContexts = thread::IOThreadProvider<ThreadContext>;
 
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   usize thread_capacity_{0};
   ThreadContexts thread_contexts_{};
 
@@ -182,7 +182,7 @@ class LockFreeStackAllocator : public StatefulAllocator {
   using LockFreeStackAllocatorOffset = sptrdiff;
   static inline constexpr LockFreeStackAllocatorOffset kInvalidOffset_{-1};
 
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   usize capacity_{0};
 
   static_assert(
@@ -247,8 +247,8 @@ class FiberDoubleStackAllocator : public StatefulAllocator {
  public:
   FiberDoubleStackAllocator(
       usize stack_capacity, MemoryTag memory_tag,
-      MemoryTag extended_memory_tag_1 = kEngineMemoryTagInvalid,
-      MemoryTag extended_memory_tag_2 = kEngineMemoryTagInvalid)
+      MemoryTag extended_memory_tag_1 = memory::kEngineMemoryTagInvalid,
+      MemoryTag extended_memory_tag_2 = memory::kEngineMemoryTagInvalid)
       : stacks_{Stack{stack_capacity, memory_tag, extended_memory_tag_1},
                 Stack{stack_capacity, memory_tag, extended_memory_tag_2}} {}
 

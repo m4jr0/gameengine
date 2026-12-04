@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/opengl/handler/opengl_shader_module_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/runtime/frame/frame_string.h"
 #include "comet/core/memory/allocator/allocator.h"
@@ -126,7 +129,7 @@ void ShaderModuleHandler::OnInitialize() {
 }
 
 void ShaderModuleHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<ShaderModuleHandle>::WithCapacity(
       &tmp_allocator, shader_modules_.GetLiveCount())};
 

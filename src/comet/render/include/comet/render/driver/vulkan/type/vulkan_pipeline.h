@@ -16,7 +16,7 @@
 #include "comet/data/render/pipeline.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct RasterizerState {
   bool is_wireframe{false};
@@ -72,6 +72,6 @@ struct Pipeline {
   PipelineHandle handle{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_PIPELINE_H_

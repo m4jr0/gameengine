@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/vulkan/handler/vulkan_shader_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
@@ -770,7 +773,7 @@ void ShaderHandler::OnShutdown() {
   material_handler_->SetDestroyCallback(nullptr, nullptr);
   descriptor_set_layout_count_ = 0;
 
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<ShaderHandle>::WithCapacity(
       &tmp_allocator, shaders_.GetLiveCount())};
 

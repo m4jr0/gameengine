@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/opengl/handler/opengl_shader_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <utility>
@@ -810,7 +813,7 @@ void ShaderHandler::OnInitialize() {
 void ShaderHandler::OnShutdown() {
   material_handler_->SetDestroyCallback(nullptr, nullptr);
 
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<ShaderHandle>::WithCapacity(
       &tmp_allocator, shaders_.GetLiveCount())};
 

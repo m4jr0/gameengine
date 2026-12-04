@@ -339,7 +339,7 @@ void CpuProfilerGraph::DrawControlButtons(CpuProfilerDisplayerContext& context,
 
 void CpuProfilerGraph::HandleMouseClick(CpuProfilerDisplayerContext& context,
                                         usize mouse_frame_index) {
-  const auto now{GetTimestampMilliSeconds()};
+  const auto now{time::GetTimestampMilliSeconds()};
   const auto is_scroll{now - scroll_timer_ > scroll_timer_cooldown_};
 
   if (is_scroll) {

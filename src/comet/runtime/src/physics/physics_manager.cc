@@ -59,16 +59,16 @@ void PhysicsManager::Update(frame::FramePacket* packet) {
   }
 }
 
-TransformRootComponent PhysicsManager::GenerateTransformRootComponent() const {
-  TransformRootComponent transform_root_cmp{};
+transform::TransformRootComponent PhysicsManager::GenerateTransformRootComponent() const {
+  transform::TransformRootComponent transform_root_cmp{};
   transform_root_cmp.is_child_dirty = false;
   return transform_root_cmp;
 }
 
-TransformComponent PhysicsManager::GenerateTransformComponent(
+transform::TransformComponent PhysicsManager::GenerateTransformComponent(
     entity::EntityId root_entity_id, entity::EntityId parent_entity_id,
     math::Mat4 local, math::Mat4 global) const {
-  TransformComponent transform_cmp{};
+  transform::TransformComponent transform_cmp{};
   transform_cmp.is_dirty = false;
   transform_cmp.root_entity_id = root_entity_id;
   transform_cmp.parent_entity_id = parent_entity_id;
@@ -78,12 +78,12 @@ TransformComponent PhysicsManager::GenerateTransformComponent(
 }
 
 void PhysicsManager::DestroyTransformRootComponent(
-    TransformRootComponent* transform_root_cmp) const {
+    transform::TransformRootComponent* transform_root_cmp) const {
   transform_root_cmp->is_child_dirty = false;
 }
 
 void PhysicsManager::DestroyTransformComponent(
-    TransformComponent* transform_cmp) const {
+    transform::TransformComponent* transform_cmp) const {
   transform_cmp->is_dirty = false;
   transform_cmp->root_entity_id = entity::kInvalidEntityId;
   transform_cmp->parent_entity_id = entity::kInvalidEntityId;
@@ -110,17 +110,17 @@ void PhysicsManager::UpdateEntityTransforms(frame::FramePacket* packet) {
 
   struct DirtyRootEntry {
     entity::EntityId entity_id{entity::kInvalidEntityId};
-    TransformRootComponent* root_cmp{nullptr};
-    TransformComponent* transform_cmp{nullptr};
+    transform::TransformRootComponent* root_cmp{nullptr};
+    transform::TransformComponent* transform_cmp{nullptr};
   };
 
   frame::FrameArray<DirtyRootEntry> dirty_roots{};
   constexpr usize kInitialHierarchyStackCapacity{16};
   dirty_roots.Reserve(kInitialHierarchyStackCapacity);
 
-  entity_manager.ForEach<TransformRootComponent, TransformComponent>(
-      [&](entity::EntityId entity_id, TransformRootComponent& root_cmp,
-          TransformComponent& transform_cmp) {
+  entity_manager.ForEach<transform::TransformRootComponent, transform::TransformComponent>(
+      [&](entity::EntityId entity_id, transform::TransformRootComponent& root_cmp,
+          transform::TransformComponent& transform_cmp) {
         if (!root_cmp.is_child_dirty) {
           return;
         }
@@ -174,12 +174,12 @@ void PhysicsManager::UpdateEntityTransforms(frame::FramePacket* packet) {
 
 void PhysicsManager::UpdateTree(
     frame::FramePacket* packet, entity::EntityId root_entity_id,
-    const TransformComponent* root_transform_cmp) const {
+    const transform::TransformComponent* root_transform_cmp) const {
   auto& entity_manager{entity::EntityManager::Get()};
 
   struct StackEntry {
     entity::EntityId parent_entity_id{entity::kInvalidEntityId};
-    const TransformComponent* parent_transform_cmp{nullptr};
+    const transform::TransformComponent* parent_transform_cmp{nullptr};
   };
 
   frame::FrameArray<StackEntry> stack{};
@@ -190,9 +190,9 @@ void PhysicsManager::UpdateTree(
   while (!stack.IsEmpty()) {
     const auto entry{stack.TakeLast()};
 
-    entity_manager.ForEachChild<TransformComponent>(
+    entity_manager.ForEachChild<transform::TransformComponent>(
         [&](entity::EntityId child_entity_id,
-            TransformComponent& transform_cmp) {
+            transform::TransformComponent& transform_cmp) {
           transform_cmp.global =
               transform_cmp.local * entry.parent_transform_cmp->global;
 

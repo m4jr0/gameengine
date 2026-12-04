@@ -23,10 +23,10 @@ constexpr u32 kMaxShadowCascades{4};
 constexpr u32 kMaxShadowLayerCount{128};
 
 struct ShadowResource {
-  LightHandle light_handle{};
+  light::LightHandle light_handle{};
   bool is_dirty{false};
 
-  ShadowType type{ShadowType::None};
+  light::ShadowType type{light::ShadowType::None};
 
   u32 resolution{0};
   f32 max_distance{.0f};
@@ -46,8 +46,8 @@ struct ShadowResource {
 };
 
 struct ShadowRenderJob {
-  LightHandle light_handle{};
-  ShadowType type{ShadowType::None};
+  light::LightHandle light_handle{};
+  light::ShadowType type{light::ShadowType::None};
 
   u32 view_proj_index{0};
   math::Mat4 view_proj{1.0f};

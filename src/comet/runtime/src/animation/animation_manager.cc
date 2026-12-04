@@ -12,6 +12,7 @@
 
 #include "comet/data/animation/animation_clip.h"
 #include "comet/runtime/animation/animation_pose.h"
+#include "comet/runtime/animation/utils/animation_pose_utils.h"
 #include "comet/data/animation/utils/animation_clip_utils.h"
 #include "comet/core/fiber/fiber.h"
 #include "comet/core/job/job_utils.h"
@@ -169,7 +170,7 @@ AnimationComponent AnimationManager::GenerateAnimationComponent(
         resource::ResourceManager::Get().GetAnimationClips()->Load(id,
                                                                    life_span);
   } else {
-    animation_cmp.clip_handle = AnimationClipResourceHandle::Invalid();
+    animation_cmp.clip_handle = resource::AnimationClipResourceHandle::Invalid();
   }
 
   animation_cmp.start_time = .0f;
@@ -250,7 +251,7 @@ void AnimationManager::OnAnimationProcessing(
 }
 
 void AnimationManager::PlayInternal(entity::EntityId entity_id,
-                                    AnimationClipResourceHandle handle, f32 speed,
+                                    resource::AnimationClipResourceHandle handle, f32 speed,
                                     std::optional<bool> is_loop) {
   COMET_PROFILE("AnimationManager::PlayInternal");
   COMET_ASSERT(handle, "AnimationManager::PlayInternal",

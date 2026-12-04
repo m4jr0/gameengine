@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/engine/engine.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,6 +33,7 @@
 #include "comet/core/job/scheduler_config.h"
 #include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/engine/engine_event.h"
+#include "comet/engine/threading/main_thread_worker_policy.h"
 #include "comet/engine/frame/engine_frame_manager.h"
 #include "comet/engine/profiler/profiler_data_collector.h"
 #include "comet/platform/window/window_event.h"
@@ -265,11 +267,10 @@ void Engine::InitializeSchedulerBootstrap() {
   memory::AttachDefaultAllocator(&core_default_allocator_);
 
   InitializeFileSystem({
-      .get_scratch_allocator = &frame::GetFrameAllocator(),
+      .get_scratch_allocator = [] { return &frame::GetFrameAllocator(); },
   });
 
   frame::FrameManager::Get().Initialize();
-  gid::InitializeGids();
   event::EventManager::Get().Initialize();
 #ifdef COMET_PROFILING
   profiler::ProfilerManager::Get().Initialize();
@@ -344,27 +345,21 @@ void Engine::UnregisterEvents() {
   }
 }
 
-#ifdef COMET_WINDOWS
-static BOOL WINAPI HandleConsole(DWORD window_event) {
-  switch (window_event) {
-    case CTRL_CLOSE_EVENT:
-    case CTRL_LOGOFF_EVENT:
-    case CTRL_SHUTDOWN_EVENT:
-      Engine::Get().Quit();
-      return TRUE;
-
-    default:
-      break;
-  }
-
-  return FALSE;
-}
-#endif  // COMET_WINDOWS
-
 void Engine::RegisterSignalHandlers() {
 #ifdef COMET_WINDOWS
-  if (!SetConsoleCtrlHandler(static_cast<PHANDLER_ROUTINE>(HandleConsole),
-                             TRUE)) {
+  const auto handle_console = [](DWORD window_event) -> BOOL {
+    switch (window_event) {
+      case CTRL_CLOSE_EVENT:
+      case CTRL_LOGOFF_EVENT:
+      case CTRL_SHUTDOWN_EVENT:
+        Engine::Get().Quit();
+        return TRUE;
+      default:
+        return FALSE;
+    }
+  };
+
+  if (!SetConsoleCtrlHandler(handle_console, TRUE)) {
     std::cerr
         << "CometEditor::OnLoadBefore: console handler registration failed"
         << '\n';
@@ -373,7 +368,7 @@ void Engine::RegisterSignalHandlers() {
 
 #ifdef COMET_UNIX
   struct sigaction sig_handler;
-  sig_handler.sa_handler = [](s32) { CometEditor::Get().Quit(); };
+  sig_handler.sa_handler = [](s32) { Engine::Get().Quit(); };
 
   sigemptyset(&sig_handler.sa_mask);
   sig_handler.sa_flags = 0;
@@ -383,6 +378,7 @@ void Engine::RegisterSignalHandlers() {
 }
 
 void Engine::PreLoad() {
+  conf::ConfManager::Get().Initialize();
   InitializeScheduler();
 
   ContinuationManager::Get().Initialize();
@@ -423,19 +419,29 @@ void Engine::PostLoad() {
           auto* engine{reinterpret_cast<Engine*>(params_handle)};
           COMET_ASSERT(engine != nullptr, "Engine::PostLoad", "engine is null");
 
-          engine->glfw_input_backend_.AttachWindow(
-              render::RenderManager::Get().GetWindowHandle());
-
-          input::InputManager::Get().AttachBackend(
-              &engine->glfw_input_backend_);
-          input::InputManager::Get().Initialize();
+          engine->InitializeInput();
         },
         this, guard.GetCounter()));
 
     guard.Wait();
   } else {
-    input::InputManager::Get().Initialize();
+    InitializeInput();
   }
+}
+
+void Engine::InitializeInput() {
+  auto& renderer{render::RenderManager::Get()};
+  glfw_input_backend_.AttachWindow(renderer.GetWindowHandle());
+
+#ifdef COMET_IMGUI
+  if (renderer.GetDriverType() != render::DriverType::Empty) {
+    input::GlfwInputBackend::EnableImGui();
+  }
+#endif  // COMET_IMGUI
+
+  auto& input_manager{input::InputManager::Get()};
+  input_manager.AttachBackend(&glfw_input_backend_);
+  input_manager.Initialize();
 }
 
 void Engine::PrepareShutdown() {
@@ -492,7 +498,6 @@ void Engine::Unload() {
   profiler::ProfilerManager::Get().Shutdown();
 #endif  // COMET_PROFILING
   event::EventManager::Get().Shutdown();
-  gid::DestroyGids();
   frame::FrameManager::Get().Shutdown();
   ContinuationManager::Get().Shutdown();
 
@@ -543,16 +548,16 @@ void Engine::InitializeScheduler() {
 
   scheduler_fiber_object_allocator_ = memory::PlatformStackAllocator{
       total_fiber_count * sizeof(fiber::Fiber) + alignof(fiber::Fiber),
-      kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
   scheduler_fiber_object_allocator_.Initialize();
 
   scheduler_fiber_stack_allocator_ = memory::PlatformStackAllocator{
-      total_fiber_stack_size, kEngineMemoryTagFiber};
+      total_fiber_stack_size, memory::kEngineMemoryTagFiber};
   scheduler_fiber_stack_allocator_.Initialize();
 
   scheduler_counter_allocator_ = memory::PlatformStackAllocator{
       counter_count * sizeof(job::Counter) + alignof(job::Counter),
-      kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
   scheduler_counter_allocator_.Initialize();
 
   scheduler_config_ = {

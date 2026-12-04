@@ -10,6 +10,8 @@
 #include "comet/render/driver/opengl/view/opengl_debug_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/data/resource/resource_file.h"
@@ -105,7 +107,7 @@ void DebugView::OnInitialize() {
 
   rendering_debug_shader_ = shader_handler_->GetOrGenerate(shader_descr);
 
-  SetCameraFlags(kCameraFlagBitsAll);
+  SetCameraFlags(camera::kCameraFlagBitsAll);
 }
 
 void DebugView::OnDestroy() {
@@ -164,7 +166,7 @@ void DebugView::DrawDebugCull([[maybe_unused]] const ViewUpdate& update) {
 #ifdef COMET_DEBUG
   const auto debug_draw_flags{
       comet::debug::RenderingDebugSettings::Get().GetDebugDrawFlags(
-          update.camera_kind == CameraKind::Debug)};
+          update.camera_kind == camera::CameraKind::Debug)};
 #else
   const auto debug_draw_flags{kDebugDrawFlagBitsNone};
 #endif  // COMET_DEBUG
@@ -203,7 +205,7 @@ void DebugView::DrawDebugCull([[maybe_unused]] const ViewUpdate& update) {
 #endif  // COMET_DEBUG_RENDERING
 }
 
-void DebugView::SetViewport(const ViewportRect& viewport) const {
+void DebugView::SetViewport(const camera::ViewportRect& viewport) const {
   glViewport(static_cast<GLint>(viewport.x), static_cast<GLint>(viewport.y),
              static_cast<GLsizei>(viewport.width),
              static_cast<GLsizei>(viewport.height));

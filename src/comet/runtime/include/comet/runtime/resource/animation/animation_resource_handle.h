@@ -5,13 +5,13 @@
 #ifndef COMET_RUNTIME_RESOURCE_ANIMATION_ANIMATION_RESOURCE_HANDLE_H_
 #define COMET_RUNTIME_RESOURCE_ANIMATION_ANIMATION_RESOURCE_HANDLE_H_
 
-#include "comet/data/resource/animation/animation_resource.h"
+#include "comet/data/animation/animation_id.h"
 #include "comet/runtime/resource/runtime/loaded_resource_handle.h"
 
 namespace comet {
 namespace resource {
 using AnimationClipResourceHandle =
-    LoadedResourceHandle<AnimationClipResourceTag>;
+    LoadedResourceHandle<animation::AnimationClipTag>;
 }  // namespace resource
 }  // namespace comet
 

@@ -141,9 +141,9 @@ void OpenGlDriver::OnInitialize() {
 
 #ifdef COMET_RENDERING_OPENGL_CLIP_CONTROL_ZERO_TO_ONE
   glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
-  CameraManager::Get().SetProjectionFlags(kProjectionFlagBitsDepthZeroToOne);
+  camera::CameraManager::Get().SetProjectionFlags(camera::kProjectionFlagBitsDepthZeroToOne);
 #else
-  CameraManager::Get().SetProjectionFlags(kProjectionFlagBitsNone);
+  camera::CameraManager::Get().SetProjectionFlags(camera::kProjectionFlagBitsNone);
 #endif  // COMET_RENDERING_OPENGL_CLIP_CONTROL_ZERO_TO_ONE
 
   glEnable(GL_FRAMEBUFFER_SRGB);

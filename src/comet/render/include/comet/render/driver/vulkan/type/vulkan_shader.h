@@ -23,7 +23,7 @@
 #include "comet/data/resource/material/material_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 namespace shaderconsts {
 constexpr u32 kGlobalSet{0};
@@ -268,7 +268,7 @@ struct Shader {
   MaterialInstances instances{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_SHADER_H_

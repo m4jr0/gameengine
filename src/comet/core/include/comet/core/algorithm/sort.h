@@ -21,8 +21,8 @@ void Sort(Iterator begin, Iterator end, memory::Allocator* allocator,
   Iterator middle{begin};
   Advance(middle, Distance(begin, end) / 2);
 
-  Sort(begin, middle, comparer);
-  Sort(middle, end, comparer);
+  Sort(begin, middle, allocator, comparer);
+  Sort(middle, end, allocator, comparer);
 
   InplaceMerge(begin, middle, end, allocator, comparer);
 }

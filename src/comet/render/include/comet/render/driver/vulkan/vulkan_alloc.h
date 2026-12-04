@@ -13,7 +13,7 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 #ifdef COMET_DEBUG_RENDERING
 namespace internal {
@@ -56,7 +56,7 @@ struct MemoryCallbacks {
   VmaDeviceMemoryCallbacks memory_callbacks{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_VULKAN_ALLOC_H_

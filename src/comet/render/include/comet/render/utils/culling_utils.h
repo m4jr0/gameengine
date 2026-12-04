@@ -12,7 +12,7 @@
 
 namespace comet {
 namespace render {
-void ComputeFrustumCorners(const CameraViewData& camera_data,
+void ComputeFrustumCorners(const camera::CameraViewData& camera_data,
                            f32 near_distance, f32 far_distance,
                            StaticArray<math::Vec3, 8>& out);
 }  // namespace render

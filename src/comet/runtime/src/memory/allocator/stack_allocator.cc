@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/allocator/stack_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,7 +39,7 @@ StackAllocator::StackAllocator(StackAllocator&& other) noexcept
       capacity_{other.capacity_},
       root_{other.root_},
       marker_{other.marker_} {
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.capacity_ = 0;
   other.root_ = nullptr;
   other.marker_ = nullptr;
@@ -59,7 +60,7 @@ StackAllocator& StackAllocator::operator=(StackAllocator&& other) noexcept {
   root_ = other.root_;
   marker_ = other.marker_;
 
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.capacity_ = 0;
   other.root_ = nullptr;
   other.marker_ = nullptr;
@@ -214,7 +215,7 @@ void* FiberStackAllocator::AllocateAligned(usize size, Alignment align) {
       return p;
     }
 
-    COMET_ASSERT(extended_memory_tag_ != kEngineMemoryTagInvalid,
+    COMET_ASSERT(extended_memory_tag_ != memory::kEngineMemoryTagInvalid,
                  "FiberStackAllocator::AllocateAligned",
                  "extended memory is disabled", "size", size);
 
@@ -365,7 +366,7 @@ void FiberStackAllocator::ExtendCommonMemory(usize capacity) {
                "allocator is not initialized");
   COMET_ASSERT(capacity > 0, "FiberStackAllocator::ExtendCommonMemory",
                "capacity is invalid", "capacity", capacity);
-  COMET_ASSERT(extended_memory_tag_ != kEngineMemoryTagInvalid,
+  COMET_ASSERT(extended_memory_tag_ != memory::kEngineMemoryTagInvalid,
                "FiberStackAllocator::ExtendCommonMemory",
                "extended memory is disabled");
 

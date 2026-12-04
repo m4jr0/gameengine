@@ -9,6 +9,7 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/memory/memory.h"
@@ -77,10 +78,10 @@ class RenderPassHandler : public Handler {
   static HashValue GenerateHash(const RenderPassDescr& descr);
 
  private:
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator allocator_{sizeof(RenderPass), 32,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   SharedInstanceRegistry<HashValue, RenderPassHandleTag, RenderPass>
       render_passes_{};

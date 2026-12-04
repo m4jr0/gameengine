@@ -12,7 +12,7 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct CommandData {
   bool is_allocated{false};
@@ -21,7 +21,7 @@ struct CommandData {
   VkCommandPool command_pool_handle{VK_NULL_HANDLE};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_COMMAND_BUFFER_H_

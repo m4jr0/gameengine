@@ -5,6 +5,8 @@
 #ifndef COMET_ENGINE_ENGINE_H_
 #define COMET_ENGINE_ENGINE_H_
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/core/job/scheduler_config.h"
 #include "comet/core/essentials.h"
 #include "comet/core/job/job.h"
 #include "comet/core/memory/memory.h"
@@ -55,6 +57,7 @@ class Engine {
   void PreLoad();
   void Load();
   void PostLoad();
+  void InitializeInput();
 
   void PrepareShutdown();
   void PreUnload();
@@ -79,19 +82,19 @@ class Engine {
 
   input::GlfwInputBackend glfw_input_backend_{};
 
-  memory::PlatformAllocator core_default_allocator_{kEngineMemoryTagCore};
+  memory::PlatformAllocator core_default_allocator_{memory::kEngineMemoryTagCore};
 
   memory::PlatformAllocator scheduler_job_queue_allocator_{
-      kEngineMemoryTagFiber};
-  memory::PlatformAllocator scheduler_worker_allocator_{kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
+  memory::PlatformAllocator scheduler_worker_allocator_{memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_fiber_queue_allocator_{
-      kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_counter_queue_allocator_{
-      kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_fiber_life_cycle_allocator_{
-      kEngineMemoryTagFiber};
+      memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_main_thread_queue_allocator_{
-      kEngineMemoryTagMainThread};
+      memory::kEngineMemoryTagMainThread};
 
   memory::PlatformStackAllocator scheduler_fiber_object_allocator_{};
   memory::PlatformStackAllocator scheduler_fiber_stack_allocator_{};

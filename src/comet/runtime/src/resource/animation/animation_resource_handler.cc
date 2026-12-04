@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/resource/animation/animation_resource_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,7 +38,7 @@ AnimationClipResourceHandler::AnimationClipResourceHandler(
 void AnimationClipResourceHandler::OnInitialize() {
   anim_allocator_ = memory::FiberFreeListAllocator{
       kAnimAllocatorElementSize_, kDefaultAllocatorCapacity_,
-      kEngineMemoryTagResourceAnimation};
+      memory::kEngineMemoryTagResourceAnimation};
 
   anim_allocator_.Initialize();
 }

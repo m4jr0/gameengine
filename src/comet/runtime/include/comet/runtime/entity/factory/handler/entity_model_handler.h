@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_ENTITY_FACTORY_HANDLER_ENTITY_MODEL_HANDLER_H_
 #define COMET_RUNTIME_ENTITY_FACTORY_HANDLER_ENTITY_MODEL_HANDLER_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/job/job.h"
@@ -80,15 +81,15 @@ class ModelHandler : public Handler {
   static constexpr inline usize kMaxConcurrentJobs_{10};
   static constexpr inline usize kGenerationScratchCapacity_{4096};
 
-  mutable memory::PlatformAllocator scratch_allocator_{kEngineMemoryTagEntity};
+  mutable memory::PlatformAllocator scratch_allocator_{memory::kEngineMemoryTagEntity};
 
   mutable memory::FiberFreeListAllocator static_job_params_allocator_{
       sizeof(internal::StaticGenerationJobParams), kGenerationScratchCapacity_,
-      kEngineMemoryTagEntity};
+      memory::kEngineMemoryTagEntity};
 
   mutable memory::FiberFreeListAllocator skeletal_job_params_allocator_{
       sizeof(internal::SkeletalGenerationJobParams),
-      kGenerationScratchCapacity_, kEngineMemoryTagEntity};
+      kGenerationScratchCapacity_, memory::kEngineMemoryTagEntity};
 
   void DestroyStaticNow(EntityId entity_id) const;
   void DestroySkeletalNow(EntityId entity_id) const;
@@ -196,8 +197,8 @@ class ModelHandler : public Handler {
         },
         root_entity_id);
 
-    entity_manager.ForEachChild<physics::TransformComponent>(
-        [&](auto, physics::TransformComponent& transform_cmp) {
+    entity_manager.ForEachChild<transform::TransformComponent>(
+        [&](auto, transform::TransformComponent& transform_cmp) {
           physics_manager.DestroyTransformComponent(&transform_cmp);
         },
         root_entity_id);

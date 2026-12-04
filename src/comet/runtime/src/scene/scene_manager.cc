@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/scene/scene_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -121,7 +122,7 @@ static void ResetGroup(AsyncModelGroup& group) {
   group.entity_fence.Reset();
 }
 
-memory::PlatformAllocator tmp_allocator{kEngineMemoryTagResourceScene};
+memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagResourceScene};
 
 AsyncModelGroup scene_load_group_tmp{};
 AsyncModelJob scene_model_jobs_tmp[kMaxSceneModelJobs]{};
@@ -287,22 +288,22 @@ static void FinalizeSceneModelsTmp() {
 
   if (entity_manager.IsEntity(cube_id_tmp)) {
     auto* transform{
-        entity_manager.GetComponent<physics::TransformComponent>(cube_id_tmp)};
+        entity_manager.GetComponent<transform::TransformComponent>(cube_id_tmp)};
 
     if (transform != nullptr) {
-      physics::TranslateLocal(transform, math::Vec3{0.0f, 2.0f, 0.0f});
-      physics::ScaleLocal(transform, 1.0f);
+      transform::TranslateLocal(transform, math::Vec3{0.0f, 2.0f, 0.0f});
+      transform::ScaleLocal(transform, 1.0f);
     }
   }
 
   if (entity_manager.IsEntity(character_eve_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<physics::TransformComponent>(
+    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
         character_eve_id_tmp)};
 
     if (transform != nullptr) {
-      physics::ScaleLocal(transform, 153.0f);
-      physics::TranslateLocal(transform, math::Vec3{1.0f, .0f, .0f});
-      physics::RotateLocal(transform, math::ConvertToRadians(40.0f),
+      transform::ScaleLocal(transform, 153.0f);
+      transform::TranslateLocal(transform, math::Vec3{1.0f, .0f, .0f});
+      transform::RotateLocal(transform, math::ConvertToRadians(40.0f),
                            {.0f, 1.0f, .0f});
 
       animation::AnimationSet anims{&tmp_allocator, 3};
@@ -319,13 +320,13 @@ static void FinalizeSceneModelsTmp() {
   }
 
   if (entity_manager.IsEntity(character_vampire_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<physics::TransformComponent>(
+    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
         character_vampire_id_tmp)};
 
     if (transform != nullptr) {
-      physics::ScaleLocal(transform, 102.0f);
-      physics::TranslateLocal(transform, math::Vec3{-1.0f, .0f, .0f});
-      physics::RotateLocal(transform, math::ConvertToRadians(70.0f),
+      transform::ScaleLocal(transform, 102.0f);
+      transform::TranslateLocal(transform, math::Vec3{-1.0f, .0f, .0f});
+      transform::RotateLocal(transform, math::ConvertToRadians(70.0f),
                            {.0f, 1.0f, .0f});
 
       animation::AnimationSet anims{&tmp_allocator, 1};
@@ -339,11 +340,11 @@ static void FinalizeSceneModelsTmp() {
   }
 
   if (entity_manager.IsEntity(sponza_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<physics::TransformComponent>(
+    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
         sponza_id_tmp)};
 
     if (transform != nullptr) {
-      physics::ScaleLocal(transform, 1.7f);
+      transform::ScaleLocal(transform, 1.7f);
     }
   }
 
@@ -510,14 +511,14 @@ static void FinalizeRenderProxySpawnTmp() {
     }
 
     auto* transform{
-        entity_manager.GetComponent<physics::TransformComponent>(entity_id)};
+        entity_manager.GetComponent<transform::TransformComponent>(entity_id)};
 
     if (transform == nullptr) {
       continue;
     }
 
     const auto& pos{stress_pos_tmp[i]};
-    physics::TranslateLocal(transform, math::Vec3{pos.x, .0f, pos.y});
+    transform::TranslateLocal(transform, math::Vec3{pos.x, .0f, pos.y});
   }
 
   are_render_proxy_tmp_spawned = true;
@@ -636,9 +637,9 @@ static void MeshStressTmp() {
   auto& entity_manager{entity::EntityManager::Get()};
   auto& frame_manager{frame::FrameManager::Get()};
 
-  entity_manager.ForEach<geometry::MeshComponent, physics::TransformComponent>(
+  entity_manager.ForEach<geometry::MeshComponent, transform::TransformComponent>(
       [&](entity::EntityId entity_id, geometry::MeshComponent& mesh_cmp,
-          physics::TransformComponent&) {
+          transform::TransformComponent&) {
         frame_manager.GetLogicFramePacket()->RegisterDirtyMesh(entity_id,
                                                                &mesh_cmp);
       });

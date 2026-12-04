@@ -10,6 +10,8 @@
 #include "comet/render/driver/vulkan/utils/vulkan_view_shader_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/light/light.h"
+
 #include "comet/render/driver/vulkan/handler/vulkan_camera_handler.h"
 #include "comet/render/driver/vulkan/type/vulkan_shader.h"
 #include "comet/render/driver/vulkan/utils/vulkan_shader_utils.h"
@@ -93,7 +95,7 @@ void AddWorldGlobalImageBindings(
 
 void AddWorldShadowSettingsFieldUpdates(
     ShaderHandler* shader_handler, ShaderHandle shader_handle,
-    const ShadowSettings* shadow_settings,
+    const light::ShadowSettings* shadow_settings,
     frame::FrameArray<ShaderBufferFieldUpdate>& field_updates) {
   COMET_ASSERT(shader_handler != nullptr,
                "vulkan_view_shader_utils::AddWorldShadowSettingsFieldUpdates",

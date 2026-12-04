@@ -5,6 +5,7 @@
 #ifndef COMET_ENGINE_PROFILER_PROFILER_DATA_COLLECTOR_H_
 #define COMET_ENGINE_PROFILER_PROFILER_DATA_COLLECTOR_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 
 #ifdef COMET_PROFILING
@@ -30,7 +31,7 @@ class ProfilerDataCollector {
  private:
   ProfilerDataCollector() = default;
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagDebug};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagDebug};
   ProfilerData data_{&allocator_};
 };
 }  // namespace profiler

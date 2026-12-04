@@ -57,8 +57,8 @@ const schar* GetVkResultString(VkResult result) {
       return "VK_ERROR_FRAGMENTED_POOL";
     case VK_ERROR_UNKNOWN:
       return "VK_ERROR_UNKNOWN";
-    case VK_ERROR_VALIDATION_FAILED:
-      return "VK_ERROR_VALIDATION_FAILED";
+    case VK_ERROR_VALIDATION_FAILED_EXT:
+      return "VK_ERROR_VALIDATION_FAILED_EXT";
     case VK_ERROR_OUT_OF_POOL_MEMORY:
       return "VK_ERROR_OUT_OF_POOL_MEMORY";
     case VK_ERROR_INVALID_EXTERNAL_HANDLE:

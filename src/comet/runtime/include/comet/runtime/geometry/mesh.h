@@ -13,7 +13,7 @@
 #include "comet/core/container/array.h"
 #include "comet/core/handle/handle.h"
 #include "comet/data/geometry/skeleton.h"
-#include "comet/runtime/geometry/mesh.h"
+#include "comet/data/geometry/mesh.h"
 #include "comet/core/math/matrix.h"
 #include "comet/core/math/vector.h"
 

@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,7 +61,7 @@ FiberFreeListAllocator::FiberFreeListAllocator(
   other.block_size_ = 0;
   other.initial_block_count_ = 0;
   other.free_block_count_ = 0;
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.head_ = nullptr;
   other.tail_ = nullptr;
 }
@@ -82,7 +83,7 @@ FiberFreeListAllocator& FiberFreeListAllocator::operator=(
   other.block_size_ = 0;
   other.initial_block_count_ = 0;
   other.free_block_count_ = 0;
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.head_ = nullptr;
   other.tail_ = nullptr;
   return *this;
@@ -289,7 +290,7 @@ void FiberFreeListAllocator::OnInitialize() {
 
 void FiberFreeListAllocator::OnDestroy() {
   DeallocateAll();
-  memory_tag_ = kEngineMemoryTagUntagged;
+  memory_tag_ = memory::kEngineMemoryTagUntagged;
   block_size_ = 0;
   initial_block_count_ = 0;
   free_block_count_ = 0;

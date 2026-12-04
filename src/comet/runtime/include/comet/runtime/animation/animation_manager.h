@@ -71,7 +71,7 @@ class AnimationManager : public Manager {
  private:
   static void OnAnimationProcessing(job::JobParamsHandle params_handle);
 
-  void PlayInternal(entity::EntityId entity_id, AnimationClipResourceHandle handle,
+  void PlayInternal(entity::EntityId entity_id, resource::AnimationClipResourceHandle handle,
                     f32 speed = 1.0f,
                     std::optional<bool> is_loop = std::nullopt);
 

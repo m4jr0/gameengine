@@ -16,10 +16,10 @@
 #include "comet/platform/window/glfw/vulkan/vulkan_glfw_window.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct ImGuiViewDescr : ViewDescr {
-  VulkanGlfwWindow* window{nullptr};
+  platform::VulkanGlfwWindow* window{nullptr};
 };
 
 class ImGuiView : public View {
@@ -44,11 +44,11 @@ class ImGuiView : public View {
   void DrawDebugUi() const;
 
   VkDescriptorPool descriptor_pool_handle_{VK_NULL_HANDLE};
-  VulkanGlfwWindow* window_{nullptr};
+  platform::VulkanGlfwWindow* window_{nullptr};
   bool is_pass_open_{false};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 #endif  // COMET_IMGUI
 

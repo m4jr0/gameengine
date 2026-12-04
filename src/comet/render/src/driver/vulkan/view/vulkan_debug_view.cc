@@ -10,6 +10,8 @@
 #include "comet/render/driver/vulkan/view/vulkan_debug_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/profiler/profiler.h"
@@ -187,7 +189,7 @@ void DebugView::OnInitialize() {
     rendering_debug_shader_ = shader_handler_->GetOrGenerate(shader_descr);
   }
 
-  SetCameraFlags(kCameraFlagBitsAll);
+  SetCameraFlags(camera::kCameraFlagBitsAll);
 }
 
 void DebugView::OnDestroy() {
@@ -243,7 +245,7 @@ void DebugView::DrawDebugCull([[maybe_unused]] const ViewUpdate& update) {
 #ifdef COMET_DEBUG
   const auto debug_draw_flags{
       comet::debug::RenderingDebugSettings::Get().GetDebugDrawFlags(
-          update.camera_kind == CameraKind::Debug)};
+          update.camera_kind == camera::CameraKind::Debug)};
 #else
   const auto debug_draw_flags{kDebugDrawFlagBitsNone};
 #endif  // COMET_DEBUG
@@ -285,7 +287,7 @@ void DebugView::DrawDebugCull([[maybe_unused]] const ViewUpdate& update) {
 #endif  // COMET_DEBUG_RENDERING
 }
 
-void DebugView::SetViewportAndScissor(const ViewportRect& viewport) const {
+void DebugView::SetViewportAndScissor(const camera::ViewportRect& viewport) const {
   const auto current_frame{context_->GetFrameInFlightIndex()};
   auto& frame_data{context_->GetFrameData(current_frame)};
   const auto command_buffer_handle{frame_data.command_buffer_handle};

@@ -10,14 +10,14 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
-#include "comet/render/type/pipeline.h"
+#include "comet/data/render/pipeline.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 VkPipelineBindPoint GetVkPipelineBindPoint(PipelineBindType bind_type);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_PIPELINE_UTILS_H_

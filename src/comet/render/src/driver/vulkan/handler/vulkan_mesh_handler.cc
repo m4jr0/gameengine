@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/vulkan/handler/vulkan_mesh_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/logger/logging.h"
 #include "comet/core/container/array.h"
@@ -162,7 +165,7 @@ void MeshHandler::OnInitialize() {
 }
 
 void MeshHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
 
   auto handles_to_destroy{Array<MeshProxyRegistry::ItemHandle>::WithCapacity(
       &tmp_allocator, proxies_.GetLiveCount())};

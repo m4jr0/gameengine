@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_GEOMETRY_COMPONENT_SKELETON_COMPONENT_H_
 #define COMET_RUNTIME_GEOMETRY_COMPONENT_SKELETON_COMPONENT_H_
 
+#include "comet/runtime/resource/model/model_resource_handle.h"
 #include "comet/core/essentials.h"
 #include "comet/data/resource/model/model_resource.h"
 

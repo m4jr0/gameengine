@@ -9,6 +9,7 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/memory/memory.h"
@@ -172,11 +173,11 @@ class ShaderHandler : public Handler {
 
   u32 descriptor_set_layout_count_{0};
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator general_allocator_{
-      64, 256, kEngineMemoryTagRender};
+      64, 256, memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator shader_instance_allocator_{
-      sizeof(Shader), 1024, kEngineMemoryTagRender};
+      sizeof(Shader), 1024, memory::kEngineMemoryTagRender};
 
   SharedInstanceRegistry<ShaderKey, ShaderTag, Shader> shaders_{};
 

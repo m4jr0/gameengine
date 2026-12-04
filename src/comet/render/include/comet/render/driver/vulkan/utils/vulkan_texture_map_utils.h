@@ -9,7 +9,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_texture_map.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 TextureMap BuildTextureMap(SamplerHandle sampler_handle,
                            TextureHandle texture_handle,
@@ -17,7 +17,7 @@ TextureMap BuildTextureMap(SamplerHandle sampler_handle,
                                resource::TextureResourceId::Invalid(),
                            TextureType type = TextureType::Unknown);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_TEXTURE_MAP_UTILS_H_

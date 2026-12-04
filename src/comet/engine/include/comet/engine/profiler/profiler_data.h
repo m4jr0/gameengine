@@ -7,7 +7,7 @@
 
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
-#include "comet/runtime/memory/memory.h"
+#include "comet/core/memory/memory.h"
 
 #ifdef COMET_PROFILING
 #include "comet/data/render/driver.h"

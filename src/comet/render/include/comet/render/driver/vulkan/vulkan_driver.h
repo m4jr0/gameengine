@@ -66,7 +66,7 @@ class VulkanDriver : public Driver {
 
   void SetSize(platform::WindowSize width, platform::WindowSize height);
 
-  Window* GetWindow() override;
+  platform::Window* GetWindow() override;
   u32 GetDrawCount() const override;
 
  protected:
@@ -109,7 +109,7 @@ class VulkanDriver : public Driver {
   u8 vulkan_variant_version_{0};
   u8 max_frames_in_flight_{2};
 
-  memory::UniquePtr<VulkanGlfwWindow> window_{nullptr};
+  memory::UniquePtr<platform::VulkanGlfwWindow> window_{nullptr};
   memory::UniquePtr<Swapchain> swapchain_{nullptr};
   memory::UniquePtr<Context> context_{nullptr};
 

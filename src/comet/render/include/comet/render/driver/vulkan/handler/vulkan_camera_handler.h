@@ -9,6 +9,7 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/container/array.h"
@@ -17,7 +18,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_frame.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct CameraGpuData {
   VkBuffer ssbo_camera_datas_handle{VK_NULL_HANDLE};
@@ -62,7 +63,7 @@ class CameraHandler : public Handler {
 };
 
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_CAMERA_HANDLER_H_

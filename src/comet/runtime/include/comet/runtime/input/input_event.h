@@ -36,7 +36,7 @@ class KeyboardEvent : public event::Event {
   KeyCode key_{KeyCode::Unknown};
   ScanCode scan_code_{0};
   Action action_{Action::Unknown};
-  Mods mods_{Mods::Empty};
+  Mods mods_{kModBitsNone};
 };
 
 class MouseMoveEvent : public event::Event {
@@ -97,7 +97,7 @@ class MouseClickEvent : public event::Event {
 
  private:
   MouseButton button_{MouseButton::Unknown};
-  Mods mods_{Mods::Empty};
+  Mods mods_{kModBitsNone};
 };
 
 class MouseReleaseEvent : public event::Event {
@@ -118,7 +118,7 @@ class MouseReleaseEvent : public event::Event {
 
  private:
   MouseButton button_{MouseButton::Unknown};
-  Mods mods_{Mods::Empty};
+  Mods mods_{kModBitsNone};
 };
 }  // namespace input
 }  // namespace comet

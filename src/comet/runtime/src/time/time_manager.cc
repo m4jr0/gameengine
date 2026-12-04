@@ -7,11 +7,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "runtime/time/time_manager.h"
+#include "comet/runtime/time/time_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/core/time/date.h"
+#include "comet/core/time/time_utils.h"
 #include "comet/core/math/math_scalar.h"
 
 namespace comet {
@@ -21,7 +22,7 @@ TimeManager& TimeManager::Get() {
   return singleton;
 }
 
-f64 TimeManager::GetRealNow() const { return comet::GetNow(); }
+f64 TimeManager::GetRealNow() const { return time::GetNow(); }
 
 f64 TimeManager::GetNow() const { return current_time_; }
 

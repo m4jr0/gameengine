@@ -13,7 +13,7 @@
 #include "comet/render/render_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 using VkNativeSamplerHandle = VkSampler;
 constexpr auto kInvalidVkNativeSamplerHandle{VK_NULL_HANDLE};
@@ -41,7 +41,7 @@ struct Sampler {
   VkNativeSamplerHandle native_handle{kInvalidVkNativeSamplerHandle};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_SAMPLER_H_

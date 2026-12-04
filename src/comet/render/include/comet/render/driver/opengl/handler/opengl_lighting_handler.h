@@ -9,6 +9,7 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/light/light_handle.h"
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
 #include "comet/core/math/matrix.h"
@@ -45,7 +46,7 @@ struct ShadowGpuData {
 };
 
 struct LightingHandlerDescr : HandlerDescr {
-  const ShadowSettings* shadow_settings{nullptr};
+  const light::ShadowSettings* shadow_settings{nullptr};
   TextureHandler* texture_handler{nullptr};
   SamplerHandler* sampler_handler{nullptr};
 };
@@ -62,8 +63,8 @@ class LightingHandler : public Handler {
 
   void Update(const frame::FramePacket* packet);
 
-  const LightProxy* Get(LightHandle handle) const;
-  const LightProxy* TryGetLight(LightHandle handle) const noexcept;
+  const LightProxy* Get(light::LightHandle handle) const;
+  const LightProxy* TryGetLight(light::LightHandle handle) const noexcept;
 
   u32 GetLightCount() const noexcept;
   LightGpuData GetLightGpuData(FrameInFlightIndex frame_index) const noexcept;
@@ -88,7 +89,7 @@ class LightingHandler : public Handler {
 
   void AddShadowForLight(const LightProxy& light);
   void UpdateShadowForLight(const LightProxy& light);
-  void RemoveShadowForLight(LightHandle light_handle);
+  void RemoveShadowForLight(light::LightHandle light_handle);
 
   void RebuildRenderJobs(const frame::FramePacket* packet);
   void UploadGpuLights(FrameInFlightIndex frame_index);
@@ -102,21 +103,21 @@ class LightingHandler : public Handler {
   s32 AllocateShadowLayers(u32 layer_count);
   void FreeShadowLayers(s32 first_layer, u32 layer_count);
 
-  void InitializeShadowResource(LightHandle light_handle,
+  void InitializeShadowResource(light::LightHandle light_handle,
                                 const LightProxy& light,
                                 ShadowResource& resource);
   void DestroyShadowResource(ShadowResource& resource);
   void RecreateShadowResourceIfNeeded(ShadowResource& resource,
                                       const LightProxy& light);
 
-  ShadowResource* TryGetShadowResource(LightHandle light_handle) noexcept;
+  ShadowResource* TryGetShadowResource(light::LightHandle light_handle) noexcept;
   const ShadowResource* TryGetShadowResource(
-      LightHandle light_handle) const noexcept;
+      light::LightHandle light_handle) const noexcept;
 
   bool IsLightSlotAlive(usize index) const noexcept;
   bool IsShadowSlotAlive(usize index) const noexcept;
 
-  void PopulateCascadeSplits(const CameraViewData* camera_data,
+  void PopulateCascadeSplits(const camera::CameraViewData* camera_data,
                              f32 max_distance, u32 cascade_count, f32 lambda,
                              f32* out_splits) const;
 
@@ -124,7 +125,7 @@ class LightingHandler : public Handler {
       const math::Vec3& light_dir, const StaticArray<math::Vec3, 8>& corners,
       f32 cascade_near, f32 cascade_far) const;
 
-  math::Mat4 ComputeSpotLightViewProj(const LightProperties& props,
+  math::Mat4 ComputeSpotLightViewProj(const light::LightProperties& props,
                                       f32 max_distance) const;
 
   void EnsureStorageBufferCapacity(GlNativeStorageHandle& handle,
@@ -133,9 +134,9 @@ class LightingHandler : public Handler {
 
   const TextureHandler* GetTextureHandler() const;
 
-  memory::PlatformAllocator platform_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator platform_allocator_{memory::kEngineMemoryTagRender};
   memory::FiberFreeListAllocator allocator_{sizeof(u32), 1024 * 64,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   Array<LightProxy> proxies_{};
   Array<ShadowResource> shadow_resources_{};
@@ -150,7 +151,7 @@ class LightingHandler : public Handler {
 
   Array<bool> shadow_layer_usage_{};
 
-  const ShadowSettings* shadow_settings_{nullptr};
+  const light::ShadowSettings* shadow_settings_{nullptr};
   frame::FrameArray<ShadowRenderJob>* render_jobs_{nullptr};
 
   TextureHandler* texture_handler_{nullptr};

@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_DRIVER_H_
 #define COMET_RENDER_DRIVER_DRIVER_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/platform/window/window_common.h"
 #include "comet/data/light/light.h"
@@ -33,7 +34,7 @@ struct DriverDescr {
   platform::WindowSize window_height{0};
   f32 clear_color[4]{kColorBlackRgb[0], kColorBlackRgb[1], kColorBlackRgb[2],
                      1.0f};
-  schar app_name[kMaxAppNameLen]{'\0'};
+  schar app_name[platform::kMaxAppNameLen]{'\0'};
   usize app_name_len{0};
   const light::ShadowSettings* shadow_settings{nullptr};
   const RenderProxyRecordStore* render_proxy_record_store{nullptr};
@@ -78,12 +79,12 @@ class Driver {
   platform::WindowSize window_height_{0};
   f32 clear_color_[4]{kColorBlackRgb[0], kColorBlackRgb[1], kColorBlackRgb[2],
                       1.0f};
-  schar app_name_[kMaxAppNameLen]{'\0'};
+  schar app_name_[platform::kMaxAppNameLen]{'\0'};
   usize app_name_len_{0};
   const light::ShadowSettings* shadow_settings_{};
   const RenderProxyRecordStore* render_proxy_record_store_{nullptr};
   memory::PlatformAllocator rendering_view_descrs_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
   Array<RenderingViewDescr> rendering_view_descrs_{};
 };
 }  // namespace render

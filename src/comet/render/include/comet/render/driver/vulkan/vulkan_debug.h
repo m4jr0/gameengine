@@ -14,7 +14,7 @@
 #include "comet/runtime/frame/frame_string.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 namespace debug {
 const schar* GetVkResultString(VkResult result);
@@ -61,15 +61,15 @@ void SetDebugLabel(VkDescriptorSet descriptor_set_handle, const schar* label);
 #endif  // COMET_RENDERING_USE_DEBUG_LABELS
 }  // namespace debug
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #ifdef COMET_RENDERING_USE_DEBUG_LABELS
 #define COMET_VK_INITIALIZE_DEBUG_LABELS(instance_handle, device_handle) \
-  comet::rendering::vk::debug::InitializeDebugLabels(instance_handle,    \
+  comet::render::vk::debug::InitializeDebugLabels(instance_handle,    \
                                                      device_handle)
 #define COMET_VK_SET_DEBUG_LABEL(object_handle, label) \
-  comet::rendering::vk::debug::SetDebugLabel(object_handle, label)
+  comet::render::vk::debug::SetDebugLabel(object_handle, label)
 #else
 #define COMET_VK_INITIALIZE_DEBUG_LABELS(instance_handle, device_handle)
 #define COMET_VK_SET_DEBUG_LABEL(object_handle, label)
@@ -84,7 +84,7 @@ void SetDebugLabel(VkDescriptorSet descriptor_set_handle, const schar* label);
     const VkResult comet_vk_result{static_cast<VkResult>(vk_expression)};     \
     COMET_ASSERT(comet_vk_result == VK_SUCCESS, prefix, message, "vk_result", \
                  static_cast<s32>(comet_vk_result), "vk_result_str",          \
-                 comet::rendering::vk::debug::GenerateTmpVkResultString(      \
+                 comet::render::vk::debug::GenerateTmpVkResultString(      \
                      comet_vk_result) __VA_OPT__(, ) __VA_ARGS__);            \
   } while (false)
 #endif  // !COMET_DEBUG

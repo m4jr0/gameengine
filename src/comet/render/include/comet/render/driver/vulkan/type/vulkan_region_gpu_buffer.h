@@ -10,6 +10,8 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/memory/allocator/allocator.h"
@@ -21,7 +23,7 @@
 #include "comet/render/driver/vulkan/vulkan_context.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 template <typename T>
 struct RegionGpuBuffer {
@@ -320,7 +322,7 @@ struct IndexGpuBuffer : public RegionGpuBuffer<geometry::Index> {
   inline static constexpr usize kDefaultElementCount_{16384};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_REGION_GPU_BUFFER_H_

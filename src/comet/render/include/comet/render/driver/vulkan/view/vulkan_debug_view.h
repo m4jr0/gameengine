@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_DEBUG_VIEW_H_
 #define COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_DEBUG_VIEW_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/render/driver/vulkan/handler/vulkan_camera_handler.h"
 #include "comet/render/driver/vulkan/handler/vulkan_render_proxy_handler.h"
@@ -17,7 +18,7 @@
 #endif  // COMET_DEBUG_RENDERING
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct DebugViewDescr : ViewDescr {
   CameraHandler* camera_handler{nullptr};
@@ -51,7 +52,7 @@ class DebugView : public View {
   bool RunDebugCullGeneration();
   void DrawDebugCull(const ViewUpdate& update);
 
-  void SetViewportAndScissor(const ViewportRect& viewport) const;
+  void SetViewportAndScissor(const camera::ViewportRect& viewport) const;
 
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};
@@ -67,7 +68,7 @@ class DebugView : public View {
   bool is_pass_open_{false};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_DEBUG_VIEW_H_

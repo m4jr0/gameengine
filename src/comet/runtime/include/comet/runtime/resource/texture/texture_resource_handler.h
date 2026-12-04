@@ -45,7 +45,7 @@ class TextureResourceHandler
 
  private:
   memory::PlatformAllocator resource_data_allocator_{
-      kEngineMemoryTagResourceTexture};
+      memory::kEngineMemoryTagResourceTexture};
   memory::UniquePtr<TextureResource> default_texture_{nullptr};
   memory::UniquePtr<TextureResource> diffuse_texture_{nullptr};
   memory::UniquePtr<TextureResource> normal_texture_{nullptr};

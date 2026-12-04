@@ -9,6 +9,7 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/core/memory/memory.h"
@@ -53,10 +54,10 @@ class ShaderModuleHandler : public Handler {
   ShaderModule* Get(ShaderModuleHandle handle);
   const ShaderModule* Get(ShaderModuleHandle handle) const;
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator allocator_{sizeof(ShaderModule), 256,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   SharedInstanceRegistry<resource::ShaderModuleResourceId, ShaderModuleTag,
                          ShaderModule>

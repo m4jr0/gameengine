@@ -71,7 +71,7 @@ void AllocationTrackerDisplayer::Draw(
             memory::GetMemorySizeString(entry.value, buffer, kBufferCapacity,
                                         &buffer_len);
 
-            if (entry.key != kEngineMemoryTagRenderDevice) {
+            if (entry.key != memory::kEngineMemoryTagRenderDevice) {
               total_size += entry.value;
             }
 

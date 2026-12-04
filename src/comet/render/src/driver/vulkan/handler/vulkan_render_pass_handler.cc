@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/vulkan/handler/vulkan_render_pass_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/hash/hash.h"
 #include "comet/core/logger/logging.h"
@@ -167,7 +170,7 @@ void RenderPassHandler::OnInitialize() {
 }
 
 void RenderPassHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   Array<RenderPassHandle> handles_to_destroy{&tmp_allocator};
 
   render_passes_.ForEachLive(

@@ -6,6 +6,7 @@
 #define COMET_RUNTIME_CONF_CONF_KEYS_H_
 
 #include "comet/core/essentials.h"
+#include "comet/runtime/conf/config_value.h"
 
 using namespace std::literals;
 

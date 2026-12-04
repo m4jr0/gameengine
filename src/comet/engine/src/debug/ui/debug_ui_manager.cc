@@ -10,6 +10,8 @@
 #include "comet/engine/debug/ui/debug_ui_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/engine/profiler/profiler_data_collector.h"
+
 #ifdef COMET_HAS_DEBUG_UI
 
 #include "comet/render/debug/rendering_debug_settings.h"
@@ -45,7 +47,7 @@ void DebugUiManager::OnInitialize() {
     };
     controls.toggle_pause = [this]() { TogglePause(); };
 
-    debugger_debug_ui_.Draw(profiler_manager.GetData(), controls);
+    debugger_debug_ui_.Draw(profiler::ProfilerDataCollector::Get().GetData(), controls);
   });
 #endif  // COMET_HAS_PROFILER_DEBUG_UI
 

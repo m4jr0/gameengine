@@ -204,9 +204,9 @@ void ImGuiView::OnDestroy() {
 }
 
 void ImGuiView::DrawDebugUi() const {
-#ifdef COMET_HAS_DEBUG_UI
+#if defined(COMET_DEBUG) && defined(COMET_IMGUI)
   DebugUiRegistry::Get().Draw();
-#endif  // COMET_HAS_DEBUG_UI
+#endif  // defined(COMET_DEBUG) && defined(COMET_IMGUI)
 }
 }  // namespace vk
 }  // namespace render

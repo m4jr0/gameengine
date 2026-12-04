@@ -12,7 +12,7 @@
 #include "comet/data/resource/texture/texture_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 enum class TextureKeyKind : u8 { Resource = 0, Runtime };
 
@@ -68,7 +68,7 @@ struct RuntimeTextureDescr {
 #endif  // COMET_RENDERING_USE_DEBUG_LABELS
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_TEXTURE_H_

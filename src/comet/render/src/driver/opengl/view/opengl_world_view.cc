@@ -10,6 +10,8 @@
 #include "comet/render/driver/opengl/view/opengl_world_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/profiler/profiler.h"
@@ -105,10 +107,10 @@ void WorldView::OnInitialize() {
     world_shader_ = shader_handler_->GetOrGenerate(shader_descr);
   }
 
-  CameraFlags camera_flags{kCameraFlagBitsGame};
+  camera::CameraFlags camera_flags{camera::kCameraFlagBitsGame};
 
 #ifdef COMET_DEBUG
-  camera_flags |= kCameraFlagBitsDebug;
+  camera_flags |= camera::kCameraFlagBitsDebug;
 #endif  // COMET_DEBUG
 
   SetCameraFlags(camera_flags);
@@ -252,7 +254,7 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   push_data.camera_index = static_cast<u32>(update.camera_index);
 
 #ifdef COMET_DEBUG
-  const auto is_debug_camera{update.camera_kind == CameraKind::Debug};
+  const auto is_debug_camera{update.camera_kind == camera::CameraKind::Debug};
   push_data.debug_flags =
       comet::debug::RenderingDebugSettings::Get().GetFlags(is_debug_camera);
 #else
@@ -301,7 +303,7 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 }
 
-void WorldView::SetViewport(const ViewportRect& viewport) const {
+void WorldView::SetViewport(const camera::ViewportRect& viewport) const {
   glViewport(static_cast<GLint>(viewport.x), static_cast<GLint>(viewport.y),
              static_cast<GLsizei>(viewport.width),
              static_cast<GLsizei>(viewport.height));

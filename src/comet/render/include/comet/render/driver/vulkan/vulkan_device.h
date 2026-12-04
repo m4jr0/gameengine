@@ -131,7 +131,7 @@ class Device {
   VkPhysicalDeviceMemoryProperties memory_properties_{};
   QueueFamilyIndices queue_family_indices_{};
   mutable memory::PlatformAllocator allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
   Array<VkQueueFamilyProperties> queue_family_properties_{};
   VkInstance instance_handle_{VK_NULL_HANDLE};
   VkPhysicalDevice physical_device_handle_{VK_NULL_HANDLE};

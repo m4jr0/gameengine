@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/opengl/handler/opengl_sampler_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/logger/logging.h"
 #include "comet/render/driver/opengl/utils/opengl_sampler_utils.h"
@@ -71,7 +74,7 @@ void SamplerHandler::OnInitialize() {
 }
 
 void SamplerHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<SamplerHandle>::WithCapacity(
       &tmp_allocator, samplers_.GetLiveCount())};
 

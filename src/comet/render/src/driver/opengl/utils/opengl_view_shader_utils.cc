@@ -10,6 +10,8 @@
 #include "comet/render/driver/opengl/utils/opengl_view_shader_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/light/light.h"
+
 #include "comet/render/driver/opengl/type/opengl_storage.h"
 #include "comet/render/driver/opengl/utils/opengl_shader_utils.h"
 
@@ -81,7 +83,7 @@ void AddWorldGlobalImageBindings(
 
 void AddWorldShadowSettingsFieldUpdates(
     ShaderHandler* shader_handler, ShaderHandle shader_handle,
-    const ShadowSettings* shadow_settings,
+    const light::ShadowSettings* shadow_settings,
     frame::FrameArray<ShaderBufferFieldUpdate>& field_updates) {
   COMET_ASSERT(shader_handler != nullptr,
                "opengl_view_shader_utils::AddWorldShadowSettingsFieldUpdates",

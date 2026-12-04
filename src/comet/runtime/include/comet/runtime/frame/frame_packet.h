@@ -145,13 +145,13 @@ struct FramePacket {
 #endif  // COMET_DEBUG
   void RegisterNewGeometry(entity::EntityId entity_id,
                            const geometry::MeshComponent* mesh_cmp,
-                           const physics::TransformComponent* transform_cmp);
+                           const transform::TransformComponent* transform_cmp);
 
   void RegisterDirtyMesh(entity::EntityId entity_id,
                          const geometry::MeshComponent* mesh_cmp);
 
   void RegisterDirtyTransform(entity::EntityId entity_id,
-                              const physics::TransformComponent* transform_cmp);
+                              const transform::TransformComponent* transform_cmp);
 
   void RegisterRemovedGeometry(entity::EntityId entity_id,
                                entity::EntityId model_entity_id,

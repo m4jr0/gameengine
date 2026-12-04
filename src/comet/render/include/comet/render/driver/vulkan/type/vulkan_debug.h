@@ -13,7 +13,7 @@
 #include "comet/core/math/vector.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct DebugGpuData {
   VkBuffer ssbo_debug_data_handle{VK_NULL_HANDLE};
@@ -39,7 +39,7 @@ struct DebugFrustumCorners {
   math::Vec4 corners[8];
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_DEBUG_H_

@@ -191,19 +191,19 @@ class RenderProxyHandler : public Handler {
 
   memory::FiberFreeListAllocator batch_allocator_{
       sizeof(RenderBatchEntry) * 32, kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator matrix_allocator_{
       sizeof(math::Mat4) * 32,
       kDefaultProxyCount_* kMaxSkinningMatricesPerModel_ / 8,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator handle_allocator_{
       sizeof(MaterialHandle) * 64, kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::PlatformAllocator platform_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   Array<MaterialHandle> proxy_material_handles_{};
   Array<RenderBatchEntry> batch_entries_{};

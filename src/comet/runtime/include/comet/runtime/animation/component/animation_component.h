@@ -15,7 +15,7 @@
 namespace comet {
 namespace animation {
 struct AnimationComponent {
-  AnimationClipResourceHandle clip_handle{};
+  resource::AnimationClipResourceHandle clip_handle{};
   f64 start_time{.0f};
   FrameIndex frame{0};
   f32 speed{1.0f};

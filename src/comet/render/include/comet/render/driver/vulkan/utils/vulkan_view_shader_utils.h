@@ -11,10 +11,10 @@
 #include "comet/render/driver/vulkan/handler/vulkan_shader_handler.h"
 #include "comet/render/driver/vulkan/type/vulkan_shader.h"
 #include "comet/render/render_handle.h"
-#include "comet/render/type/light.h"
+#include "comet/data/light/light.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 namespace sharedshaderconsts {
 // Set 0.
@@ -84,7 +84,7 @@ void AddWorldGlobalImageBindings(
 
 void AddWorldShadowSettingsFieldUpdates(
     ShaderHandler* shader_handler, ShaderHandle shader_handle,
-    const ShadowSettings* shadow_settings,
+    const light::ShadowSettings* shadow_settings,
     frame::FrameArray<ShaderBufferFieldUpdate>& field_updates);
 
 void AddCameraBufferBinding(
@@ -92,7 +92,7 @@ void AddCameraBufferBinding(
     ShaderHandle shader_handle, FrameInFlightIndex frame_index,
     frame::FrameArray<ShaderBufferBindingUpdate>& buffer_bindings);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_VIEW_SHADER_UTILS_H_

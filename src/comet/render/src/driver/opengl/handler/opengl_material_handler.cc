@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/opengl/handler/opengl_material_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/type_trait.h"
@@ -129,7 +132,7 @@ void MaterialHandler::OnShutdown() {
   destroy_callback_ = nullptr;
   destroy_callback_user_data_ = nullptr;
 
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto material_handles_to_destroy{Array<MaterialHandle>::WithCapacity(
       &tmp_allocator, materials_.GetLiveCount())};
 

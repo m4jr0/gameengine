@@ -9,6 +9,7 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/runtime/frame/frame_packet.h"
@@ -99,10 +100,10 @@ class MeshHandler : public Handler {
 
   memory::FiberFreeListAllocator allocator_{
       sizeof(MeshProxy), sizeof(MeshProxy) * kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::PlatformAllocator registry_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   MeshProxyRegistry proxies_{};
   VertexGpuBuffer vertex_buffer_{};

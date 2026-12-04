@@ -15,7 +15,7 @@
 #include "comet/render/driver/vulkan/vulkan_device.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 Buffer GenerateBuffer(VmaAllocator allocator_handle, VkDeviceSize size,
                       VkBufferUsageFlags usage, VmaMemoryUsage vma_memory_usage,
@@ -79,7 +79,7 @@ class ScopedMappedBuffer {
   Buffer& buffer_;
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_BUFFER_UTILS_H_

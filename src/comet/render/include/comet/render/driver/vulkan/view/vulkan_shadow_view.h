@@ -19,7 +19,7 @@
 #include "comet/render/render_handle.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct ShadowViewDescr : ViewDescr {
   ShaderHandler* shader_handler{nullptr};
@@ -77,7 +77,7 @@ class ShadowView : public View {
   ShaderHandle shadow_shader_{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_VIEW_VULKAN_SHADOW_VIEW_H_

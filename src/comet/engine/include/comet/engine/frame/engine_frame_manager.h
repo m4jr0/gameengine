@@ -10,6 +10,14 @@
 #include "comet/runtime/manager.h"
 
 namespace comet {
+class EngineClient;
+namespace frame {
+class FrameManager;
+}  // namespace frame
+namespace job {
+class CounterGuard;
+}  // namespace job
+
 class EngineFrameManager : public Manager {
  public:
   static EngineFrameManager& Get();

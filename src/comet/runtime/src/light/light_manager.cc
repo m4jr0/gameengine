@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/light/light_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -119,6 +120,7 @@ void LightManager::SetDirection(LightHandle handle,
 }
 
 void LightManager::OnInitialize() {
+  light_pool_.Initialize(&memory::GetDefaultAllocator());
   allocator_.Initialize();
   lights_ = Array<Light>{&allocator_};
 
@@ -132,7 +134,7 @@ void LightManager::OnInitialize() {
 
 void LightManager::OnShutdown() {
   lights_.Release();
-  light_pool_.Destroy();
+  light_pool_.Shutdown();
   allocator_.Destroy();
 }
 
@@ -156,7 +158,7 @@ void LightManager::SyncFromTransforms() {
       continue;
     }
 
-    auto* transform{entity_manager.GetComponent<physics::TransformComponent>(
+    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
         light.entity_id)};
 
     if (transform == nullptr) {

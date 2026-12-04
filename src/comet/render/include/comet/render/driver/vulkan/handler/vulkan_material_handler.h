@@ -9,6 +9,8 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/data/resource/material/material_resource.h"
 #include "comet/render/driver/vulkan/handler/vulkan_sampler_handler.h"
@@ -20,7 +22,7 @@
 #include "comet/runtime/shared_instance_registry.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 using MaterialDestroyCallback = void (*)(const Material*, void*);
 
@@ -72,7 +74,7 @@ class MaterialHandler : public Handler {
   SamplerHandler* sampler_handler_{nullptr};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_MATERIAL_HANDLER_H_

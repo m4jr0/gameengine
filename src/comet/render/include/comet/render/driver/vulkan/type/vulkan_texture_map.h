@@ -15,7 +15,7 @@
 #include "comet/data/resource/texture/texture_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct TextureMap {
   SamplerHandle sampler_handle{};
@@ -24,7 +24,7 @@ struct TextureMap {
   TextureType type{TextureType::Unknown};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_TEXTURE_MAP_H_

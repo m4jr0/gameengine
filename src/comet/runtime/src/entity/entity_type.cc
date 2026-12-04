@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/algorithm/sort.h"
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/entity/entity_memory_context.h"
 
 namespace comet {
@@ -82,7 +83,7 @@ EntityType RemoveFromEntityType(const EntityType& from_entity_type,
 }
 
 EntityType& CleanEntityType(EntityType& entity_type) {
-  Sort(entity_type.begin(), entity_type.end());
+  Sort(entity_type.begin(), entity_type.end(), &memory::GetDefaultAllocator());
   return entity_type;
 }
 }  // namespace entity

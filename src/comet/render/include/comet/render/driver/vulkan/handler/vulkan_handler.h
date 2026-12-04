@@ -9,7 +9,7 @@
 #include "comet/render/driver/vulkan/vulkan_context.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct HandlerDescr {
   Context* context{nullptr};
@@ -38,7 +38,7 @@ class Handler {
   Context* context_{nullptr};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_HANDLER_H_

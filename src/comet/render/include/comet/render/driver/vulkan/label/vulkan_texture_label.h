@@ -9,11 +9,11 @@
 #include "comet/render/driver/vulkan/type/vulkan_texture.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 const schar* GetTextureKeyKindLabel(TextureKeyKind kind);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_LABEL_VULKAN_TEXTURE_LABEL_H_

@@ -13,6 +13,8 @@ namespace comet {
 namespace conf {
 using ConfKey = stringid::StringId;
 
+constexpr u16 kMaxStrValueLength{260};
+
 union ConfValue {
   schar str_value[kMaxStrValueLength];
   wchar wstr_value[kMaxStrValueLength * sizeof(wchar)];
@@ -36,7 +38,6 @@ union ConfValue {
 constexpr auto kMaxKeyLength{64};
 constexpr auto kMaxValueLength{256};
 constexpr auto kMaxLineLength{512};
-constexpr u16 kMaxStrValueLength{260};
 }  // namespace conf
 }  // namespace comet
 

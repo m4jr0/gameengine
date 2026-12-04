@@ -13,7 +13,7 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct Buffer {
   VkDeviceSize size{0};
@@ -36,7 +36,7 @@ struct BufferCapacityResult {
   Buffer old_buffer{};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_BUFFER_H_

@@ -8,14 +8,14 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 constexpr auto kDescriptorSetMaxLayoutCount{8};
 constexpr auto kDescriptorBindingMaxCount{32};
 
 enum class DescriptorType { Unknown = 0, Static, Dynamic };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_DESCRIPTOR_H_

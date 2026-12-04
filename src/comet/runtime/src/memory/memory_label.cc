@@ -3,10 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet_core_pch.h"
+#include "comet_runtime_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/memory_label.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,89 +34,89 @@ void DetachGetCustomMemoryTagLabelFunc() {
 
 const schar* GetMemoryTagLabel(MemoryTag tag) {
   switch (tag) {
-    case kEngineMemoryTagUntagged:
+    case memory::kEngineMemoryTagUntagged:
       return "untagged";
-    case kEngineMemoryTagConfig:
+    case memory::kEngineMemoryTagConfig:
       return "config";
-    case kEngineMemoryTagCore:
+    case memory::kEngineMemoryTagCore:
       return "core";
-    case kEngineMemoryTagTaggedHeap:
+    case memory::kEngineMemoryTagTaggedHeap:
       return "tagged_heap";
-    case kEngineMemoryTagGid:
+    case memory::kEngineMemoryTagGid:
       return "gid";
-    case kEngineMemoryTagFrame:
+    case memory::kEngineMemoryTagFrame:
       return "frame";
-    case kEngineMemoryTagFrameExtended:
+    case memory::kEngineMemoryTagFrameExtended:
       return "frame_extended";
-    case kEngineMemoryTagDoubleFrame:
+    case memory::kEngineMemoryTagDoubleFrame:
       return "double_frame";
-    case kEngineMemoryTagDoubleFrameExtended1:
+    case memory::kEngineMemoryTagDoubleFrameExtended1:
       return "double_frame_extended_1";
-    case kEngineMemoryTagDoubleFrameExtended2:
+    case memory::kEngineMemoryTagDoubleFrameExtended2:
       return "double_frame_extended_2";
-    case kEngineMemoryTagContinuation:
+    case memory::kEngineMemoryTagContinuation:
       return "continuation";
-    case kEngineMemoryTagGeometry:
+    case memory::kEngineMemoryTagGeometry:
       return "geometry";
-    case kEngineMemoryTagRender:
+    case memory::kEngineMemoryTagRender:
       return "render";
-    case kEngineMemoryTagRenderInternal:
+    case memory::kEngineMemoryTagRenderInternal:
       return "render_internal";
-    case kEngineMemoryTagRenderDevice:
+    case memory::kEngineMemoryTagRenderDevice:
       return "render_device (VRAM)";
-    case kEngineMemoryTagResource:
+    case memory::kEngineMemoryTagResource:
       return "resource";
-    case kEngineMemoryTagResourceGlobal:
+    case memory::kEngineMemoryTagResourceGlobal:
       return "resource_global";
-    case kEngineMemoryTagResourceGlobalExtended:
+    case memory::kEngineMemoryTagResourceGlobalExtended:
       return "resource_global_extended";
-    case kEngineMemoryTagResourceScene:
+    case memory::kEngineMemoryTagResourceScene:
       return "resource_scene";
-    case kEngineMemoryTagResourceSceneExtended:
+    case memory::kEngineMemoryTagResourceSceneExtended:
       return "resource_scene_extended";
-    case kEngineMemoryTagResourceAnimationHandler:
+    case memory::kEngineMemoryTagResourceAnimationHandler:
       return "resource_animation_handler";
-    case kEngineMemoryTagResourceMaterialHandler:
+    case memory::kEngineMemoryTagResourceMaterialHandler:
       return "resource_material_handler";
-    case kEngineMemoryTagResourceStaticModelHandler:
+    case memory::kEngineMemoryTagResourceStaticModelHandler:
       return "resource_static_model_handler";
-    case kEngineMemoryTagResourceSkeletalModelHandler:
+    case memory::kEngineMemoryTagResourceSkeletalModelHandler:
       return "resource_skeletal_model_handler";
-    case kEngineMemoryTagResourceSkeletonHandler:
+    case memory::kEngineMemoryTagResourceSkeletonHandler:
       return "resource_skeleton_handler";
-    case kEngineMemoryTagResourceAnimationClipHandler:
+    case memory::kEngineMemoryTagResourceAnimationClipHandler:
       return "resource_animation_clip_handler";
-    case kEngineMemoryTagResourceShaderModuleHandler:
+    case memory::kEngineMemoryTagResourceShaderModuleHandler:
       return "resource_shader_module_handler";
-    case kEngineMemoryTagResourceShaderHandler:
+    case memory::kEngineMemoryTagResourceShaderHandler:
       return "resource_shader_handler";
-    case kEngineMemoryTagResourceTextureHandler:
+    case memory::kEngineMemoryTagResourceTextureHandler:
       return "resource_texture_handler";
-    case kEngineMemoryTagResourceAnimation:
+    case memory::kEngineMemoryTagResourceAnimation:
       return "resource_animation";
-    case kEngineMemoryTagResourceTexture:
+    case memory::kEngineMemoryTagResourceTexture:
       return "resource_texture";
-    case kEngineMemoryTagEntity:
+    case memory::kEngineMemoryTagEntity:
       return "entity";
-    case kEngineMemoryTagPendingEntity1:
+    case memory::kEngineMemoryTagPendingEntity1:
       return "pending_entity_1";
-    case kEngineMemoryTagPendingEntity1Extended:
+    case memory::kEngineMemoryTagPendingEntity1Extended:
       return "pending_entity_1_extended";
-    case kEngineMemoryTagPendingEntity2:
+    case memory::kEngineMemoryTagPendingEntity2:
       return "pending_entity_2";
-    case kEngineMemoryTagPendingEntity2Extended:
+    case memory::kEngineMemoryTagPendingEntity2Extended:
       return "pending_entity_2_extended";
-    case kEngineMemoryTagFiber:
+    case memory::kEngineMemoryTagFiber:
       return "fiber";
-    case kEngineMemoryTagEvent:
+    case memory::kEngineMemoryTagEvent:
       return "event";
-    case kEngineMemoryTagDebug:
+    case memory::kEngineMemoryTagDebug:
       return "debug";
-    case kEngineMemoryTagMainThread:
+    case memory::kEngineMemoryTagMainThread:
       return "main_thread";
-    case kEngineMemoryTagUserBase:
+    case memory::kEngineMemoryTagUserBase:
       return "user_base (should not be used)";
-    case kEngineMemoryTagInvalid:
+    case memory::kEngineMemoryTagInvalid:
       return "invalid (please investigate)";
 #ifdef COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS
     default:

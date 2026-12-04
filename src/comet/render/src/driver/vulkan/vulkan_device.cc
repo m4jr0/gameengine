@@ -21,6 +21,7 @@
 #include "comet/render/driver/vulkan/vulkan_debug.h"
 #include "comet/data/resource/label/common_label.h"
 #include "comet/render/common.h"
+#include "comet/render/label/common_label.h"
 
 namespace comet {
 namespace render {

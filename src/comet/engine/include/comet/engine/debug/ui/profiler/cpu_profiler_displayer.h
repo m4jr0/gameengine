@@ -5,6 +5,7 @@
 #ifndef COMET_ENGINE_DEBUG_UI_PROFILER_CPU_PROFILER_DISPLAYER_H_
 #define COMET_ENGINE_DEBUG_UI_PROFILER_CPU_PROFILER_DISPLAYER_H_
 
+#include "comet/engine/profiler/profiler_data.h"
 #include "comet/core/essentials.h"
 
 #ifdef COMET_HAS_PROFILER_DEBUG_UI

@@ -11,6 +11,8 @@
 #include "comet/platform/window/glfw/glfw_window.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/light/light.h"
+
 #include "comet/core/container/array.h"
 #include "comet/core/job/job.h"
 #include "comet/core/job/job_utils.h"
@@ -26,9 +28,9 @@
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/runtime/time/time_manager.h"
 
-#ifdef COMET_HAS_DEBUG_UI
+#if defined(COMET_DEBUG) && defined(COMET_IMGUI)
 #include "comet/render/debug_ui_registry.h"
-#endif  // COMET_HAS_DEBUG_UI
+#endif  // defined(COMET_DEBUG) && defined(COMET_IMGUI)
 
 namespace comet {
 namespace render {
@@ -201,24 +203,15 @@ void RenderManager::OnInitialize() {
     guard.Wait();
   }
 
-  input::InputManager::Get().AttachGlfwWindow(
-      static_cast<platform::GlfwWindow*>(driver_->GetWindow())->GetHandle());
-
-#ifdef COMET_IMGUI
-  if (driver_type != DriverType::Empty) {
-    input::InputManager::EnableImGui();
-  }
-#endif  // COMET_IMGUI
-
-#ifdef COMET_HAS_DEBUG_UI
+#if defined(COMET_DEBUG) && defined(COMET_IMGUI)
   DebugUiRegistry::Get().Initialize();
-#endif  // COMET_HAS_DEBUG_UI
+#endif  // defined(COMET_DEBUG) && defined(COMET_IMGUI)
 }
 
 void RenderManager::OnShutdown() {
-#ifdef COMET_HAS_DEBUG_UI
+#if defined(COMET_DEBUG) && defined(COMET_IMGUI)
   DebugUiRegistry::Get().Destroy();
-#endif  // COMET_HAS_DEBUG_UI
+#endif  // defined(COMET_DEBUG) && defined(COMET_IMGUI)
 
   if (driver_ != nullptr) {
     driver_->Shutdown();
@@ -302,10 +295,10 @@ void RenderManager::FillDriverDescr(DriverDescr& descr) const {
   const auto* app_name{COMET_CONF_STR(conf::kApplicationName)};
 
   descr.app_name_len = GetLength(app_name);
-  COMET_ASSERT(descr.app_name_len < kMaxAppNameLen,
+  COMET_ASSERT(descr.app_name_len < platform::kMaxAppNameLen,
                "RenderManager::FillDriverDescr", "application name is too long",
                "app_name_len", descr.app_name_len, "max_app_name_len",
-               kMaxAppNameLen);
+               platform::kMaxAppNameLen);
 
   Copy(descr.app_name, app_name, descr.app_name_len);
   descr.app_major_version = COMET_CONF_U8(conf::kRenderingVulkanMajorVersion);

@@ -13,12 +13,12 @@
 #include "comet/render/driver/vulkan/type/vulkan_render_pass.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 bool IsMultisampled(RenderPassOptionFlags flags);
 bool IsSwapchainTarget(RenderPassOptionFlags flags);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_RENDER_PASS_UTILS_H_

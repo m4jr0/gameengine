@@ -9,6 +9,7 @@
 #include <functional>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/manager.h"
@@ -82,7 +83,7 @@ class EventManager : public Manager {
   // Platform allocator is used because it is only allocated once, during engine
   // startup.
   memory::PlatformAllocator event_queue_allocator_{
-      kEngineMemoryTagEvent};
+      memory::kEngineMemoryTagEvent};
 };
 }  // namespace event
 }  // namespace comet

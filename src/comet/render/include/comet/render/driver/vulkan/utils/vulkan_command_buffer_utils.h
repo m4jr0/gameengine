@@ -13,7 +13,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_command_buffer.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 CommandData GenerateCommandData(VkDevice device_handle,
                                 VkCommandPool command_pool_handle);
@@ -88,7 +88,7 @@ void WaitAndRecycleOneTimeCommand(VkDevice device_handle,
                                   VkCommandBuffer& command_buffer_handle,
                                   VkFence fence_handle);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_COMMAND_BUFFER_UTILS_H_

@@ -9,6 +9,7 @@
 #include <functional>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/handle/handle_pool.h"
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
@@ -51,6 +52,7 @@ class SharedInstanceRegistry {
   void Initialize() {
     COMET_ASSERT(!is_initialized_, "SharedInstanceRegistry::Initialize",
                  "shared instance registry is already initialized");
+    handle_pool_.Initialize(slots_.GetAllocator());
     is_initialized_ = true;
   }
 
@@ -61,7 +63,7 @@ class SharedInstanceRegistry {
     is_initialized_ = false;
     slots_.Release();
     source_ids_.Release();
-    handle_pool_.Destroy();
+    handle_pool_.Shutdown();
   }
 
   ItemHandle TryAcquire(SourceId source_id) {

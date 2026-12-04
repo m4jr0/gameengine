@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/vulkan/handler/vulkan_texture_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "vulkan/vulkan.h"
@@ -169,7 +172,7 @@ void TextureHandler::OnInitialize() {
 }
 
 void TextureHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<TextureHandle>::WithCapacity(
       &tmp_allocator, textures_.GetLiveCount())};
 

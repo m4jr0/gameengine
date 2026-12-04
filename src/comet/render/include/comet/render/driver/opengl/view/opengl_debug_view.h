@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_DEBUG_VIEW_H_
 #define COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_DEBUG_VIEW_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/render/driver/opengl/handler/opengl_camera_handler.h"
 #include "comet/render/driver/opengl/handler/opengl_render_proxy_handler.h"
@@ -51,7 +52,7 @@ class DebugView : public View {
   bool RunDebugCullGeneration();
   void DrawDebugCull(const ViewUpdate& update);
 
-  void SetViewport(const ViewportRect& viewport) const;
+  void SetViewport(const camera::ViewportRect& viewport) const;
 
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};

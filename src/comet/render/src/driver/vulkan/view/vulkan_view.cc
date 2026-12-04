@@ -10,6 +10,8 @@
 #include "comet/render/driver/vulkan/view/vulkan_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 namespace comet {
 namespace render {
 namespace vk {
@@ -89,11 +91,11 @@ void View::SetSize(RenderSize width, RenderSize height) {
                                 static_cast<u32>(height_));
 }
 
-CameraFlags View::GetCameraFlags() const noexcept { return camera_flags_; }
+camera::CameraFlags View::GetCameraFlags() const noexcept { return camera_flags_; }
 
-void View::SetCameraFlags(CameraFlags flags) noexcept { camera_flags_ = flags; }
+void View::SetCameraFlags(camera::CameraFlags flags) noexcept { camera_flags_ = flags; }
 
-bool View::SupportsCamera(CameraFlagBits bit) const noexcept {
+bool View::SupportsCamera(camera::CameraFlagBits bit) const noexcept {
   return (camera_flags_ & bit) != 0;
 }
 

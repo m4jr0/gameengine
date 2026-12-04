@@ -9,6 +9,7 @@
 #include "glad/glad.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/container/array.h"
@@ -52,7 +53,7 @@ class CameraHandler : public Handler {
   void DestroyBuffer(GLuint& buffer_handle);
 
   memory::PlatformAllocator platform_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   Array<GLuint> ssbo_camera_datas_{};
   Array<usize> ssbo_camera_datas_sizes_{};

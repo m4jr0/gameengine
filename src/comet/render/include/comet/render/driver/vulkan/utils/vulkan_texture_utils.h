@@ -13,7 +13,7 @@
 #include "comet/render/driver/vulkan/type/vulkan_texture.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 HashValue GenerateHash(const TextureKey& key);
 
@@ -25,7 +25,7 @@ VkSamplerMipmapMode GetVkMipmapMode(TextureFilterMode mode);
 VkSamplerAddressMode GetVkAddressMode(TextureRepeatMode mode);
 VkFormat GetVkFormat(TextureFormat format, TextureType type);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_TEXTURE_UTILS_H_

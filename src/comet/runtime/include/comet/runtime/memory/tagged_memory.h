@@ -16,7 +16,7 @@
 
 namespace comet {
 namespace memory {
-void* Allocate(usize size, MemoryTag tag = kEngineMemoryTagUntagged);
+void* Allocate(usize size, MemoryTag tag = memory::kEngineMemoryTagUntagged);
 void* AllocateAligned(usize size, Alignment align, MemoryTag tag);
 
 template <typename T>

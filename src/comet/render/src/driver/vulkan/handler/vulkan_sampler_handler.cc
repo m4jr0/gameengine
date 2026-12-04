@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/vulkan/handler/vulkan_sampler_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/render/driver/vulkan/utils/vulkan_sampler_utils.h"
@@ -65,7 +68,7 @@ void SamplerHandler::OnInitialize() {
 }
 
 void SamplerHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<SamplerHandle>::WithCapacity(
       &tmp_allocator, samplers_.GetLiveCount())};
 

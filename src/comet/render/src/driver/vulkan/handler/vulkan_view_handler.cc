@@ -10,6 +10,10 @@
 #include "comet/render/driver/vulkan/handler/vulkan_view_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/light/light.h"
+
+#include "comet/runtime/camera/camera.h"
+
 // External. ///////////////////////////////////////////////////////////////////
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
@@ -127,9 +131,9 @@ void ViewHandler::Update(frame::FramePacket* packet) {
   }
 
   auto overlay_update{primary_update};
-  overlay_update.camera_flags = kCameraFlagBitsAll;
+  overlay_update.camera_flags = camera::kCameraFlagBitsAll;
   overlay_update.camera_index = 0;
-  overlay_update.viewport = ViewportRect{
+  overlay_update.viewport = camera::ViewportRect{
       .x = .0f,
       .y = .0f,
       .width = static_cast<f32>(window_->GetWidth()),
@@ -936,7 +940,7 @@ void ViewHandler::RunShadowCulls() {
                  "shadow render job resource is null");
 
 #ifdef COMET_DEBUG_RENDERING
-    if (job.type == ShadowType::DirectionalOrtho) {
+    if (job.type == light::ShadowType::DirectionalOrtho) {
       debug_handler_->SetDebugCascadeFrustumCorners(shadow_job_index,
                                                     job.cascade_corners);
     }
@@ -1076,7 +1080,7 @@ void ViewHandler::RunCullingDebugGeneration() {
 }
 
 ViewUpdate ViewHandler::GenerateViewUpdate(frame::FramePacket* packet,
-                                           const CameraView* camera_view,
+                                           const camera::CameraView* camera_view,
                                            usize camera_index) const {
   COMET_ASSERT(camera_view != nullptr, "ViewHandler::GenerateViewUpdate",
                "main camera data is null");

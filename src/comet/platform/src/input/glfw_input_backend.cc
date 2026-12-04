@@ -4,6 +4,7 @@
 
 #include "comet/platform/input/glfw_input_backend.h"
 
+#define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 #ifdef COMET_IMGUI

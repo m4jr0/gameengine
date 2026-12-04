@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,7 +43,7 @@ PlatformStackAllocator::PlatformStackAllocator(
       capacity_{other.capacity_},
       root_{other.root_},
       marker_{other.marker_} {
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.capacity_ = 0;
   other.root_ = nullptr;
   other.marker_ = nullptr;
@@ -64,7 +65,7 @@ PlatformStackAllocator& PlatformStackAllocator::operator=(
   root_ = other.root_;
   marker_ = other.marker_;
 
-  other.memory_tag_ = kEngineMemoryTagUntagged;
+  other.memory_tag_ = memory::kEngineMemoryTagUntagged;
   other.capacity_ = 0;
   other.root_ = nullptr;
   other.marker_ = nullptr;

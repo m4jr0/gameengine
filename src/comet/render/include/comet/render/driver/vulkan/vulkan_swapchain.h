@@ -46,7 +46,7 @@ VkExtent2D ChooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities,
 struct SwapchainDescr {
   bool is_vsync{false};
   bool is_triple_buffering{false};
-  const VulkanGlfwWindow* window{nullptr};
+  const platform::VulkanGlfwWindow* window{nullptr};
   Context* context{nullptr};
 };
 
@@ -105,7 +105,7 @@ class Swapchain {
   bool is_vsync_{false};
   bool is_triple_buffering_{false};
   ImageData image_data_{};
-  memory::PlatformAllocator allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagRender};
   VkFormat format_{VK_FORMAT_UNDEFINED};
   VkExtent2D extent_{0, 0};
   Array<Image> images_{};
@@ -114,7 +114,7 @@ class Swapchain {
   Image depth_image_{};
   VkSwapchainKHR handle_{VK_NULL_HANDLE};
   VkSwapchainKHR old_handle_{VK_NULL_HANDLE};
-  const VulkanGlfwWindow* window_{nullptr};
+  const platform::VulkanGlfwWindow* window_{nullptr};
   Context* context_{nullptr};
 };
 }  // namespace vk

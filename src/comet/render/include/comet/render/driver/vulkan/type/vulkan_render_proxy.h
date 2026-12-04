@@ -13,7 +13,7 @@
 #include "comet/render/render_proxy.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct GpuIndirectRenderProxy {
   VkDrawIndexedIndirectCommand command{};
@@ -21,7 +21,7 @@ struct GpuIndirectRenderProxy {
   BatchId batch_id{kInvalidBatchId};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // !COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_RENDER_PROXY_H_

@@ -44,7 +44,7 @@ class ResourceAllocator : public memory::StatefulAllocator {
   inline static constexpr usize kAllocationThresholdSize_{
       20 * kSmallAllocatorAllocationUnitSize_};
   memory::FiberFreeListAllocator small_allocator_{};
-  memory::PlatformAllocator big_allocator_{kEngineMemoryTagResource};
+  memory::PlatformAllocator big_allocator_{memory::kEngineMemoryTagResource};
 };
 }  // namespace internal
 }  // namespace resource

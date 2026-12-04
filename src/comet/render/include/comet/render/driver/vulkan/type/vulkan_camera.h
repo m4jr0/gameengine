@@ -14,7 +14,7 @@
 #include "comet/core/math/vector.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct GpuCameraData {
   math::Mat4 projection{1.0f};
@@ -22,7 +22,7 @@ struct GpuCameraData {
   math::Vec4 view_position{0.0f};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_TYPE_VULKAN_CAMERA_H_

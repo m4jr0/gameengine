@@ -9,11 +9,11 @@
 #include "comet/render/driver/vulkan/type/vulkan_descriptor.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 const schar* GetDescriptorTypeLabel(DescriptorType type);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_LABEL_VULKAN_DESCRIPTOR_LABEL_H_

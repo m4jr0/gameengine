@@ -15,7 +15,7 @@
 #include "comet/render/driver/vulkan/view/vulkan_view.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 void GenerateAttachmentDescrs(const ViewPassDescr& pass_descr,
                               VkSampleCountFlagBits samples,
@@ -30,7 +30,7 @@ u8 GenerateClearFlags(const ViewPassDescr& pass_descr);
 VkAttachmentLoadOp ToVkAttachmentLoadOp(ViewLoadOp op);
 VkAttachmentStoreOp ToVkAttachmentStoreOp(ViewStoreOp op);
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_VIEW_UTILS_H_

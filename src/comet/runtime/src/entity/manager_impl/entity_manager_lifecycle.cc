@@ -10,6 +10,7 @@
 #include "comet/runtime/entity/entity_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/frame/frame_event.h"
 #include "comet/runtime/manager.h"
 #include "comet/core/container/array.h"
@@ -31,6 +32,7 @@ EntityManager& EntityManager::Get() {
 void EntityManager::OnInitialize() {
   auto& memory_context{EntityMemoryContext::Get()};
   memory_context.Initialize();
+  entity_id_handler_.Initialize(&memory::GetDefaultAllocator());
 
   records_ = Records{&memory_context.GetRecordAllocator()};
 

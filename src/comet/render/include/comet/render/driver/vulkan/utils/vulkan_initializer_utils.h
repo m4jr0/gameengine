@@ -15,11 +15,11 @@
 #include "comet/render/driver/vulkan/type/vulkan_pipeline.h"
 #include "comet/render/driver/vulkan/type/vulkan_shader.h"
 #include "comet/render/driver/vulkan/vulkan_swapchain.h"
-#include "comet/render/type/pipeline.h"
+#include "comet/data/render/pipeline.h"
 #include "comet/data/resource/material/material_resource.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 namespace init {
 VkDebugUtilsMessengerCreateInfoEXT GenerateDebugUtilsMessengerCreateInfo(
@@ -195,7 +195,7 @@ VkTimelineSemaphoreSubmitInfo GenerateTimelineSemaphoreSubmitInfo(
     u32 signal_semaphore_value_count, const u64* signal_semaphore_values);
 }  // namespace init
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_RENDER_DRIVER_VULKAN_UTILS_VULKAN_INITIALIZER_UTILS_H_

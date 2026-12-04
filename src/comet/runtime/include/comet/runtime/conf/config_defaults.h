@@ -6,6 +6,7 @@
 #define COMET_RUNTIME_CONF_CONF_DEFAULTS_H_
 
 #include "comet/core/essentials.h"
+#include "comet/runtime/conf/config_value.h"
 
 namespace comet {
 namespace conf {

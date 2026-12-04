@@ -85,7 +85,7 @@ void AddWorldGlobalImageBindings(
 
 void AddWorldShadowSettingsFieldUpdates(
     ShaderHandler* shader_handler, ShaderHandle shader_handle,
-    const ShadowSettings* shadow_settings,
+    const light::ShadowSettings* shadow_settings,
     frame::FrameArray<ShaderBufferFieldUpdate>& field_updates);
 
 void AddCameraBufferBinding(

@@ -10,6 +10,8 @@
 #include "comet/render/driver/vulkan/view/vulkan_world_view.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/camera/camera.h"
+
 #include "comet/runtime/frame/frame_container.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/core/memory/memory_utils.h"
@@ -155,10 +157,10 @@ void WorldView::OnInitialize() {
     world_shader_ = shader_handler_->GetOrGenerate(shader_descr);
   }
 
-  CameraFlags camera_flags{kCameraFlagBitsGame};
+  camera::CameraFlags camera_flags{camera::kCameraFlagBitsGame};
 
 #ifdef COMET_DEBUG
-  camera_flags |= kCameraFlagBitsDebug;
+  camera_flags |= camera::kCameraFlagBitsDebug;
 #endif  // COMET_DEBUG
 
   SetCameraFlags(camera_flags);
@@ -305,7 +307,7 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   push_data.camera_index = static_cast<u32>(update.camera_index);
 
 #ifdef COMET_DEBUG
-  const auto is_debug_camera{update.camera_kind == CameraKind::Debug};
+  const auto is_debug_camera{update.camera_kind == camera::CameraKind::Debug};
   push_data.debug_flags =
       debug::RenderingDebugSettings::Get().GetFlags(is_debug_camera);
 #else
@@ -348,7 +350,7 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   }
 }
 
-void WorldView::SetViewportAndScissor(const ViewportRect& viewport) const {
+void WorldView::SetViewportAndScissor(const camera::ViewportRect& viewport) const {
   const auto current_frame{context_->GetFrameInFlightIndex()};
   auto& frame_data{context_->GetFrameData(current_frame)};
   const auto command_buffer_handle{frame_data.command_buffer_handle};

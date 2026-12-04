@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_RENDER_PROXY_RECORD_STORE_H_
 #define COMET_RENDER_RENDER_PROXY_RECORD_STORE_H_
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
@@ -79,14 +80,14 @@ class RenderProxyRecordStore {
 
   memory::FiberFreeListAllocator record_allocator_{
       sizeof(RenderProxyRecord), kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator id_allocator_{
       sizeof(RenderProxyId) * 64, kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator map_allocator_{
-      256, kDefaultProxyCount_, kEngineMemoryTagRender};
+      256, kDefaultProxyCount_, memory::kEngineMemoryTagRender};
 
   Array<RenderProxyRecord> record_slots_{};
   Array<RenderProxyId> active_proxy_ids_{};

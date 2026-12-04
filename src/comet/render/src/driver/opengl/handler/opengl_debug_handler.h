@@ -10,6 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #ifdef COMET_DEBUG_RENDERING
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/container/array.h"
@@ -103,7 +104,7 @@ class DebugHandler : public Handler {
                                 GLenum target, GLenum usage);
 
   memory::PlatformAllocator platform_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   u32 aabb_count_{0};
   u32 visible_count_{0};

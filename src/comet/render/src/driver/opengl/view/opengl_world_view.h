@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_WORLD_VIEW_H_
 #define COMET_RENDER_DRIVER_OPENGL_VIEW_OPENGL_WORLD_VIEW_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/render/driver/opengl/handler/opengl_camera_handler.h"
 #include "comet/render/driver/opengl/handler/opengl_lighting_handler.h"
@@ -19,7 +20,7 @@ namespace comet {
 namespace render {
 namespace gl {
 struct WorldViewDescr : ViewDescr {
-  const ShadowSettings* shadow_settings{nullptr};
+  const light::ShadowSettings* shadow_settings{nullptr};
   CameraHandler* camera_handler{nullptr};
   ShaderHandler* shader_handler{nullptr};
   const TextureHandler* texture_handler{nullptr};
@@ -50,9 +51,9 @@ class WorldView : public View {
   void UpdateWorldPassShaderData(const frame::FramePacket* packet);
   void DrawWorld(const ViewUpdate& update);
 
-  void SetViewport(const ViewportRect& viewport) const;
+  void SetViewport(const camera::ViewportRect& viewport) const;
 
-  const ShadowSettings* shadow_settings_{nullptr};
+  const light::ShadowSettings* shadow_settings_{nullptr};
 
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};

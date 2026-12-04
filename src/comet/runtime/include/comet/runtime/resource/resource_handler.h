@@ -68,7 +68,7 @@ class LoadedResourceScope {
 }  // namespace internal
 
 struct ResourceHandlerDescr {
-  memory::MemoryTag memory_tag{kEngineMemoryTagUntagged};
+  memory::MemoryTag memory_tag{memory::kEngineMemoryTagUntagged};
   CTStringView root_path{};
   usize initial_capacity{kInvalidSize};
   internal::LifeSpanAllocators life_span_allocators{};

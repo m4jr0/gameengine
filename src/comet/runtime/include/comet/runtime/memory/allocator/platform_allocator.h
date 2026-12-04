@@ -27,7 +27,7 @@ class PlatformAllocator : public Allocator {
   virtual void Deallocate(void* ptr) override;
 
  private:
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
 };
 
 class PlatformStackAllocator : public StatefulAllocator {
@@ -53,7 +53,7 @@ class PlatformStackAllocator : public StatefulAllocator {
  private:
   using PlatformStackAllocatorMarker = u8*;
 
-  MemoryTag memory_tag_{kEngineMemoryTagUntagged};
+  MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   usize capacity_{0};
   u8* root_{nullptr};
   PlatformStackAllocatorMarker marker_{nullptr};

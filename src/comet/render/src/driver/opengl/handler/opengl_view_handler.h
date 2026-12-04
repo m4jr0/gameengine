@@ -5,6 +5,7 @@
 #ifndef COMET_RENDER_DRIVER_OPENGL_HANDLER_OPENGL_VIEW_HANDLER_H_
 #define COMET_RENDER_DRIVER_OPENGL_HANDLER_OPENGL_VIEW_HANDLER_H_
 
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
@@ -32,7 +33,7 @@ namespace comet {
 namespace render {
 namespace gl {
 struct ViewHandlerDescr : HandlerDescr {
-  const ShadowSettings* shadow_settings{nullptr};
+  const light::ShadowSettings* shadow_settings{nullptr};
   CameraHandler* camera_handler{nullptr};
   ShaderHandler* shader_handler{nullptr};
   TextureHandler* texture_handler{nullptr};
@@ -95,10 +96,10 @@ class ViewHandler : public Handler {
   void RunCullingDebugGeneration();
 
   ViewUpdate GenerateViewUpdate(frame::FramePacket* packet,
-                                const CameraView* camera_view,
+                                const camera::CameraView* camera_view,
                                 usize camera_index) const;
 
-  memory::PlatformAllocator allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagRender};
 
   Array<memory::UniquePtr<View>> offscreen_views_{};
   Array<memory::UniquePtr<View>> scene_views_{};
@@ -111,7 +112,7 @@ class ViewHandler : public Handler {
 
   FrameIndex prepared_frame_{kInvalidFrameIndex};
 
-  const ShadowSettings* shadow_settings_{nullptr};
+  const light::ShadowSettings* shadow_settings_{nullptr};
   CameraHandler* camera_handler_{nullptr};
   ShaderHandler* shader_handler_{nullptr};
   TextureHandler* texture_handler_{nullptr};

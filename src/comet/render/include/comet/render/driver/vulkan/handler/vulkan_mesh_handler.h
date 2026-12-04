@@ -9,6 +9,7 @@
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
@@ -119,10 +120,10 @@ class MeshHandler : public Handler {
 
   memory::FiberFreeListAllocator allocator_{
       sizeof(MeshProxy), sizeof(MeshProxy) * kDefaultProxyCount_,
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   memory::PlatformAllocator registry_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   MeshProxyRegistry proxies_{};
   VertexGpuBuffer vertex_buffer_{};

@@ -5,6 +5,8 @@
 #ifndef COMET_RENDER_DRIVER_OPENGL_HANDLER_OPENGL_MATERIAL_HANDLER_H_
 #define COMET_RENDER_DRIVER_OPENGL_HANDLER_OPENGL_MATERIAL_HANDLER_H_
 
+#include "comet/runtime/memory/allocator/platform_allocator.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
 #include "comet/runtime/shared_instance_registry.h"
@@ -59,10 +61,10 @@ class MaterialHandler : public Handler {
 
   Material* Get(MaterialHandle handle);
 
-  memory::PlatformAllocator cache_allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator cache_allocator_{memory::kEngineMemoryTagRender};
 
   memory::FiberFreeListAllocator allocator_{sizeof(Material), 256,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
 
   SharedInstanceRegistry<resource::MaterialResourceId, MaterialTag, Material>
       materials_;

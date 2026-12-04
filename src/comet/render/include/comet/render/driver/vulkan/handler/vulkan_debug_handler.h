@@ -10,6 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #ifdef COMET_DEBUG_RENDERING
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/core/container/array.h"
@@ -21,7 +22,7 @@
 #include "comet/render/render_proxy_record_store.h"
 
 namespace comet {
-namespace rendering {
+namespace render {
 namespace vk {
 struct DebugHandlerDescr : HandlerDescr {
   const RenderProxyRecordStore* render_proxy_record_store{nullptr};
@@ -101,7 +102,7 @@ class DebugHandler : public Handler {
                                  u32 light_frustum_count) const noexcept;
 
   memory::PlatformAllocator platform_allocator_{
-      kEngineMemoryTagRender};
+      memory::kEngineMemoryTagRender};
 
   u32 aabb_count_{0};
   u32 visible_count_{0};
@@ -124,7 +125,7 @@ class DebugHandler : public Handler {
   const RenderProxyRecordStore* render_proxy_record_store_{nullptr};
 };
 }  // namespace vk
-}  // namespace rendering
+}  // namespace render
 }  // namespace comet
 
 #endif  // COMET_DEBUG_RENDERING

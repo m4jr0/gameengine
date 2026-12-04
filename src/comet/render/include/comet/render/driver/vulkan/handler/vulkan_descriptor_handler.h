@@ -59,7 +59,7 @@ class DescriptorHandler : public Handler {
 
   VkDescriptorPool static_descriptor_pool_{VK_NULL_HANDLE};
   Array<VkDescriptorPool> dynamic_descriptor_pools_{};
-  memory::PlatformAllocator allocator_{kEngineMemoryTagRender};
+  memory::PlatformAllocator allocator_{memory::kEngineMemoryTagRender};
 };
 
 }  // namespace vk

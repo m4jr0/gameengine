@@ -1,4 +1,3 @@
-#include "frame_packet.h"
 // Copyright 2026 m4jr0. All Rights Reserved.
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
@@ -23,7 +22,7 @@ namespace comet {
 namespace frame {
 void FramePacket::RegisterNewGeometry(
     entity::EntityId entity_id, const geometry::MeshComponent* mesh_cmp,
-    const physics::TransformComponent* transform_cmp) {
+    const transform::TransformComponent* transform_cmp) {
   COMET_ASSERT(mesh_cmp != nullptr, "FramePacket::RegisterNewGeometry",
                "mesh component is null");
   COMET_ASSERT(transform_cmp != nullptr, "FramePacket::RegisterNewGeometry",
@@ -71,7 +70,7 @@ void FramePacket::RegisterDirtyMesh(entity::EntityId entity_id,
 
 void FramePacket::RegisterDirtyTransform(
     entity::EntityId entity_id,
-    const physics::TransformComponent* transform_cmp) {
+    const transform::TransformComponent* transform_cmp) {
   COMET_ASSERT(transform_cmp != nullptr, "FramePacket::RegisterDirtyTransform",
                "transform component is null");
 

@@ -7,8 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/render/driver/opengl/handler/opengl_texture_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/type_trait.h"
@@ -127,7 +130,7 @@ void TextureHandler::OnInitialize() {
 }
 
 void TextureHandler::OnShutdown() {
-  memory::PlatformAllocator tmp_allocator{kEngineMemoryTagRender};
+  memory::PlatformAllocator tmp_allocator{memory::kEngineMemoryTagRender};
   auto handles_to_destroy{Array<TextureHandle>::WithCapacity(
       &tmp_allocator, textures_.GetLiveCount())};
 

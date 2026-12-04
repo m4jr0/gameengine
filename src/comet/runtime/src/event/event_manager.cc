@@ -66,7 +66,7 @@ EventManager::EventManager()
               sizeof(Pair<stringid::StringId, Array<EventListener>>),
               math::Max(sizeof(EventListener),
                         sizeof(Pair<EventListenerId, stringid::StringId>))),
-          4096, kEngineMemoryTagEvent} {}
+          4096, memory::kEngineMemoryTagEvent} {}
 
 EventListenerId EventManager::Register(const Callback& function,
                                        stringid::StringId event_type) {

@@ -5,6 +5,8 @@
 #ifndef COMET_RUNTIME_LIGHT_LIGHT_MANAGER_H_
 #define COMET_RUNTIME_LIGHT_LIGHT_MANAGER_H_
 
+#include "comet/core/handle/handle_pool.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
 #include "comet/core/handle/handle.h"
@@ -59,7 +61,7 @@ class LightManager : public Manager {
 
   HandlePool<LightTag> light_pool_{};
   memory::FiberFreeListAllocator allocator_{sizeof(Light), 256,
-                                            kEngineMemoryTagRender};
+                                            memory::kEngineMemoryTagRender};
   Array<Light> lights_{};
   frame::DoubleFrameOrderedSet<LightHandle>* new_light_handles_{nullptr};
   frame::DoubleFrameOrderedSet<LightHandle>* destroyed_light_handles_{nullptr};

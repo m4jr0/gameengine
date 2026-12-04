@@ -10,6 +10,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/handle/handle_pool.h"
 #include "comet/core/fiber/fiber_primitive.h"
 #include "comet/core/essentials.h"
 #include "comet/core/memory/allocator/allocator.h"
@@ -62,6 +63,7 @@ class ResourceSlots {
 
     COMET_ASSERT(!is_initialized_, "ResourceSlots::Initialize",
                  "resource slots already initialized");
+    pool_.Initialize(allocator_);
     is_initialized_ = true;
   }
 
@@ -74,7 +76,7 @@ class ResourceSlots {
 
     slots_.Release();
     handles_.Release();
-    pool_.Destroy();
+    pool_.Shutdown();
   }
 
   LoadedHandle TryRetain(Id id, ResourceLifeSpan life_span) {
