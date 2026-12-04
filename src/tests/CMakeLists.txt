@@ -51,7 +51,9 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests_pch.h"
   )
   target_link_libraries(${ENGINE_TESTS_EXECUTABLE_NAME}
-    PRIVATE Catch2::Catch2WithMain ${COMET_ENGINE_TARGET}
+    PRIVATE Catch2::Catch2 ${COMET_ENGINE_TARGET}
   )
   add_test(NAME comet_engine_tests COMMAND ${ENGINE_TESTS_EXECUTABLE_NAME})
+  set_tests_properties(comet_engine_tests PROPERTIES
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}" TIMEOUT 120)
 endif()

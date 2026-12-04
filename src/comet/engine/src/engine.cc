@@ -551,8 +551,12 @@ void Engine::InitializeScheduler() {
       memory::kEngineMemoryTagFiber};
   scheduler_fiber_object_allocator_.Initialize();
 
+  // Every stack allocation may need padding to meet the stack alignment.
+  const auto stack_alignment_padding{
+      total_fiber_count * (memory::kStackAlignment - 1)};
   scheduler_fiber_stack_allocator_ = memory::PlatformStackAllocator{
-      total_fiber_stack_size, memory::kEngineMemoryTagFiber};
+      total_fiber_stack_size + stack_alignment_padding,
+      memory::kEngineMemoryTagFiber};
   scheduler_fiber_stack_allocator_.Initialize();
 
   scheduler_counter_allocator_ = memory::PlatformStackAllocator{

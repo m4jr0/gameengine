@@ -13,7 +13,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <filesystem>
 
-#include "catch.hpp"
+#include "catch2/catch_test_macros.hpp"
 #include "catch2/reporters/catch_reporter_event_listener.hpp"
 #include "catch2/reporters/catch_reporter_registrars.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -60,7 +60,7 @@ TString FormatAbsolutePath(CTStringView absolute_path, tchar to_search,
       absolute_path.GetCTStr(), absolute_path.GetLength(), to_search, count)};
 
   if (index_to_cut == kInvalidIndex) {
-    return TString{""};
+    return TString{};
   }
 
   return TString{
@@ -77,10 +77,10 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     REQUIRE(comet::CreateFile(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test")), true));
 
-    comet::schar checksum[33];
+    comet::schar checksum[comet::kSha256DigestSize + 1];
     comet::GetChecksum(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test")),
-        checksum, 33);
+        checksum, sizeof(checksum));
 
     REQUIRE(!comet::CreateFile(
         comet::Append(comet::comettests::tmp_dir, COMET_TCHAR("/test2/"))));
