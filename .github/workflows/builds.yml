@@ -1,21 +1,22 @@
-name: Comet foundation builds
+name: Comet builds
 
 on:
   push:
-    branches: [refactor/finalization]
+    branches: [review/comet-full-build]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: comet-foundation-${{ github.ref }}
+  group: comet-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: ${{ matrix.compiler }} / ${{ matrix.configuration }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +40,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev xorg-dev libgl1-mesa-dev libglu1-mesa-dev
       - name: Bootstrap vcpkg
         run: |
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
@@ -53,7 +60,9 @@ jobs:
           }
       - name: Configure
         run: cmake --preset $env:COMET_PRESET
-      - name: Build asset compiler and tests
-        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --target comet_assetc comet_foundation_tests --parallel 3
-      - name: Run foundation tests
+      - name: Build the engine, sandbox, tools, and tests
+        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --parallel 3
+      - name: Generate sandbox resources
+        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --target comet_resources
+      - name: Run tests
         run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error

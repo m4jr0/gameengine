@@ -246,35 +246,35 @@
       }
     },
     {
-      "name": "foundation-ci",
+      "name": "ci-base",
       "hidden": true,
       "toolchainFile": "${sourceDir}/.vcpkg/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
         "VCPKG_ROOT": null,
         "IS_VCPKG_CLONE": null,
-        "COMET_BUILD_FOUNDATION_ONLY": "ON",
+        "COMET_BUILD_FOUNDATION_ONLY": "OFF",
         "COMET_BUILD_TESTS": "ON"
       }
     },
     {
       "name": "ci-windows-debug",
       "displayName": "CI MSVC Debug",
-      "inherits": ["foundation-ci", "windows-debug"]
+      "inherits": ["ci-base", "windows-debug"]
     },
     {
       "name": "ci-windows-release",
       "displayName": "CI MSVC Release",
-      "inherits": ["foundation-ci", "windows-release"]
+      "inherits": ["ci-base", "windows-release"]
     },
     {
       "name": "ci-linux-debug",
       "displayName": "CI GCC Debug",
-      "inherits": ["foundation-ci", "linux-debug"]
+      "inherits": ["ci-base", "linux-debug"]
     },
     {
       "name": "ci-linux-release",
       "displayName": "CI GCC Release",
-      "inherits": ["foundation-ci", "linux-release"]
+      "inherits": ["ci-base", "linux-release"]
     }
   ],
 
