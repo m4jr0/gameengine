@@ -10,6 +10,8 @@
 #include "asset_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <filesystem>
+
 #include "asset.h"
 
 namespace comet {
@@ -42,10 +44,24 @@ TString GenerateAssetMetadataFilePath(CTStringView asset_file_path) {
   return path;
 }
 
-void SaveMetadata(CTStringView metadata_file_path,
+bool SaveMetadata(CTStringView metadata_file_path,
                   const nlohmann::json& metadata) {
-  const auto str_dump{metadata.dump(kCometEditorAssetMetadataIndent)};
-  WriteStrToFile(metadata_file_path, str_dump.c_str());
+  std::error_code error;
+  std::filesystem::create_directories(
+      std::filesystem::path{metadata_file_path.GetCTStr()}.parent_path(),
+      error);
+  std::ofstream output;
+  if (!error && OpenFileToWriteTo(metadata_file_path, output, false, true)) {
+    output << metadata.dump(kCometEditorAssetMetadataIndent);
+    CloseFile(output);
+    if (output) {
+      return true;
+    }
+  }
+  COMET_LOG_ERROR(LoggerType::External, "asset_utils::SaveMetadata",
+                  "metadata file save failed", "metadata_path",
+                  metadata_file_path);
+  return false;
 }
 
 nlohmann::json GetMetadata(CTStringView metadata_file_path) {
@@ -54,24 +70,15 @@ nlohmann::json GetMetadata(CTStringView metadata_file_path) {
     return nlohmann::json(nlohmann::json::value_t::object);
   }
 
-  constexpr auto kMaxMetadataRaw{4096};
-  schar metadata_raw[kMaxMetadataRaw];
-
   try {
-    usize metadata_raw_len;
-    ReadStrFromFile(metadata_file_path, metadata_raw, kMaxMetadataRaw,
-                    &metadata_raw_len);
-
-    if (metadata_raw_len == 0) {
-      COMET_LOG_WARNING(LoggerType::External, "asset_utils::GetMetadata",
-                        "metadata file is empty", "metadata_path",
-                        metadata_file_path);
-
-      // Same here.
-      return nlohmann::json(nlohmann::json::value_t::object);
+    std::ifstream input{std::filesystem::path{metadata_file_path.GetCTStr()}};
+    auto metadata = nlohmann::json::parse(input);
+    if (metadata.is_object()) {
+      return metadata;
     }
-
-    return nlohmann::json::parse(metadata_raw);
+    COMET_LOG_WARNING(LoggerType::External, "asset_utils::GetMetadata",
+                      "metadata is not an object", "metadata_path",
+                      metadata_file_path);
   } catch (const nlohmann::json::exception& error) {
     COMET_LOG_ERROR(LoggerType::External, "asset_utils::GetMetadata",
                     "json processing failed", "metadata_path",

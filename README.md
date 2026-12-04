@@ -4,7 +4,7 @@
 
 The **Comet Game Engine** is an experimental project that I'm developing in my free time to explore and learn about game engine programming in a practical, hands-on way.
 
-At the moment, the engine includes a custom fiber-based job system, a frame-centric architecture, multiple rendering backends, skeletal animation, and a first real lighting pipeline with dynamic lights, shadow mapping, and a small environment manager for day/night debugging.
+At the moment, the code includes a custom fiber-based job system, a frame-centric runtime, an archetype-based ECS, Vulkan and OpenGL rendering backends, skeletal animation, and dynamic lighting and shadows. **Comet** is still a place to try ideas, not a finished engine.
 
 ### Useful Links
 
@@ -13,78 +13,91 @@ At the moment, the engine includes a custom fiber-based job system, a frame-cent
 * [Asset Credits](docs/ASSET_CREDITS.md): Attributions for all third-party assets.
 * [Resources & Inspirations](docs/REFERENCES.md): Talks, books, and articles that inspired **Comet** (and me) along the way. _I was kidding above: **this** is the real gold. You'll learn a lot!_
 
-## Build the project
+## Project Layout
 
-The project can be built on both Windows and Linux (it's been developed on/tested with **MSVC** and **GCC**, respectively), but because it is in active development, some manual steps might be required beforehand (like installing specific packages).
+**Comet** is written in C++20. The engine is split into CMake targets so the asset compiler doesn't have to pull in the whole engine:
 
-To handle its dependencies, **[Vcpkg](https://github.com/microsoft/vcpkg)** is used.
+| Target | What it's for |
+| --- | --- |
+| `comet_core` | Shared building blocks: containers, memory, jobs, filesystem, logging, and math. |
+| `comet_data` | Resource formats and data shared by the engine and its tools. Depends on core. |
+| `comet_runtime` | Entities, scenes, animation, frame packets, and runtime resource management. |
+| `comet_platform` | Platform, window, and input integration. |
+| `comet_render` | Vulkan and OpenGL rendering. |
+| `comet_engine` | Brings the layers together and runs the engine loop. `comet` is the CMake target for consumers. |
+| `comet_assetc` | Standalone asset compiler. Only links core and data among Comet's targets. |
+| `comet_sandbox` | Playground for trying out the full engine. |
 
-### With Visual Studio 2026
+## Build the Project
 
-First, install the **C++ CMake tools for Windows** component via the **Visual Studio Installer**. Then, open the cloned project directly from **Visual Studio 2026**. The Windows CMake presets require CMake 4.2 or newer.
+The CMake presets cover Linux (**GCC** with Ninja) and Windows (**MSVC**). **[Vcpkg](https://github.com/microsoft/vcpkg)** handles the libraries in [`vcpkg.json`](vcpkg.json). The local presets bootstrap a project-local `.vcpkg` checkout if needed, so the first configure can take a while.
 
-### With Visual Studio Code
+### Prerequisites
 
-Open the project with **Visual Studio Code**, and with **CTRL+SHIFT+P** execute the `CMake: Configure` command. Then, launch **Comet** with the **Comet (build) [Windows/Unix]** configuration.
+* Install Git, Python 3, and a C++20 compiler.
+* **Linux:** Install GCC, Ninja, and CMake 3.21 or newer. For the full engine, install your distro's Wayland, X11, and OpenGL development packages. On Ubuntu and Linux Mint, those include `libwayland-dev`, `libxkbcommon-dev`, `xorg-dev`, and the OpenGL development headers. If GLFW can't find `wayland-scanner`, `libwayland-dev` pulls it in. See [GLFW's build guide](https://www.glfw.org/docs/3.4/compile.html#compile_deps).
+* **Windows:** Install Visual Studio 2026 with **Desktop development with C++**, the MSVC v145 x64 toolset, and the **C++ CMake tools for Windows** component. The Windows presets require [CMake 4.2 or newer](https://cmake.org/cmake/help/v4.2/generator/Visual%20Studio%2018%202026.html).
 
-**Note:** you will need to install the **[C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)** and **[CMake Tools](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cmake-tools)** extensions.
+### With CMake
 
-### With CMake only
+Clone the repo, then configure and build from its root:
 
-On Linux, open a terminal and enter the following commands:
-* `git clone https://github.com/m4jr0/gameengine.git`
-* `cd gameengine && mkdir build && cd build`
-* `cmake -DVCPKG_ROOT=/path/to/gameengine/vcpkg -DIS_VCPKG_CLONE=TRUE ..`
-* `cmake --build .`
+```sh
+git clone https://github.com/m4jr0/gameengine.git
+cd gameengine
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+ctest --test-dir build/linux-debug --output-on-failure
+```
 
-It should be pretty similar on Windows.
+On Windows use `windows-debug` for both CMake commands and run `ctest --test-dir build/windows-debug -C Debug --output-on-failure`. For Release, pick the matching `*-release` preset and use `-C Release` on Windows.
 
-## Current Features
+For just the foundation, without the window and graphics stack, configure with `-DCOMET_BUILD_FOUNDATION_ONLY=ON`. Use a separate build directory if you switch between the full and foundation-only builds. For example, on Linux:
 
-* Custom fiber-based job system
-* Frame-centric engine architecture
-* Archetype-based ECS
-* Vulkan and OpenGL rendering backends
-* Skeletal animation
-* Directional, spot, and point lights
-* Shadow mapping for directional and spot lights
-* Small environment manager for day/night and lighting debugging
-* Debug UI and profiling tools
+```sh
+cmake --preset linux-debug -B build/foundation-debug -DCOMET_BUILD_FOUNDATION_ONLY=ON
+cmake --build build/foundation-debug --target comet_assetc comet_foundation_tests
+ctest --test-dir build/foundation-debug --output-on-failure
+```
+
+The [CI workflow](.github/workflows/builds.yml) builds the full engine, sandbox, tools, and tests with GCC and MSVC, in Debug and Release. It doesn't open a graphical window.
+
+### With an IDE
+
+* **CLion:** Open the repo root. Under **Settings → Build, Execution, Deployment → CMake**, enable the imported **Linux Debug** or **Windows Debug** profile and disable the plain **Debug** profile. If the preset isn't listed, use **Find Action → Load CMake Presets**. Use the project preset so CMake gets the vcpkg settings. See [CLion's CMake presets guide](https://www.jetbrains.com/help/clion/cmake-presets.html).
+* **Visual Studio 2026:** Open the repo as a folder and select the Windows preset.
+* **Visual Studio Code:** Install the **C/C++** and **CMake Tools** extensions, then select the matching configure and build presets. The sandbox target is `comet_sandbox`.
+
+### Sandbox and Assets
+
+The files in `assets/` are the inputs. To turn them into the binary resources the sandbox loads, build the resource target:
+
+```sh
+cmake --build --preset linux-debug --target comet_resources
+```
+
+Use `windows-debug` on Windows. The target builds and runs `comet_assetc`, reads `assets/` in place, and writes the binary resources to `resources/` and the generated metadata to `asset_metadata/`, both inside the preset's build directory. Rerun the same target after editing an asset or its sidecar files. There's no need to copy the source assets or commit the generated files. For a clean export after deleting or renaming assets, remove those two generated directories first.
+
+Run `comet_sandbox` from the preset's build directory, which is where it looks for `comet_config.cfg` and `resources/`. If launching it from an IDE, use the same directory as the working directory.
 
 ## Current Goals
 
-* Animation blending
-* Skyboxes
-* Basic physics system
-* Remove GLM and STL in favor of custom math
-* UI system
-* Scripting system
-* ECS iteration improvements
-* Generic resource system
-* Support transparency
-* Add occlusion culling
-* Add point light shadow maps
+* Animation blending and transitions
+* Skyboxes and transparency
+* Basic physics, a UI system, and scripting
+* Reduce dependencies where it makes sense (GLM still backs some of Comet's math types)
+* Improve ECS iteration and resource handling
+* Occlusion culling and point light shadow maps
 
 ## External Libraries
 
-**Comet** tries to minimize dependencies, but a few key libraries are used to speed up development and handle platform details.
+**Comet** tries to minimize dependencies, but a few key libraries are used to speed up development and handle platform details:
 
-### Engine
-
-- [GLFW](https://www.glfw.org/): windowing and input abstraction
-- [GLAD](https://github.com/Dav1dde/glad): OpenGL loader
-- [Vulkan Memory Allocator (VMA)](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator): Vulkan memory management
-- [GLM](https://github.com/g-truc/glm): temporary math library (planned to be replaced by custom math types)
-- [Dear ImGui](https://github.com/ocornut/imgui): debug UI and profiling tools
-- [lz4](https://github.com/lz4/lz4): resource compression
-
-### Editor
-
-- [Assimp](https://github.com/assimp/assimp): model importing
-- [stb](https://github.com/nothings/stb): texture loading
-- [JSON for Modern C++ (nlohmann)](https://github.com/nlohmann/json): configuration and metadata
-- [Shaderc](https://github.com/google/shaderc): shader compilation
+* **Foundation:** [GLM](https://github.com/g-truc/glm) for math and [LZ4](https://github.com/lz4/lz4) for resource compression.
+* **Engine:** [GLFW](https://www.glfw.org/) for windows and input, [GLAD](https://github.com/Dav1dde/glad) for OpenGL loading, [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) for Vulkan memory management, and [Dear ImGui](https://github.com/ocornut/imgui) for the debug UI.
+* **Asset compiler:** [Assimp](https://github.com/assimp/assimp) for model import, [stb](https://github.com/nothings/stb) for textures, [nlohmann/json](https://github.com/nlohmann/json) for metadata, and [Shaderc](https://github.com/google/shaderc) for shaders.
+* **Tests:** [Catch2](https://github.com/catchorg/Catch2).
 
 ## License
 
-This project is under the [MIT license](https://github.com/m4jr0/gameengine/blob/master/LICENSE).
+This project is under the [MIT license](LICENSE).

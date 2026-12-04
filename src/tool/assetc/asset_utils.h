@@ -17,7 +17,7 @@ namespace tool {
 namespace assetc {
 TString GenerateAssetMetadataFilePath(CTStringView asset_file_path);
 
-void SaveMetadata(CTStringView metadata_file_path,
+bool SaveMetadata(CTStringView metadata_file_path,
                   const nlohmann::json& metadata);
 nlohmann::json GetMetadata(CTStringView metadata_file_path);
 nlohmann::json SetAndGetMetadata(CTStringView metadata_file_path);

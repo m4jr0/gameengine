@@ -5,13 +5,9 @@ They're not deep documentation, just quick explanations and design generalities.
 
 ## Basic idea
 
-**Comet** is a C++17 project following the Google Style Guide. It's a general-purpose 3D game engine built with as few external libraries as possible.
-The project is split into two parts: the engine and the editor. The editor is mostly empty for now and uses a few extra libraries: it's not the focus at the moment.
-Overall, the engine is still basic and experimental; it's mainly a sandbox for trying ideas rather than a finished product.
-
-<p align="center">  
-  <img src="images/comet_editor.png" width="600" alt="The Comet Engine">
-</p>  
+**Comet** is a C++20 project following the Google Style Guide. It's a general-purpose 3D game engine built with as few external libraries as possible.
+The project includes the engine, a sandbox for trying things out, and a standalone asset compiler. See the [README](../README.md#project-layout) for the current CMake targets.
+Overall, the engine is still basic and experimental; it's mainly a place for trying ideas rather than a finished product.
 
 ## Architecture
 
@@ -185,9 +181,9 @@ This keeps lighting fully data-driven and consistent with the engine's frame-bas
 ## Resources
 
 **Assets:** raw input files (from artists/programmers *(which are also artists, don't be shy!)*).
-**Resources:** engine-ready data (converted by the Editor).
+**Resources:** engine-ready data generated from assets.
 
-* Conversion handled by the Editor
+* Conversion handled by [`comet_assetc`](../README.md#sandbox-and-assets)
 * Supported resource types: models, animations, shaders, materials, textures
 * Optional **LZ4** compression
 

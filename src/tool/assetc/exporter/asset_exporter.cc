@@ -33,7 +33,7 @@ const TString& AssetExporter::GetRootAssetPath() const {
   return root_asset_path_;
 }
 
-void AssetExporter::Process(const AssetExportDescr& export_descr) {
+bool AssetExporter::Process(const AssetExportDescr& export_descr) {
   COMET_ASSERT(export_descr.allocator != nullptr, "AssetExporter::Process",
                "allocator is null");
   ResourceFilesContext context{};
@@ -42,8 +42,8 @@ void AssetExporter::Process(const AssetExportDescr& export_descr) {
   auto& descr{context.asset_descr};
   descr.asset_abs_path = export_descr.asset_abs_path;
   Clean(descr.asset_abs_path.GetTStr(), descr.asset_abs_path.GetLength());
-  descr.asset_path = GetRelativePath(descr.asset_abs_path, root_asset_path_);
-  descr.metadata_path = GenerateAssetMetadataFilePath(descr.asset_abs_path);
+  descr.asset_path = export_descr.asset_path;
+  descr.metadata_path = export_descr.metadata_path;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
   descr.metadata[kCometEditorAssetMetadataKeyCompressionMode] =
       compression_mode_ == resource::CompressionMode::Lz4
@@ -57,7 +57,7 @@ void AssetExporter::Process(const AssetExportDescr& export_descr) {
     COMET_LOG_WARNING(LoggerType::External, "AssetExporter::Process",
                       "asset produced no resources", "asset_path",
                       descr.asset_abs_path);
-    return;
+    return false;
   }
 
   auto resource_files = nlohmann::json::array();
@@ -73,11 +73,11 @@ void AssetExporter::Process(const AssetExportDescr& export_descr) {
       COMET_LOG_ERROR(LoggerType::External, "AssetExporter::Process",
                       "resource file save failed", "resource_id",
                       resource_file.resource_id);
-      return;
+      return false;
     }
   }
   descr.metadata[kCometEditorAssetMetadataKeyResourceFiles] = resource_files;
-  SaveMetadata(descr.metadata_path, descr.metadata);
+  return SaveMetadata(descr.metadata_path, descr.metadata);
 }
 
 }  // namespace assetc

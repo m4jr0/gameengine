@@ -143,7 +143,7 @@ bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
 
   std::ofstream out_file;
 
-  if (!OpenFileToWriteTo(path, out_file, false, true)) {
+  if (!OpenFileToWriteTo(path, out_file, false, true) || !out_file) {
     COMET_LOG_ERROR(LoggerType::Resource, "resource::SaveResourceFile",
                     "unable to open file for writing", "path", path);
     return false;
@@ -173,10 +173,12 @@ bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
   out_file.write(reinterpret_cast<const schar*>(file.data.GetData()),
                  file.packed_data_size);
 
-  COMET_ASSERT(out_file.good(), "resource::SaveResourceFile",
-               "failed to write resource file", "path", path);
-
   CloseFile(out_file);
+  if (!out_file) {
+    COMET_LOG_ERROR(LoggerType::Resource, "resource::SaveResourceFile",
+                    "failed to write resource file", "path", path);
+    return false;
+  }
   return true;
 }
 

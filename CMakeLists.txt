@@ -423,24 +423,6 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/comet_config.cfg")
   )
 endif()
 
-# Copy necessary files.
-message(STATUS
-  "${MESSAGE_PREFIX}Copying assets to ${CMAKE_CURRENT_BINARY_DIR}...")
-if(EXISTS "${PROJECT_SOURCE_DIR}/assets")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/assets"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
-# Copy "default" resources if necessary (useful for debugging).
-if(EXISTS "${PROJECT_SOURCE_DIR}/resources")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/resources"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
 # Copy "vk_layer_settings.txt" file if necessary.
 if(EXISTS "${PROJECT_SOURCE_DIR}/vk_layer_settings.txt")
   file(

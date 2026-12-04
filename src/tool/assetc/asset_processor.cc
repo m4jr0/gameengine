@@ -37,12 +37,9 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   root_resource_path_ = config.resource_root;
   Clean(root_resource_path_);
 
-  library_meta_path_ = root_asset_path_;
-  library_meta_path_ /= COMET_TCHAR("library.");
-  library_meta_path_ += kCometEditorAssetMetadataFileExtension;
-  Clean(library_meta_path_);
-
-  RefreshLibraryMetadataFile();
+  root_metadata_path_ =
+      config.metadata_root.IsEmpty() ? config.asset_root : config.metadata_root;
+  Clean(root_metadata_path_);
 
   exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator_};
   exporters_.Reserve(4);
@@ -67,18 +64,44 @@ void AssetProcessor::Shutdown() {
   exporters_.Release();
   root_asset_path_.Release();
   root_resource_path_.Release();
-  library_meta_path_.Release();
+  root_metadata_path_.Release();
 
   allocator_ = nullptr;
   is_force_refresh_ = false;
   is_initialized_ = false;
 }
 
-void AssetProcessor::RefreshLibraryMetadataFile() {
-  SaveMetadata(library_meta_path_, SetAndGetMetadata(library_meta_path_));
+bool AssetProcessor::Refresh() {
+  namespace fs = std::filesystem;
+  const fs::path root{root_asset_path_.GetCTStr()};
+  std::error_code error;
+  auto success{true};
+  for (auto item{fs::recursive_directory_iterator(root, error)};
+       !error && item != fs::recursive_directory_iterator{};
+       item.increment(error)) {
+    const auto status{item->symlink_status(error)};
+    if (error) {
+      break;
+    }
+    if (!fs::is_regular_file(status)) {
+      continue;
+    }
+    const auto& path{item->path()};
+    const auto relative_path{
+        path.lexically_relative(root).generic_string<tchar>()};
+    success = RefreshAsset(path.c_str(), relative_path.c_str()) && success;
+  }
+  if (error) {
+    COMET_LOG_ERROR(LoggerType::External, "AssetProcessor::Refresh",
+                    "could not scan asset inputs", "asset_path",
+                    root_asset_path_, "reason", error.message().c_str());
+    return false;
+  }
+  const auto library_meta_path{
+      root_metadata_path_ / COMET_TCHAR("library.meta")};
+  return SaveMetadata(library_meta_path, SetAndGetMetadata(library_meta_path)) &&
+         success;
 }
-
-void AssetProcessor::Refresh() { RefreshLibrary(); }
 
 const TString& AssetProcessor::GetAssetsRootPath() const noexcept {
   return root_asset_path_;
@@ -88,70 +111,33 @@ const TString& AssetProcessor::GetResourcesRootPath() const noexcept {
   return root_resource_path_;
 }
 
-void AssetProcessor::RefreshLibrary() {
-  RefreshFolder(root_asset_path_);
-  RefreshLibraryMetadataFile();
-}
-
-void AssetProcessor::RefreshFolder(CTStringView asset_abs_path) {
-  const auto parent_path{GetParentPath(asset_abs_path)};
-  const auto folder_name{GetName(asset_abs_path)};
-
-  if (folder_name.IsEmpty()) {
-    COMET_LOG_ERROR(LoggerType::External, "AssetProcessor::RefreshFolder",
-                    "folder name is empty", "asset_path", asset_abs_path);
-    return;
+bool AssetProcessor::RefreshAsset(CTStringView asset_abs_path,
+                                  CTStringView asset_path) {
+  if (IsMetadataFile(asset_abs_path)) {
+    return true;
   }
 
-  TString metadata_file_path{};
-  metadata_file_path.Reserve(
-      parent_path.GetLength() + folder_name.GetLength() + 1 +
-      kCometEditorAssetFolderMetadataFileExtension.GetLength());
-  metadata_file_path = parent_path;
-  metadata_file_path /= folder_name;
-  metadata_file_path += kCometEditorAssetFolderMetadataFileExtension;
-
-  if (asset_abs_path != root_asset_path_) {
-    SetAndGetMetadata(metadata_file_path);
-  }
-
-  ForEachDirectory(asset_abs_path, [&](CTStringView directory_path) {
-    RefreshFolder(directory_path);
-  });
-
-  ForEachFile(asset_abs_path,
-              [&](CTStringView file_path) { RefreshAsset(file_path); });
-}
-
-void AssetProcessor::RefreshAsset(CTStringView asset_abs_path) {
-  const auto asset_metadata_file_path{
-      GenerateAssetMetadataFilePath(asset_abs_path)};
-
-  if (IsMetadataFile(asset_abs_path) ||
-      !IsRefreshNeeded(asset_abs_path, asset_metadata_file_path)) {
-    return;
+  const auto metadata_path{
+      GenerateAssetMetadataFilePath(root_metadata_path_ / asset_path)};
+  if (!IsRefreshNeeded(asset_abs_path, metadata_path)) {
+    return true;
   }
 
   AssetExportDescr descr{};
   descr.asset_abs_path = asset_abs_path.GetCTStr();
+  descr.asset_path = asset_path.GetCTStr();
+  descr.metadata_path = metadata_path.GetCTStr();
   descr.allocator = allocator_;
 
-  bool is_compatible{false};
-
   for (const auto& exporter : exporters_) {
-    if (!exporter->IsCompatible(GetExtension(asset_abs_path))) {
-      continue;
+    if (exporter->IsCompatible(GetExtension(asset_abs_path))) {
+      return exporter->Process(descr);
     }
-
-    is_compatible = true;
-    exporter->Process(descr);
   }
 
-  if (!is_compatible) {
-    COMET_LOG_WARNING(LoggerType::External, "AssetProcessor::RefreshAsset",
-                      "no compatible exporter found", "asset_path",
-                      asset_abs_path);
-  }
+  // Model sidecars and other files can be inputs to an exporter without
+  // producing resources of their own.
+  return true;
 }
 
 bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,

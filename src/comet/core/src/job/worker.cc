@@ -21,6 +21,7 @@
 namespace comet {
 namespace job {
 void Worker::Attach() {
+  internal::AttachWorker(this);
   if (lifecycle_ != nullptr && lifecycle_->attach != nullptr) {
     lifecycle_->attach();
   }
@@ -49,7 +50,8 @@ Worker::Worker(WorkerTag tag, WorkerTypeIndex type_index,
     : lifecycle_{lifecycle}, tag_{tag}, type_index_{type_index} {}
 
 Worker::Worker(Worker&& other) noexcept
-    : tag_{other.tag_},
+    : lifecycle_{std::exchange(other.lifecycle_, nullptr)},
+      tag_{other.tag_},
       type_index_{other.type_index_},
       thread_{std::move(other.thread_)} {
   other.type_index_ = kInvalidWorkerTypeIndex;
@@ -61,6 +63,7 @@ Worker& Worker::operator=(Worker&& other) noexcept {
     return *this;
   }
 
+  lifecycle_ = std::exchange(other.lifecycle_, nullptr);
   tag_ = other.tag_;
   type_index_ = other.type_index_;
   thread_ = std::move(other.thread_);

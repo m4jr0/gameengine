@@ -147,11 +147,6 @@ void Scheduler::Initialize() {
       .counter_allocator = config_->allocators.counter_allocator,
   });
 
-  auto& fiber_life_cycle{fiber::FiberLifeCycleHandler::Get()};
-  fiber_life_cycle.AttachAllocator(config_->allocators.fiber_life_cycle_allocator,
-                                   config_->fiber_life_cycle_queue_capacity);
-  fiber_life_cycle.Initialize();
-
   is_shutdown_required_.store(false, std::memory_order_release);
 
   const auto concurrent_thread_count{thread::GetConcurrentThreadCountLeft()};
@@ -221,10 +216,6 @@ void Scheduler::Shutdown() {
 #ifdef COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
   external_library_stack_fibers_.Destroy();
 #endif  // COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
-
-  auto& fiber_life_cycle{fiber::FiberLifeCycleHandler::Get()};
-  fiber_life_cycle.Shutdown();
-  fiber_life_cycle.DetachAllocator();
 
   counters_.Destroy();
 

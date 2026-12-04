@@ -11,6 +11,7 @@ namespace assetc {
 struct AssetcConfig {
   CTStringView asset_root{};
   CTStringView resource_root{};
+  CTStringView metadata_root{};
   memory::Allocator* allocator{nullptr};
   bool force{false};
   usize worker_count{0};
@@ -28,16 +29,13 @@ class AssetProcessor {
   void Initialize(const AssetcConfig& config);
   void Shutdown();
 
-  void RefreshLibraryMetadataFile();
-  void Refresh();
+  bool Refresh();
 
   const TString& GetAssetsRootPath() const noexcept;
   const TString& GetResourcesRootPath() const noexcept;
 
  private:
-  void RefreshLibrary();
-  void RefreshFolder(CTStringView asset_abs_path);
-  void RefreshAsset(CTStringView asset_abs_path);
+  bool RefreshAsset(CTStringView asset_abs_path, CTStringView asset_path);
 
   bool IsRefreshNeeded(CTStringView asset_abs_path,
                        CTStringView metadata_file_path) const;
@@ -49,7 +47,7 @@ class AssetProcessor {
 
   TString root_asset_path_{};
   TString root_resource_path_{};
-  TString library_meta_path_{};
+  TString root_metadata_path_{};
 
   Array<memory::UniquePtr<AssetExporter>> exporters_{};
 };

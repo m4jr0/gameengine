@@ -14,6 +14,8 @@ namespace tool {
 namespace assetc {
 struct AssetExportDescr {
   const tchar* asset_abs_path{nullptr};
+  const tchar* asset_path{nullptr};
+  const tchar* metadata_path{nullptr};
   memory::Allocator* allocator{nullptr};
 };
 
@@ -36,7 +38,7 @@ class AssetExporter {
 
   virtual bool IsCompatible(CTStringView extension) const = 0;
 
-  void Process(const AssetExportDescr& descr);
+  bool Process(const AssetExportDescr& descr);
 
   template <typename ResourcePath>
   void SetRootResourcePath(ResourcePath&& path) {

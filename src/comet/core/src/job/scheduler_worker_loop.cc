@@ -37,6 +37,12 @@ void Scheduler::Work(Worker* worker, WorkFunc work_func) {
 }
 
 void Scheduler::WorkOnFibers() {
+  // The queues belong to each fiber worker, not to the scheduler's caller.
+  auto& life_cycle{fiber::FiberLifeCycleHandler::Get()};
+  life_cycle.AttachAllocator(config_->allocators.fiber_life_cycle_allocator,
+                            config_->fiber_life_cycle_queue_capacity);
+  life_cycle.Initialize();
+
   time::Chrono chrono{};
   chrono.Start(config_->promotion_interval);
 
@@ -87,6 +93,9 @@ void Scheduler::WorkOnFibers() {
     fiber::internal::RunOrResume(fiber);
     CleanCompletedAndTryResumeNext();
   }
+
+  life_cycle.Shutdown();
+  life_cycle.DetachAllocator();
 }
 
 void Scheduler::WorkOnIO() {
