@@ -231,37 +231,32 @@ void Scheduler::Run(const JobDescr& callback_descr,
     io_worker.Run(&Scheduler::Work, this, &io_worker, &Scheduler::WorkOnIO);
   }
 
-  const auto worker_count{fiber_worker_count_ + io_worker_count_};
-
-  while (GetCurrentWorkerCount() < worker_count - 1) {
+  // Generic worker registration precedes registration of the fiber/IO
+  // contexts. Bootstrap sizes the frame allocators from the latter counts.
+  while (GetCurrentFiberWorkerCount() < fiber_worker_count_ - 1 ||
+         GetCurrentIOWorkerCount() < io_worker_count_) {
     thread::Yield();
   }
 
-  if (config_->is_main_thread_worker_disabled) {
-    const auto& lifecycle{config_->worker_lifecycle};
-
-    if (lifecycle.attach != nullptr) {
-      lifecycle.attach();
-    }
-
+  if (!is_main_thread_worker) {
     Kick(callback_descr);
-
-    if (is_main_thread_worker) {
-      WorkFromMainThread();
-    }
-
-    if (lifecycle.detach != nullptr) {
-      lifecycle.detach();
-    }
-
     return;
   }
 
+  // Even when the main thread only pumps its own queue (e.g. OpenGL),
+  // it still needs its worker context and per-thread allocators. Attach
+  // it before any worker can run the boot job and initialize those pools.
+  auto& main_worker{fiber_workers_[0]};
+  main_worker.Attach();
   Kick(callback_descr);
 
-  if (is_main_thread_worker) {
-    Work(&fiber_workers_[0], &Scheduler::WorkOnFibers);
+  if (config_->is_main_thread_worker_disabled) {
+    WorkFromMainThread();
+  } else {
+    WorkOnFibers();
   }
+
+  main_worker.Detach();
 }
 
 void Scheduler::RequestShutdown() {

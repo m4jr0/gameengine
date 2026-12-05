@@ -4,7 +4,12 @@
 
 #include "catch2/catch_test_macros.hpp"
 
+#include "comet/core/job/job_utils.h"
+#include "comet/core/job/scheduler.h"
 #include "comet/core/job/scheduler_config.h"
+#include "comet/core/job/worker_context.h"
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/thread/thread_context.h"
 
 TEST_CASE("Scheduler keeps a fiber worker when the thread budget runs out",
           "[comet::scheduler]") {
@@ -18,4 +23,69 @@ TEST_CASE("Scheduler keeps a fiber worker when the thread budget runs out",
   REQUIRE(ResolveFiberWorkerCount(8, 2, 1, false) == 1);
   REQUIRE(ResolveFiberWorkerCount(8, 2, 1, true) == 2);
   REQUIRE(ResolveFiberWorkerCount(0, 2, 3, true) == 3);
+}
+
+TEST_CASE("The main-thread queue has a registered worker context",
+          "[comet::scheduler]") {
+  using namespace comet;
+
+  memory::SystemAllocator allocator{};
+  job::SchedulerConfig config{};
+  config.allocators = {
+      .job_queue_allocator = &allocator,
+      .worker_allocator = &allocator,
+      .fiber_queue_allocator = &allocator,
+      .fiber_object_allocator = &allocator,
+      .fiber_stack_allocator = &allocator,
+      .fiber_life_cycle_allocator = &allocator,
+      .counter_queue_allocator = &allocator,
+      .counter_allocator = &allocator,
+      .main_thread_queue_allocator = &allocator,
+  };
+  config.job_queue_capacity = 32;
+  config.counter_count = 16;
+  config.large_fiber_count = 4;
+  config.gigantic_fiber_count = 2;
+#ifdef COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
+  config.external_library_fiber_count = 2;
+#endif
+  config.forced_fiber_worker_count = 1;
+  config.forced_io_worker_count = 1;
+  config.is_main_thread_worker_disabled = true;
+
+  struct Result {
+    bool bootstrap_saw_all_workers{false};
+    bool main_job_saw_worker_context{false};
+  } result;
+
+  auto& scheduler{job::Scheduler::Get()};
+  scheduler.AttachConfig(config);
+  scheduler.Initialize();
+  scheduler.Run(job::GenerateJobDescr(
+      job::JobPriority::High,
+      [](job::JobParamsHandle handle) {
+        auto& result{*static_cast<Result*>(handle)};
+        result.bootstrap_saw_all_workers =
+            job::GetCurrentFiberWorkerCount() == 2 &&
+            job::GetCurrentIOWorkerCount() == 1;
+        auto& scheduler{job::Scheduler::Get()};
+        job::CounterGuard guard{};
+        scheduler.KickOnMainThread(job::GenerateMainThreadJobDescr(
+            [](job::MainThreadParamsHandle handle) {
+              auto& result{*static_cast<Result*>(handle)};
+              result.main_job_saw_worker_context =
+                  thread::IsMainThread() && job::IsWorkerAttached() &&
+                  job::IsFiberWorker() && job::GetWorkerTypeIndex() == 0;
+            },
+            &result, guard.GetCounter()));
+        guard.Wait();
+        scheduler.RequestShutdown();
+      },
+      &result, job::JobStackSize::Large, nullptr, "test_main_thread_queue"));
+  scheduler.Shutdown();
+  scheduler.DetachConfig();
+
+  REQUIRE(result.bootstrap_saw_all_workers);
+  REQUIRE(result.main_job_saw_worker_context);
+  REQUIRE_FALSE(job::IsWorkerAttached());
 }
