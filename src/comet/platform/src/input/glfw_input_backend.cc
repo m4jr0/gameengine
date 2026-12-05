@@ -4,47 +4,100 @@
 
 #include "comet/platform/input/glfw_input_backend.h"
 
+#include "comet/runtime/event/event_manager.h"
+#include "comet/runtime/input/input_event.h"
+
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 #ifdef COMET_IMGUI
+#include "imgui.h"
 #include "imgui_impl_glfw.h"
 #endif  // COMET_IMGUI
 
 namespace comet {
 namespace input {
+namespace {
+struct ActivePoll {
+  GLFWwindow* window{nullptr};
+  InputSnapshot* snapshot{nullptr};
+};
+
+thread_local ActivePoll active_poll{};
+}  // namespace
+
 void GlfwInputBackend::AttachWindow(GLFWwindow* window) {
   COMET_ASSERT(window != nullptr, "GlfwInputBackend::AttachWindow",
                "window is null");
   window_ = window;
 
-#ifdef COMET_IMGUI
   glfwSetScrollCallback(window_, [](GLFWwindow* handle, f64 x, f64 y) {
+#ifdef COMET_IMGUI
     if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_ScrollCallback(handle, x, y);
+      if (ImGui::GetIO().WantCaptureMouse) return;
     }
+#endif  // COMET_IMGUI
+
+    if (active_poll.window == handle && active_poll.snapshot != nullptr) {
+      active_poll.snapshot->scroll_delta +=
+          math::Vec2{static_cast<f32>(x), static_cast<f32>(y)};
+    }
+    event::EventManager::Get().FireEvent<MouseScrollEvent>(x, y);
   });
 
-  glfwSetCursorPosCallback(window_, [](GLFWwindow* handle, f64 x, f64 y) {
-    if (is_imgui_ready_.load(std::memory_order_acquire)) {
-      ImGui_ImplGlfw_CursorPosCallback(handle, x, y);
-    }
-  });
+  glfwSetCursorPosCallback(
+      window_, []([[maybe_unused]] GLFWwindow* handle, f64 x, f64 y) {
+#ifdef COMET_IMGUI
+        if (is_imgui_ready_.load(std::memory_order_acquire)) {
+          ImGui_ImplGlfw_CursorPosCallback(handle, x, y);
+        }
+#endif  // COMET_IMGUI
 
-  glfwSetKeyCallback(window_, [](GLFWwindow* handle, s32 key, s32 scan_code,
-                                 s32 action, s32 mods) {
-    if (is_imgui_ready_.load(std::memory_order_acquire)) {
-      ImGui_ImplGlfw_KeyCallback(handle, key, scan_code, action, mods);
-    }
-  });
+        event::EventManager::Get().FireEvent<MouseMoveEvent>(
+            math::Vec2{static_cast<f32>(x), static_cast<f32>(y)});
+      });
+
+  glfwSetKeyCallback(
+      window_, []([[maybe_unused]] GLFWwindow* handle, s32 key, s32 scan_code,
+                  s32 action, s32 mods) {
+#ifdef COMET_IMGUI
+        if (is_imgui_ready_.load(std::memory_order_acquire)) {
+          ImGui_ImplGlfw_KeyCallback(handle, key, scan_code, action, mods);
+          // Releases still clear application state after UI capture changes.
+          if (action != GLFW_RELEASE && ImGui::GetIO().WantCaptureKeyboard) {
+            return;
+          }
+        }
+#endif  // COMET_IMGUI
+
+        event::EventManager::Get().FireEvent<KeyboardEvent>(
+            static_cast<KeyCode>(key), static_cast<ScanCode>(scan_code),
+            static_cast<Action>(action), static_cast<Mods>(mods));
+      });
 
   glfwSetMouseButtonCallback(
-      window_, [](GLFWwindow* handle, s32 button, s32 action, s32 mods) {
+      window_, []([[maybe_unused]] GLFWwindow* handle, s32 button, s32 action,
+                  s32 mods) {
+#ifdef COMET_IMGUI
         if (is_imgui_ready_.load(std::memory_order_acquire)) {
           ImGui_ImplGlfw_MouseButtonCallback(handle, button, action, mods);
+          if (action != GLFW_RELEASE && ImGui::GetIO().WantCaptureMouse) {
+            return;
+          }
+        }
+#endif  // COMET_IMGUI
+
+        if (action == GLFW_PRESS) {
+          event::EventManager::Get().FireEvent<MouseClickEvent>(
+              static_cast<MouseButton>(button), static_cast<Mods>(mods));
+        } else if (action == GLFW_RELEASE) {
+          event::EventManager::Get().FireEvent<MouseReleaseEvent>(
+              static_cast<MouseButton>(button), static_cast<Mods>(mods));
         }
       });
 
+#ifdef COMET_IMGUI
   glfwSetCharCallback(window_, [](GLFWwindow* handle, u32 code_point) {
     if (is_imgui_ready_.load(std::memory_order_acquire)) {
       ImGui_ImplGlfw_CharCallback(handle, code_point);
@@ -70,7 +123,10 @@ void GlfwInputBackend::DetachWindow() {
 void GlfwInputBackend::Poll(InputSnapshot& snapshot) {
   COMET_ASSERT(window_ != nullptr, "GlfwInputBackend::Poll", "window is null");
 
+  snapshot.scroll_delta = {};
+  active_poll = {window_, &snapshot};
   glfwPollEvents();
+  active_poll = {};
 
   for (usize i{0}; i < internal::kKeyCount; ++i) {
     const auto key{static_cast<s32>(i) + internal::kKeyBaseOffset};

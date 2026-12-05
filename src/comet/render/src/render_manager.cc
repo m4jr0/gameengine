@@ -70,6 +70,9 @@ void RenderManager::Update(frame::FramePacket* packet) {
   job->driver = driver_.get();
 
   if (is_multithreaded_) {
+    // GLFW callbacks can enqueue ImGui input. Finish polling before the
+    // renderer starts its ImGui frame on another worker.
+    input::InputManager::Get().Update();
     auto& scheduler{job::Scheduler::Get()};
 
     scheduler.Kick(job::GenerateJobDescr(
@@ -81,8 +84,6 @@ void RenderManager::Update(frame::FramePacket* packet) {
         },
         job, job::JobStackSize::Large, packet->counter,
         "rendering_driver_update"));
-
-    input::InputManager::Get().Update();
   } else {
     job::Scheduler::Get().KickOnMainThread(job::GenerateMainThreadJobDescr(
         [](job::MainThreadParamsHandle params_handle) {

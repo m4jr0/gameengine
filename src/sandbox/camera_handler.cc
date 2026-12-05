@@ -71,10 +71,10 @@ void CameraHandler::Update() {
                              is_panning_from_mouse_ || is_zooming_from_mouse_};
   auto& input_manager{input::InputManager::Get()};
 
-  const auto is_left{input_manager.IsKeyPressed(input::KeyCode::Left)};
-  const auto is_right{input_manager.IsKeyPressed(input::KeyCode::Right)};
-  const auto is_up{input_manager.IsKeyPressed(input::KeyCode::Up)};
-  const auto is_down{input_manager.IsKeyPressed(input::KeyCode::Down)};
+  const auto is_left{input_manager.IsKeyDown(input::KeyCode::Left)};
+  const auto is_right{input_manager.IsKeyDown(input::KeyCode::Right)};
+  const auto is_up{input_manager.IsKeyDown(input::KeyCode::Up)};
+  const auto is_down{input_manager.IsKeyDown(input::KeyCode::Down)};
   const auto is_keyboard_key{is_left || is_right || is_up || is_down};
 
   if (!is_mouse_button && !is_keyboard_key) {
@@ -205,16 +205,16 @@ void CameraHandler::OnEvent(const event::Event& event) {
         static_cast<const input::MouseClickEvent&>(event)};
     const auto button{mouse_click_event.GetButton()};
     auto& input_manager{input::InputManager::Get()};
+    const bool alt{(mouse_click_event.GetMods() & input::kModBitsAlt) != 0};
 
     switch (button) {
       case input::MouseButton::Left:
-        if (input_manager.IsAltPressed()) {
-          is_orbiting_from_mouse_ = true;
-        }
+        if (!alt) return;
+        is_orbiting_from_mouse_ = true;
         break;
 
       case input::MouseButton::Right:
-        if (input_manager.IsAltPressed()) {
+        if (alt) {
           is_zooming_from_mouse_ = true;
         } else {
           is_rotating_from_mouse_ = true;
