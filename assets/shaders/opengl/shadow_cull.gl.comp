@@ -159,15 +159,16 @@ bool IsWorldAabbVisible(vec3 center, vec3 extents) {
 void main() {
   uint drawIndex = gl_GlobalInvocationID.x;
 
-  if (drawIndex >= pushConstants.drawCount) {
-    return;
-  }
-
   if (gl_LocalInvocationIndex == 0) {
     GenerateFrustumPlanes(pushConstants.viewProj);
   }
 
+  // All lanes must reach the barrier, including the tail of the last group.
   barrier();
+
+  if (drawIndex >= pushConstants.drawCount) {
+    return;
+  }
 
   uint proxyId = inProxyInstances[drawIndex].proxyId;
   ProxyLocalData proxyData = inProxyLocalDatas[proxyId];

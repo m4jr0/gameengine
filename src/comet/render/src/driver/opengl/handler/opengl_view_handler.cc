@@ -633,6 +633,13 @@ void ViewHandler::RunSparseUpload() {
 void ViewHandler::RunForwardCull(frame::FramePacket* packet) {
   COMET_PROFILE("ViewHandler::RunForwardCull");
 
+  const auto instance_count{
+      render_proxy_handler_->GetRenderProxyInstanceCount()};
+
+  if (instance_count == 0) {
+    return;
+  }
+
   const auto frame_index{frame_state_->GetFrameInFlightIndex()};
   const auto gpu_data{render_proxy_handler_->GetGpuData(frame_index)};
 
@@ -723,7 +730,7 @@ void ViewHandler::RunForwardCull(frame::FramePacket* packet) {
   };
 
   ForwardCullPushConstants push_data{};
-  push_data.draw_count = static_cast<u32>(packet->draw_count);
+  push_data.draw_count = instance_count;
   push_data.camera_index = static_cast<u32>(packet->main_camera_view_index);
 
   auto& block{blocks.EmplaceLast()};
