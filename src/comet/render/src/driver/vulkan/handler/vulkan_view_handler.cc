@@ -162,7 +162,12 @@ const View* ViewHandler::Generate(const RenderingViewDescr& descr) {
       view_descr.pass_descr.color_store_op = ViewStoreOp::Store;
       view_descr.pass_descr.depth_load_op = ViewLoadOp::Clear;
       view_descr.pass_descr.depth_store_op = ViewStoreOp::DontCare;
+#ifdef COMET_IMGUI
       view_descr.pass_descr.final_color_op = ViewFinalColorOp::Keep;
+#else
+      // Without the ImGui pass, the world view is the last swapchain writer.
+      view_descr.pass_descr.final_color_op = ViewFinalColorOp::Present;
+#endif  // COMET_IMGUI
 
       view_descr.width = descr.width;
       view_descr.height = descr.height;
