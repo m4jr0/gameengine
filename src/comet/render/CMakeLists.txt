@@ -49,6 +49,7 @@ set(COMET_RENDER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/opengl_debug.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/opengl_driver.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/opengl_frame_state.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/opengl_trace.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/type/opengl_buffer.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/type/opengl_camera.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/render/driver/opengl/type/opengl_debug.h"
