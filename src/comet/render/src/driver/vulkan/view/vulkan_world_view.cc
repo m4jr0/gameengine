@@ -21,6 +21,8 @@
 #include "comet/render/driver/vulkan/utils/vulkan_view_shader_utils.h"
 #include "comet/render/driver/vulkan/utils/vulkan_view_utils.h"
 
+#include "perf_shading.h"
+
 #ifdef COMET_DEBUG
 #include "comet/render/debug/rendering_debug_settings.h"
 #endif  // COMET_DEBUG
@@ -313,6 +315,8 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
 #else
   push_data.debug_flags = kWorldDebugFlagBitsNone;
 #endif  // COMET_DEBUG
+
+  push_data.debug_flags |= perf::GetWorldShadingFlags();
 
   static constexpr usize kShaderPushConstantBlockCapacity{1};
   auto& blocks{*COMET_FRAME_ARRAY_WITH_CAPACITY(

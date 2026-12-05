@@ -5,6 +5,8 @@
 #ifndef COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_VIEW_HANDLER_H_
 #define COMET_RENDER_DRIVER_VULKAN_HANDLER_VULKAN_VIEW_HANDLER_H_
 
+#include <memory>
+
 #include "comet/runtime/camera/camera.h"
 #include "comet/core/essentials.h"
 #include "comet/runtime/frame/frame_packet.h"
@@ -33,6 +35,8 @@
 namespace comet {
 namespace render {
 namespace vk {
+class GpuPassTimers;
+
 struct ViewHandlerDescr : HandlerDescr {
   const light::ShadowSettings* shadow_settings{nullptr};
   CameraHandler* camera_handler{nullptr};
@@ -59,7 +63,7 @@ class ViewHandler : public Handler {
   ViewHandler(ViewHandler&&) = delete;
   ViewHandler& operator=(const ViewHandler&) = delete;
   ViewHandler& operator=(ViewHandler&&) = delete;
-  ~ViewHandler() override = default;
+  ~ViewHandler() override;
 
   void Update(frame::FramePacket* packet);
 
@@ -111,6 +115,8 @@ class ViewHandler : public Handler {
   ShaderHandle sparse_upload_shader_{};
   ShaderHandle shadow_cull_shader_{};
   ShaderHandle rendering_debug_generate_shader_{};
+
+  std::unique_ptr<GpuPassTimers> gpu_timers_{};
 
   FrameIndex prepared_frame_{kInvalidFrameIndex};
 

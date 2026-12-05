@@ -261,6 +261,7 @@ void Scheduler::Run(const JobDescr& callback_descr,
 
 void Scheduler::RequestShutdown() {
   is_shutdown_required_.store(true, std::memory_order_release);
+  NotifyFiberWorkers(true);
 
   for (usize i{0}; i < io_worker_count_; ++i) {
     io_worker_wakeup_.release();

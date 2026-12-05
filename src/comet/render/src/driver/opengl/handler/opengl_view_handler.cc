@@ -10,6 +10,8 @@
 #include "comet/render/driver/opengl/handler/opengl_view_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "opengl_gpu_pass_timers.h"
+
 #include "comet/data/light/light.h"
 
 #include "comet/runtime/camera/camera.h"
@@ -75,6 +77,8 @@ ViewHandler::ViewHandler(const ViewHandlerDescr& descr)
                "rendering view descriptions are null");
 }
 
+ViewHandler::~ViewHandler() = default;
+
 void ViewHandler::Update(frame::FramePacket* packet) {
   COMET_PROFILE("ViewHandler::Update");
   COMET_ASSERT(packet != nullptr, "ViewHandler::Update",
@@ -88,43 +92,53 @@ void ViewHandler::Update(frame::FramePacket* packet) {
   const auto primary_update{GenerateViewUpdate(
       packet, packet->GetMainCameraView(), packet->main_camera_view_index)};
 
-  PrepareFrameGpuData(packet);
-
-  for (const auto& view : offscreen_views_) {
-    RunView(view, primary_update);
+  if (gpu_timers_) {
+    gpu_timers_->BeginFrame();
   }
 
-  for (const auto& view : scene_views_) {
-    view->Prepare(primary_update);
+  PrepareFrameGpuData(packet);
 
-    bool has_drawable_camera{false};
+  if (!offscreen_views_.IsEmpty()) {
+    const perf::GpuPassScope scope{gpu_timers_.get(), perf::GpuPass::Offscreen};
+    for (const auto& view : offscreen_views_) {
+      RunView(view, primary_update);
+    }
+  }
 
-    for (u32 i{0}; i < camera_views.GetSize(); ++i) {
-      const auto update{GenerateViewUpdate(packet, &camera_views[i], i)};
+  if (!scene_views_.IsEmpty()) {
+    const perf::GpuPassScope scope{gpu_timers_.get(), perf::GpuPass::Scene};
+    for (const auto& view : scene_views_) {
+      view->Prepare(primary_update);
 
-      if (ShouldDrawViewForCamera(*view, update)) {
-        has_drawable_camera = true;
-        break;
+      bool has_drawable_camera{false};
+
+      for (u32 i{0}; i < camera_views.GetSize(); ++i) {
+        const auto update{GenerateViewUpdate(packet, &camera_views[i], i)};
+
+        if (ShouldDrawViewForCamera(*view, update)) {
+          has_drawable_camera = true;
+          break;
+        }
       }
-    }
 
-    if (!has_drawable_camera) {
-      continue;
-    }
-
-    view->Begin(primary_update);
-
-    for (u32 i{0}; i < camera_views.GetSize(); ++i) {
-      const auto update{GenerateViewUpdate(packet, &camera_views[i], i)};
-
-      if (!ShouldDrawViewForCamera(*view, update)) {
+      if (!has_drawable_camera) {
         continue;
       }
 
-      view->Draw(update);
-    }
+      view->Begin(primary_update);
 
-    view->End(primary_update);
+      for (u32 i{0}; i < camera_views.GetSize(); ++i) {
+        const auto update{GenerateViewUpdate(packet, &camera_views[i], i)};
+
+        if (!ShouldDrawViewForCamera(*view, update)) {
+          continue;
+        }
+
+        view->Draw(update);
+      }
+
+      view->End(primary_update);
+    }
   }
 
   auto overlay_update{primary_update};
@@ -349,6 +363,14 @@ const View* ViewHandler::TryGet(usize index) const {
 }
 
 void ViewHandler::OnInitialize() {
+  if (perf::AreGpuTimersRequested()) {
+    gpu_timers_ = std::make_unique<GpuPassTimers>();
+    if (!gpu_timers_->IsSupported()) {
+      std::fputs("[Comet perf] OpenGL GPU timestamps unavailable\n", stderr);
+      gpu_timers_.reset();
+    }
+  }
+
   const auto capacity{rendering_view_descrs_->GetSize()};
 
   offscreen_views_ =
@@ -407,6 +429,8 @@ void ViewHandler::OnInitialize() {
 }
 
 void ViewHandler::OnShutdown() {
+  gpu_timers_.reset();
+
   const auto destroy_all = [](Array<memory::UniquePtr<View>>& views) {
     for (auto& view : views) {
       view->Destroy();
@@ -526,7 +550,11 @@ void ViewHandler::PrepareFrameGpuData(frame::FramePacket* packet) {
   }
 
   RunSparseUpload();
-  RunForwardCull(packet);
+  {
+    const perf::GpuPassScope scope{gpu_timers_.get(),
+                                  perf::GpuPass::ForwardCull};
+    RunForwardCull(packet);
+  }
 
 #ifdef COMET_DEBUG_RENDERING
   debug_handler_->ClearDebugCameraFrustums();
@@ -546,7 +574,11 @@ void ViewHandler::PrepareFrameGpuData(frame::FramePacket* packet) {
   debug_handler_->ClearDebugLightFrustums();
 #endif  // COMET_DEBUG_RENDERING
 
-  RunShadowCulls();
+  {
+    const perf::GpuPassScope scope{gpu_timers_.get(),
+                                  perf::GpuPass::ShadowCull};
+    RunShadowCulls();
+  }
 
 #ifdef COMET_DEBUG_RENDERING
   RunCullingDebugGeneration();

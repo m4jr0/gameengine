@@ -11,6 +11,10 @@
 #include "comet/platform/window/glfw/glfw_window.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+
 #include "comet/data/light/light.h"
 
 #include "comet/core/container/array.h"
@@ -34,6 +38,51 @@
 
 namespace comet {
 namespace render {
+namespace {
+template <typename Parse>
+auto ReadPerfOption(const char* name, Parse parse) {
+#ifdef _MSC_VER
+  char* value{nullptr};
+  const auto error{_dupenv_s(&value, nullptr, name)};
+  const auto result{parse(error == 0 && value != nullptr ? value : "")};
+  std::free(value);
+  return result;
+#else
+  const auto* value{std::getenv(name)};
+  return parse(value != nullptr ? value : "");
+#endif  // _MSC_VER
+}
+
+void ApplyPerfAntiAliasing(DriverDescr& descr) {
+  ReadPerfOption("COMET_PERF_AA", [&descr](std::string_view mode) {
+    if (mode.empty()) return false;
+    if (mode == "off") {
+      descr.anti_aliasing_type = AntiAliasingType::None;
+      descr.is_sample_rate_shading = false;
+    } else if (mode == "msaa" || mode == "msaa-sample") {
+      descr.anti_aliasing_type = AntiAliasingType::Msaa;
+      descr.is_sample_rate_shading = mode == "msaa-sample";
+    } else {
+      std::fputs("[Comet perf] COMET_PERF_AA expects off, msaa, or msaa-sample; "
+                 "using the configured settings\n", stderr);
+      return false;
+    }
+
+    std::fprintf(stderr, "[Comet perf] aa=%.*s sample_shading=%s\n",
+                 static_cast<int>(mode.size()), mode.data(),
+                 descr.is_sample_rate_shading ? "on" : "off");
+    return true;
+  });
+}
+
+bool ShouldReportFrameCadence() {
+  static const bool enabled{ReadPerfOption(
+      "COMET_PERF_REPORT", [](std::string_view value) { return value == "1"; })};
+  return enabled;
+}
+}  // namespace
+
+
 RenderManager& RenderManager::Get() {
   static RenderManager singleton{};
   return singleton;
@@ -51,6 +100,11 @@ void RenderManager::Update(frame::FramePacket* packet) {
   current_time_ += time::TimeManager::Get().GetUnscaledDeltaTime();
 
   if (current_time_ > 1.0) {
+    if (ShouldReportFrameCadence()) {
+      std::fprintf(stderr, "[Comet perf] render_updates_per_second=%.2f window_ms=%.0f\n",
+                   static_cast<f64>(counter_) / current_time_,
+                   current_time_ * 1000.0);
+    }
     frame_rate_ = counter_;
     current_time_ = .0;
     counter_ = 0;
@@ -290,6 +344,7 @@ void RenderManager::FillDriverDescr(DriverDescr& descr) const {
       COMET_CONF_BOOL(conf::kRenderingIsSamplerAnisotropy);
   descr.is_sample_rate_shading =
       COMET_CONF_BOOL(conf::kRenderingIsSampleRateShading);
+  ApplyPerfAntiAliasing(descr);
 
   descr.rendering_view_descrs = GenerateRenderingViewDescrs();
 

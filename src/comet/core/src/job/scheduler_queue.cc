@@ -141,8 +141,10 @@ void Scheduler::SubmitJob(const JobDescr& job_descr) {
       COMET_ASSERT(false, "Scheduler::SubmitJob", "job priority is invalid",
                    "priority", GetJobPriorityLabel(job_descr.priority),
                    "priority_value", ToUnderlying(job_descr.priority));
-      break;
+      return;
   }
+
+  NotifyFiberWorkers();
 }
 
 void Scheduler::SubmitJob(const IOJobDescr& job_descr) {

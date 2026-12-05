@@ -98,7 +98,8 @@ class Scheduler {
   void WorkOnIO();
 
   internal::FiberPool* ResolveFiberPool(const JobDescr& job_descr);
-  void CleanCompletedAndTryResumeNext();
+  bool CleanCompletedAndTryResumeNext();
+  void NotifyFiberWorkers(bool wake_all = false);
 
   static void OnFiberEnd(fiber::Fiber* fiber, void* data);
 

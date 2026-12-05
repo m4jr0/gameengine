@@ -12,6 +12,9 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <chrono>
+#include <condition_variable>
+#include <cstdlib>
+#include <mutex>
 #include <thread>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +29,59 @@
 
 namespace comet {
 namespace job {
+namespace {
+struct IdleWaitState {
+  std::atomic<u64> generation{0};
+  std::mutex mutex;
+  std::condition_variable wakeup;
+};
+
+IdleWaitState* GetIdleWaitState() {
+  static const bool enabled{[] {
+#ifdef _MSC_VER
+    char* value{nullptr};
+    if (_dupenv_s(&value, nullptr, "COMET_PERF_IDLE_WAIT") != 0) {
+      return false;
+    }
+#else
+    const auto* value{std::getenv("COMET_PERF_IDLE_WAIT")};
+#endif  // _MSC_VER
+    const bool is_enabled{value != nullptr && value[0] == '1' &&
+                          value[1] == '\0'};
+#ifdef _MSC_VER
+    std::free(value);
+#endif  // _MSC_VER
+    return is_enabled;
+  }()};
+
+  if (!enabled) {
+    return nullptr;
+  }
+
+  static IdleWaitState state{};
+  return &state;
+}
+}  // namespace
+
+void Scheduler::NotifyFiberWorkers(bool wake_all) {
+  auto* state{GetIdleWaitState()};
+
+  if (state == nullptr) {
+    return;
+  }
+
+  {
+    // Pair publication with the check-and-sleep under the same mutex.
+    const std::lock_guard lock{state->mutex};
+    state->generation.fetch_add(1, std::memory_order_release);
+  }
+
+  if (wake_all) {
+    state->wakeup.notify_all();
+  } else {
+    state->wakeup.notify_one();
+  }
+}
 void Scheduler::Work(Worker* worker, WorkFunc work_func) {
   COMET_ASSERT(worker != nullptr, "Scheduler::Work", "worker is null");
   COMET_ASSERT(work_func != nullptr, "Scheduler::Work",
@@ -52,19 +108,51 @@ void Scheduler::WorkOnFibers() {
   usize idle_count{0};
 #endif  // COMET_ALLOW_WORKER_SLEEP
 
+  auto* idle_wait{GetIdleWaitState()};
+  constexpr usize kIdleSpinCount{64};
+  constexpr auto kIdleWaitTimeout{std::chrono::milliseconds{1}};
+  usize idle_spins{0};
+
   while (!is_shutdown_required_.load(std::memory_order_relaxed)) {
+    // Take the snapshot BEFORE polling. An enqueue between the poll and
+    // parking must invalidate it, even if no worker is waiting yet.
+    const auto should_wait{idle_wait != nullptr && idle_spins >= kIdleSpinCount};
+    const auto observed_generation{
+        should_wait ? idle_wait->generation.load(std::memory_order_acquire) : 0};
     if (chrono.IsFinished()) {
       PromoteJobs();
       chrono.Restart();
     }
 
-    CleanCompletedAndTryResumeNext();
+    const auto resumed{CleanCompletedAndTryResumeNext()};
 
     JobDescr job_descr{};
     fiber::Fiber* fiber{nullptr};
 
     if (!TryAcquireRunnableJob(job_descr, fiber)) {
-      CleanCompletedAndTryResumeNext();
+      const auto resumed_after_poll{CleanCompletedAndTryResumeNext()};
+
+      if (idle_wait != nullptr) {
+        // Yielded fibers live on this worker, and may be the only pending
+        // work (e.g. counter waiters). Never park a worker while resuming one.
+        if (resumed || resumed_after_poll) {
+          idle_spins = 0;
+        } else if (should_wait) {
+          std::unique_lock lock{idle_wait->mutex};
+          // The timeout is a fallback for existing scheduler maintenance and
+          // readiness changes that do not enqueue a new job.
+          idle_wait->wakeup.wait_for(lock, kIdleWaitTimeout, [&] {
+            return is_shutdown_required_.load(std::memory_order_acquire) ||
+                   idle_wait->generation.load(std::memory_order_relaxed) !=
+                       observed_generation;
+          });
+          idle_spins = 0;
+        } else {
+          ++idle_spins;
+        }
+
+        continue;
+      }
 
 #ifdef COMET_ALLOW_WORKER_SLEEP
       if (idle_count < kIdleYieldCount) {
@@ -82,6 +170,7 @@ void Scheduler::WorkOnFibers() {
     idle_count = 0;
 #endif  // COMET_ALLOW_WORKER_SLEEP
 
+    idle_spins = 0;
     fiber->Attach(job_descr.entry_point, job_descr.params_handle, OnFiberEnd,
                   job_descr.counter
 #ifdef COMET_FIBER_DEBUG_LABEL
@@ -152,7 +241,7 @@ internal::FiberPool* Scheduler::ResolveFiberPool(const JobDescr& job_descr) {
   return fibers;
 }
 
-void Scheduler::CleanCompletedAndTryResumeNext() {
+bool Scheduler::CleanCompletedAndTryResumeNext() {
   fiber::Fiber* completed_fiber{nullptr};
   auto& life_cycle_handler{fiber::FiberLifeCycleHandler::Get()};
 
@@ -186,9 +275,12 @@ void Scheduler::CleanCompletedAndTryResumeNext() {
 
   auto* sleeping_fiber{life_cycle_handler.TryWakingUp()};
 
-  if (sleeping_fiber != nullptr) {
-    fiber::internal::RunOrResume(sleeping_fiber);
+  if (sleeping_fiber == nullptr) {
+    return false;
   }
+
+  fiber::internal::RunOrResume(sleeping_fiber);
+  return true;
 }
 
 void Scheduler::OnFiberEnd(fiber::Fiber* fiber, void* data) {

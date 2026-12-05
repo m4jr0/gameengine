@@ -84,6 +84,8 @@ const uint WorldDebugDisableTextures = 0x1u;
 const uint WorldDebugDisableLighting = 0x2u;
 const uint WorldDebugDisableShadows = 0x4u;
 const uint WorldDebugShowNormals = 0x8u;
+const uint WorldPerfDirectionalOnly = 0x10u;
+const uint WorldPerfDiffuseOnly = 0x20u;
 
 bool hasFlag(uint flag) { return (constants.debugFlags & flag) != 0u; }
 
@@ -318,12 +320,16 @@ float computeDirectionalShadow(GpuLight light, vec3 worldPos, vec3 shadowNormal,
 }
 
 vec3 computeDirectionalLight(GpuLight light, vec3 albedo, vec3 shadingNormal,
-                             vec3 viewDir, float shadow) {
+                             vec3 viewDir, float shadow, bool diffuseOnly) {
   vec3 l = normalize(-getLightDirection(light));
   float nDotL = max(dot(shadingNormal, l), 0.0);
 
   vec3 diffuse =
       albedo * getLightColor(light) * getLightIntensity(light) * nDotL;
+
+  if (diffuseOnly) {
+    return diffuse * shadow;
+  }
 
   vec3 h = normalize(l + viewDir);
   float spec =
@@ -427,9 +433,10 @@ void main() {
   }
 
   // Compute shading normal.
+  bool diffuseOnly = hasFlag(WorldPerfDiffuseOnly);
   vec3 shadingNormal = baseNormal;
 
-  if (!hasFlag(WorldDebugDisableTextures)) {
+  if (!diffuseOnly && !hasFlag(WorldDebugDisableTextures)) {
     vec3 T = normalize(inFragmentData.tangents.xyz);
     T = normalize(T - baseNormal * dot(baseNormal, T));
 
@@ -448,7 +455,9 @@ void main() {
 
   // Lighting setup.
   vec3 albedo = albedo4.rgb;
-  vec3 viewDir = normalize(inFragmentData.viewPos - inFragmentData.fragPos);
+  vec3 viewDir = diffuseOnly
+                     ? vec3(0.0)
+                     : normalize(inFragmentData.viewPos - inFragmentData.fragPos);
   CameraData camera = cameraDatas[constants.cameraIndex];
   float viewDepth = -(camera.view * vec4(inFragmentData.fragPos, 1.0)).z;
 
@@ -465,6 +474,10 @@ void main() {
     GpuLight light = inLights[i];
     uint lightType = getLightType(light);
 
+    if (hasFlag(WorldPerfDirectionalOnly) && lightType != LightTypeDirectional) {
+      continue;
+    }
+
     if (lightType == LightTypeDirectional) {
       vec3 l = normalize(-getLightDirection(light));
 
@@ -478,7 +491,7 @@ void main() {
       }
 
       vec3 dirLit = computeDirectionalLight(light, albedo, shadingNormal,
-                                            viewDir, shadow);
+                                          viewDir, shadow, diffuseOnly);
 
       if (isDebugCascades() && localCascadeIndex >= 0) {
         dirLit *= getCascadeDebugColor(localCascadeIndex);
