@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Tested. /////////////////////////////////////////////////////////////////////
+#include "comet/runtime/entity/entity_changes_fence.h"
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/entity/entity_memory_context.h"
 ////////////////////////////////////////////////////////////////////////////////
@@ -96,6 +97,29 @@ struct EntityScope {
 }  // namespace
 }  // namespace comettests
 }  // namespace comet
+
+TEST_CASE("Entity changes fence waits for its pending batch", "[comet::entity]") {
+  using namespace comet;
+  using namespace comet::comettests;
+
+  auto& em{entity::EntityManager::Get()};
+  EntityScope scope{};
+  const auto id{scope.Generate()};
+  em.AddComponents(id, DummyMeshComponent{});
+
+  entity::EntityChangesFence fence{};
+  fence.Begin();
+  REQUIRE(fence.GetTargetGeneration() == em.GetPendingUpdateGeneration());
+  REQUIRE_FALSE(fence.Poll());
+  REQUIRE_FALSE(Has<DummyMeshComponent>(id));
+
+  FlushAndRequireNoPending();
+
+  REQUIRE(fence.Poll());
+  REQUIRE(Has<DummyMeshComponent>(id));
+  REQUIRE(em.GetUpdateGeneration() == fence.GetTargetGeneration());
+  REQUIRE(em.GetPendingUpdateGeneration() == fence.GetTargetGeneration() + 1);
+}
 
 TEST_CASE("Entity pending structural changes", "[comet::entity]") {
   using namespace comet;

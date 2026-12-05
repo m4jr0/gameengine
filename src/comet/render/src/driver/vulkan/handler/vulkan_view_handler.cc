@@ -933,15 +933,16 @@ void ViewHandler::RunShadowCull(const ShadowRenderJob& job,
 }
 
 void ViewHandler::RunShadowCulls() {
-  UpdateShadowCullShaderPassData();
-
-  u32 shadow_job_index{0};
   const auto* render_jobs{lighting_handler_->GetRenderJobs()};
-
-  if (render_jobs == nullptr || render_jobs->IsEmpty()) {
+  if (render_jobs == nullptr || render_jobs->IsEmpty() ||
+      render_proxy_handler_->GetRenderProxyCount() == 0) {
     return;
   }
 
+  // The driver only prepares shadow culling buffers when there is work.
+  UpdateShadowCullShaderPassData();
+
+  u32 shadow_job_index{0};
   for (const auto& job : *render_jobs) {
     COMET_ASSERT(job.resource != nullptr, "ViewHandler::Prepare",
                  "shadow render job resource is null");

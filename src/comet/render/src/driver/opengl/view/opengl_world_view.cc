@@ -26,8 +26,6 @@
 #include "comet/render/debug/rendering_debug_settings.h"
 #endif  // COMET_DEBUG
 
-#include "comet/render/driver/opengl/opengl_trace.h"
-
 namespace comet {
 namespace render {
 namespace gl {
@@ -223,11 +221,8 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   const auto* batch_groups{render_proxy_handler_->GetBatchGroups()};
 
   if (batch_groups == nullptr || batch_groups->IsEmpty()) {
-    trace::Stage("world-draw", "skipped-no-batches");
     return;
   }
-
-  trace::Stage("world-draw", "begin", "groups", batch_groups->GetSize());
 
   const auto frame_index{frame_state_->GetFrameInFlightIndex()};
 
@@ -306,7 +301,6 @@ void WorldView::DrawWorld(const ViewUpdate& update) {
   }
 
   glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
-  trace::Stage("world-draw", "returned");
 }
 
 void WorldView::SetViewport(const camera::ViewportRect& viewport) const {

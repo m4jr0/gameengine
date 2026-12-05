@@ -67,6 +67,8 @@ class EntityManager : public Manager {
   void Flush();
 
   usize GetUpdateGeneration() const;
+  // Generation that will commit the currently writable pending batch.
+  usize GetPendingUpdateGeneration() const;
   void WaitForUpdateGeneration(usize generation);
   void WaitForEntityChanges();
   bool HasPendingStructuralChanges() const;
@@ -351,6 +353,9 @@ class EntityManager : public Manager {
   gid::GidPool entity_id_handler_{};
   Records records_{};
   RegisteredComponentTypeMap known_component_types_{};
+
+  // Guarded by pending_mutex_; advances at the buffer swap, not flush completion.
+  usize pending_update_generation_{1};
 };
 }  // namespace entity
 }  // namespace comet

@@ -16,8 +16,6 @@
 #include "comet/render/utils/driver_utils.h"
 #include "comet/runtime/profiler/profiler.h"
 
-#include "comet/render/driver/opengl/opengl_trace.h"
-
 namespace comet {
 namespace render {
 namespace gl {
@@ -47,23 +45,14 @@ void OpenGlDriver::Update(frame::FramePacket* packet) {
   COMET_ASSERT(frame_state_ != nullptr, "OpenGlDriver::Update",
                "frame state is null");
 
-  const trace::FrameScope frame_trace{frame_state_->GetFrameCount()};
-  trace::Stage("window-events", "begin");
   window_->Update();
-  trace::Stage("window-events", "returned");
 
   HandlePresentationState(packet);
-  trace::Stage("clear", "begin");
   PreDraw(packet);
-  trace::Stage("clear", "returned");
   Draw(packet);
 
   if (packet->can_present) {
-    trace::Stage("swap-buffers", "begin");
     PostDraw(packet);
-    trace::Stage("swap-buffers", "returned");
-  } else {
-    trace::Stage("present", "skipped");
   }
 
   frame_state_->GoToNextFrame();
@@ -117,9 +106,7 @@ void OpenGlDriver::OnInitialize() {
   COMET_ASSERT(window_ != nullptr, "OpenGlDriver::OnInitialize",
                "window is null");
 
-  trace::Startup("window/context begin");
   window_->Initialize();
-  trace::Startup("window/context returned");
 
   COMET_ASSERT(window_->IsInitialized(), "OpenGlDriver::OnInitialize",
                "window not initialized");
@@ -166,16 +153,8 @@ void OpenGlDriver::OnInitialize() {
   frame_state_ = std::make_unique<FrameState>(frame_state_descr);
   frame_state_->Initialize();
 
-  if (trace::GetFrameLimit() != 0) {
-    const auto* renderer{glGetString(GL_RENDERER)};
-    trace::Startup("renderer", renderer != nullptr
-                                    ? reinterpret_cast<const char*>(renderer)
-                                    : "unknown");
-  }
-  trace::Startup("renderer setup begin");
   InitializeHandlers();
   ApplyWindowResize();
-  trace::Startup("renderer setup returned");
 }
 
 void OpenGlDriver::OnShutdown() {
@@ -416,27 +395,17 @@ void OpenGlDriver::UpdateGpuSceneState(frame::FramePacket* packet) {
   COMET_ASSERT(packet != nullptr, "OpenGlDriver::UpdateGpuSceneState",
                "frame packet is null");
 
-  trace::Stage("mesh-update", "begin", "added_geometries",
-               packet->added_geometries->GetSize());
   mesh_handler_->Update(packet);
-  trace::Stage("mesh-update", "returned");
-  trace::Stage("lighting-update", "begin");
   lighting_handler_->Update(packet);
-  trace::Stage("lighting-update", "returned");
-  trace::Stage("proxy-update", "begin");
   render_proxy_handler_->Update(packet);
-  trace::Stage("proxy-update", "returned", "instances",
-               render_proxy_handler_->GetRenderProxyInstanceCount());
 
   const auto* render_jobs{lighting_handler_->GetRenderJobs()};
 
   if (render_jobs != nullptr && !render_jobs->IsEmpty() &&
       render_proxy_handler_->GetRenderProxyCount() > 0) {
     const auto frame_index{frame_state_->GetFrameInFlightIndex()};
-    trace::Stage("shadow-prepare", "begin", "jobs", render_jobs->GetSize());
     render_proxy_handler_->PrepareShadowCullData(
         frame_index, static_cast<u32>(render_jobs->GetSize()));
-    trace::Stage("shadow-prepare", "returned");
   }
 
   camera_handler_->Update(packet);

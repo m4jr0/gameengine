@@ -36,8 +36,6 @@
 #include "comet/render/driver/opengl/view/opengl_debug_view.h"
 #endif  // COMET_DEBUG
 
-#include "comet/render/driver/opengl/opengl_trace.h"
-
 namespace comet {
 namespace render {
 namespace gl {
@@ -92,11 +90,9 @@ void ViewHandler::Update(frame::FramePacket* packet) {
 
   PrepareFrameGpuData(packet);
 
-  trace::Stage("offscreen-views", "begin", "views", offscreen_views_.GetSize());
   for (const auto& view : offscreen_views_) {
     RunView(view, primary_update);
   }
-  trace::Stage("offscreen-views", "returned");
 
   for (const auto& view : scene_views_) {
     view->Prepare(primary_update);
@@ -113,7 +109,6 @@ void ViewHandler::Update(frame::FramePacket* packet) {
     }
 
     if (!has_drawable_camera) {
-      trace::Stage("scene-view", "skipped-no-drawable-camera");
       continue;
     }
 
@@ -142,11 +137,9 @@ void ViewHandler::Update(frame::FramePacket* packet) {
       .height = static_cast<f32>(window_->GetHeight()),
   };
 
-  trace::Stage("overlay-views", "begin");
   for (const auto& view : overlay_views_) {
     RunView(view, overlay_update);
   }
-  trace::Stage("overlay-views", "returned");
 }
 
 const View* ViewHandler::Generate(const RenderingViewDescr& descr) {
@@ -529,17 +522,11 @@ void ViewHandler::PrepareFrameGpuData(frame::FramePacket* packet) {
   packet->draw_count = render_proxy_handler_->GetRenderProxyCount();
 
   if (packet->draw_count == 0) {
-    trace::Stage("frame-culling", "skipped-no-proxies");
     return;
   }
 
-  trace::Stage("sparse-upload", "begin");
   RunSparseUpload();
-  trace::Stage("sparse-upload", "returned");
-  trace::Stage("forward-cull", "begin", "instances",
-               render_proxy_handler_->GetRenderProxyInstanceCount());
   RunForwardCull(packet);
-  trace::Stage("forward-cull", "returned");
 
 #ifdef COMET_DEBUG_RENDERING
   debug_handler_->ClearDebugCameraFrustums();
@@ -559,9 +546,7 @@ void ViewHandler::PrepareFrameGpuData(frame::FramePacket* packet) {
   debug_handler_->ClearDebugLightFrustums();
 #endif  // COMET_DEBUG_RENDERING
 
-  trace::Stage("shadow-cull", "begin");
   RunShadowCulls();
-  trace::Stage("shadow-cull", "returned");
 
 #ifdef COMET_DEBUG_RENDERING
   RunCullingDebugGeneration();

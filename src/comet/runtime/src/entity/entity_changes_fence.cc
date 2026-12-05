@@ -20,8 +20,8 @@ void EntityChangesFence::Reset() noexcept {
 }
 
 void EntityChangesFence::Begin() noexcept {
-  const auto current_generation{EntityManager::Get().GetUpdateGeneration()};
-  target_generation_ = current_generation + 1;
+  // The flush in progress may already have swapped out its pending batch.
+  target_generation_ = EntityManager::Get().GetPendingUpdateGeneration();
   state_ = EntityChangesFenceState::Waiting;
 }
 

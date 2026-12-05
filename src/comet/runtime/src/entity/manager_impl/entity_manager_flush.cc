@@ -45,6 +45,11 @@ usize EntityManager::GetUpdateGeneration() const {
   return flush_generation_;
 }
 
+usize EntityManager::GetPendingUpdateGeneration() const {
+  fiber::FiberLockGuard lock{pending_mutex_};
+  return pending_update_generation_;
+}
+
 void EntityManager::WaitForUpdateGeneration(usize generation) {
   COMET_PROFILE("EntityManager::WaitForUpdateGeneration");
   fiber::FiberUniqueLock lock{flush_mutex_};
@@ -54,8 +59,7 @@ void EntityManager::WaitForUpdateGeneration(usize generation) {
 
 void EntityManager::WaitForEntityChanges() {
   COMET_PROFILE("EntityManager::WaitForEntityChanges");
-  const auto generation{GetUpdateGeneration()};
-  WaitForUpdateGeneration(generation + 1);
+  WaitForUpdateGeneration(GetPendingUpdateGeneration());
 }
 
 bool EntityManager::HasPendingStructuralChanges() const {
@@ -74,6 +78,7 @@ void EntityManager::ProcessPendingOperations() {
 
     const auto read_index{write_pending_index_};
     const auto new_write_index{SwapPendingEntityBuffers()};
+    ++pending_update_generation_;
 
     pending_entities_[new_write_index].Release();
     pending_allocators_[new_write_index].Clear();

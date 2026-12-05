@@ -769,10 +769,14 @@ void VulkanDriver::SubmitFrame(const frame::FramePacket* packet,
     wait_upload.pNext = VK_NULL_HANDLE;
     wait_upload.semaphore = *context_->GetUploadSemaphoreHandle();
     wait_upload.value = upload_value;
+    // Culling reads the uploaded instance/indirect and camera buffers in
+    // compute before the draw. The world shader also reads camera data.
     wait_upload.stageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT |
                             VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT |
                             VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT |
-                            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
+                            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     wait_upload.deviceIndex = 0;
   }
 

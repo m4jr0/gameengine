@@ -24,8 +24,6 @@
 #include "comet/render/driver/opengl/type/opengl_mesh.h"
 #include "comet/data/render/shader.h"
 
-#include "comet/render/driver/opengl/opengl_trace.h"
-
 namespace comet {
 namespace render {
 namespace gl {
@@ -60,10 +58,7 @@ void RenderProxyHandler::Update(frame::FramePacket* packet) {
   GenerateUpdateTemporaryStructures();
   EnsureFrameBuffersInitialized(frame_index);
 
-  trace::Stage("material-sync", "begin", "added_proxies",
-               render_proxy_record_store_->GetAddedProxyIds().GetSize());
   SyncProxyMaterials();
-  trace::Stage("material-sync", "returned");
   RebuildSkinningMatrices(packet);
   QueueFrameLocalDataPatches();
   BuildLocalDataPatches();
