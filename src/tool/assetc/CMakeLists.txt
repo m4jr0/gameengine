@@ -94,20 +94,6 @@ target_link_libraries(${COMET_ASSETC_TARGET}
     Threads::Threads
 )
 
-# Explicit refresh also picks up changes to sidecars, such as a model's .bin.
-# The sandbox and normal builds don't have to export the asset library.
-add_custom_target(comet_resources
-  COMMAND ${COMET_ASSETC_TARGET}
-    --force
-    --assets "${PROJECT_SOURCE_DIR}/assets"
-    --resources "${PROJECT_BINARY_DIR}/resources"
-    --metadata "${PROJECT_BINARY_DIR}/asset_metadata"
-  DEPENDS ${COMET_ASSETC_TARGET}
-  COMMENT "Rebuilding Comet binary resources"
-  VERBATIM
-)
-
-
 if(COMET_BUILD_TESTS)
   add_test(NAME comet_assetc_smoke
     COMMAND "${CMAKE_COMMAND}"

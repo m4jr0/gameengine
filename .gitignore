@@ -62,4 +62,5 @@ vcpkg/
 
 # Others
 /build/
+__pycache__/
 dependencies/

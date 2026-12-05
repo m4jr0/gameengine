@@ -34,9 +34,25 @@ The CMake presets cover Linux (**GCC** with Ninja) and Windows (**MSVC**). **[Vc
 
 ### Prerequisites
 
-* Install Git, Python 3, and a C++20 compiler.
+* Install Git, Python 3.8 or newer, and a C++20 compiler. The helper script uses only the Python standard library; vcpkg and CMake still handle C++ dependencies.
 * **Linux:** Install GCC, Ninja, and CMake 3.21 or newer. For the full engine, install your distro's Wayland, X11, and OpenGL development packages. On Ubuntu and Linux Mint, those include `libwayland-dev`, `libxkbcommon-dev`, `xorg-dev`, and the OpenGL development headers. If GLFW can't find `wayland-scanner`, `libwayland-dev` pulls it in. See [GLFW's build guide](https://www.glfw.org/docs/3.4/compile.html#compile_deps).
 * **Windows:** Install Visual Studio 2026 with **Desktop development with C++**, the MSVC v145 x64 toolset, and the **C++ CMake tools for Windows** component. The Windows presets require [CMake 4.2 or newer](https://cmake.org/cmake/help/v4.2/generator/Visual%20Studio%2018%202026.html).
+
+### From the Command Line
+
+Once you've cloned the repo, this builds **Comet** and prepares the sandbox in one go:
+
+```sh
+python3 scripts/comet.py prepare
+```
+
+On Windows use `py -3` instead of `python3`. The script defaults to your platform's Debug preset. Pass `--preset linux-release` or `--preset windows-release` for a Release build, or `--parallel 3` to limit the number of build jobs.
+
+* `build` builds the code without exporting any assets.
+* `assets` builds just the asset compiler target and refreshes the binary resources.
+* `prepare` builds the code, then exports the assets. It's the one I use for a fresh checkout.
+
+The script uses the same preset and build directory as the IDE. If you prefer to build directly with CMake, that's still an option.
 
 ### With CMake
 
@@ -70,15 +86,15 @@ The [CI workflow](.github/workflows/builds.yml) builds the full engine, sandbox,
 
 ### Sandbox and Assets
 
-The files in `assets/` are the inputs. To turn them into the binary resources the sandbox loads, build the resource target:
+To refresh just the binary resources, use:
 
 ```sh
-cmake --build --preset linux-debug --target comet_resources
+python3 scripts/comet.py assets
 ```
 
-Use `windows-debug` on Windows. The target builds and runs `comet_assetc`, reads `assets/` in place, and writes the binary resources to `resources/` and the generated metadata to `asset_metadata/`, both inside the preset's build directory. Rerun the same target after editing an asset or its sidecar files. There's no need to copy the source assets or commit the generated files. For a clean export after deleting or renaming assets, remove those two generated directories first.
+By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds and runs `comet_assetc`, writing `resources/` and `asset_metadata/` inside the preset's build directory. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit. For a clean export after deleting or renaming assets, remove those two generated directories first.
 
-Run `comet_sandbox` from the preset's build directory, which is where it looks for `comet_config.cfg` and `resources/`. If launching it from an IDE, use the same directory as the working directory.
+Select `comet_sandbox` in your IDE and set its working directory to the preset's build directory (for example, `build/linux-debug`). That's where the sandbox looks for `comet_config.cfg` and `resources/`. Use the same working directory if you launch it from a terminal.
 
 ## Current Goals
 

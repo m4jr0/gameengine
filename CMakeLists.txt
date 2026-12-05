@@ -354,13 +354,6 @@ else()
 endif()
 
 # Subdirectories ###############################################################
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
-add_custom_target(comet_check_dependencies
-  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/check_dependencies.py"
-  WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-  VERBATIM
-)
-
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet")
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   add_subdirectory("${PROJECT_SOURCE_DIR}/src/sandbox")

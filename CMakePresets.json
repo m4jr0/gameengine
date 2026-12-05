@@ -396,6 +396,24 @@
     {
       "name": "linux-release-rendering",
       "configurePreset": "linux-release-rendering"
+    },
+    {
+      "name": "ci-linux-debug",
+      "configurePreset": "ci-linux-debug"
+    },
+    {
+      "name": "ci-linux-release",
+      "configurePreset": "ci-linux-release"
+    },
+    {
+      "name": "ci-windows-debug",
+      "configurePreset": "ci-windows-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ci-windows-release",
+      "configurePreset": "ci-windows-release",
+      "configuration": "Release"
     }
   ]
 }

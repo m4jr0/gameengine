@@ -32,7 +32,6 @@ target_link_libraries(${FOUNDATION_TESTS_EXECUTABLE_NAME}
   PRIVATE Catch2::Catch2WithMain ${COMET_CORE_TARGET}
 )
 add_test(NAME comet_foundation_tests COMMAND ${FOUNDATION_TESTS_EXECUTABLE_NAME})
-add_dependencies(${FOUNDATION_TESTS_EXECUTABLE_NAME} comet_check_dependencies)
 
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   set(ENGINE_TESTS_EXECUTABLE_NAME "comet_engine_tests")

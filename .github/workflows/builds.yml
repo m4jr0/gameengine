@@ -58,11 +58,7 @@ jobs:
           } else {
             & ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
           }
-      - name: Configure
-        run: cmake --preset $env:COMET_PRESET
-      - name: Build the engine, sandbox, tools, and tests
-        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --parallel 3
-      - name: Generate sandbox resources
-        run: cmake --build "build/$env:COMET_PRESET" --config $env:COMET_CONFIGURATION --target comet_resources
+      - name: Build and generate sandbox resources
+        run: python scripts/comet.py prepare --preset $env:COMET_PRESET --parallel 3
       - name: Run tests
         run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error
