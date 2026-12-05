@@ -38,21 +38,31 @@ The CMake presets cover Linux (**GCC** with Ninja) and Windows (**MSVC**). **[Vc
 * **Linux:** Install GCC, Ninja, and CMake 3.21 or newer. For the full engine, install your distro's Wayland, X11, and OpenGL development packages. On Ubuntu and Linux Mint, those include `libwayland-dev`, `libxkbcommon-dev`, `xorg-dev`, and the OpenGL development headers. If GLFW can't find `wayland-scanner`, `libwayland-dev` pulls it in. See [GLFW's build guide](https://www.glfw.org/docs/3.4/compile.html#compile_deps).
 * **Windows:** Install Visual Studio 2026 with **Desktop development with C++**, the MSVC v145 x64 toolset, and the **C++ CMake tools for Windows** component. The Windows presets require [CMake 4.2 or newer](https://cmake.org/cmake/help/v4.2/generator/Visual%20Studio%2018%202026.html).
 
-### From the Command Line
+### Quick Start: Build and Run
 
-Once you've cloned the repo, this builds **Comet** and prepares the sandbox in one go:
+Once you've cloned the repo and installed the prerequisites, `prepare` is the one I use for a fresh checkout. Run it from the repository root. It configures CMake if needed, builds **Comet** (including `comet_assetc`), creates the sandbox config if it's missing, and exports the binary resources. No separate asset or config command needed.
+
+**Linux:**
 
 ```sh
-python3 scripts/comet.py prepare
+python3 scripts/comet.py prepare --preset linux-release
+cd build/linux-release
+./comet_sandbox
 ```
 
-On Windows use `py -3` instead of `python3`. The script defaults to your platform's Debug preset. Pass `--preset linux-release` or `--preset windows-release` for a Release build, or `--parallel 3` to limit the number of build jobs.
+**Windows (PowerShell):**
 
-* `build` builds the code without exporting any assets.
-* `assets` builds just the asset compiler target and refreshes the binary resources.
-* `prepare` builds the code, creates a sandbox config if needed, and exports the assets. It's the one I use for a fresh checkout.
+```powershell
+py -3 scripts/comet.py prepare --preset windows-release
+cd build/windows-release
+.\comet_sandbox.exe
+```
 
-The script uses the same preset and build directory as the IDE. If you prefer to build directly with CMake, that's still an option.
+On a laptop with integrated graphics, add `--quality low` to the `prepare` command for a lighter starting point. Without `--quality`, `prepare` leaves an existing config alone. With no `--preset`, it uses your platform's Debug preset. Use `--parallel 3` if you want to limit the number of build jobs.
+
+The local CMake presets can bootstrap vcpkg, but `prepare` doesn't install system tools or download source assets. It reads `assets/` by default; pass `--asset-root PATH` if your source assets are elsewhere.
+
+You can still run the steps separately: `build` compiles the code, `config` sets up the sandbox config, and `assets` builds and runs the asset compiler. They all use the same preset and build directory as the IDE.
 
 ### With CMake
 
@@ -86,7 +96,7 @@ The [CI workflow](.github/workflows/builds.yml) builds the full engine, sandbox,
 
 ### Sandbox and Assets
 
-If you built with CMake or an IDE, create the sandbox config separately:
+If you used `prepare`, these steps are already done. If you built directly with CMake or an IDE, use the same `--preset` for the config and assets:
 
 ```sh
 python3 scripts/comet.py config --preset linux-debug
@@ -109,7 +119,7 @@ Changing quality only updates the settings controlled by these presets; it leave
 To refresh just the binary resources, use:
 
 ```sh
-python3 scripts/comet.py assets
+python3 scripts/comet.py assets --preset linux-debug
 ```
 
 By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds and runs `comet_assetc`, writing `resources/` and `asset_metadata/` inside the preset's build directory. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit. For a clean export after deleting or renaming assets, remove those two generated directories first.
