@@ -79,11 +79,18 @@ void ShaderExporter::PopulateFiles(ResourceFilesContext& context) const {
                   "processing shader", "asset_path",
                   shader_context.asset_abs_path);
 
+  // Malformed input is expected; don't raise a C++ exception on a job fiber.
+  const auto shader_file =
+      nlohmann::json::parse(shader_context.file, nullptr, false);
+  if (!shader_file.is_object()) {
+    COMET_LOG_ERROR(LoggerType::External, "ShaderExporter::PopulateFiles",
+                    "expected a valid JSON shader object", "asset_path",
+                    shader_context.asset_abs_path);
+    allocator->Deallocate(shader_context.file);
+    return;
+  }
+
   try {
-    // Every time we get an object, we must use assignment to prevent a bug
-    // with
-    // GCC where the generated type is an array (which is wrong).
-    const auto shader_file = nlohmann::json::parse(shader_context.file);
     resource_files.Reserve(1);
 
     shader.descr.rasterizer = GetRasterizerDescr(shader_file);
