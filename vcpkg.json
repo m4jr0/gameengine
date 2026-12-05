@@ -68,6 +68,15 @@
           "name": "vulkan"
         },
         {
+          "name": "vulkan-loader",
+          "platform": "linux",
+          "features": [
+            "xcb",
+            "xlib",
+            "wayland"
+          ]
+        },
+        {
           "name": "vulkan-memory-allocator"
         },
         {
