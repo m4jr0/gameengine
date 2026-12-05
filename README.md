@@ -50,7 +50,7 @@ On Windows use `py -3` instead of `python3`. The script defaults to your platfor
 
 * `build` builds the code without exporting any assets.
 * `assets` builds just the asset compiler target and refreshes the binary resources.
-* `prepare` builds the code, then exports the assets. It's the one I use for a fresh checkout.
+* `prepare` builds the code, creates a sandbox config if needed, and exports the assets. It's the one I use for a fresh checkout.
 
 The script uses the same preset and build directory as the IDE. If you prefer to build directly with CMake, that's still an option.
 
@@ -85,6 +85,26 @@ The [CI workflow](.github/workflows/builds.yml) builds the full engine, sandbox,
 * **Visual Studio Code:** Install the **C/C++** and **CMake Tools** extensions, then select the matching configure and build presets. The sandbox target is `comet_sandbox`.
 
 ### Sandbox and Assets
+
+If you built with CMake or an IDE, create the sandbox config separately:
+
+```sh
+python3 scripts/comet.py config --preset linux-debug
+```
+
+The script uses the checked-in `comet_config.cfg` as a template and writes the local file inside the selected build directory. CMake does not copy it, so reconfiguring and building won't overwrite it. Both `config` and `prepare` leave an existing file alone unless you pass `--quality`.
+
+```sh
+python3 scripts/comet.py config --preset linux-release --quality low
+```
+
+| Quality | Graphics settings |
+| --- | --- |
+| `default` / `high` | Same as the checked-in settings: 800×600, MSAA with per-sample shading, four shadow cascades. |
+| `medium` | Keeps MSAA, disables per-sample shading, and uses two shadow cascades. |
+| `low` | 400×300, no AA or anisotropic filtering, and one smaller, unfiltered shadow cascade. |
+
+Changing quality only updates the settings controlled by these presets; it leaves your renderer choice, worker counts, and other local settings alone. No rebuild or asset export is needed. You can also pass `--quality` to `prepare` when setting up a build.
 
 To refresh just the binary resources, use:
 

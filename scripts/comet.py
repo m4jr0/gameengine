@@ -13,6 +13,7 @@ import sys
 
 from comet_assets import export_assets
 from comet_build import ROOT, build
+from comet_config import QUALITY_OVERRIDES, write_config
 
 
 def positive_int(value):
@@ -33,14 +34,19 @@ def main():
     for name, description in (
         ("build", "build the engine, sandbox, tools, and tests"),
         ("assets", "build assetc and generate binary resources"),
-        ("prepare", "build everything, then generate binary resources"),
+        ("prepare", "build everything, set up config, and generate binary resources"),
+        ("config", "create the sandbox config or switch graphics quality"),
     ):
         command = commands.add_parser(name, help=description)
         command.add_argument("--preset", choices=names, default=f"{platform}-debug",
                              help="CMake preset (default: %(default)s)")
-        command.add_argument("--parallel", type=positive_int, metavar="JOBS",
-                             help="limit the number of build jobs")
-        if name != "build":
+        if name != "config":
+            command.add_argument("--parallel", type=positive_int, metavar="JOBS",
+                                 help="limit the number of build jobs")
+        if name in ("config", "prepare"):
+            command.add_argument("--quality", type=str.lower, choices=QUALITY_OVERRIDES,
+                                 help="apply graphics quality (otherwise keep existing config)")
+        if name in ("assets", "prepare"):
             command.add_argument("--asset-root", type=Path, metavar="PATH",
                                  help="source asset directory (default: repository assets/)")
 
@@ -48,6 +54,8 @@ def main():
     try:
         if args.command in ("build", "prepare"):
             build(args.preset, parallel=args.parallel)
+        if args.command in ("config", "prepare"):
+            write_config(args.preset, args.quality)
         if args.command in ("assets", "prepare"):
             export_assets(args.preset, args.asset_root, parallel=args.parallel,
                           build_compiler=args.command == "assets")

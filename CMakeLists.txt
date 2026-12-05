@@ -406,16 +406,6 @@ endif()
 
 
 # Post-configure operations ####################################################
-# Copy configuration file.
-message(STATUS
-  "${MESSAGE_PREFIX}Copying configuration file to ${CMAKE_CURRENT_BINARY_DIR}...")
-if(EXISTS "${PROJECT_SOURCE_DIR}/comet_config.cfg")
-  file(
-    COPY "${PROJECT_SOURCE_DIR}/comet_config.cfg"
-    DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
-  )
-endif()
-
 # Copy "vk_layer_settings.txt" file if necessary.
 if(EXISTS "${PROJECT_SOURCE_DIR}/vk_layer_settings.txt")
   file(
