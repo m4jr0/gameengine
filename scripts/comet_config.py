@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum, auto
+from enum import Enum, auto, unique
 import math
 from pathlib import Path
 import re
@@ -45,14 +45,14 @@ class ValueType(Enum):
 
 @dataclass(frozen=True, eq=False)
 class Property:
-    # Identity matters: two settings with the same type and default are not aliases.
     kind: ValueType
     default: Value
     comment: str = ""
 
 
+@unique
 class Setting(Enum):
-    # Match config_keys.h and config_defaults.cc. Enum names become CFG keys.
+    # fmt: off
     APPLICATION_NAME = Property(ValueType.STR, "Application")
     APPLICATION_MAJOR_VERSION = Property(ValueType.U16, 0)
     APPLICATION_MINOR_VERSION = Property(ValueType.U16, 1)
@@ -72,8 +72,8 @@ class Setting(Enum):
     CORE_TSTRING_ALLOCATOR_CAPACITY = Property(ValueType.U32, 134_217_728, "128 MiB.")
     EVENT_MAX_QUEUE_SIZE = Property(ValueType.U16, 200)
     RENDERING_DRIVER = Property(ValueType.STR, "vulkan")
-    RENDERING_WINDOW_WIDTH = Property(ValueType.U16, 800)
-    RENDERING_WINDOW_HEIGHT = Property(ValueType.U16, 600)
+    RENDERING_WINDOW_WIDTH = Property(ValueType.U16, 1920)
+    RENDERING_WINDOW_HEIGHT = Property(ValueType.U16, 1080)
     RENDERING_CLEAR_COLOR_R = Property(ValueType.F32, 0.5)
     RENDERING_CLEAR_COLOR_G = Property(ValueType.F32, 0.5)
     RENDERING_CLEAR_COLOR_B = Property(ValueType.F32, 0.5)
@@ -107,6 +107,7 @@ class Setting(Enum):
     RENDERING_VULKAN_PATCH_VERSION = Property(ValueType.U16, 0)
     RENDERING_VULKAN_MAX_FRAMES_IN_FLIGHT = Property(ValueType.U16, 2)
     RESOURCE_ROOT_PATH = Property(ValueType.STR, "resources")
+    # fmt: on
 
     @property
     def key(self) -> str:
@@ -126,6 +127,7 @@ class Section:
 
 
 SECTIONS = (
+    # fmt: off
     Section("APPLICATION", (
         Setting.APPLICATION_NAME,
         Setting.APPLICATION_MAJOR_VERSION,
@@ -198,6 +200,7 @@ SECTIONS = (
     Section("RESOURCE", (
         Setting.RESOURCE_ROOT_PATH,
     ), major=True),
+    # fmt: on
 )
 
 
@@ -208,17 +211,20 @@ class Quality(Enum):
 
 
 QUALITY_OVERRIDES: dict[Quality, dict[Setting, Value]] = {
+    # fmt: off
     Quality.HIGH: {
         Setting.RENDERING_ANTI_ALIASING: "msaa",
     },
     Quality.MEDIUM: {
+        Setting.RENDERING_WINDOW_WIDTH: 1280,
+        Setting.RENDERING_WINDOW_HEIGHT: 720,
         Setting.RENDERING_IS_SAMPLE_RATE_SHADING: False,
         Setting.RENDERING_SHADOW_RESOLUTION: 512,
         Setting.RENDERING_SHADOW_CASCADE_COUNT: 2,
     },
     Quality.LOW: {
-        Setting.RENDERING_WINDOW_WIDTH: 400,
-        Setting.RENDERING_WINDOW_HEIGHT: 300,
+        Setting.RENDERING_WINDOW_WIDTH: 800,
+        Setting.RENDERING_WINDOW_HEIGHT: 600,
         Setting.RENDERING_IS_SAMPLER_ANISOTROPY: False,
         Setting.RENDERING_IS_SAMPLE_RATE_SHADING: False,
         Setting.RENDERING_SHADOW_RESOLUTION: 128,
@@ -227,66 +233,115 @@ QUALITY_OVERRIDES: dict[Quality, dict[Setting, Value]] = {
         Setting.RENDERING_SHADOW_PCF_SAMPLES: 0,
         Setting.RENDERING_SHADOW_DISABLE_BLENDING: True,
     },
+    # fmt: on
 }
 
 _INTEGER_LAYOUT = {
+    # fmt: off
     ValueType.U8: (8, False),
     ValueType.U16: (16, False),
     ValueType.U32: (32, False),
     ValueType.U64: (64, False),
     ValueType.S8: (8, True),
+    # fmt: on
 }
-_KEYS = {setting.key: setting for setting in Setting}
-_FORMAT_LINE = re.compile(
-    r"^([ \t]*([a-z0-9_]+)[ \t]*=[ \t]*)([^#\r\n]*?)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)",
+_KEYS: dict[str, Setting] = {
+    setting.key: setting for setting in Setting.__members__.values()
+}
+
+_ASSIGNMENT_LINE = re.compile(
+    r"^(?P<prefix>[ \t]*(?P<key>[a-z0-9_]+)[ \t]*=[ \t]*)"
+    r"[^#\r\n]*?(?P<suffix>[ \t]*(?:#[^\r\n]*)?)(?=\r?$)",
     re.MULTILINE,
 )
+
 _DECIMAL = re.compile(r"[+-]?[0-9]+")
-_FLOAT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_FLOAT = re.compile(
+    r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+)
+
+
+def _parse_bool(raw: str) -> bool:
+    value = raw.lower()
+
+    if value not in ("0", "1", "false", "true"):
+        raise ValueError("expected true, false, 1, or 0")
+
+    return value in ("1", "true")
+
+
+def _parse_integer(kind: ValueType, raw: str) -> int:
+    if _DECIMAL.fullmatch(raw) is None:
+        raise ValueError("expected a decimal integer")
+
+    bits, signed = _INTEGER_LAYOUT[kind]
+    lower = -(1 << (bits - 1)) if signed else 0
+    upper = (1 << (bits - int(signed))) - 1
+    value = int(raw)
+
+    if not lower <= value <= upper:
+        raise ValueError(f"expected a value from {lower} to {upper}")
+
+    return value
+
+
+def _parse_float(kind: ValueType, raw: str) -> float:
+    if _FLOAT.fullmatch(raw) is None:
+        raise ValueError("expected a finite number")
+
+    value = float(raw)
+
+    if not math.isfinite(value):
+        raise ValueError("expected a finite number")
+
+    if kind is ValueType.F32:
+        try:
+            struct.pack("!f", value)
+        except OverflowError as error:
+            raise ValueError("outside the f32 range") from error
+
+    return value
+
+
+def _parse_text(raw: str) -> str:
+    if not raw or any(c in raw for c in "#\r\n\0"):
+        raise ValueError(
+            "expected nonempty text without comments or line breaks"
+        )
+
+    if len(raw.encode("utf-8")) >= 256:
+        raise ValueError("expected fewer than 256 UTF-8 bytes")
+
+    return raw
 
 
 def _parse_value(kind: ValueType, raw: str) -> Value:
     if kind is ValueType.BOOL:
-        if raw.lower() not in ("0", "1", "false", "true"):
-            raise ValueError("expected true, false, 1, or 0")
-        return raw.lower() in ("1", "true")
+        return _parse_bool(raw)
+
     if kind in _INTEGER_LAYOUT:
-        if _DECIMAL.fullmatch(raw) is None:
-            raise ValueError("expected a decimal integer")
-        bits, signed = _INTEGER_LAYOUT[kind]
-        lower = -(1 << (bits - 1)) if signed else 0
-        upper = (1 << (bits - int(signed))) - 1
-        value = int(raw)
-        if not lower <= value <= upper:
-            raise ValueError(f"expected a value from {lower} to {upper}")
-        return value
+        return _parse_integer(kind, raw)
+
     if kind in (ValueType.F32, ValueType.F64):
-        if _FLOAT.fullmatch(raw) is None:
-            raise ValueError("expected a finite number")
-        value = float(raw)
-        if not math.isfinite(value):
-            raise ValueError("expected a finite number")
-        if kind is ValueType.F32:
-            try:
-                struct.pack("!f", value)
-            except OverflowError as error:
-                raise ValueError("outside the f32 range") from error
-        return value
-    # Match the CFG reader's comment syntax and fixed-size value buffer.
-    if not raw or any(c in raw for c in "#\r\n\0"):
-        raise ValueError("expected nonempty text without comments or line breaks")
-    if len(raw.encode("utf-8")) >= 256:
-        raise ValueError("expected fewer than 256 UTF-8 bytes")
-    return raw
+        return _parse_float(kind, raw)
+
+    if kind is ValueType.STR:
+        return _parse_text(raw)
+
+    raise ValueError(f"unsupported config value type: {kind.name}")
 
 
 def parse_override(argument: str) -> tuple[Setting, Value]:
     key, separator, raw = argument.partition("=")
+
     if not separator:
         raise ValueError("expected KEY=VALUE")
+
     setting = _KEYS.get(key.strip())
+
     if setting is None:
         raise ValueError(f"unknown config key: {key.strip()}")
+
     try:
         return setting, _parse_value(setting.spec.kind, raw.strip())
     except ValueError as error:
@@ -294,13 +349,19 @@ def parse_override(argument: str) -> tuple[Setting, Value]:
 
 
 def resolve_overrides(
-    quality: Optional[Quality], explicit: dict[Setting, Value],
+    quality: Optional[Quality],
+    explicit: dict[Setting, Value],
 ) -> dict[Setting, Value]:
     settings: dict[Setting, Value] = {}
+
     if quality is not None:
-        # Reset only quality-controlled keys so switching Low -> High is reversible.
-        settings = {key: key.spec.default for preset in QUALITY_OVERRIDES.values() for key in preset}
+        settings = {
+            key: key.spec.default
+            for preset in QUALITY_OVERRIDES.values()
+            for key in preset
+        }
         settings.update(QUALITY_OVERRIDES[quality])
+
     settings.update(explicit)
     return settings
 
@@ -309,7 +370,9 @@ def _format_value(value: Value) -> str:
     return str(int(value)) if isinstance(value, bool) else str(value)
 
 
-def _format_assignment(setting: Setting, overrides: dict[Setting, Value]) -> str:
+def _format_assignment(
+    setting: Setting, overrides: dict[Setting, Value]
+) -> str:
     value = overrides.get(setting, setting.spec.default)
     text = f"{setting.key} = {_format_value(value)}"
     return f"{text} # {setting.spec.comment}" if setting.spec.comment else text
@@ -317,11 +380,26 @@ def _format_assignment(setting: Setting, overrides: dict[Setting, Value]) -> str
 
 def _render_section(section: Section, overrides: dict[Setting, Value]) -> str:
     heading = f"# {section.title}"
+
     if section.major:
         heading = (heading + " ").ljust(80, "#")
-    lines = [heading, *(_format_assignment(setting, overrides) for setting in section.settings)]
+
+    lines = [
+        heading,
+        *(
+            _format_assignment(setting, overrides)
+            for setting in section.settings
+        ),
+    ]
+
     if section.subsections:
-        lines.append("\n\n".join(_render_section(group, overrides) for group in section.subsections))
+        lines.append(
+            "\n\n".join(
+                _render_section(group, overrides)
+                for group in section.subsections
+            )
+        )
+
     return "\n".join(lines)
 
 
@@ -334,31 +412,43 @@ def update_config(config: str, overrides: dict[Setting, Value]) -> str:
     remaining = set(overrides)
 
     def replace(match: re.Match[str]) -> str:
-        setting = _KEYS.get(match[2])
+        setting = _KEYS.get(match["key"])
+
         if setting is None or setting not in overrides:
             return match[0]
-        remaining.discard(setting)
-        return f"{match[1]}{_format_value(overrides[setting])}{match[4]}"
 
-    config = _FORMAT_LINE.sub(replace, config)
+        remaining.discard(setting)
+        return f"{match['prefix']}{_format_value(overrides[setting])}{match['suffix']}"
+
+    config = _ASSIGNMENT_LINE.sub(replace, config)
+
     if remaining:
         newline = "\r\n" if "\r\n" in config else "\n"
+
         if config and not config.endswith("\n"):
             config += newline
-        config += newline.join(_format_assignment(key, overrides) for key in Setting if key in remaining)
+
+        config += newline.join(
+            _format_assignment(key, overrides)
+            for key in _KEYS.values()
+            if key in remaining
+        )
+
         config += newline
+
     return config
 
 
 def _replace_config(path: Path, config: str) -> None:
     temporary: Optional[Path] = None
+
     try:
-        # Close the temporary file before replacing the config on Windows.
         with NamedTemporaryFile(dir=path.parent, delete=False) as file:
             temporary = Path(file.name)
             file.write(config.encode("utf-8"))
         shutil.copymode(path, temporary)
         temporary.replace(path)
+
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -368,25 +458,29 @@ def write_config(directory: Path, overrides: dict[Setting, Value]) -> None:
     """Create a new file, or update only explicitly selected settings in an existing one."""
     path = directory / CONFIG_NAME
     directory.mkdir(parents=True, exist_ok=True)
+
     if not overrides and (path.exists() or path.is_symlink()):
         print(f"Comet: keeping {path}")
         return
+
     if path.is_symlink():
         raise RuntimeError(f"Refusing to overwrite symlink: {path}")
 
     try:
-        # Exclusive creation also protects a config created by another process.
         with path.open("xb") as file:
             file.write(render_config(overrides).encode("utf-8"))
     except FileExistsError:
         if not overrides:
             print(f"Comet: keeping {path}")
             return
+
         try:
             existing = path.read_bytes().decode("utf-8")
         except UnicodeError as error:
             raise RuntimeError(f"Expected UTF-8 config at {path}") from error
+
         updated = update_config(existing, overrides)
+
         if updated != existing:
             _replace_config(path, updated)
 

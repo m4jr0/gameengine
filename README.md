@@ -104,7 +104,7 @@ If you used `prepare`, these steps are already done. If you built directly with 
 python3 scripts/comet.py config --preset linux-debug
 ```
 
-The script generates `comet_config.cfg` from a typed blueprint and keeps the original ASCII header and sections. A fresh config without a quality preset uses the C++ defaults (Vulkan, no AA, 2048px shadow maps). CMake doesn't touch the generated file, and neither does a later `config` or `prepare` unless you ask for a change.
+The script generates `comet_config.cfg` from a typed blueprint and keeps the original ASCII header and sections. A fresh config without a quality preset uses the C++ defaults (1920×1080, Vulkan, no AA, 2048px shadow maps). CMake doesn't touch the generated file, and neither does a later `config` or `prepare` unless you ask for a change.
 
 ```sh
 python3 scripts/comet.py config --preset linux-release --quality low
@@ -112,9 +112,9 @@ python3 scripts/comet.py config --preset linux-release --quality low
 
 | Quality | Graphics settings |
 | --- | --- |
-| `high` | MSAA with per-sample shading and four 2048px shadow cascades. |
-| `medium` | No AA or per-sample shading, and two 512px shadow cascades. |
-| `low` | 400×300, no AA or anisotropic filtering, and one 128px shadow cascade without extra PCF taps. |
+| `high` | 1920×1080, MSAA with per-sample shading and four 2048px shadow cascades. |
+| `medium` | 1280×720, no AA or per-sample shading, and two 512px shadow cascades. |
+| `low` | 800×600, no AA or anisotropic filtering, and one 128px shadow cascade without extra PCF taps. |
 
 Changing quality only updates preset-controlled settings. Use `--set KEY=VALUE` for individual overrides (repeat it as needed); explicit values win over the preset. Both options work with `prepare` too. Use `config --output-dir PATH` to generate a standalone config instead of writing to the preset's build folder. No rebuild or asset export is needed to change the config.
 

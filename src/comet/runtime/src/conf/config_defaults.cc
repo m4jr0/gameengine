@@ -62,9 +62,9 @@ ConfValue GetDefaultValue(ConfKey key) {
     Copy(default_value.str_value, kRenderingDriverVulkan.data(),
          kRenderingDriverVulkan.size());
   } else if (key == kRenderingWindowWidth) {
-    default_value.u16_value = 800;
+    default_value.u16_value = 1920;
   } else if (key == kRenderingWindowHeight) {
-    default_value.u16_value = 600;
+    default_value.u16_value = 1080;
   } else if (key == kRenderingClearColorR) {
     default_value.f32_value = .5f;
   } else if (key == kRenderingClearColorG) {
