@@ -19,10 +19,6 @@ namespace render {
 namespace gl {
 namespace debug {
 #ifdef COMET_RENDERING_USE_DEBUG_LABELS
-namespace internal {
-void SetDebugLabel(GLenum identifier, GLuint name, const schar* label);
-}  // namespace internal
-
 void SetStorageDebugLabel(GlNativeStorageHandle native_handle,
                           const schar* label);
 void SetUniformBufferDebugLabel(GlNativeUniformBufferHandle native_handle,

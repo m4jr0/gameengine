@@ -14,7 +14,7 @@
 
 namespace comet {
 namespace command_line {
-namespace internal {
+namespace {
 struct ParsedArgument {
   const schar* name{nullptr};
   usize name_length{0};
@@ -86,7 +86,7 @@ ParseResult ReadValue(const ParsedArgument& arg, int argc,
   return option.value[0] == '\0' ? ParseResult::MissingValue
                                  : ParseResult::Success;
 }
-}  // namespace internal
+}  // namespace
 
 ParseResult Parse(int argc, const schar* const* argv, Option* options,
                   usize option_count, const schar** error_argument) {
@@ -118,13 +118,13 @@ ParseResult Parse(int argc, const schar* const* argv, Option* options,
       *error_argument = arg;
     }
 
-    internal::ParsedArgument parsed{};
+    ParsedArgument parsed{};
 
-    if (!internal::DecodeArgument(arg, parsed)) {
+    if (!DecodeArgument(arg, parsed)) {
       return ParseResult::InvalidArgument;
     }
 
-    auto* option{internal::FindOption(parsed, options, option_count)};
+    auto* option{FindOption(parsed, options, option_count)};
 
     if (option == nullptr) {
       return ParseResult::UnknownOption;
@@ -134,7 +134,7 @@ ParseResult Parse(int argc, const schar* const* argv, Option* options,
       return ParseResult::DuplicateOption;
     }
 
-    const auto result{internal::ReadValue(parsed, argc, argv, i, *option)};
+    const auto result{ReadValue(parsed, argc, argv, i, *option)};
 
     if (result != ParseResult::Success) {
       return result;

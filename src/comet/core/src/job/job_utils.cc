@@ -18,9 +18,9 @@
 
 namespace comet {
 namespace job {
-namespace internal {
+namespace {
 constexpr schar kDefaultJobDebugLabel[]{"job"};
-};  // namespace internal
+}  // namespace
 
 JobDescr GenerateJobDescr(JobPriority priority, JobEntryPoint entry_point,
                           JobParamsHandle params_handle,
@@ -34,7 +34,7 @@ JobDescr GenerateJobDescr(JobPriority priority, JobEntryPoint entry_point,
   descr.counter = counter;
 #ifdef COMET_FIBER_DEBUG_LABEL
   if (debug_label == nullptr) {
-    debug_label = internal::kDefaultJobDebugLabel;
+    debug_label = kDefaultJobDebugLabel;
   }
 
   const auto len{

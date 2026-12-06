@@ -14,9 +14,9 @@
 
 namespace comet {
 namespace math {
-namespace internal {
+namespace {
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
-}  // namespace internal
+}  // namespace
 
 f32 GetMagnitude(const Vec2& vec) { return Sqrt(Dot(vec, vec)); }
 
@@ -33,7 +33,7 @@ f32 GetSquaredMagnitude(const Vec4& vec) { return Dot(vec, vec); }
 Vec2& Normalize(Vec2& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec2{.0f};
     return vector;
   }
@@ -45,7 +45,7 @@ Vec2& Normalize(Vec2& vector) {
 Vec3& Normalize(Vec3& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec3{.0f};
     return vector;
   }
@@ -57,7 +57,7 @@ Vec3& Normalize(Vec3& vector) {
 Vec4& Normalize(Vec4& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec4{.0f};
     return vector;
   }
@@ -87,7 +87,7 @@ Vec4 GetNormalizedCopy(const Vec4& vector) {
 Vec2& NormalizeFast(Vec2& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec2{.0f};
     return vector;
   }
@@ -99,7 +99,7 @@ Vec2& NormalizeFast(Vec2& vector) {
 Vec3& NormalizeFast(Vec3& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec3{.0f};
     return vector;
   }
@@ -111,7 +111,7 @@ Vec3& NormalizeFast(Vec3& vector) {
 Vec4& NormalizeFast(Vec4& vector) {
   const auto mag_sq{Dot(vector, vector)};
 
-  if (mag_sq <= internal::kNormalizeSquaredEpsilon) {
+  if (mag_sq <= kNormalizeSquaredEpsilon) {
     vector = Vec4{.0f};
     return vector;
   }

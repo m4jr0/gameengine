@@ -61,12 +61,6 @@ struct FileSystemContext {
 void InitializeFileSystem(const FileSystemContext& context);
 void ShutdownFileSystem();
 
-namespace internal {
-const tchar* GetTmpCopyWithNormalizedSlashes(CTStringView str);
-const tchar* GetNextElementForRelativePath(const tchar*& cursor,
-                                           const tchar* path_end);
-}  // namespace internal
-
 bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
                        bool is_append = false, bool is_binary = false);
 bool OpenFileToReadFrom(CTStringView path, std::ifstream& in_file,

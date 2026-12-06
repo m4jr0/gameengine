@@ -47,17 +47,17 @@
 
 namespace comet {
 namespace debug {
-namespace internal {
+namespace {
 // A shared lock pins the provider while it is running. Unregistering waits
 // for active providers to finish before runtime managers are destroyed.
 std::shared_mutex diagnostics_mutex;
 CriticalErrorDiagnosticsCallback diagnostics_callback{nullptr};
 thread_local bool is_reporting_critical_error{false};
-}  // namespace internal
+}  // namespace
 
 void SetCriticalErrorDiagnostics(CriticalErrorDiagnosticsCallback callback) {
-  std::unique_lock<std::shared_mutex> lock{internal::diagnostics_mutex};
-  internal::diagnostics_callback = callback;
+  std::unique_lock<std::shared_mutex> lock{diagnostics_mutex};
+  diagnostics_callback = callback;
 }
 
 void UnsetCriticalErrorDiagnostics() {
@@ -69,15 +69,15 @@ void HandleCriticalError() {
   std::cerr << "debug::HandleCriticalError: critical failure\n";
 
   // A nested assertion must not recursively invoke the provider.
-  if (!internal::is_reporting_critical_error) {
-    internal::is_reporting_critical_error = true;
+  if (!is_reporting_critical_error) {
+    is_reporting_critical_error = true;
     // try_lock prevents deadlock if an assertion occurs during registration.
-    std::shared_lock<std::shared_mutex> lock{internal::diagnostics_mutex,
+    std::shared_lock<std::shared_mutex> lock{diagnostics_mutex,
                                             std::try_to_lock};
-    if (lock.owns_lock() && internal::diagnostics_callback != nullptr) {
-      internal::diagnostics_callback(std::cerr);
+    if (lock.owns_lock() && diagnostics_callback != nullptr) {
+      diagnostics_callback(std::cerr);
     }
-    internal::is_reporting_critical_error = false;
+    is_reporting_critical_error = false;
   }
 
   constexpr auto kBufferLen{4096};

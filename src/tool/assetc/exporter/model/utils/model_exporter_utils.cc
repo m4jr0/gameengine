@@ -17,7 +17,7 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-namespace internal {
+namespace {
 template <typename TModelExport>
 void PopulateIndexedVertices(TModelExport& model_export, const aiMesh* raw_mesh,
                              const Map<usize, ModelVertexWeights>* weights,
@@ -78,7 +78,7 @@ resource::RawResourceId LoadMeshInternal(TModelExport& model_export,
 
   return mesh_resource.internal_id;
 }
-}  // namespace internal
+}  // namespace
 
 math::Mat4 GetTransform(const math::Mat4& current_transform,
                         const aiMatrix4x4& transform_to_combine) {
@@ -137,7 +137,7 @@ void PopulateSkeletonJoints(SkeletalModelExport& model_export) {
 void PopulateVertices(StaticModelExport& model_export, const aiMesh* raw_mesh,
                       Array<geometry::SkinnedVertex>& vertices,
                       math::Vec3& min_extents, math::Vec3& max_extents) {
-  internal::PopulateIndexedVertices(model_export, raw_mesh, nullptr, vertices,
+  PopulateIndexedVertices(model_export, raw_mesh, nullptr, vertices,
                                     min_extents, max_extents);
 }
 
@@ -145,7 +145,7 @@ void PopulateVertices(SkeletalModelExport& model_export, const aiMesh* raw_mesh,
                       Array<geometry::SkinnedVertex>& vertices,
                       math::Vec3& min_extents, math::Vec3& max_extents) {
   const auto weights{GenerateMeshWeights(model_export, raw_mesh)};
-  internal::PopulateIndexedVertices(model_export, raw_mesh, &weights, vertices,
+  PopulateIndexedVertices(model_export, raw_mesh, &weights, vertices,
                                     min_extents, max_extents);
 }
 
@@ -297,7 +297,7 @@ resource::RawResourceId LoadMesh(StaticModelExport& model_export,
                                  const aiMesh* raw_mesh,
                                  resource::RawResourceId parent_id,
                                  const math::Mat4& transform) {
-  return internal::LoadMeshInternal<StaticModelExport>(
+  return LoadMeshInternal<StaticModelExport>(
       model_export, raw_mesh, parent_id, transform, geometry::MeshType::Static);
 }
 
@@ -305,7 +305,7 @@ resource::RawResourceId LoadMesh(SkeletalModelExport& model_export,
                                  const aiMesh* raw_mesh,
                                  resource::RawResourceId parent_id,
                                  const math::Mat4& transform) {
-  return internal::LoadMeshInternal<SkeletalModelExport>(
+  return LoadMeshInternal<SkeletalModelExport>(
       model_export, raw_mesh, parent_id, transform,
       geometry::MeshType::Skinned);
 }

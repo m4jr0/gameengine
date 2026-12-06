@@ -196,10 +196,10 @@ void DestroyDebugReportCallback(
 }
 
 #ifdef COMET_RENDERING_USE_DEBUG_LABELS
-namespace internal {
-static PFN_vkSetDebugUtilsObjectNameEXT vkSetDebugUtilsObjectNameEXT{nullptr};
-static VkDevice device_handle{VK_NULL_HANDLE};
-}  // namespace internal
+namespace {
+static PFN_vkSetDebugUtilsObjectNameEXT set_debug_utils_object_name{nullptr};
+static VkDevice debug_label_device{VK_NULL_HANDLE};
+}  // namespace
 
 void InitializeDebugLabels(VkInstance instance_handle, VkDevice device_handle) {
   COMET_ASSERT(instance_handle != VK_NULL_HANDLE,
@@ -209,27 +209,27 @@ void InitializeDebugLabels(VkInstance instance_handle, VkDevice device_handle) {
                "vulkan_debug::InitializeDebugLabels",
                "device handle is invalid");
 
-  if (internal::vkSetDebugUtilsObjectNameEXT != nullptr) {
+  if (set_debug_utils_object_name != nullptr) {
     return;
   }
 
-  internal::device_handle = device_handle;
+  debug_label_device = device_handle;
 
-  internal::vkSetDebugUtilsObjectNameEXT =
+  set_debug_utils_object_name =
       (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(
           instance_handle, "vkSetDebugUtilsObjectNameEXT");
 
-  COMET_ASSERT(internal::vkSetDebugUtilsObjectNameEXT != nullptr,
+  COMET_ASSERT(set_debug_utils_object_name != nullptr,
                "vulkan_debug::InitializeDebugLabels",
                "vkSetDebugUtilsObjectNameEXT could not be loaded");
 }
 
 void SetDebugLabel(VkObjectType object_type, u64 object_handle,
                    const schar* label) {
-  COMET_ASSERT(internal::vkSetDebugUtilsObjectNameEXT != nullptr,
+  COMET_ASSERT(set_debug_utils_object_name != nullptr,
                "vulkan_debug::SetDebugLabel",
                "debug labels are not initialized");
-  COMET_ASSERT(internal::device_handle != VK_NULL_HANDLE,
+  COMET_ASSERT(debug_label_device != VK_NULL_HANDLE,
                "vulkan_debug::SetDebugLabel", "device handle is invalid");
   COMET_ASSERT(object_handle != 0, "vulkan_debug::SetDebugLabel",
                "object handle is invalid");
@@ -241,7 +241,7 @@ void SetDebugLabel(VkObjectType object_type, u64 object_handle,
   name_info.objectType = object_type;
   name_info.objectHandle = object_handle;
   name_info.pObjectName = label;
-  internal::vkSetDebugUtilsObjectNameEXT(internal::device_handle, &name_info);
+  set_debug_utils_object_name(debug_label_device, &name_info);
 }
 
 void SetDebugLabel(VkCommandBuffer command_buffer_handle, const schar* label) {

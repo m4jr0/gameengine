@@ -13,7 +13,15 @@
 
 namespace comet {
 namespace job {
-static thread_local Worker* tls_current_worker{nullptr};
+namespace {
+thread_local Worker* tls_current_worker{nullptr};
+
+static_assert(std::atomic<usize>::is_always_lock_free,
+              "std::atomic<usize> must be always lock-free");
+std::atomic<usize> active_worker_count{0};
+std::atomic<usize> active_fiber_worker_count{0};
+std::atomic<usize> active_io_worker_count{0};
+}  // namespace
 
 namespace internal {
 void AttachWorker(Worker* worker) {
@@ -73,15 +81,15 @@ Worker& GetWorker() {
 }
 
 usize GetCurrentWorkerCount() {
-  return internal::active_worker_count.load(std::memory_order_acquire);
+  return active_worker_count.load(std::memory_order_acquire);
 }
 
 usize GetCurrentFiberWorkerCount() {
-  return internal::active_fiber_worker_count.load(std::memory_order_acquire);
+  return active_fiber_worker_count.load(std::memory_order_acquire);
 }
 
 usize GetCurrentIOWorkerCount() {
-  return internal::active_io_worker_count.load(std::memory_order_acquire);
+  return active_io_worker_count.load(std::memory_order_acquire);
 }
 }  // namespace job
 }  // namespace comet

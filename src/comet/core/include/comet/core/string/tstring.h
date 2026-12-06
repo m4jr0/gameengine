@@ -17,22 +17,6 @@
 
 namespace comet {
 namespace internal {
-memory::Allocator* GetTStringAllocator();
-
-class TStringAllocator : public memory::Allocator {
- public:
-  static TStringAllocator& Get();
-
-  TStringAllocator() = default;
-  TStringAllocator(const TStringAllocator&) = delete;
-  TStringAllocator(TStringAllocator&&) = delete;
-  TStringAllocator& operator=(const TStringAllocator&) = delete;
-  TStringAllocator& operator=(TStringAllocator&&) = delete;
-
-  void* AllocateAligned(usize size, memory::Alignment align) override;
-  void Deallocate(void* ptr) override;
-};
-
 const tchar* CharToStrInPlace(tchar c) noexcept;
 }  // namespace internal
 

@@ -138,7 +138,7 @@ bool IsShaderEngineDefineSet(const schar* engine_define,
 
   return false;
 }
-namespace packing_internal {
+namespace {
 constexpr usize kU32Size{sizeof(u32)};
 constexpr usize kUsizeSize{sizeof(usize)};
 constexpr usize kBoolSize{sizeof(bool)};
@@ -154,14 +154,14 @@ constexpr usize kShaderVariableTypeSize{sizeof(render::ShaderVariableType)};
 constexpr usize kShaderImageBindingSemanticSize{
     sizeof(render::ShaderImageBindingSemantic)};
 
-}  // namespace packing_internal
+}  // namespace
 
-namespace packing_internal {
+namespace {
 void DumpShaderModules(const ShaderResourceDescr& descr,
                                               u8* buffer, usize& cursor) {
   const auto module_count{descr.shader_module_resource_ids.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &module_count, packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&buffer[cursor], &module_count, kUsizeSize);
+  cursor += kUsizeSize;
 
   constexpr auto kShaderModuleResourceIdSize{sizeof(ShaderModuleResourceId)};
 
@@ -175,13 +175,13 @@ void DumpShaderModules(const ShaderResourceDescr& descr,
 void DumpShaderDefines(const ShaderResourceDescr& descr,
                                               u8* buffer, usize& cursor) {
   const auto define_count{descr.defines.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &define_count, packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&buffer[cursor], &define_count, kUsizeSize);
+  cursor += kUsizeSize;
 
   for (const auto& define : descr.defines) {
     const auto define_name_len{define.name_len};
-    memory::CopyMemory(&buffer[cursor], &define_name_len, packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&buffer[cursor], &define_name_len, kUsizeSize);
+    cursor += kUsizeSize;
 
     if (define_name_len > 0) {
       memory::CopyMemory(&buffer[cursor], define.name, define_name_len);
@@ -190,8 +190,8 @@ void DumpShaderDefines(const ShaderResourceDescr& descr,
 
     const auto define_value_len{define.value_len};
     memory::CopyMemory(&buffer[cursor], &define_value_len,
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (define_value_len > 0) {
       memory::CopyMemory(&buffer[cursor], define.value, define_value_len);
@@ -203,14 +203,14 @@ void DumpShaderDefines(const ShaderResourceDescr& descr,
 void DumpBindings(const ShaderResourceDescr& descr,
                                          u8* buffer, usize& cursor) {
   const auto binding_count{descr.bindings.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &binding_count, packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&buffer[cursor], &binding_count, kUsizeSize);
+  cursor += kUsizeSize;
 
   for (const auto& binding : descr.bindings) {
     const auto binding_name_len{binding.name_len};
     memory::CopyMemory(&buffer[cursor], &binding_name_len,
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (binding_name_len > 0) {
       memory::CopyMemory(&buffer[cursor], binding.name, binding_name_len);
@@ -218,44 +218,44 @@ void DumpBindings(const ShaderResourceDescr& descr,
     }
 
     memory::CopyMemory(&buffer[cursor], &binding.type,
-                       packing_internal::kShaderBindingTypeSize);
-    cursor += packing_internal::kShaderBindingTypeSize;
+                       kShaderBindingTypeSize);
+    cursor += kShaderBindingTypeSize;
 
     memory::CopyMemory(&buffer[cursor], &binding.scope,
-                       packing_internal::kShaderBindingScopeSize);
-    cursor += packing_internal::kShaderBindingScopeSize;
+                       kShaderBindingScopeSize);
+    cursor += kShaderBindingScopeSize;
 
     memory::CopyMemory(&buffer[cursor], &binding.layout,
-                       packing_internal::kShaderMemoryLayoutSize);
-    cursor += packing_internal::kShaderMemoryLayoutSize;
+                       kShaderMemoryLayoutSize);
+    cursor += kShaderMemoryLayoutSize;
 
-    memory::CopyMemory(&buffer[cursor], &binding.set, packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+    memory::CopyMemory(&buffer[cursor], &binding.set, kU32Size);
+    cursor += kU32Size;
 
-    memory::CopyMemory(&buffer[cursor], &binding.binding, packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+    memory::CopyMemory(&buffer[cursor], &binding.binding, kU32Size);
+    cursor += kU32Size;
 
     memory::CopyMemory(&buffer[cursor], &binding.descriptor_count,
-                       packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+                       kU32Size);
+    cursor += kU32Size;
 
     memory::CopyMemory(&buffer[cursor], &binding.image_semantic,
-                       packing_internal::kShaderImageBindingSemanticSize);
-    cursor += packing_internal::kShaderImageBindingSemanticSize;
+                       kShaderImageBindingSemanticSize);
+    cursor += kShaderImageBindingSemanticSize;
 
     memory::CopyMemory(&buffer[cursor], &binding.stages,
-                       packing_internal::kShaderStageFlagsSize);
-    cursor += packing_internal::kShaderStageFlagsSize;
+                       kShaderStageFlagsSize);
+    cursor += kShaderStageFlagsSize;
 
     const auto field_count{binding.fields.GetSize()};
-    memory::CopyMemory(&buffer[cursor], &field_count, packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&buffer[cursor], &field_count, kUsizeSize);
+    cursor += kUsizeSize;
 
     for (const auto& field : binding.fields) {
       const auto field_name_len{field.name_len};
       memory::CopyMemory(&buffer[cursor], &field_name_len,
-                         packing_internal::kUsizeSize);
-      cursor += packing_internal::kUsizeSize;
+                         kUsizeSize);
+      cursor += kUsizeSize;
 
       if (field_name_len > 0) {
         memory::CopyMemory(&buffer[cursor], field.name, field_name_len);
@@ -263,12 +263,12 @@ void DumpBindings(const ShaderResourceDescr& descr,
       }
 
       memory::CopyMemory(&buffer[cursor], &field.type,
-                         packing_internal::kShaderVariableTypeSize);
-      cursor += packing_internal::kShaderVariableTypeSize;
+                         kShaderVariableTypeSize);
+      cursor += kShaderVariableTypeSize;
 
       memory::CopyMemory(&buffer[cursor], &field.array_count,
-                         packing_internal::kU32Size);
-      cursor += packing_internal::kU32Size;
+                         kU32Size);
+      cursor += kU32Size;
     }
   }
 }
@@ -277,14 +277,14 @@ void DumpPushConstants(const ShaderResourceDescr& descr,
                                               u8* buffer, usize& cursor) {
   const auto push_constant_count{descr.push_constants.GetSize()};
   memory::CopyMemory(&buffer[cursor], &push_constant_count,
-                     packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+                     kUsizeSize);
+  cursor += kUsizeSize;
 
   for (const auto& push_constant : descr.push_constants) {
     const auto push_constant_name_len{push_constant.name_len};
     memory::CopyMemory(&buffer[cursor], &push_constant_name_len,
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (push_constant_name_len > 0) {
       memory::CopyMemory(&buffer[cursor], push_constant.name,
@@ -293,18 +293,18 @@ void DumpPushConstants(const ShaderResourceDescr& descr,
     }
 
     memory::CopyMemory(&buffer[cursor], &push_constant.stages,
-                       packing_internal::kShaderStageFlagsSize);
-    cursor += packing_internal::kShaderStageFlagsSize;
+                       kShaderStageFlagsSize);
+    cursor += kShaderStageFlagsSize;
 
     const auto field_count{push_constant.fields.GetSize()};
-    memory::CopyMemory(&buffer[cursor], &field_count, packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&buffer[cursor], &field_count, kUsizeSize);
+    cursor += kUsizeSize;
 
     for (const auto& field : push_constant.fields) {
       const auto field_name_len{field.name_len};
       memory::CopyMemory(&buffer[cursor], &field_name_len,
-                         packing_internal::kUsizeSize);
-      cursor += packing_internal::kUsizeSize;
+                         kUsizeSize);
+      cursor += kUsizeSize;
 
       if (field_name_len > 0) {
         memory::CopyMemory(&buffer[cursor], field.name, field_name_len);
@@ -312,17 +312,17 @@ void DumpPushConstants(const ShaderResourceDescr& descr,
       }
 
       memory::CopyMemory(&buffer[cursor], &field.type,
-                         packing_internal::kShaderVariableTypeSize);
-      cursor += packing_internal::kShaderVariableTypeSize;
+                         kShaderVariableTypeSize);
+      cursor += kShaderVariableTypeSize;
 
       memory::CopyMemory(&buffer[cursor], &field.array_count,
-                         packing_internal::kU32Size);
-      cursor += packing_internal::kU32Size;
+                         kU32Size);
+      cursor += kU32Size;
     }
   }
 }
 
-}  // namespace packing_internal
+}  // namespace
 
 Array<u8> DumpDescr(const ShaderResourceDescr& descr, memory::Allocator* allocator) {
   const auto data_size{GetSizeFromDescr(descr)};
@@ -334,41 +334,41 @@ Array<u8> DumpDescr(const ShaderResourceDescr& descr, memory::Allocator* allocat
   auto* buffer{dumped_descr.GetData()};
 
   memory::CopyMemory(&buffer[cursor], &descr.rasterizer.is_wireframe,
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.rasterizer.is_depth_bias,
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.rasterizer.cull_mode,
-                     packing_internal::kCullModeSize);
-  cursor += packing_internal::kCullModeSize;
+                     kCullModeSize);
+  cursor += kCullModeSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.depth_stencil.is_depth_test,
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.depth_stencil.is_depth_write,
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.depth_stencil.compare_op,
-                     packing_internal::kCompareOpSize);
-  cursor += packing_internal::kCompareOpSize;
+                     kCompareOpSize);
+  cursor += kCompareOpSize;
 
   memory::CopyMemory(&buffer[cursor], &descr.topology,
-                     packing_internal::kPrimitiveTopologySize);
-  cursor += packing_internal::kPrimitiveTopologySize;
+                     kPrimitiveTopologySize);
+  cursor += kPrimitiveTopologySize;
 
   memory::CopyMemory(&buffer[cursor], &descr.vertex_layout,
-                     packing_internal::kShaderVertexLayoutSize);
-  cursor += packing_internal::kShaderVertexLayoutSize;
+                     kShaderVertexLayoutSize);
+  cursor += kShaderVertexLayoutSize;
 
-  packing_internal::DumpShaderModules(descr, buffer, cursor);
-  packing_internal::DumpShaderDefines(descr, buffer, cursor);
-  packing_internal::DumpBindings(descr, buffer, cursor);
-  packing_internal::DumpPushConstants(descr, buffer, cursor);
+  DumpShaderModules(descr, buffer, cursor);
+  DumpShaderDefines(descr, buffer, cursor);
+  DumpBindings(descr, buffer, cursor);
+  DumpPushConstants(descr, buffer, cursor);
 
   COMET_ASSERT(cursor == dumped_descr.GetSize(),
                "DumpDescr",
@@ -425,13 +425,13 @@ ResourceFile PackShaderResource(const ShaderResource& resource,
   return file;
 }
 
-namespace decoding_internal {
+namespace {
 void ParseShaderModules(const u8* buffer,
                                                ShaderResourceDescr& descr,
                                                usize& cursor) {
   usize module_count{0};
-  memory::CopyMemory(&module_count, &buffer[cursor], packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&module_count, &buffer[cursor], kUsizeSize);
+  cursor += kUsizeSize;
 
   descr.shader_module_resource_ids.Reserve(module_count);
 
@@ -449,8 +449,8 @@ void ParseShaderDefines(const u8* buffer,
                                                ShaderResourceDescr& descr,
                                                usize& cursor) {
   usize define_count{0};
-  memory::CopyMemory(&define_count, &buffer[cursor], packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&define_count, &buffer[cursor], kUsizeSize);
+  cursor += kUsizeSize;
 
   descr.defines.Reserve(define_count);
 
@@ -458,8 +458,8 @@ void ParseShaderDefines(const u8* buffer,
     auto& define_descr{descr.defines.EmplaceLast()};
 
     usize define_name_len{0};
-    memory::CopyMemory(&define_name_len, &buffer[cursor], packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&define_name_len, &buffer[cursor], kUsizeSize);
+    cursor += kUsizeSize;
 
     if (define_name_len > 0) {
       COMET_ASSERT(define_name_len < render::kMaxShaderDefineNameLen + 1,
@@ -473,8 +473,8 @@ void ParseShaderDefines(const u8* buffer,
 
     usize define_value_len{0};
     memory::CopyMemory(&define_value_len, &buffer[cursor],
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (define_value_len > 0) {
       COMET_ASSERT(define_value_len < render::kMaxShaderDefineValueLen + 1,
@@ -492,8 +492,8 @@ void ParseBindings(const u8* buffer,
                                           ShaderResourceDescr& descr,
                                           usize& cursor, memory::Allocator* allocator) {
   usize binding_count{0};
-  memory::CopyMemory(&binding_count, &buffer[cursor], packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+  memory::CopyMemory(&binding_count, &buffer[cursor], kUsizeSize);
+  cursor += kUsizeSize;
 
   descr.bindings.Reserve(binding_count);
 
@@ -502,8 +502,8 @@ void ParseBindings(const u8* buffer,
 
     usize binding_name_len{0};
     memory::CopyMemory(&binding_name_len, &buffer[cursor],
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (binding_name_len > 0) {
       SetName(binding_descr, reinterpret_cast<const schar*>(&buffer[cursor]),
@@ -512,39 +512,39 @@ void ParseBindings(const u8* buffer,
     }
 
     memory::CopyMemory(&binding_descr.type, &buffer[cursor],
-                       packing_internal::kShaderBindingTypeSize);
-    cursor += packing_internal::kShaderBindingTypeSize;
+                       kShaderBindingTypeSize);
+    cursor += kShaderBindingTypeSize;
 
     memory::CopyMemory(&binding_descr.scope, &buffer[cursor],
-                       packing_internal::kShaderBindingScopeSize);
-    cursor += packing_internal::kShaderBindingScopeSize;
+                       kShaderBindingScopeSize);
+    cursor += kShaderBindingScopeSize;
 
     memory::CopyMemory(&binding_descr.layout, &buffer[cursor],
-                       packing_internal::kShaderMemoryLayoutSize);
-    cursor += packing_internal::kShaderMemoryLayoutSize;
+                       kShaderMemoryLayoutSize);
+    cursor += kShaderMemoryLayoutSize;
 
-    memory::CopyMemory(&binding_descr.set, &buffer[cursor], packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+    memory::CopyMemory(&binding_descr.set, &buffer[cursor], kU32Size);
+    cursor += kU32Size;
 
     memory::CopyMemory(&binding_descr.binding, &buffer[cursor],
-                       packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+                       kU32Size);
+    cursor += kU32Size;
 
     memory::CopyMemory(&binding_descr.descriptor_count, &buffer[cursor],
-                       packing_internal::kU32Size);
-    cursor += packing_internal::kU32Size;
+                       kU32Size);
+    cursor += kU32Size;
 
     memory::CopyMemory(&binding_descr.image_semantic, &buffer[cursor],
-                       packing_internal::kShaderImageBindingSemanticSize);
-    cursor += packing_internal::kShaderImageBindingSemanticSize;
+                       kShaderImageBindingSemanticSize);
+    cursor += kShaderImageBindingSemanticSize;
 
     memory::CopyMemory(&binding_descr.stages, &buffer[cursor],
-                       packing_internal::kShaderStageFlagsSize);
-    cursor += packing_internal::kShaderStageFlagsSize;
+                       kShaderStageFlagsSize);
+    cursor += kShaderStageFlagsSize;
 
     usize field_count{0};
-    memory::CopyMemory(&field_count, &buffer[cursor], packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&field_count, &buffer[cursor], kUsizeSize);
+    cursor += kUsizeSize;
 
     binding_descr.fields = Array<render::ShaderFieldDescr>{allocator};
     binding_descr.fields.Reserve(field_count);
@@ -554,8 +554,8 @@ void ParseBindings(const u8* buffer,
 
       usize field_name_len{0};
       memory::CopyMemory(&field_name_len, &buffer[cursor],
-                         packing_internal::kUsizeSize);
-      cursor += packing_internal::kUsizeSize;
+                         kUsizeSize);
+      cursor += kUsizeSize;
 
       if (field_name_len > 0) {
         COMET_ASSERT(field_name_len < render::kShaderNameMaxLen + 1,
@@ -568,12 +568,12 @@ void ParseBindings(const u8* buffer,
       }
 
       memory::CopyMemory(&field_descr.type, &buffer[cursor],
-                         packing_internal::kShaderVariableTypeSize);
-      cursor += packing_internal::kShaderVariableTypeSize;
+                         kShaderVariableTypeSize);
+      cursor += kShaderVariableTypeSize;
 
       memory::CopyMemory(&field_descr.array_count, &buffer[cursor],
-                         packing_internal::kU32Size);
-      cursor += packing_internal::kU32Size;
+                         kU32Size);
+      cursor += kU32Size;
     }
   }
 }
@@ -583,8 +583,8 @@ void ParsePushConstants(const u8* buffer,
                                                usize& cursor, memory::Allocator* allocator) {
   usize push_constant_count{0};
   memory::CopyMemory(&push_constant_count, &buffer[cursor],
-                     packing_internal::kUsizeSize);
-  cursor += packing_internal::kUsizeSize;
+                     kUsizeSize);
+  cursor += kUsizeSize;
 
   descr.push_constants.Reserve(push_constant_count);
 
@@ -593,8 +593,8 @@ void ParsePushConstants(const u8* buffer,
 
     usize push_constant_name_len{0};
     memory::CopyMemory(&push_constant_name_len, &buffer[cursor],
-                       packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+                       kUsizeSize);
+    cursor += kUsizeSize;
 
     if (push_constant_name_len > 0) {
       SetName(push_constant_descr,
@@ -604,12 +604,12 @@ void ParsePushConstants(const u8* buffer,
     }
 
     memory::CopyMemory(&push_constant_descr.stages, &buffer[cursor],
-                       packing_internal::kShaderStageFlagsSize);
-    cursor += packing_internal::kShaderStageFlagsSize;
+                       kShaderStageFlagsSize);
+    cursor += kShaderStageFlagsSize;
 
     usize field_count{0};
-    memory::CopyMemory(&field_count, &buffer[cursor], packing_internal::kUsizeSize);
-    cursor += packing_internal::kUsizeSize;
+    memory::CopyMemory(&field_count, &buffer[cursor], kUsizeSize);
+    cursor += kUsizeSize;
 
     push_constant_descr.fields =
         Array<render::ShaderFieldDescr>{allocator};
@@ -620,8 +620,8 @@ void ParsePushConstants(const u8* buffer,
 
       usize field_name_len{0};
       memory::CopyMemory(&field_name_len, &buffer[cursor],
-                         packing_internal::kUsizeSize);
-      cursor += packing_internal::kUsizeSize;
+                         kUsizeSize);
+      cursor += kUsizeSize;
 
       if (field_name_len > 0) {
         COMET_ASSERT(field_name_len < render::kShaderNameMaxLen + 1,
@@ -634,17 +634,17 @@ void ParsePushConstants(const u8* buffer,
       }
 
       memory::CopyMemory(&field_descr.type, &buffer[cursor],
-                         packing_internal::kShaderVariableTypeSize);
-      cursor += packing_internal::kShaderVariableTypeSize;
+                         kShaderVariableTypeSize);
+      cursor += kShaderVariableTypeSize;
 
       memory::CopyMemory(&field_descr.array_count, &buffer[cursor],
-                         packing_internal::kU32Size);
-      cursor += packing_internal::kU32Size;
+                         kU32Size);
+      cursor += kU32Size;
     }
   }
 }
 
-}  // namespace decoding_internal
+}  // namespace
 
 void ParseDescr(const Array<u8>& dumped_descr,
     ShaderResourceDescr& descr, memory::Allocator* allocator) {
@@ -659,41 +659,41 @@ void ParseDescr(const Array<u8>& dumped_descr,
   usize cursor{0};
 
   memory::CopyMemory(&descr.rasterizer.is_wireframe, &buffer[cursor],
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&descr.rasterizer.is_depth_bias, &buffer[cursor],
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&descr.rasterizer.cull_mode, &buffer[cursor],
-                     packing_internal::kCullModeSize);
-  cursor += packing_internal::kCullModeSize;
+                     kCullModeSize);
+  cursor += kCullModeSize;
 
   memory::CopyMemory(&descr.depth_stencil.is_depth_test, &buffer[cursor],
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&descr.depth_stencil.is_depth_write, &buffer[cursor],
-                     packing_internal::kBoolSize);
-  cursor += packing_internal::kBoolSize;
+                     kBoolSize);
+  cursor += kBoolSize;
 
   memory::CopyMemory(&descr.depth_stencil.compare_op, &buffer[cursor],
-                     packing_internal::kCompareOpSize);
-  cursor += packing_internal::kCompareOpSize;
+                     kCompareOpSize);
+  cursor += kCompareOpSize;
 
   memory::CopyMemory(&descr.topology, &buffer[cursor],
-                     packing_internal::kPrimitiveTopologySize);
-  cursor += packing_internal::kPrimitiveTopologySize;
+                     kPrimitiveTopologySize);
+  cursor += kPrimitiveTopologySize;
 
   memory::CopyMemory(&descr.vertex_layout, &buffer[cursor],
-                     packing_internal::kShaderVertexLayoutSize);
-  cursor += packing_internal::kShaderVertexLayoutSize;
+                     kShaderVertexLayoutSize);
+  cursor += kShaderVertexLayoutSize;
 
-  decoding_internal::ParseShaderModules(buffer, descr, cursor);
-  decoding_internal::ParseShaderDefines(buffer, descr, cursor);
-  decoding_internal::ParseBindings(buffer, descr, cursor, allocator);
-  decoding_internal::ParsePushConstants(buffer, descr, cursor, allocator);
+  ParseShaderModules(buffer, descr, cursor);
+  ParseShaderDefines(buffer, descr, cursor);
+  ParseBindings(buffer, descr, cursor, allocator);
+  ParsePushConstants(buffer, descr, cursor, allocator);
 
   COMET_ASSERT(cursor == dumped_descr.GetSize(),
                "ParseDescr",

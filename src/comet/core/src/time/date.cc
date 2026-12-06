@@ -12,23 +12,18 @@
 
 namespace comet {
 namespace time {
-namespace internal {
-std::chrono::time_point<std::chrono::system_clock> GetChronoTimePoint(
-    const std::time_t& time) {
-  return std::chrono::system_clock::from_time_t(time);
-}
-
+namespace {
 f64 GetSeconds(const std::chrono::time_point<std::chrono::system_clock>& time) {
   const auto duration_in_seconds{
       std::chrono::duration<f64>(time.time_since_epoch())};
 
   return duration_in_seconds.count();
 }
-}  // namespace internal
+}  // namespace
 
 f64 GetNow() {
   const auto current_time{std::chrono::system_clock::now()};
-  return internal::GetSeconds(current_time);
+  return GetSeconds(current_time);
 }
 
 u64 GetTimestampSeconds() {

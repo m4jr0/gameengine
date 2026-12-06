@@ -17,63 +17,6 @@
 
 namespace comet {
 namespace resource {
-namespace internal {
-template <typename MeshResourceT>
-void PackMeshResource(const MeshResourceT& mesh, u8* buffer, usize& cursor) {
-  const auto vertex_count{mesh.vertices.GetSize()};
-  const auto index_count{mesh.indices.GetSize()};
-
-  memory::CopyMemory(&buffer[cursor], &mesh.resource_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.internal_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.type, sizeof(geometry::MeshType));
-  cursor += sizeof(geometry::MeshType);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.material_resource_id,
-                     sizeof(MaterialResourceId));
-  cursor += sizeof(MaterialResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.transform, sizeof(math::Mat4));
-  cursor += sizeof(math::Mat4);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.local_center, sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.local_max_extents,
-                     sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.parent_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &vertex_count, sizeof(vertex_count));
-  cursor += sizeof(vertex_count);
-
-  if (vertex_count > 0) {
-    const auto vertex_total_size{sizeof(geometry::SkinnedVertex) *
-                                 vertex_count};
-    memory::CopyMemory(&buffer[cursor], mesh.vertices.GetData(),
-                       vertex_total_size);
-    cursor += vertex_total_size;
-  }
-
-  memory::CopyMemory(&buffer[cursor], &index_count, sizeof(index_count));
-  cursor += sizeof(index_count);
-
-  if (index_count > 0) {
-    const auto index_total_size{sizeof(geometry::Index) * index_count};
-    memory::CopyMemory(&buffer[cursor], mesh.indices.GetData(),
-                       index_total_size);
-    cursor += index_total_size;
-  }
-}
-
-
-}  // namespace internal
-
 StaticModelResourceHandler::StaticModelResourceHandler(
     const ResourceHandlerDescr& descr)
     : Base{descr} {}

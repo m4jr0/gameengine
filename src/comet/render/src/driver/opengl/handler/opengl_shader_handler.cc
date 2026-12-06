@@ -34,7 +34,7 @@
 namespace comet {
 namespace render {
 namespace gl {
-namespace internal {
+namespace {
 static bool HasBindingInSet(const Shader* shader, u32 set) {
   for (const auto& binding : shader->bindings) {
     if (binding.set == set) {
@@ -44,7 +44,7 @@ static bool HasBindingInSet(const Shader* shader, u32 set) {
 
   return false;
 }
-}  // namespace internal
+}  // namespace
 
 ShaderHandler::ShaderHandler(const ShaderHandlerDescr& descr)
     : Handler{descr},
@@ -201,7 +201,7 @@ void ShaderHandler::BindInstance(ShaderHandle handle,
                "materials are only supported on graphics shaders",
                "shader_handle", shader->handle);
 
-  if (!internal::HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
 #ifdef COMET_DEBUG_RENDERING
     COMET_LOG_WARNING(LoggerType::Rendering, "ShaderHandler::BindInstance",
                       "shader has no material set", "shader_handle",
@@ -533,7 +533,7 @@ void ShaderHandler::UpdateInstance(ShaderHandle handle,
   auto* shader{Get(handle)};
   COMET_ASSERT(material != nullptr, "ShaderHandler::UpdateInstance",
                "material is null", "shader_handle", handle);
-  COMET_ASSERT(internal::HasBindingInSet(shader, shaderconsts::kMaterialSet),
+  COMET_ASSERT(HasBindingInSet(shader, shaderconsts::kMaterialSet),
                "ShaderHandler::UpdateInstance", "shader has no material set",
                "shader_handle", shader->handle);
   COMET_ASSERT(shader->bind_type == PipelineBindType::Graphics,
@@ -1289,7 +1289,7 @@ void ShaderHandler::BindMaterial(Shader* shader, const Material* material) {
                shader->instances.list.GetSize(), "max_material_instances",
                kMaxMaterialInstances);
 
-  if (!internal::HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
     COMET_ASSERT(false, "ShaderHandler::BindMaterial",
                  "shader has no material set", "shader_handle", shader->handle);
     return;

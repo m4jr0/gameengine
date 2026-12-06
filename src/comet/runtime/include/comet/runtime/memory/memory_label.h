@@ -14,10 +14,6 @@ namespace memory {
 #ifdef COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS
 using GetCustomMemoryTagLabelFunc = const schar* (*)(MemoryTag);
 
-namespace internal {
-extern GetCustomMemoryTagLabelFunc get_custom_memory_tag_label_func;
-}  // namespace internal
-
 void AttachGetCustomMemoryTagLabelFunc(GetCustomMemoryTagLabelFunc func);
 void DetachGetCustomMemoryTagLabelFunc();
 #endif  // COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS

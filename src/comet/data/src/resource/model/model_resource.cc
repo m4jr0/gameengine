@@ -102,7 +102,7 @@ usize GetSkeletonSize(const SkeletonResource& resource) {
          sizeof(geometry::SkeletonId) + sizeof(usize) +
          resource.skeleton.joints.GetSize() * GetSkeletonJointSize();
 }
-namespace packing_internal {
+namespace {
 template <typename MeshResourceT>
 void PackMeshResource(const MeshResourceT& mesh, u8* buffer, usize& cursor) {
   const auto vertex_count{mesh.vertices.GetSize()};
@@ -191,7 +191,7 @@ ResourceFile PackStaticModelResource(
   cursor += sizeof(mesh_count);
 
   for (const auto& mesh : resource.meshes) {
-    packing_internal::PackMeshResource(mesh, buffer, cursor);
+    PackMeshResource(mesh, buffer, cursor);
   }
 
   COMET_ASSERT(cursor == data.GetSize(), "StaticModelResourceHandler::Pack",
@@ -241,7 +241,7 @@ ResourceFile PackSkeletalModelResource(
   cursor += sizeof(mesh_count);
 
   for (const auto& mesh : resource.meshes) {
-    packing_internal::PackMeshResource(mesh, buffer, cursor);
+    PackMeshResource(mesh, buffer, cursor);
   }
 
   COMET_ASSERT(cursor == data.GetSize(), "SkeletalModelResourceHandler::Pack",
@@ -313,7 +313,7 @@ ResourceFile PackSkeletonResource(const SkeletonResource& resource,
   return file;
 }
 
-namespace decoding_internal {
+namespace {
 template <typename MeshResourceT>
 void UnpackMeshResource(const u8* buffer, usize& cursor,
                         memory::Allocator* allocator, MeshResourceT& mesh) {
@@ -376,7 +376,7 @@ void UnpackMeshResource(const u8* buffer, usize& cursor,
     cursor += index_total_size;
   }
 }
-}  // namespace decoding_internal
+}  // namespace
 
 void UnpackStaticModelResource(const ResourceFile& file,
                                         memory::Allocator* scratch_allocator,
@@ -415,7 +415,7 @@ void UnpackStaticModelResource(const ResourceFile& file,
 
   for (usize i{0}; i < mesh_count; ++i) {
     auto& mesh{resource->meshes.EmplaceLast()};
-    decoding_internal::UnpackMeshResource(buffer, cursor, allocator, mesh);
+    UnpackMeshResource(buffer, cursor, allocator, mesh);
   }
 
   COMET_ASSERT(cursor == data.GetSize(), "StaticModelResourceHandler::Unpack",
@@ -465,7 +465,7 @@ void UnpackSkeletalModelResource(const ResourceFile& file,
 
   for (usize i{0}; i < mesh_count; ++i) {
     auto& mesh{resource->meshes.EmplaceLast()};
-    decoding_internal::UnpackMeshResource(buffer, cursor, allocator, mesh);
+    UnpackMeshResource(buffer, cursor, allocator, mesh);
   }
 
   COMET_ASSERT(cursor == data.GetSize(), "SkeletalModelResourceHandler::Unpack",

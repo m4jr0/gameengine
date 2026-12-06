@@ -19,15 +19,15 @@
 
 namespace comet {
 namespace comettests {
-namespace internal {
+namespace {
 comet::memory::SystemAllocator bitset_allocator{};
-}  // namespace internal
+}  // namespace
 }  // namespace comettests
 }  // namespace comet
 
 TEST_CASE("Bitset creation", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 128)};
+      &comet::comettests::bitset_allocator, 128)};
 
   REQUIRE(bitset.GetSize() == 128);
   REQUIRE(bitset.GetWordCount() == 2);
@@ -35,7 +35,7 @@ TEST_CASE("Bitset creation", "[comet]") {
 
 TEST_CASE("Bitset set reset and test", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 128)};
+      &comet::comettests::bitset_allocator, 128)};
 
   REQUIRE(!bitset.Test(0));
   REQUIRE(!bitset.Test(63));
@@ -58,7 +58,7 @@ TEST_CASE("Bitset set reset and test", "[comet]") {
 
 TEST_CASE("Bitset reset all", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 128)};
+      &comet::comettests::bitset_allocator, 128)};
 
   bitset.Set(1);
   bitset.Set(127);
@@ -70,7 +70,7 @@ TEST_CASE("Bitset reset all", "[comet]") {
 
 TEST_CASE("Bitset resize preserves old values", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 8)};
+      &comet::comettests::bitset_allocator, 8)};
 
   bitset.Set(3);
   bitset.Resize(128);
@@ -82,7 +82,7 @@ TEST_CASE("Bitset resize preserves old values", "[comet]") {
 
 TEST_CASE("Bitset copy performs deep copy", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 64)};
+      &comet::comettests::bitset_allocator, 64)};
 
   bitset.Set(7);
 
@@ -99,7 +99,7 @@ TEST_CASE("Bitset copy performs deep copy", "[comet]") {
 
 TEST_CASE("Bitset move steals storage", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 64)};
+      &comet::comettests::bitset_allocator, 64)};
 
   bitset.Set(7);
 
@@ -112,7 +112,7 @@ TEST_CASE("Bitset move steals storage", "[comet]") {
 
 TEST_CASE("Bitset zero size", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 0)};
+      &comet::comettests::bitset_allocator, 0)};
 
   REQUIRE(bitset.GetSize() == 0);
   REQUIRE(bitset.GetWordCount() == 0);
@@ -120,7 +120,7 @@ TEST_CASE("Bitset zero size", "[comet]") {
 
 TEST_CASE("Bitset resize within same word clears new bits", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 3)};
+      &comet::comettests::bitset_allocator, 3)};
 
   bitset.Set(2);
   bitset.Resize(5);
@@ -133,7 +133,7 @@ TEST_CASE("Bitset resize within same word clears new bits", "[comet]") {
 TEST_CASE("Bitset resize across word boundary preserves and clears",
           "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 63)};
+      &comet::comettests::bitset_allocator, 63)};
 
   bitset.Set(62);
   bitset.Resize(65);
@@ -146,7 +146,7 @@ TEST_CASE("Bitset resize across word boundary preserves and clears",
 
 TEST_CASE("Bitset clear keeps size and clears all words", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 130)};
+      &comet::comettests::bitset_allocator, 130)};
 
   bitset.Set(0);
   bitset.Set(64);
@@ -162,7 +162,7 @@ TEST_CASE("Bitset clear keeps size and clears all words", "[comet]") {
 
 TEST_CASE("Bitset resize smaller is no-op", "[comet]") {
   auto bitset{comet::Bitset::WithSize(
-      &comet::comettests::internal::bitset_allocator, 128)};
+      &comet::comettests::bitset_allocator, 128)};
 
   bitset.Set(100);
   bitset.Resize(64);
@@ -172,9 +172,9 @@ TEST_CASE("Bitset resize smaller is no-op", "[comet]") {
 }
 
 TEST_CASE("Bitset assignment copy performs deep copy", "[comet]") {
-  auto a{comet::Bitset::WithSize(&comet::comettests::internal::bitset_allocator,
+  auto a{comet::Bitset::WithSize(&comet::comettests::bitset_allocator,
                                  64)};
-  auto b{comet::Bitset::WithSize(&comet::comettests::internal::bitset_allocator,
+  auto b{comet::Bitset::WithSize(&comet::comettests::bitset_allocator,
                                  64)};
 
   a.Set(3);

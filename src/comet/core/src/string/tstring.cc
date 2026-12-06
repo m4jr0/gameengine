@@ -19,8 +19,22 @@
 #include "comet/core/string/c_string.h"
 
 namespace comet {
-namespace internal {
-static thread_local memory::Allocator* tls_tstring_allocator{nullptr};
+namespace {
+class TStringAllocator : public memory::Allocator {
+ public:
+  static TStringAllocator& Get();
+
+  TStringAllocator() = default;
+  TStringAllocator(const TStringAllocator&) = delete;
+  TStringAllocator(TStringAllocator&&) = delete;
+  TStringAllocator& operator=(const TStringAllocator&) = delete;
+  TStringAllocator& operator=(TStringAllocator&&) = delete;
+
+  void* AllocateAligned(usize size, memory::Alignment align) override;
+  void Deallocate(void* ptr) override;
+};
+
+thread_local memory::Allocator* tls_tstring_allocator{nullptr};
 
 memory::Allocator* GetTStringAllocator() {
   return tls_tstring_allocator != nullptr ? tls_tstring_allocator
@@ -42,6 +56,9 @@ void TStringAllocator::Deallocate(void* p) {
   memory::GetDefaultAllocator().Deallocate(p);
 }
 
+}  // namespace
+
+namespace internal {
 const tchar* CharToStrInPlace(tchar c) noexcept {
   thread_local tchar tmp[2];
   tmp[0] = c;
@@ -49,6 +66,9 @@ const tchar* CharToStrInPlace(tchar c) noexcept {
   return tmp;
 }
 
+}  // namespace internal
+
+namespace {
 #ifdef COMET_WIDE_TCHAR
 struct TmpNarrowString {
   schar* data{nullptr};
@@ -126,19 +146,19 @@ static s32 CompareStrings(const CTStringView& lhs, const CTStringView& rhs) {
   return CompareStrings(lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(),
                         rhs.GetLength());
 }
-}  // namespace internal
+}  // namespace
 
 void AttachTStringAllocator(memory::Allocator* handle) {
   COMET_ASSERT(handle != nullptr, "AttachTStringAllocator",
                "TString allocator is null");
-  internal::tls_tstring_allocator = handle;
+  tls_tstring_allocator = handle;
 }
 
 void DetachTStringAllocator() {
-  COMET_ASSERT(internal::tls_tstring_allocator != nullptr,
+  COMET_ASSERT(tls_tstring_allocator != nullptr,
                "DetachTStringAllocator",
                "no TString allocator has been attached");
-  internal::tls_tstring_allocator = nullptr;
+  tls_tstring_allocator = nullptr;
 }
 
 #ifdef COMET_WIDE_TCHAR
@@ -280,7 +300,7 @@ void TString::TrimCapacity() {
       auto* old{str_};
       Copy(sso_, old, length_);
       sso_[length_] = COMET_TCHAR('\0');
-      internal::GetTStringAllocator()->Deallocate(old);
+      GetTStringAllocator()->Deallocate(old);
       str_ = nullptr;
     }
 
@@ -297,7 +317,7 @@ void TString::TrimCapacity() {
                "allocation is not allowed on this TString");
 #endif  // COMET_DEBUG
 
-  auto* tstring_allocator{internal::GetTStringAllocator()};
+  auto* tstring_allocator{GetTStringAllocator()};
   auto* new_str{reinterpret_cast<tchar*>(
       tstring_allocator->AllocateMany<tchar>(length_ + 1))};
 
@@ -502,7 +522,7 @@ void TString::ReserveStorage(usize capacity) {
 #endif  // COMET_DEBUG
 
   auto* old{GetTStr()};
-  auto* tstring_allocator{internal::GetTStringAllocator()};
+  auto* tstring_allocator{GetTStringAllocator()};
 
   // Add + 1 for the null terminator.
   str_ = reinterpret_cast<tchar*>(
@@ -521,7 +541,7 @@ void TString::ReserveStorage(usize capacity) {
 
 void TString::Deallocate() {
   if (str_ != nullptr) {
-    internal::GetTStringAllocator()->Deallocate(str_);
+    GetTStringAllocator()->Deallocate(str_);
     str_ = nullptr;
   }
 
@@ -546,9 +566,9 @@ TString CTStringView::GenerateSubString(usize offset, usize count) const {
 
 std::ostream& operator<<(std::ostream& stream, const TString& str) {
 #ifdef COMET_WIDE_TCHAR
-  auto tmp{internal::GenerateTmpNarrowString(str.GetCTStr(), str.GetLength())};
+  auto tmp{GenerateTmpNarrowString(str.GetCTStr(), str.GetLength())};
   stream << tmp.data;
-  internal::ReleaseTmpNarrowString(tmp);
+  ReleaseTmpNarrowString(tmp);
   return stream;
 #else
   return stream << str.GetCTStr();
@@ -557,9 +577,9 @@ std::ostream& operator<<(std::ostream& stream, const TString& str) {
 
 std::ostream& operator<<(std::ostream& stream, const CTStringView& str) {
 #ifdef COMET_WIDE_TCHAR
-  auto tmp{internal::GenerateTmpNarrowString(str.GetCTStr(), str.GetLength())};
+  auto tmp{GenerateTmpNarrowString(str.GetCTStr(), str.GetLength())};
   stream << tmp.data;
-  internal::ReleaseTmpNarrowString(tmp);
+  ReleaseTmpNarrowString(tmp);
   return stream;
 #else
   return stream << str.GetCTStr();
@@ -667,19 +687,19 @@ bool operator!=(tchar c, const CTStringView& str) {
 }
 
 bool operator<(const TString& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) < 0;
+  return CompareStrings(str1, str2) < 0;
 }
 
 bool operator<(const TString& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) < 0;
+  return CompareStrings(str1, str2) < 0;
 }
 
 bool operator<(const CTStringView& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) < 0;
+  return CompareStrings(str1, str2) < 0;
 }
 
 bool operator<(const CTStringView& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) < 0;
+  return CompareStrings(str1, str2) < 0;
 }
 
 bool operator<(const TString& str1, const tchar* str2) {
@@ -715,19 +735,19 @@ bool operator<(tchar c, const CTStringView& str) {
 }
 
 bool operator<=(const TString& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) <= 0;
+  return CompareStrings(str1, str2) <= 0;
 }
 
 bool operator<=(const TString& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) <= 0;
+  return CompareStrings(str1, str2) <= 0;
 }
 
 bool operator<=(const CTStringView& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) <= 0;
+  return CompareStrings(str1, str2) <= 0;
 }
 
 bool operator<=(const CTStringView& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) <= 0;
+  return CompareStrings(str1, str2) <= 0;
 }
 
 bool operator<=(const TString& str1, const tchar* str2) {
@@ -763,19 +783,19 @@ bool operator<=(tchar c, const CTStringView& str) {
 }
 
 bool operator>(const TString& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) > 0;
+  return CompareStrings(str1, str2) > 0;
 }
 
 bool operator>(const TString& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) > 0;
+  return CompareStrings(str1, str2) > 0;
 }
 
 bool operator>(const CTStringView& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) > 0;
+  return CompareStrings(str1, str2) > 0;
 }
 
 bool operator>(const CTStringView& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) > 0;
+  return CompareStrings(str1, str2) > 0;
 }
 
 bool operator>(const TString& str1, const tchar* str2) {
@@ -811,19 +831,19 @@ bool operator>(tchar c, const CTStringView& str) {
 }
 
 bool operator>=(const TString& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) >= 0;
+  return CompareStrings(str1, str2) >= 0;
 }
 
 bool operator>=(const TString& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) >= 0;
+  return CompareStrings(str1, str2) >= 0;
 }
 
 bool operator>=(const CTStringView& str1, const TString& str2) {
-  return internal::CompareStrings(str1, str2) >= 0;
+  return CompareStrings(str1, str2) >= 0;
 }
 
 bool operator>=(const CTStringView& str1, const CTStringView& str2) {
-  return internal::CompareStrings(str1, str2) >= 0;
+  return CompareStrings(str1, str2) >= 0;
 }
 
 bool operator>=(const TString& str1, const tchar* str2) {

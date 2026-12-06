@@ -22,7 +22,133 @@
 
 namespace comet {
 namespace memory {
-namespace internal {
+namespace {
+// TODO(m4jr0): Consider using a lock-free solution (though it's primarily for
+// debugging, so... yeah...).
+struct AllocationInfo {
+  usize size;
+  MemoryTag tag;
+};
+
+// TODO(m4jr0): Consider using a lock-free solution (though it's primarily for
+// debugging, so... yeah...).
+struct TrackedAllocations {
+  TrackedAllocations(memory::Allocator* allocator);
+  ~TrackedAllocations();
+
+  void Initialize();
+  void Destroy();
+
+  void Push(void* ptr, usize size);
+  usize Pop(void* ptr);
+
+ private:
+  bool is_initialized{false};
+  std::recursive_mutex mutex{};
+  Map<void*, usize> allocations{};
+  memory::Allocator* allocator{nullptr};
+};
+
+// TODO(m4jr0): Consider using a lock-free solution (though it's primarily for
+// debugging, so... yeah...).
+struct TrackedTags {
+  TrackedTags(memory::Allocator* allocator);
+  ~TrackedTags();
+
+  void Initialize();
+  void Destroy();
+
+  void IncreasePlatform(void* ptr, usize size, MemoryTag memory_tag);
+  void DecreasePlatform(void* ptr);
+  void IncreaseTag(usize size, MemoryTag memory_tag);
+  void DecreaseTag(usize size, MemoryTag memory_tag);
+  void IncreaseTaggedHeapPool(usize size);
+  void DecreaseTaggedHeapPool(usize size);
+  void IncreaseTaggedHeap(usize size, MemoryTag memory_tag);
+  void DecreaseTaggedHeap(MemoryTag memory_tag);
+  // TODO(m4jr0): Consider using a thread-unsafe function.
+  // It might be suitable at specific points to avoid locking overhead.
+  Map<MemoryTag, usize> GetTagUse();
+
+ private:
+  bool is_initialized{false};
+  std::shared_mutex platform_mutex{};
+  std::shared_mutex tagged_heap_mutex{};
+  Map<void*, AllocationInfo> platform_allocations{};
+  Map<MemoryTag, usize> platform_tags{};
+  Map<MemoryTag, usize> tagged_heap_tags{};
+  memory::Allocator* allocator{nullptr};
+};
+
+struct MemoryUse {
+  static MemoryUse& Get();
+
+  [[maybe_unused]] ~MemoryUse();
+
+  void Initialize();
+  void Destroy();
+
+  bool is_tracking{false};
+
+  static_assert(std::atomic<usize>::is_always_lock_free,
+                "std::atomic<usize> must be always lock-free");
+  std::atomic<usize> total_allocated{0};
+  std::atomic<usize> total_freed{0};
+
+  memory::PlatformAllocator allocator{memory::kEngineMemoryTagDebug};
+  TrackedAllocations allocations{&allocator};
+  TrackedTags tags{&allocator};
+
+ private:
+  bool is_initialized{false};
+};
+
+class ScopedFlagToggle {
+ public:
+  explicit ScopedFlagToggle(bool& flag);
+  ~ScopedFlagToggle();
+
+ private:
+  bool previous_state_{false};
+  bool& flag_;
+};
+
+#ifdef COMET_MSVC
+void TrackAlignedAlloc(void* ptr, std::size_t size);
+void TrackAlignedFree(void* ptr);
+#endif  // COMET_MSVC
+
+[[maybe_unused]] void* MallocHooked(std::size_t size);
+[[maybe_unused]] void* ReallocHooked(void* ptr, std::size_t size);
+[[maybe_unused]] void* CallocHooked(std::size_t count, std::size_t size);
+[[maybe_unused]] void FreeHooked(void* ptr);
+
+#ifdef COMET_MSVC
+extern void*(__cdecl* PlatformMalloc)(std::size_t);
+extern void*(__cdecl* PlatformRealloc)(void*, std::size_t);
+extern void*(__cdecl* PlatformCalloc)(std::size_t, std::size_t);
+extern void(__cdecl* PlatformFree)(void*);
+
+extern LPVOID(WINAPI* PlatformVirtualAlloc)(LPVOID, SIZE_T, DWORD, DWORD);
+extern BOOL(WINAPI* PlatformVirtualFree)(LPVOID, SIZE_T, DWORD);
+
+void* WINAPI VirtualAllocHooked(LPVOID lp_address, SIZE_T dw_size,
+                                DWORD fl_allocation_type, DWORD fl_protect);
+BOOL WINAPI VirtualFreeHooked(LPVOID lp_address, SIZE_T dw_size,
+                              DWORD dw_free_type);
+#else
+extern void* (*PlatformMalloc)(std::size_t);
+extern void* (*PlatformRealloc)(void*, std::size_t);
+extern void* (*PlatformCalloc)(std::size_t, std::size_t);
+extern void (*PlatformFree)(void*);
+
+extern void* (*PlatformMmap)(void*, std::size_t, int, int, int, off_t);
+extern int (*PlatformMunmap)(void*, std::size_t);
+#endif  // COMET_MSVC
+
+std::mutex latest_memory_snapshot_mutex{};
+MemoryUseSnapshot latest_memory_snapshot{};
+
 static thread_local bool is_tracking_in_progress{false};
 
 TrackedAllocations::TrackedAllocations(memory::Allocator* allocator)
@@ -170,7 +296,7 @@ void TrackedTags::DecreaseTaggedHeap(MemoryTag memory_tag) {
 }
 
 Map<MemoryTag, usize> TrackedTags::GetTagUse() {
-  internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+  ScopedFlagToggle toggle{is_tracking_in_progress};
   Map<MemoryTag, usize> info{allocator};
 
   {
@@ -201,7 +327,7 @@ void* MallocHooked(std::size_t size) {
   std::call_once(malloc_init_flag, []() {
     PlatformMalloc =
         reinterpret_cast<decltype(PlatformMalloc)>(dlsym(RTLD_NEXT, "malloc"));
-    COMET_ASSERT(PlatformMalloc != nullptr, "memory::internal::MallocHooked",
+    COMET_ASSERT(PlatformMalloc != nullptr, "memory::MallocHooked",
                  "original malloc function could not be resolved");
   });
 #endif  // !COMET_MSVC
@@ -209,7 +335,7 @@ void* MallocHooked(std::size_t size) {
   auto* ptr{PlatformMalloc(size)};
 
   if (ptr != nullptr && !is_tracking_in_progress) {
-    internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+    ScopedFlagToggle toggle{is_tracking_in_progress};
     MemoryUse::Get().allocations.Push(ptr, size);
     MemoryUse::Get().total_allocated.fetch_add(size, std::memory_order_relaxed);
   }
@@ -226,7 +352,7 @@ void* ReallocHooked(void* ptr, std::size_t size) {
   std::call_once(realloc_init_flag, []() {
     PlatformRealloc = reinterpret_cast<decltype(PlatformRealloc)>(
         dlsym(RTLD_NEXT, "realloc"));
-    COMET_ASSERT(PlatformRealloc != nullptr, "memory::internal::ReallocHooked",
+    COMET_ASSERT(PlatformRealloc != nullptr, "memory::ReallocHooked",
                  "original realloc function could not be resolved");
   });
 #endif  // !COMET_MSVC
@@ -234,7 +360,7 @@ void* ReallocHooked(void* ptr, std::size_t size) {
   auto* new_ptr{PlatformRealloc(ptr, size)};
 
   if (!is_tracking_in_progress) {
-    internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+    ScopedFlagToggle toggle{is_tracking_in_progress};
 
     if (ptr != nullptr && (new_ptr != nullptr || size == 0)) {
       MemoryUse::Get().total_freed.fetch_add(
@@ -260,7 +386,7 @@ void* CallocHooked(std::size_t count, std::size_t size) {
   std::call_once(calloc_init_flag, []() {
     PlatformCalloc =
         reinterpret_cast<decltype(PlatformCalloc)>(dlsym(RTLD_NEXT, "calloc"));
-    COMET_ASSERT(PlatformCalloc != nullptr, "memory::internal::CallocHooked",
+    COMET_ASSERT(PlatformCalloc != nullptr, "memory::CallocHooked",
                  "original calloc function could not be resolved");
   });
 #endif  // !COMET_MSVC
@@ -268,7 +394,7 @@ void* CallocHooked(std::size_t count, std::size_t size) {
   auto* ptr{PlatformCalloc(count, size)};
 
   if (ptr != nullptr && !is_tracking_in_progress) {
-    internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+    ScopedFlagToggle toggle{is_tracking_in_progress};
 
     MemoryUse::Get().allocations.Push(ptr, count * size);
     MemoryUse::Get().total_allocated.fetch_add(count * size,
@@ -287,7 +413,7 @@ void FreeHooked(void* ptr) {
   std::call_once(free_init_flag, []() {
     PlatformFree =
         reinterpret_cast<decltype(PlatformFree)>(dlsym(RTLD_NEXT, "free"));
-    COMET_ASSERT(PlatformFree != nullptr, "memory::internal::FreeHooked",
+    COMET_ASSERT(PlatformFree != nullptr, "memory::FreeHooked",
                  "original free function could not be resolved");
   });
 #endif  // !COMET_MSVC
@@ -311,7 +437,7 @@ void FreeHooked(void* ptr) {
     return;
   }
 
-  internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+  ScopedFlagToggle toggle{is_tracking_in_progress};
 
   if (ptr != nullptr) {
     memory_use.total_freed.fetch_add(memory_use.allocations.Pop(ptr),
@@ -338,7 +464,7 @@ void* WINAPI VirtualAllocHooked(LPVOID lp_address, SIZE_T dw_size,
 
   if (result != nullptr && (fl_allocation_type & MEM_COMMIT) != 0 &&
       !is_tracking_in_progress) {
-    internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+    ScopedFlagToggle toggle{is_tracking_in_progress};
     MemoryUse::Get().allocations.Push(result, dw_size);
     MemoryUse::Get().total_allocated.fetch_add(dw_size,
                                                std::memory_order_relaxed);
@@ -354,7 +480,7 @@ BOOL WINAPI VirtualFreeHooked(LPVOID lp_address, SIZE_T dw_size,
   if (result && lp_address != nullptr && !is_tracking_in_progress &&
       ((dw_free_type & MEM_RELEASE) != 0 ||
        (dw_free_type & MEM_DECOMMIT) != 0)) {
-    internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+    ScopedFlagToggle toggle{is_tracking_in_progress};
 
     MemoryUse::Get().total_freed.fetch_add(
         MemoryUse::Get().allocations.Pop(lp_address),
@@ -366,12 +492,12 @@ BOOL WINAPI VirtualFreeHooked(LPVOID lp_address, SIZE_T dw_size,
 #else
 std::once_flag mmap_init_flag{};
 
-void* MmapHooked(void* addr, size_t len, int prot, int flags, int fd,
+[[maybe_unused]] void* MmapHooked(void* addr, size_t len, int prot, int flags, int fd,
                  off_t offset) {
   std::call_once(mmap_init_flag, []() {
     PlatformMmap =
         reinterpret_cast<decltype(PlatformMmap)>(dlsym(RTLD_NEXT, "mmap"));
-    COMET_ASSERT(PlatformMmap != nullptr, "memory::internal::MmapHooked",
+    COMET_ASSERT(PlatformMmap != nullptr, "memory::MmapHooked",
                  "original mmap function could not be resolved");
   });
 
@@ -381,7 +507,7 @@ void* MmapHooked(void* addr, size_t len, int prot, int flags, int fd,
     return ptr;
   }
 
-  internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+  ScopedFlagToggle toggle{is_tracking_in_progress};
 
   if (ptr != MAP_FAILED) {
     MemoryUse::Get().allocations.Push(ptr, len);
@@ -393,11 +519,11 @@ void* MmapHooked(void* addr, size_t len, int prot, int flags, int fd,
 
 std::once_flag munmap_init_flag{};
 
-int munmapHooked(void* addr, size_t len) {
+[[maybe_unused]] int munmapHooked(void* addr, size_t len) {
   std::call_once(munmap_init_flag, []() {
     PlatformMunmap =
         reinterpret_cast<decltype(PlatformMunmap)>(dlsym(RTLD_NEXT, "munmap"));
-    COMET_ASSERT(PlatformMunmap != nullptr, "memory::internal::munmapHooked",
+    COMET_ASSERT(PlatformMunmap != nullptr, "memory::munmapHooked",
                  "original munmap function could not be resolved");
   });
 
@@ -407,7 +533,7 @@ int munmapHooked(void* addr, size_t len) {
     return result;
   }
 
-  internal::ScopedFlagToggle toggle{is_tracking_in_progress};
+  ScopedFlagToggle toggle{is_tracking_in_progress};
 
   if (result == 0) {
     MemoryUse::Get().total_freed.fetch_add(
@@ -472,7 +598,7 @@ int (*PlatformMunmap)(void*, std::size_t){nullptr};
 
 #ifdef COMET_MSVC
 void TrackAlignedAlloc(void* ptr, std::size_t size) {
-  if (ptr == nullptr || comet::memory::internal::is_tracking_in_progress) {
+  if (ptr == nullptr || comet::memory::is_tracking_in_progress) {
     return;
   }
 
@@ -483,7 +609,7 @@ void TrackAlignedAlloc(void* ptr, std::size_t size) {
 }
 
 void TrackAlignedFree(void* ptr) {
-  if (ptr == nullptr || comet::memory::internal::is_tracking_in_progress) {
+  if (ptr == nullptr || comet::memory::is_tracking_in_progress) {
     return;
   }
 
@@ -493,10 +619,10 @@ void TrackAlignedFree(void* ptr) {
                                          std::memory_order_relaxed);
 }
 #endif  // COMET_MSVC
-}  // namespace internal
+}  // namespace
 
 void InitializeAllocationTracking() {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
   if (memory_use.is_tracking) {
     return;
@@ -508,15 +634,15 @@ void InitializeAllocationTracking() {
   DetourTransactionBegin();
   DetourUpdateThread(GetCurrentThread());
 
-  DetourAttach(&(PVOID&)internal::PlatformMalloc, internal::MallocHooked);
-  DetourAttach(&(PVOID&)internal::PlatformRealloc, internal::ReallocHooked);
-  DetourAttach(&(PVOID&)internal::PlatformCalloc, internal::CallocHooked);
-  DetourAttach(&(PVOID&)internal::PlatformFree, internal::FreeHooked);
+  DetourAttach(&(PVOID&)PlatformMalloc, MallocHooked);
+  DetourAttach(&(PVOID&)PlatformRealloc, ReallocHooked);
+  DetourAttach(&(PVOID&)PlatformCalloc, CallocHooked);
+  DetourAttach(&(PVOID&)PlatformFree, FreeHooked);
 
-  DetourAttach(&reinterpret_cast<PVOID&>(internal::PlatformVirtualAlloc),
-               internal::VirtualAllocHooked);
-  DetourAttach(&reinterpret_cast<PVOID&>(internal::PlatformVirtualFree),
-               internal::VirtualFreeHooked);
+  DetourAttach(&reinterpret_cast<PVOID&>(PlatformVirtualAlloc),
+               VirtualAllocHooked);
+  DetourAttach(&reinterpret_cast<PVOID&>(PlatformVirtualFree),
+               VirtualFreeHooked);
 
   DetourTransactionCommit();
 #else
@@ -527,7 +653,7 @@ void InitializeAllocationTracking() {
 }
 
 void DestroyAllocationTracking() {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
   if (!memory_use.is_tracking) {
     return;
@@ -539,15 +665,15 @@ void DestroyAllocationTracking() {
   DetourTransactionBegin();
   DetourUpdateThread(GetCurrentThread());
 
-  DetourDetach(&(PVOID&)internal::PlatformMalloc, internal::MallocHooked);
-  DetourDetach(&(PVOID&)internal::PlatformRealloc, internal::ReallocHooked);
-  DetourDetach(&(PVOID&)internal::PlatformCalloc, internal::CallocHooked);
-  DetourDetach(&(PVOID&)internal::PlatformFree, internal::FreeHooked);
+  DetourDetach(&(PVOID&)PlatformMalloc, MallocHooked);
+  DetourDetach(&(PVOID&)PlatformRealloc, ReallocHooked);
+  DetourDetach(&(PVOID&)PlatformCalloc, CallocHooked);
+  DetourDetach(&(PVOID&)PlatformFree, FreeHooked);
 
-  DetourDetach(&reinterpret_cast<PVOID&>(internal::PlatformVirtualAlloc),
-               internal::VirtualAllocHooked);
-  DetourDetach(&reinterpret_cast<PVOID&>(internal::PlatformVirtualFree),
-               internal::VirtualFreeHooked);
+  DetourDetach(&reinterpret_cast<PVOID&>(PlatformVirtualAlloc),
+               VirtualAllocHooked);
+  DetourDetach(&reinterpret_cast<PVOID&>(PlatformVirtualFree),
+               VirtualFreeHooked);
 
   DetourTransactionCommit();
 #else
@@ -558,114 +684,114 @@ void DestroyAllocationTracking() {
 }
 
 void RegisterPlatformAllocation(void* ptr, usize size, MemoryTag memory_tag) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.IncreasePlatform(ptr, size, memory_tag);
 }
 
 void RegisterPlatformDeallocation(void* ptr) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.DecreasePlatform(ptr);
 }
 
 void RegisterTagAllocation(usize size, MemoryTag memory_tag) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.IncreaseTag(size, memory_tag);
 }
 
 void RegisterTagDeallocation(usize size, MemoryTag memory_tag) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.DecreaseTag(size, memory_tag);
 }
 
 void RegisterTaggedHeapPoolAllocation(usize size) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.IncreaseTaggedHeapPool(size);
 }
 
 void RegisterTaggedHeapPoolDeallocation(usize size) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.DecreaseTaggedHeapPool(size);
 }
 
 void RegisterTaggedHeapAllocation(usize size, MemoryTag memory_tag) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.IncreaseTaggedHeap(size, memory_tag);
 }
 
 void RegisterTaggedHeapDeallocation(MemoryTag memory_tag) {
-  auto& memory_use{internal::MemoryUse::Get()};
+  auto& memory_use{MemoryUse::Get()};
 
-  if (!memory_use.is_tracking || internal::is_tracking_in_progress) {
+  if (!memory_use.is_tracking || is_tracking_in_progress) {
     return;
   }
 
-  internal::ScopedFlagToggle flag{internal::is_tracking_in_progress};
+  ScopedFlagToggle flag{is_tracking_in_progress};
   memory_use.tags.DecreaseTaggedHeap(memory_tag);
 }
 
 usize GetTotalAllocatedMemory() {
-  return internal::MemoryUse::Get().total_allocated;
+  return MemoryUse::Get().total_allocated;
 }
 
-usize GetTotalFreedMemory() { return internal::MemoryUse::Get().total_freed; }
+usize GetTotalFreedMemory() { return MemoryUse::Get().total_freed; }
 
 usize GetMemoryUse() {
-  COMET_ASSERT(internal::MemoryUse::Get().total_allocated >=
-                   internal::MemoryUse::Get().total_freed,
+  COMET_ASSERT(MemoryUse::Get().total_allocated >=
+                   MemoryUse::Get().total_freed,
                "memory::GetMemoryUse", "freed memory exceeds allocated memory",
                "total_allocated",
-               internal::MemoryUse::Get().total_allocated.load(), "total_freed",
-               internal::MemoryUse::Get().total_freed.load());
-  return internal::MemoryUse::Get().total_allocated -
-         internal::MemoryUse::Get().total_freed;
+               MemoryUse::Get().total_allocated.load(), "total_freed",
+               MemoryUse::Get().total_freed.load());
+  return MemoryUse::Get().total_allocated -
+         MemoryUse::Get().total_freed;
 }
 
 // TODO(m4jr0): Consider using a thread-unsafe function.
 // It might be suitable at specific points to avoid locking overhead.
 Map<MemoryTag, usize> GetTagUse() {
-  return internal::MemoryUse::Get().tags.GetTagUse();
+  return MemoryUse::Get().tags.GetTagUse();
 }
 
 void UpdateMemoryUseSnapshot() {
@@ -682,13 +808,13 @@ void UpdateMemoryUseSnapshot() {
     snapshot.tags[snapshot.tag_count++] = {pair.key, pair.value};
   }
 
-  std::lock_guard lock{internal::latest_memory_snapshot_mutex};
-  internal::latest_memory_snapshot = snapshot;
+  std::lock_guard lock{latest_memory_snapshot_mutex};
+  latest_memory_snapshot = snapshot;
 }
 
 MemoryUseSnapshot GetLatestMemoryUseSnapshot() {
-  std::lock_guard lock{internal::latest_memory_snapshot_mutex};
-  return internal::latest_memory_snapshot;
+  std::lock_guard lock{latest_memory_snapshot_mutex};
+  return latest_memory_snapshot;
 }
 }  // namespace memory
 }  // namespace comet
@@ -757,7 +883,7 @@ void* __CRTDECL operator new(std::size_t size, std::align_val_t align) {
   auto* ptr{_aligned_malloc(size, static_cast<std::size_t>(align))};
 
   if (ptr != nullptr) {
-    comet::memory::internal::TrackAlignedAlloc(ptr, size);
+    comet::memory::TrackAlignedAlloc(ptr, size);
     return ptr;
   }
 
@@ -774,7 +900,7 @@ void* __CRTDECL operator new[](std::size_t size, std::align_val_t align) {
   auto* ptr{_aligned_malloc(size, static_cast<std::size_t>(align))};
 
   if (ptr != nullptr) {
-    comet::memory::internal::TrackAlignedAlloc(ptr, size);
+    comet::memory::TrackAlignedAlloc(ptr, size);
     return ptr;
   }
 
@@ -812,7 +938,7 @@ _VCRT_EXPORT_STD _NODISCARD _Ret_maybenull_ _Success_(return != NULL)
   }
 
   auto* ptr{_aligned_malloc(size, static_cast<std::size_t>(align))};
-  comet::memory::internal::TrackAlignedAlloc(ptr, size);
+  comet::memory::TrackAlignedAlloc(ptr, size);
   return ptr;
 }
 
@@ -825,7 +951,7 @@ _VCRT_EXPORT_STD _NODISCARD _Ret_maybenull_ _Success_(return != NULL)
   }
 
   auto* ptr{_aligned_malloc(size, static_cast<std::size_t>(align))};
-  comet::memory::internal::TrackAlignedAlloc(ptr, size);
+  comet::memory::TrackAlignedAlloc(ptr, size);
   return ptr;
 }
 #else
@@ -920,34 +1046,34 @@ void operator delete[](void* ptr, const std::nothrow_t&) noexcept {
 #ifdef __cpp_aligned_new
 #ifdef COMET_MSVC
 void operator delete(void* ptr, std::align_val_t) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 
 void operator delete[](void* ptr, std::align_val_t) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 
 void operator delete(void* ptr, std::size_t, std::align_val_t) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 
 void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 
 void operator delete(void* ptr, std::align_val_t,
                      const std::nothrow_t&) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 
 void operator delete[](void* ptr, std::align_val_t,
                        const std::nothrow_t&) noexcept {
-  comet::memory::internal::TrackAlignedFree(ptr);
+  comet::memory::TrackAlignedFree(ptr);
   _aligned_free(ptr);
 }
 #else

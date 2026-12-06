@@ -232,7 +232,7 @@ ShaderVariableSize GetShaderVariableTypeSize(ShaderVariableType type) {
   return kInvalidShaderVariableSize;
 }
 
-namespace internal {
+namespace {
 template <typename TDescr>
 void SetShaderNameInternal(TDescr& descr, const schar* name, usize name_len) {
   COMET_ASSERT(name != nullptr, "rendering_shader_utils::SetShaderNameInternal",
@@ -253,23 +253,23 @@ void SetShaderNameInternal(TDescr& descr, const schar* name, usize name_len) {
   Copy(descr.name, name, descr.name_len);
   descr.name[descr.name_len] = '\0';
 }
-}  // namespace internal
+}  // namespace
 
 void SetName(ShaderNamedDescr& descr, const schar* name, usize name_len) {
-  internal::SetShaderNameInternal(descr, name, name_len);
+  SetShaderNameInternal(descr, name, name_len);
 }
 
 void SetName(ShaderFieldDescr& descr, const schar* name, usize name_len) {
-  internal::SetShaderNameInternal(descr, name, name_len);
+  SetShaderNameInternal(descr, name, name_len);
 }
 
 void SetName(ShaderBindingDescr& descr, const schar* name, usize name_len) {
-  internal::SetShaderNameInternal(descr, name, name_len);
+  SetShaderNameInternal(descr, name, name_len);
 }
 
 void SetName(ShaderPushConstantDescr& descr, const schar* name,
              usize name_len) {
-  internal::SetShaderNameInternal(descr, name, name_len);
+  SetShaderNameInternal(descr, name, name_len);
 }
 
 void SetName(ShaderDefineDescr& descr, const schar* name, usize name_len) {

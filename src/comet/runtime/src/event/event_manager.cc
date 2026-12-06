@@ -23,7 +23,7 @@
 namespace comet {
 namespace event {
 #ifdef COMET_DEBUG
-namespace internal {
+namespace {
 constexpr usize kMaxLoggedLeakedEventTypeCount{8};
 constexpr usize kMaxLoggedLeakedListenerCount{8};
 
@@ -52,7 +52,7 @@ static void LogLeakedListenerPreview(stringid::StringId event_type,
                       listener_count - logged_count);
   }
 }
-}  // namespace internal
+}  // namespace
 #endif  // COMET_DEBUG
 
 EventManager& EventManager::Get() {
@@ -141,13 +141,13 @@ void EventManager::OnShutdown() {
       continue;
     }
 
-    if (logged_event_type_count < internal::kMaxLoggedLeakedEventTypeCount) {
+    if (logged_event_type_count < kMaxLoggedLeakedEventTypeCount) {
       COMET_LOG_WARNING(LoggerType::Event, "event::EventManager::OnShutdown",
                         "listeners still registered for event type",
                         "event_type", listener_entry.key, "listener_count",
                         listener_entry.value.GetSize());
 
-      internal::LogLeakedListenerPreview(listener_entry.key,
+      LogLeakedListenerPreview(listener_entry.key,
                                          listener_entry.value);
       ++logged_event_type_count;
     } else {

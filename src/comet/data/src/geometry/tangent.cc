@@ -15,7 +15,7 @@
 
 namespace comet {
 namespace geometry {
-namespace internal {
+namespace {
 math::Vec3 GetFallbackTangentAxis(const math::Vec3& normal) {
   return math::Abs(normal.y) < .999f ? math::Vec3{.0f, 1.0f, .0f}
                                      : math::Vec3{1.0f, .0f, .0f};
@@ -29,22 +29,22 @@ math::Vec3 SanitizeNormal(math::Vec3 normal) {
 
   return math::Vec3{.0f, 1.0f, .0f};
 }
-}  // namespace internal
+}  // namespace
 
 math::Vec4 GenerateTangentWithSign(const math::Vec3& raw_normal,
                                    const math::Vec3& raw_tangent,
                                    const math::Vec3* raw_bitangent) {
-  const auto normal{internal::SanitizeNormal(raw_normal)};
+  const auto normal{SanitizeNormal(raw_normal)};
   auto tangent{raw_tangent};
 
   if (math::IsAlmostZero(math::GetSquaredMagnitude(tangent))) {
-    tangent = math::Cross(internal::GetFallbackTangentAxis(normal), normal);
+    tangent = math::Cross(GetFallbackTangentAxis(normal), normal);
   }
 
   tangent = tangent - normal * math::Dot(normal, tangent);
 
   if (math::IsAlmostZero(math::GetSquaredMagnitude(tangent))) {
-    tangent = math::Cross(internal::GetFallbackTangentAxis(normal), normal);
+    tangent = math::Cross(GetFallbackTangentAxis(normal), normal);
   }
 
   math::Normalize(tangent);

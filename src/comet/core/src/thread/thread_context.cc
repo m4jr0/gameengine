@@ -16,12 +16,24 @@
 
 namespace comet {
 namespace thread {
-static thread_local Thread* tls_current_thread{nullptr};
+namespace {
+thread_local Thread* tls_current_thread{nullptr};
 
-namespace internal {
+constexpr auto kReservedThreadCount{
+#ifdef COMET_RESERVE_SYSTEM_THREADS
+    2
+#else
+    0
+#endif  // COMET_RESERVE_SYSTEM_THREADS
+};
+
+
 static_assert(std::atomic<usize>::is_always_lock_free,
               "std::atomic<usize> must be always lock-free");
-inline static std::atomic<usize> active_thread_count{0};
+std::atomic<usize> active_thread_count{0};
+}  // namespace
+
+namespace internal {
 
 void AttachThread(Thread* thread) {
   COMET_ASSERT(tls_current_thread == nullptr, "thread_context::AttachThread",
@@ -53,18 +65,18 @@ void Yield() { std::this_thread::yield(); }
 
 usize GetMaxConcurrentThreadCount() {
   const auto max_thread_count{std::thread::hardware_concurrency()};
-  const auto reserved{internal::kReservedThreadCount};
+  const auto reserved{kReservedThreadCount};
   return max_thread_count > reserved ? max_thread_count - reserved : 0;
 }
 
 usize GetConcurrentThreadCountLeft() {
   const auto budget{GetMaxConcurrentThreadCount()};
-  const auto active{internal::active_thread_count.load(std::memory_order_acquire)};
+  const auto active{active_thread_count.load(std::memory_order_acquire)};
   return budget > active ? budget - active : 0;
 }
 
 usize GetCurrentThreadCount() {
-  return internal::active_thread_count.load(std::memory_order_acquire);
+  return active_thread_count.load(std::memory_order_acquire);
 }
 }  // namespace thread
 }  // namespace comet

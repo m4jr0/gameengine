@@ -14,7 +14,7 @@
 
 namespace comet {
 namespace time {
-namespace internal {
+namespace {
 static void AppendPadded2(usize value, schar* buffer, usize buffer_len,
                           usize& offset) {
   COMET_ASSERT(buffer != nullptr, "time::AppendPadded2", "buffer is null");
@@ -30,7 +30,7 @@ static void AppendPadded2(usize value, schar* buffer, usize buffer_len,
                &len);
   offset += len;
 }
-}  // namespace internal
+}  // namespace
 
 void GetTimeString(f64 time, schar* buffer, usize buffer_len) {
   COMET_ASSERT(buffer != nullptr, "time::GetTimeString", "buffer is null");
@@ -42,11 +42,11 @@ void GetTimeString(f64 time, schar* buffer, usize buffer_len) {
   const auto seconds{total_seconds % 60};
 
   usize offset{0};
-  internal::AppendPadded2(hours, buffer, buffer_len, offset);
+  AppendPadded2(hours, buffer, buffer_len, offset);
   buffer[offset++] = ':';
-  internal::AppendPadded2(minutes, buffer, buffer_len, offset);
+  AppendPadded2(minutes, buffer, buffer_len, offset);
   buffer[offset++] = ':';
-  internal::AppendPadded2(seconds, buffer, buffer_len, offset);
+  AppendPadded2(seconds, buffer, buffer_len, offset);
 
   COMET_ASSERT(offset < buffer_len, "time::GetTimeString",
                "buffer is too small");

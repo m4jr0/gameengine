@@ -23,7 +23,7 @@
 #endif  // !COMET_WINDOWS
 
 namespace comet {
-namespace internal {
+namespace {
 struct FileSystemState {
   FileSystemAllocatorGetter get_scratch_allocator{nullptr};
 };
@@ -114,14 +114,14 @@ const tchar* GetNextElementForRelativePath(const tchar*& cursor,
 
   return nullptr;
 }
-}  // namespace internal
+}  // namespace
 
 void InitializeFileSystem(const FileSystemContext& context) {
-  internal::g_file_system_state.get_scratch_allocator =
+  g_file_system_state.get_scratch_allocator =
       context.get_scratch_allocator;
 }
 
-void ShutdownFileSystem() { internal::g_file_system_state = {}; }
+void ShutdownFileSystem() { g_file_system_state = {}; }
 
 bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
                        bool is_append, bool is_binary) {
@@ -498,7 +498,7 @@ TString GetName(CTStringView path) {
 
   usize offset;
   // Normalize path to work with slashes (/) only.
-  const auto* normalized_path{internal::GetTmpCopyWithNormalizedSlashes(path)};
+  const auto* normalized_path{GetTmpCopyWithNormalizedSlashes(path)};
 
   if (IsSlash(path.GetLast())) {
     offset = GetNthToLastIndexOf(normalized_path, path.GetLength(),
@@ -576,7 +576,7 @@ TString GetNormalizedPath(CTStringView path) {
   }
 
   usize normalized_cursor{0};
-  auto* normalized{internal::AllocateTmpPath(path.GetLength())};
+  auto* normalized{AllocateTmpPath(path.GetLength())};
   const auto is_absolute{IsAbsolute(path)};
   auto is_previous_slash{false};
   auto dot_index{kInvalidIndex};
@@ -792,7 +792,7 @@ TString GetAbsolutePath(CTStringView relative_path) {
     auto len{last_slash + 1};
 
     if (last_slash != kInvalidIndex) {
-      auto* tmp{internal::AllocateTmpPath(len)};
+      auto* tmp{AllocateTmpPath(len)};
       Copy(tmp, relative_path, len);
       tmp[len] = COMET_TCHAR('\0');
 
@@ -909,9 +909,9 @@ TString GetRelativePath(CTStringView to, CTStringView from) {
 
   while (from_cursor < from_end && to_cursor < to_end) {
     from_folder_cursor =
-        internal::GetNextElementForRelativePath(from_cursor, from_end);
+        GetNextElementForRelativePath(from_cursor, from_end);
     to_folder_cursor =
-        internal::GetNextElementForRelativePath(to_cursor, to_end);
+        GetNextElementForRelativePath(to_cursor, to_end);
     auto are_equal{true};
     auto is_from_slash{IsSlash(*from_folder_cursor)};
     auto is_to_slash{IsSlash(*to_folder_cursor)};
@@ -944,7 +944,7 @@ TString GetRelativePath(CTStringView to, CTStringView from) {
   }
 
   // 2. Get tmp string with specific size to contain both remaining paths.
-  auto* relative_path{internal::AllocateTmpPath(relative_path_len)};
+  auto* relative_path{AllocateTmpPath(relative_path_len)};
   usize relative_path_cursor{0};
   auto is_previous_slash{IsSlash(*from_cursor)};
 
@@ -1171,7 +1171,7 @@ bool IsPathEmpty(CTStringView path) {
   // Add 1 character for *, 1 for an extra-slash (which could be needed) and 1
   // for the null terminator.
   const auto full_path_capacity{path.GetLength() + 3};
-  auto* full_path{internal::AllocateTmpPath(full_path_capacity)};
+  auto* full_path{AllocateTmpPath(full_path_capacity)};
   usize full_path_len{0};
   Append(path, COMET_TCHAR("*"), full_path, full_path_capacity, &full_path_len);
   const auto file_handle{MSVC_FIND_FIRST_FILE(full_path, &find_data)};
@@ -1401,7 +1401,7 @@ void Clean(TString& str) { return Clean(str.GetTStr(), str.GetLength()); }
 
 const tchar* GetTmpTChar(const schar* str, [[maybe_unused]] usize len) {
 #ifdef COMET_WIDE_TCHAR
-  auto* tmp{internal::AllocateTmpPath(len)};
+  auto* tmp{AllocateTmpPath(len)};
   Copy(tmp, str, len);
   tmp[len] = COMET_TCHAR('\0');
   return tmp;
@@ -1418,7 +1418,7 @@ const tchar* GetTmpTChar(const wchar* str, [[maybe_unused]] usize len) {
 #ifdef COMET_WIDE_TCHAR
   return str;
 #else
-  auto* tmp{internal::AllocateTmpPath(len)};
+  auto* tmp{AllocateTmpPath(len)};
   Copy(tmp, str, len);
   tmp[len] = COMET_TCHAR('\0');
   return tmp;

@@ -17,24 +17,6 @@
 
 namespace comet {
 namespace resource {
-namespace internal {
-template <typename T>
-void WriteValue(u8* buffer, usize& cursor, const T& value) {
-  static_assert(std::is_trivially_copyable_v<T>);
-
-  memory::CopyMemory(&buffer[cursor], &value, sizeof(T));
-  cursor += sizeof(T);
-}
-
-template <typename T>
-void ReadValue(const u8* buffer, usize& cursor, T& value) {
-  static_assert(std::is_trivially_copyable_v<T>);
-
-  memory::CopyMemory(&value, &buffer[cursor], sizeof(T));
-  cursor += sizeof(T);
-}
-}  // namespace internal
-
 class AnimationClipResourceHandler
     : public ResourceHandler<animation::AnimationClipTag,
                              AnimationClipResource> {

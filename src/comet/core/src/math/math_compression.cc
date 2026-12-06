@@ -15,7 +15,9 @@
 
 namespace comet {
 namespace math {
-namespace internal {
+namespace {
+constexpr auto kFloatEpsilon{1e-5f};
+
 void CleanDecompressed(Vec2& vec) {
   if (Abs(vec.x) < kFloatEpsilon) {
     vec.x = .0f;
@@ -57,7 +59,7 @@ void CleanDecompressed(Vec4& vec) {
     vec.w = .0f;
   }
 }
-}  // namespace internal
+}  // namespace
 
 void CompressVec2Rl(const Vec2& vec, u32 bit_count, u32& out_x, u32& out_y) {
   out_x = CompressF32Rl(vec.x, bit_count);
@@ -104,7 +106,7 @@ Vec2 DecompressVec2Rl(u16 x, u16 y, u32 bit_count) {
   Vec2 vec{};
   vec.x = DecompressF32Rl(x, bit_count);
   vec.y = DecompressF32Rl(y, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 
@@ -112,7 +114,7 @@ Vec2 DecompressVec2Rl(u16 x, u16 y, f32 min, f32 max, u32 bit_count) {
   Vec2 vec{};
   vec.x = DecompressF32Rl(x, min, max, bit_count);
   vec.y = DecompressF32Rl(y, min, max, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 
@@ -121,7 +123,7 @@ Vec3 DecompressVec3Rl(u16 x, u16 y, u16 z, u32 bit_count) {
   vec.x = DecompressF32Rl(x, bit_count);
   vec.y = DecompressF32Rl(y, bit_count);
   vec.z = DecompressF32Rl(z, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 
@@ -130,7 +132,7 @@ Vec3 DecompressVec3Rl(u16 x, u16 y, u16 z, f32 min, f32 max, u32 bit_count) {
   vec.x = DecompressF32Rl(x, min, max, bit_count);
   vec.y = DecompressF32Rl(y, min, max, bit_count);
   vec.z = DecompressF32Rl(z, min, max, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 
@@ -140,7 +142,7 @@ Vec4 DecompressVec4Rl(u16 x, u16 y, u16 z, u16 w, u32 bit_count) {
   vec.y = DecompressF32Rl(y, bit_count);
   vec.z = DecompressF32Rl(z, bit_count);
   vec.w = DecompressF32Rl(w, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 
@@ -151,7 +153,7 @@ Vec4 DecompressVec4Rl(u16 x, u16 y, u16 z, u16 w, f32 min, f32 max,
   vec.y = DecompressF32Rl(y, min, max, bit_count);
   vec.z = DecompressF32Rl(z, min, max, bit_count);
   vec.w = DecompressF32Rl(w, min, max, bit_count);
-  internal::CleanDecompressed(vec);
+  CleanDecompressed(vec);
   return vec;
 }
 }  // namespace math

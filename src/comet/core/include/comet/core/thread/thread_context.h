@@ -11,14 +11,6 @@
 namespace comet {
 namespace thread {
 namespace internal {
-inline static constexpr auto kReservedThreadCount{
-#ifdef COMET_RESERVE_SYSTEM_THREADS
-    2
-#else
-    0
-#endif  // COMET_RESERVE_SYSTEM_THREADS
-};
-
 void AttachThread(Thread* thread);
 void DetachThread();
 }  // namespace internal

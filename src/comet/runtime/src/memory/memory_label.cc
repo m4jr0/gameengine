@@ -16,19 +16,19 @@
 namespace comet {
 namespace memory {
 #ifdef COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS
-namespace internal {
+namespace {
 GetCustomMemoryTagLabelFunc get_custom_memory_tag_label_func{nullptr};
-}  // namespace internal
+}  // namespace
 
 void AttachGetCustomMemoryTagLabelFunc(GetCustomMemoryTagLabelFunc func) {
   COMET_ASSERT(func != nullptr,
                "memory_label::AttachGetCustomMemoryTagLabelFunc",
                "custom memory tag label function is null");
-  internal::get_custom_memory_tag_label_func = func;
+  get_custom_memory_tag_label_func = func;
 }
 
 void DetachGetCustomMemoryTagLabelFunc() {
-  internal::get_custom_memory_tag_label_func = nullptr;
+  get_custom_memory_tag_label_func = nullptr;
 }
 #endif  // COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS
 
@@ -120,8 +120,8 @@ const schar* GetMemoryTagLabel(MemoryTag tag) {
       return "invalid (please investigate)";
 #ifdef COMET_ALLOW_CUSTOM_MEMORY_TAG_LABELS
     default:
-      if (internal::get_custom_memory_tag_label_func != nullptr) {
-        const auto* result{internal::get_custom_memory_tag_label_func(tag)};
+      if (get_custom_memory_tag_label_func != nullptr) {
+        const auto* result{get_custom_memory_tag_label_func(tag)};
 
         if (result != nullptr) {
           return result;

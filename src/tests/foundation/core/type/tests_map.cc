@@ -19,15 +19,15 @@
 
 namespace comet {
 namespace comettests {
-namespace internal {
+namespace {
 comet::memory::SystemAllocator map_allocator{};
-}  // namespace internal
+}  // namespace
 }  // namespace comettests
 }  // namespace comet
 
 TEST_CASE("Map creation", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   REQUIRE(map.IsEmpty());
   REQUIRE(map.GetEntryCount() == 0);
@@ -35,7 +35,7 @@ TEST_CASE("Map creation", "[comet]") {
 
 TEST_CASE("Map set and get", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(2, 84);
@@ -47,7 +47,7 @@ TEST_CASE("Map set and get", "[comet]") {
 
 TEST_CASE("Map set replaces existing value", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(1, 84);
@@ -58,7 +58,7 @@ TEST_CASE("Map set replaces existing value", "[comet]") {
 
 TEST_CASE("Map try get", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
 
@@ -71,7 +71,7 @@ TEST_CASE("Map try get", "[comet]") {
 
 TEST_CASE("Map get or add", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   auto& value{map.GetOrAdd(1)};
   value = 42;
@@ -87,7 +87,7 @@ TEST_CASE("Map get or add", "[comet]") {
 
 TEST_CASE("Map remove", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(2, 84);
@@ -102,7 +102,7 @@ TEST_CASE("Map remove", "[comet]") {
 
 TEST_CASE("Map clear", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(2, 84);
@@ -114,7 +114,7 @@ TEST_CASE("Map clear", "[comet]") {
 
 TEST_CASE("Map iteration", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 10);
   map.Set(2, 20);
@@ -131,7 +131,7 @@ TEST_CASE("Map iteration", "[comet]") {
 
 TEST_CASE("Map copy performs deep copy", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
 
@@ -148,7 +148,7 @@ TEST_CASE("Map copy performs deep copy", "[comet]") {
 
 TEST_CASE("Map move preserves entries", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(2, 84);
@@ -162,7 +162,7 @@ TEST_CASE("Map move preserves entries", "[comet]") {
 
 TEST_CASE("Map grows and preserves entries", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   constexpr comet::s32 kCount{1024};
 
@@ -179,7 +179,7 @@ TEST_CASE("Map grows and preserves entries", "[comet]") {
 
 TEST_CASE("Map remove many then add many", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   constexpr comet::s32 kCount{256};
 
@@ -210,7 +210,7 @@ TEST_CASE("Map remove many then add many", "[comet]") {
 
 TEST_CASE("Map clear then reuse", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 10);
   map.Set(2, 20);
@@ -226,7 +226,7 @@ TEST_CASE("Map clear then reuse", "[comet]") {
 
 TEST_CASE("Map TryGet allows value mutation", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 10);
 
@@ -240,7 +240,7 @@ TEST_CASE("Map TryGet allows value mutation", "[comet]") {
 
 TEST_CASE("Map GetOrAdd default initializes missing value", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   auto& value{map.GetOrAdd(42)};
 
@@ -251,7 +251,7 @@ TEST_CASE("Map GetOrAdd default initializes missing value", "[comet]") {
 
 TEST_CASE("Map iteration visits each entry once", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 10);
   map.Set(2, 20);
@@ -274,9 +274,9 @@ TEST_CASE("Map iteration visits each entry once", "[comet]") {
 
 TEST_CASE("Map copy assignment performs deep copy", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
   comet::Map<comet::s32, comet::s32> copy{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
 
@@ -293,9 +293,9 @@ TEST_CASE("Map copy assignment performs deep copy", "[comet]") {
 
 TEST_CASE("Map move assignment preserves entries", "[comet]") {
   comet::Map<comet::s32, comet::s32> map{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
   comet::Map<comet::s32, comet::s32> moved{
-      &comet::comettests::internal::map_allocator};
+      &comet::comettests::map_allocator};
 
   map.Set(1, 42);
   map.Set(2, 84);

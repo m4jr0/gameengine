@@ -44,7 +44,7 @@ usize GetAnimationClipSize(const AnimationClipResource& resource) {
   size += sizeof(bool);
   return size;
 }
-namespace packing_internal {
+namespace {
 template <typename T>
 void WriteValue(u8* buffer, usize& cursor, const T& value) {
   static_assert(std::is_trivially_copyable_v<T>);
@@ -127,7 +127,7 @@ ResourceFile PackAnimationClipResource(
     cursor += kJointPoseCountSize;
 
     for (const auto& pose : sample.joint_poses) {
-      packing_internal::WriteCompressedJointPose(buffer, cursor, pose);
+      WriteCompressedJointPose(buffer, cursor, pose);
     }
   }
 
@@ -143,7 +143,7 @@ ResourceFile PackAnimationClipResource(
   return file;
 }
 
-namespace decoding_internal {
+namespace {
 template <typename T>
 void ReadValue(const u8* buffer, usize& cursor, T& value) {
   static_assert(std::is_trivially_copyable_v<T>);
@@ -161,7 +161,7 @@ void ReadCompressedJointPose(const u8* buffer, usize& cursor,
   ReadValue(buffer, cursor, pose.translation_z);
   ReadValue(buffer, cursor, pose.scale);
 }
-}  // namespace decoding_internal
+}  // namespace
 
 void UnpackAnimationClipResource(const ResourceFile& file,
                                           memory::Allocator* scratch_allocator,
@@ -237,7 +237,7 @@ void UnpackAnimationClipResource(const ResourceFile& file,
 
     for (usize j{0}; j < joint_pose_count; ++j) {
       auto& pose{sample.joint_poses.EmplaceLast()};
-      decoding_internal::ReadCompressedJointPose(buffer, cursor, pose);
+      ReadCompressedJointPose(buffer, cursor, pose);
     }
   }
 

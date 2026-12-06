@@ -19,27 +19,6 @@
 
 namespace comet {
 namespace resource {
-namespace internal {
-constexpr usize kU32Size{sizeof(u32)};
-constexpr usize kUsizeSize{sizeof(usize)};
-constexpr usize kBoolSize{sizeof(bool)};
-constexpr usize kCullModeSize{sizeof(render::CullMode)};
-constexpr usize kCompareOpSize{sizeof(render::CompareOp)};
-constexpr usize kPrimitiveTopologySize{sizeof(render::PrimitiveTopology)};
-constexpr usize kShaderVertexLayoutSize{sizeof(render::ShaderVertexLayout)};
-constexpr usize kShaderBindingTypeSize{sizeof(render::ShaderBindingType)};
-constexpr usize kShaderBindingScopeSize{sizeof(render::ShaderBindingScope)};
-constexpr usize kShaderMemoryLayoutSize{sizeof(render::ShaderMemoryLayout)};
-constexpr usize kShaderStageFlagsSize{sizeof(render::ShaderStageFlags)};
-constexpr usize kShaderVariableTypeSize{sizeof(render::ShaderVariableType)};
-constexpr usize kShaderImageBindingSemanticSize{
-    sizeof(render::ShaderImageBindingSemantic)};
-
-usize GetTStringByteSize(const TString& str) {
-  return str.GetLengthWithNullTerminator() * sizeof(tchar);
-}
-}  // namespace internal
-
 ShaderResourceHandler::ShaderResourceHandler(const ResourceHandlerDescr& descr)
     : Base{descr} {}
 

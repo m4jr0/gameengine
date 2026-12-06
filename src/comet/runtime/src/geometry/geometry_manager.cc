@@ -24,11 +24,11 @@
 
 namespace comet {
 namespace geometry {
-namespace internal {
+namespace {
 static MeshId GetDebugUnitCubeMeshId() noexcept {
   return static_cast<MeshId>(COMET_STRING_ID("debug_unit_cube_mesh"));
 }
-}  // namespace internal
+}  // namespace
 
 GeometryManager& GeometryManager::Get() {
   static GeometryManager singleton{};
@@ -190,7 +190,7 @@ MeshHandle GeometryManager::GenerateCube(f32 size) {
             math::Vec3{-h, -h, -h}, math::Vec3{.0f, .0f, -1.0f},
             math::Vec4{-1.0f, .0f, .0f, 1.0f});
 
-  return GetOrGenerate(internal::GetDebugUnitCubeMeshId(), MeshType::Static,
+  return GetOrGenerate(GetDebugUnitCubeMeshId(), MeshType::Static,
                        vertices, indices, math::Vec3{.0f}, math::Vec3{h, h, h});
 }
 

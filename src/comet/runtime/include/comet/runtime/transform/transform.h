@@ -12,10 +12,6 @@
 
 namespace comet {
 namespace transform {
-namespace internal {
-void MakeDirty(TransformComponent* cmp);
-}  // namespace internal
-
 void SetLocalTransform(TransformComponent* cmp,
                        const comet::math::Mat4& new_local);
 void SetGlobalTransform(TransformComponent* cmp,

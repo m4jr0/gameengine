@@ -16,8 +16,9 @@
 
 namespace comet {
 namespace resource {
-namespace internal {
-const schar* GetAllocatorTypeLabel(AllocatorType type) {
+namespace {
+[[maybe_unused]] const schar* GetAllocatorTypeLabel(internal::AllocatorType type) {
+  using internal::AllocatorType;
   switch (type) {
     case AllocatorType::Unknown:
       return "unknown";
@@ -30,6 +31,9 @@ const schar* GetAllocatorTypeLabel(AllocatorType type) {
   }
 }
 
+}  // namespace
+
+namespace internal {
 void* ResourceAllocator::AllocateAligned(usize size, memory::Alignment align) {
   COMET_ASSERT(size > 0, "ResourceAllocator::AllocateAligned",
                "allocation size is zero");

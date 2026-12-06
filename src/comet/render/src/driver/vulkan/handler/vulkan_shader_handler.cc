@@ -47,7 +47,7 @@
 namespace comet {
 namespace render {
 namespace vk {
-namespace internal {
+namespace {
 static bool HasBindingInSet(const Shader* shader, u32 set) {
   for (const auto& binding : shader->bindings) {
     if (binding.set == set) {
@@ -56,7 +56,7 @@ static bool HasBindingInSet(const Shader* shader, u32 set) {
   }
   return false;
 }
-}  // namespace internal
+}  // namespace
 
 ShaderHandler::ShaderHandler(const ShaderHandlerDescr& descr)
     : Handler{descr},
@@ -170,7 +170,7 @@ void ShaderHandler::Bind(ShaderHandle handle) const {
   const auto image_index{context_->GetImageIndex()};
 
   if (!shader->global_descriptor_data.descriptor_set_handles.IsEmpty() &&
-      internal::HasBindingInSet(shader, shaderconsts::kGlobalSet)) {
+      HasBindingInSet(shader, shaderconsts::kGlobalSet)) {
     const auto set_handle{
         shader->global_descriptor_data.descriptor_set_handles[image_index]};
 
@@ -181,7 +181,7 @@ void ShaderHandler::Bind(ShaderHandle handle) const {
   }
 
   if (!shader->storage_descriptor_data.descriptor_set_handles.IsEmpty() &&
-      internal::HasBindingInSet(shader, shaderconsts::kPassSet)) {
+      HasBindingInSet(shader, shaderconsts::kPassSet)) {
     const auto set_handle{
         shader->storage_descriptor_data.descriptor_set_handles[image_index]};
 
@@ -206,7 +206,7 @@ void ShaderHandler::BindInstance(ShaderHandle handle,
                "materials are only supported on graphics shaders",
                "shader_handle", shader->handle);
 
-  if (!internal::HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
 #ifdef COMET_DEBUG_RENDERING
     COMET_LOG_WARNING(LoggerType::Rendering, "ShaderHandler::BindInstance",
                       "shader has no material set", "shader_handle",
@@ -482,7 +482,7 @@ void ShaderHandler::UpdateInstance(ShaderHandle handle,
   auto* shader{Get(handle)};
   COMET_ASSERT(material != nullptr, "ShaderHandler::UpdateInstance",
                "material is null", "shader_handle", handle);
-  COMET_ASSERT(internal::HasBindingInSet(shader, shaderconsts::kMaterialSet),
+  COMET_ASSERT(HasBindingInSet(shader, shaderconsts::kMaterialSet),
                "ShaderHandler::UpdateInstance", "shader has no material set",
                "shader_handle", shader->handle, "render_pass_handle",
                shader->render_pass_handle);
@@ -1154,7 +1154,7 @@ void ShaderHandler::BindMaterial(Shader* shader, const Material* material) {
       shader->instances.list.GetSize(), "max_material_instances",
       kMaxMaterialInstances, "render_pass_handle", shader->render_pass_handle);
 
-  if (!internal::HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
     COMET_ASSERT(false, "ShaderHandler::BindMaterial",
                  "shader has no material set", "shader_handle", shader->handle,
                  "render_pass_handle", shader->render_pass_handle);
@@ -1756,7 +1756,7 @@ void ShaderHandler::ComputePushConstantBlockLayout(
 }
 
 void ShaderHandler::AllocateGlobalDescriptorSets(Shader* shader) {
-  if (!internal::HasBindingInSet(shader, shaderconsts::kGlobalSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kGlobalSet)) {
     return;
   }
 
@@ -1798,7 +1798,7 @@ void ShaderHandler::AllocateGlobalDescriptorSets(Shader* shader) {
 }
 
 void ShaderHandler::AllocateStorageDescriptorSets(Shader* shader) {
-  if (!internal::HasBindingInSet(shader, shaderconsts::kPassSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kPassSet)) {
     return;
   }
 
@@ -1827,7 +1827,7 @@ void ShaderHandler::AllocateStorageDescriptorSets(Shader* shader) {
 
 void ShaderHandler::AllocateMaterialDescriptorSets(Shader* shader,
                                                    MaterialInstance& instance) {
-  if (!internal::HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
+  if (!HasBindingInSet(shader, shaderconsts::kMaterialSet)) {
     return;
   }
 

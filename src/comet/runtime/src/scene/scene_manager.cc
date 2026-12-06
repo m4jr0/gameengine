@@ -43,7 +43,7 @@
 
 namespace comet {
 namespace scene {
-namespace internal {
+namespace {
 // Temporary scene/testbed state.
 // TODO(m4jr0): Replace this with proper scene loading, scenario
 // configuration,
@@ -487,15 +487,15 @@ static void LoadSceneTmp() {
   ResetGroup(scene_load_group_tmp);
   ResetGroup(render_proxy_group_tmp);
 
-  internal::scene_load_group_tmp.state = internal::AsyncGroupState::Idle;
-  internal::render_proxy_group_tmp.state = internal::AsyncGroupState::Idle;
+  scene_load_group_tmp.state = AsyncGroupState::Idle;
+  render_proxy_group_tmp.state = AsyncGroupState::Idle;
 
-  internal::are_render_proxy_tmp_spawned = false;
-  internal::render_proxy_stress_timer = .0;
-  internal::mesh_stress_timer = .0;
+  are_render_proxy_tmp_spawned = false;
+  render_proxy_stress_timer = .0;
+  mesh_stress_timer = .0;
 
-  internal::stress_ids_tmp.Clear();
-  internal::stress_pos_tmp.Clear();
+  stress_ids_tmp.Clear();
+  stress_pos_tmp.Clear();
 }
 
 static void FinalizeRenderProxySpawnTmp() {
@@ -725,7 +725,7 @@ static void StressComponentAddRemove() {
 
   entity_manager.Flush();
 }
-}  // namespace internal
+}  // namespace
 
 SceneManager& SceneManager::Get() {
   static SceneManager singleton{};
@@ -735,39 +735,39 @@ SceneManager& SceneManager::Get() {
 void SceneManager::Update() {
   COMET_PROFILE("SceneManager::Update");
 
-  if (internal::scene_load_group_tmp.state !=
-      internal::AsyncGroupState::Loaded) {
+  if (scene_load_group_tmp.state !=
+      AsyncGroupState::Loaded) {
     return;
   }
 
   const auto delta{time::TimeManager::Get().GetUnscaledDeltaTime()};
 
-  if constexpr (internal::kIsRenderProxyStressEnabled) {
-    internal::render_proxy_stress_timer += delta;
+  if constexpr (kIsRenderProxyStressEnabled) {
+    render_proxy_stress_timer += delta;
 
-    if (internal::render_proxy_stress_timer >= 2.0f) {
-      internal::render_proxy_stress_timer = .0f;
-      internal::ToggleRenderProxyStressTmp();
+    if (render_proxy_stress_timer >= 2.0f) {
+      render_proxy_stress_timer = .0f;
+      ToggleRenderProxyStressTmp();
     }
   }
 
-  if constexpr (internal::kIsMeshStressEnabled) {
-    internal::mesh_stress_timer += delta;
+  if constexpr (kIsMeshStressEnabled) {
+    mesh_stress_timer += delta;
 
-    if (internal::mesh_stress_timer >= 2.0f) {
-      internal::mesh_stress_timer = .0f;
-      internal::MeshStressTmp();
+    if (mesh_stress_timer >= 2.0f) {
+      mesh_stress_timer = .0f;
+      MeshStressTmp();
     }
   }
 
-  if constexpr (internal::kIsComponentStressEnabled) {
-    internal::StressComponentAddRemove();
+  if constexpr (kIsComponentStressEnabled) {
+    StressComponentAddRemove();
   }
 }
 
 void SceneManager::LoadScene() {
   COMET_PROFILE("SceneManager::LoadScene");
-  internal::LoadSceneTmp();
+  LoadSceneTmp();
 }
 
 usize SceneManager::GetExpectedEntityCount() const { return 10000; }
@@ -777,15 +777,15 @@ void SceneManager::OnInitialize() { RegisterEvents(); }
 void SceneManager::OnShutdown() {
   UnregisterEvents();
 
-  internal::scene_load_group_tmp.state = internal::AsyncGroupState::Idle;
-  internal::render_proxy_group_tmp.state = internal::AsyncGroupState::Idle;
+  scene_load_group_tmp.state = AsyncGroupState::Idle;
+  render_proxy_group_tmp.state = AsyncGroupState::Idle;
 
-  internal::are_render_proxy_tmp_spawned = false;
-  internal::render_proxy_stress_timer = .0;
-  internal::mesh_stress_timer = .0;
+  are_render_proxy_tmp_spawned = false;
+  render_proxy_stress_timer = .0;
+  mesh_stress_timer = .0;
 
-  internal::stress_ids_tmp.Clear();
-  internal::stress_pos_tmp.Clear();
+  stress_ids_tmp.Clear();
+  stress_pos_tmp.Clear();
 }
 
 void SceneManager::OnEvent(const event::Event& event) {
@@ -798,23 +798,23 @@ void SceneManager::OnEvent(const event::Event& event) {
     const auto& e{static_cast<const entity::ModelLoadedEvent&>(event)};
     const auto id{e.GetEntityId()};
 
-    if (internal::render_proxy_group_tmp.state ==
-        internal::AsyncGroupState::AwaitingModelLoaded) {
-      for (const auto stress_id : internal::stress_ids_tmp) {
+    if (render_proxy_group_tmp.state ==
+        AsyncGroupState::AwaitingModelLoaded) {
+      for (const auto stress_id : stress_ids_tmp) {
         if (id == stress_id) {
-          internal::render_proxy_group_tmp.loaded_count.fetch_add(
+          render_proxy_group_tmp.loaded_count.fetch_add(
               1, std::memory_order_release);
           break;
         }
       }
     }
 
-    if (internal::scene_load_group_tmp.state ==
-        internal::AsyncGroupState::AwaitingModelLoaded) {
-      if (id == internal::character_eve_id_tmp ||
-          id == internal::character_vampire_id_tmp ||
-          id == internal::sponza_id_tmp || id == internal::cube_id_tmp) {
-        internal::scene_load_group_tmp.loaded_count.fetch_add(
+    if (scene_load_group_tmp.state ==
+        AsyncGroupState::AwaitingModelLoaded) {
+      if (id == character_eve_id_tmp ||
+          id == character_vampire_id_tmp ||
+          id == sponza_id_tmp || id == cube_id_tmp) {
+        scene_load_group_tmp.loaded_count.fetch_add(
             1, std::memory_order_release);
       }
     }
@@ -834,11 +834,11 @@ void SceneManager::RegisterEvents() {
       "SceneManager::RegisterEvents",
       "scene load request listener registration failed");
 
-  internal::model_loaded_listener_id = event_manager.Register(
+  model_loaded_listener_id = event_manager.Register(
       event_function, entity::ModelLoadedEvent::kStaticType_);
 
   COMET_ASSERT(
-      internal::model_loaded_listener_id != event::kInvalidEventListenerId,
+      model_loaded_listener_id != event::kInvalidEventListenerId,
       "SceneManager::RegisterEvents",
       "model loaded listener registration failed");
 }
@@ -851,9 +851,9 @@ void SceneManager::UnregisterEvents() {
     scene_load_request_listener_id_ = event::kInvalidEventListenerId;
   }
 
-  if (internal::model_loaded_listener_id != event::kInvalidEventListenerId) {
-    event_manager.Unregister(internal::model_loaded_listener_id);
-    internal::model_loaded_listener_id = event::kInvalidEventListenerId;
+  if (model_loaded_listener_id != event::kInvalidEventListenerId) {
+    event_manager.Unregister(model_loaded_listener_id);
+    model_loaded_listener_id = event::kInvalidEventListenerId;
   }
 }
 }  // namespace scene

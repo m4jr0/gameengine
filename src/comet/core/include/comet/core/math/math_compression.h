@@ -10,13 +10,6 @@
 
 namespace comet {
 namespace math {
-namespace internal {
-constexpr auto kFloatEpsilon{1e-5f};
-void CleanDecompressed(Vec2& vec);
-void CleanDecompressed(Vec3& vec);
-void CleanDecompressed(Vec4& vec);
-}  // namespace internal
-
 void CompressVec2Rl(const Vec2& vec, u32 bit_count, u32& out_x, u32& out_y);
 void CompressVec2Rl(const Vec2& vec, f32 min, f32 max, u32 bit_count,
                     u32& out_x, u32& out_y);

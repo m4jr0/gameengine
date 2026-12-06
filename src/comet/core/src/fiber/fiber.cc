@@ -30,7 +30,7 @@ static_assert(false, "unsupported architecture");
 
 namespace comet {
 namespace fiber {
-namespace internal {
+namespace {
 static memory::Allocator* fiber_stack_allocator{nullptr};
 
 memory::Allocator& GetFiberStackAllocator() {
@@ -39,7 +39,7 @@ memory::Allocator& GetFiberStackAllocator() {
                "fiber stack allocator is null");
   return *fiber_stack_allocator;
 }
-}  // namespace internal
+}  // namespace
 
 usize Fiber::GetAllocatedStackSize(usize capacity) {
 #ifdef COMET_MSVC
@@ -56,7 +56,7 @@ void Fiber::Initialize() {
                "cannot initialize a thread fiber");
 
   stack_ =
-      static_cast<Stack>(internal::GetFiberStackAllocator().AllocateAligned(
+      static_cast<Stack>(GetFiberStackAllocator().AllocateAligned(
           GetAllocatedStackSize(stack_capacity_), memory::kStackAlignment));
 
 #ifdef COMET_POISON_FIBER_STACKS
@@ -78,7 +78,7 @@ void Fiber::Initialize() {
 
 void Fiber::Destroy() {
   if (stack_ != nullptr) {
-    internal::GetFiberStackAllocator().Deallocate(stack_);
+    GetFiberStackAllocator().Deallocate(stack_);
     stack_ = nullptr;
   }
 }
@@ -244,22 +244,21 @@ Fiber::Fiber(usize stack_size) : stack_capacity_{stack_size} {
 void AttachFiberStackAllocator(memory::Allocator* allocator) {
   COMET_ASSERT(allocator != nullptr, "fiber::AttachFiberStackAllocator",
                "allocator is null");
-  COMET_ASSERT(internal::fiber_stack_allocator == nullptr,
+  COMET_ASSERT(fiber_stack_allocator == nullptr,
                "fiber::AttachFiberStackAllocator",
                "fiber stack allocator is already attached");
-  internal::fiber_stack_allocator = allocator;
+  fiber_stack_allocator = allocator;
 }
 
 void DetachFiberStackAllocator() {
-  COMET_ASSERT(internal::fiber_stack_allocator != nullptr,
+  COMET_ASSERT(fiber_stack_allocator != nullptr,
                "fiber::DetachFiberStackAllocator",
                "fiber stack allocator is not attached");
-  internal::fiber_stack_allocator = nullptr;
+  fiber_stack_allocator = nullptr;
 }
 
 bool IsFiberStackAllocatorAttached() {
-  return internal::fiber_stack_allocator != nullptr;
+  return fiber_stack_allocator != nullptr;
 }
-// namespace internal
 }  // namespace fiber
 }  // namespace comet

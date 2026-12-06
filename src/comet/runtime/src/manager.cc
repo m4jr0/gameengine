@@ -14,7 +14,7 @@
 #include "comet/core/type_trait.h"
 
 namespace comet {
-namespace internal {
+namespace {
 [[maybe_unused]]
 static const schar* GetManagerStateLabel(ManagerState state) {
   switch (state) {
@@ -28,19 +28,19 @@ static const schar* GetManagerStateLabel(ManagerState state) {
       return kUnknownLabel;
   }
 }
-}  // namespace internal
+}  // namespace
 
 Manager::~Manager() {
   COMET_ASSERT(state_ == ManagerState::Uninitialized, "Manager::~Manager",
                "manager is still initialized", "state",
-               internal::GetManagerStateLabel(state_), "state_value",
+               GetManagerStateLabel(state_), "state_value",
                ToUnderlying(state_));
 }
 
 void Manager::Initialize() {
   COMET_ASSERT(state_ == ManagerState::Uninitialized, "Manager::Initialize",
                "manager is already initialized", "state",
-               internal::GetManagerStateLabel(state_), "state_value",
+               GetManagerStateLabel(state_), "state_value",
                ToUnderlying(state_));
   OnInitialize();
   state_ = ManagerState::Running;
@@ -49,7 +49,7 @@ void Manager::Initialize() {
 void Manager::PrepareShutdown() {
   COMET_ASSERT(state_ == ManagerState::Running, "Manager::PrepareShutdown",
                "manager is not running", "state",
-               internal::GetManagerStateLabel(state_), "state_value",
+               GetManagerStateLabel(state_), "state_value",
                ToUnderlying(state_));
   OnPrepareShutdown();
   state_ = ManagerState::ShutdownPending;
@@ -58,7 +58,7 @@ void Manager::PrepareShutdown() {
 void Manager::Shutdown() {
   COMET_ASSERT(state_ != ManagerState::Uninitialized, "Manager::Shutdown",
                "manager is not initialized", "state",
-               internal::GetManagerStateLabel(state_), "state_value",
+               GetManagerStateLabel(state_), "state_value",
                ToUnderlying(state_));
   OnShutdown();
   state_ = ManagerState::Uninitialized;

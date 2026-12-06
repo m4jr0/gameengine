@@ -16,21 +16,6 @@
 
 namespace comet {
 namespace resource {
-namespace internal {
-void WriteCompressedJointPose(u8* buffer, usize& cursor,
-                              const animation::CompressedJointPose& pose) {
-  WriteValue(buffer, cursor, pose.rotation_x);
-  WriteValue(buffer, cursor, pose.rotation_y);
-  WriteValue(buffer, cursor, pose.rotation_z);
-  WriteValue(buffer, cursor, pose.translation_x);
-  WriteValue(buffer, cursor, pose.translation_y);
-  WriteValue(buffer, cursor, pose.translation_z);
-  WriteValue(buffer, cursor, pose.scale);
-}
-
-
-}  // namespace internal
-
 AnimationClipResourceHandler::AnimationClipResourceHandler(
     const ResourceHandlerDescr& descr)
     : Base{descr} {}

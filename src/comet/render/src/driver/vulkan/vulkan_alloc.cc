@@ -18,7 +18,7 @@ namespace comet {
 namespace render {
 namespace vk {
 #ifdef COMET_DEBUG_RENDERING
-namespace internal {
+namespace {
 void* VKAPI_PTR VulkanAllocate(void*, std::size_t size, std::size_t align,
                                VkSystemAllocationScope) {
 #ifdef COMET_MSVC
@@ -111,7 +111,7 @@ void VKAPI_PTR VmaDeallocate(VmaAllocator, std::uint32_t, VkDeviceMemory,
   COMET_REGISTER_TAG_DEALLOCATION(size,
                                   memory::kEngineMemoryTagRenderDevice);
 }
-}  // namespace internal
+}  // namespace
 #endif  // COMET_DEBUG_RENDERING
 
 MemoryCallbacks MemoryCallbacks::Get() {
@@ -140,15 +140,15 @@ const VmaDeviceMemoryCallbacks* MemoryCallbacks::GetDeviceCallbacksHandle()
 MemoryCallbacks::MemoryCallbacks() {
 #ifdef COMET_DEBUG_RENDERING
   allocationCallbacks.pUserData = VK_NULL_HANDLE;
-  allocationCallbacks.pfnAllocation = internal::VulkanAllocate;
-  allocationCallbacks.pfnReallocation = internal::VulkanReallocate;
-  allocationCallbacks.pfnFree = internal::VulkanDeallocate;
+  allocationCallbacks.pfnAllocation = VulkanAllocate;
+  allocationCallbacks.pfnReallocation = VulkanReallocate;
+  allocationCallbacks.pfnFree = VulkanDeallocate;
   allocationCallbacks.pfnInternalAllocation =
-      internal::VulkanInternalAllocCallback;
-  allocationCallbacks.pfnInternalFree = internal::VulkanInternalDeallocCallback;
+      VulkanInternalAllocCallback;
+  allocationCallbacks.pfnInternalFree = VulkanInternalDeallocCallback;
 
-  memory_callbacks.pfnAllocate = internal::VmaAllocate;
-  memory_callbacks.pfnFree = internal::VmaDeallocate;
+  memory_callbacks.pfnAllocate = VmaAllocate;
+  memory_callbacks.pfnFree = VmaDeallocate;
 #endif  // COMET_DEBUG_RENDERING
 }
 }  // namespace vk

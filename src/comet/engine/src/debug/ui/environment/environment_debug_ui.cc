@@ -20,14 +20,14 @@
 
 namespace comet {
 namespace debug {
-namespace internal {
+namespace {
 static void DrawTimeLabel(f32 hours) {
   const auto wrapped{math::Wrap(hours, 24.0f)};
   const auto h{static_cast<s32>(wrapped)};
   const auto m{static_cast<s32>((wrapped - static_cast<f32>(h)) * 60.0f)};
   ImGui::Text("Current Time: %02d:%02d", h, m);
 }
-}  // namespace internal
+}  // namespace
 
 void EnvironmentDebugUi::Draw(
     environment::EnvironmentManager& environment) const {
@@ -47,7 +47,7 @@ void EnvironmentDebugUi::Draw(
       environment.SetTimeOfDayHours(time_of_day);
     }
 
-    internal::DrawTimeLabel(environment.GetTimeOfDayHours());
+    DrawTimeLabel(environment.GetTimeOfDayHours());
 
     if (ImGui::Button("Sunrise")) {
       environment.SetTimeOfDayHours(6.0f);
