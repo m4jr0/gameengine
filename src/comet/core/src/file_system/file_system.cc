@@ -64,6 +64,19 @@ class TmpPathBuffer {
   tchar* data_{nullptr};
 };
 
+#ifdef COMET_WINDOWS
+void CopyWithNormalizedSlashes(CTStringView path, tchar* out_path) {
+  const auto length{path.GetLength()};
+
+  for (usize i{0}; i < length; ++i) {
+    const auto c{path[i]};
+    out_path[i] = c == COMET_TCHAR('\\') ? COMET_TCHAR('/') : c;
+  }
+
+  out_path[length] = COMET_TCHAR('\0');
+}
+#endif  // COMET_WINDOWS
+
 const tchar* GetNextElementForRelativePath(const tchar*& cursor,
                                            const tchar* path_end) {
   auto is_dot{false};
@@ -480,12 +493,7 @@ TString GetName(CTStringView path) {
   TmpPathBuffer buffer{path.GetLength()};
   auto* normalized_path{buffer.GetData()};
 
-  for (usize i{0}; i < path.GetLength(); ++i) {
-    const auto c{path[i]};
-    normalized_path[i] = c == COMET_TCHAR('\\') ? COMET_TCHAR('/') : c;
-  }
-
-  normalized_path[path.GetLength()] = COMET_TCHAR('\0');
+  CopyWithNormalizedSlashes(path, normalized_path);
 #else
   const auto* normalized_path{path.GetCTStr()};
 #endif  // COMET_WINDOWS
