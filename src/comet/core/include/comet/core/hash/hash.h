@@ -13,8 +13,6 @@
 #include "comet/core/memory/memory_utils.h"
 
 namespace comet {
-class CTStringView;
-
 namespace internal {
 constexpr u32 kU32MagicNumber{0x9e3779b9};
 constexpr u64 kU64MagicNumber{0x9e3779b97f4a7c15};
@@ -167,12 +165,6 @@ HashValue GenerateHash(const wchar* value);
 HashValue GenerateHash(const schar* value, usize length);
 HashValue GenerateHash(const wchar* value, usize length);
 HashValue GenerateHash(const void* value);
-
-HashValue BeginHash();
-HashValue ContinueHash(HashValue hash, const void* data, usize length);
-HashValue ContinueHash(HashValue hash, const schar* value);
-HashValue ContinueHash(HashValue hash, CTStringView value);
-HashValue EndHash(HashValue hash);
 }  // namespace comet
 
 #endif  // COMET_CORE_HASH_HASH_H_

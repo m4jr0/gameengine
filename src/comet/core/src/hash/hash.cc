@@ -10,8 +10,6 @@
 #include "comet/core/hash/hash.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/string/tstring.h"
-
 namespace comet {
 static constexpr u32 kCrc32Table[] = {
     0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
@@ -264,7 +262,14 @@ HashValue GenerateHash(const schar* value, usize length) {
     return 0;
   }
 
-  return EndHash(ContinueHash(BeginHash(), value, length));
+  HashValue hash{kFnvOffsetBasis64};
+
+  for (usize i{0}; i < length; ++i) {
+    hash ^= static_cast<HashValue>(static_cast<u8>(value[i]));
+    hash *= kFnvPrime64;
+  }
+
+  return hash;
 }
 
 HashValue64 GenerateHash64(const wchar* value) {
@@ -336,40 +341,4 @@ HashValue GenerateHash(const schar* value) { return GenerateHash64(value); }
 HashValue GenerateHash(const wchar* value) { return GenerateHash64(value); }
 HashValue GenerateHash(const void* value) { return GenerateHash64(value); }
 
-HashValue BeginHash() { return kFnvOffsetBasis64; }
-
-HashValue ContinueHash(HashValue hash, const void* data, usize length) {
-  if (data == nullptr || length == 0) {
-    return hash;
-  }
-
-  const auto* bytes{static_cast<const u8*>(data)};
-
-  for (usize i{0}; i < length; ++i) {
-    hash ^= static_cast<HashValue>(bytes[i]);
-    hash *= kFnvPrime64;
-  }
-
-  return hash;
-}
-
-HashValue ContinueHash(HashValue hash, const schar* value) {
-  if (value == nullptr) {
-    return hash;
-  }
-
-  while (*value != '\0') {
-    hash ^= static_cast<HashValue>(static_cast<u8>(*value));
-    hash *= kFnvPrime64;
-    ++value;
-  }
-
-  return hash;
-}
-
-HashValue ContinueHash(HashValue hash, CTStringView value) {
-  return ContinueHash(hash, value.GetCTStr(), value.GetLength());
-}
-
-HashValue EndHash(HashValue hash) { return hash; }
 }  // namespace comet
