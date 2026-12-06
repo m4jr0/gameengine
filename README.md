@@ -64,7 +64,16 @@ On a laptop with integrated graphics, add `--quality low` to the `prepare` comma
 
 The local CMake presets can bootstrap vcpkg, but `prepare` doesn't install system tools or download source assets. It reads `assets/` by default; pass `--asset-root PATH` if your source assets are elsewhere.
 
-You can still run the steps separately: `build` compiles the code, `config` sets up the sandbox config, and `assets` builds and runs the asset compiler. They all use the same preset and build directory as the IDE.
+You can still run the steps separately through `comet.py`: `build` compiles the code, `config` sets up the sandbox config, and `assets` builds and runs the asset compiler. They all use the same preset and build directory as the IDE.
+
+The build and config scripts also run directly:
+
+```sh
+python3 scripts/comet_build.py --preset linux-release --parallel 3
+python3 scripts/comet_config.py --output-dir build/linux-release --quality low
+```
+
+The standalone config script writes to your current directory unless you pass `--output-dir`. It doesn't need CMake, a build, or the other scripts.
 
 ### With CMake
 

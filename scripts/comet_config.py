@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from enum import Enum, auto, unique
 import math
@@ -12,6 +13,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import sys
 from tempfile import NamedTemporaryFile
 from typing import Optional, Union
 
@@ -360,9 +362,11 @@ def resolve_overrides(
             for preset in QUALITY_OVERRIDES.values()
             for key in preset
         }
+
         settings.update(QUALITY_OVERRIDES[quality])
 
     settings.update(explicit)
+
     return settings
 
 
@@ -485,3 +489,61 @@ def write_config(directory: Path, overrides: dict[Setting, Value]) -> None:
             _replace_config(path, updated)
 
     print(f"Comet: config at {path}")
+
+
+def _config_override(argument: str) -> tuple[Setting, Value]:
+    try:
+        return parse_override(argument)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def add_quality_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--quality",
+        type=str.lower,
+        choices=[name.lower() for name in Quality.__members__],
+        help="apply a graphics preset",
+    )
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        type=_config_override,
+        default=[],
+        metavar="KEY=VALUE",
+        help="override one setting (repeatable)",
+    )
+
+
+def write_config_from_args(directory: Path, args: argparse.Namespace) -> None:
+    quality = Quality[args.quality.upper()] if args.quality else None
+    overrides = resolve_overrides(quality, dict(args.overrides))
+    write_config(directory.expanduser(), overrides)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_quality_arguments(parser)
+
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("."),
+        metavar="PATH",
+        help="config directory (default: current directory)",
+    )
+
+    args = parser.parse_args()
+
+    try:
+        write_config_from_args(args.output_dir, args)
+    except (OSError, RuntimeError) as error:
+        print(f"Comet: {error}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
