@@ -17,13 +17,12 @@
 #include "comet/core/container/array.h"
 
 namespace comet {
-template <typename Iterator, typename Comparer = Less>
-void InplaceMerge(Iterator begin, Iterator middle, Iterator end,
-                  memory::Allocator* allocator,
-                  Comparer comparer = Comparer{}) {
-  Array<typename std::iterator_traits<Iterator>::value_type> tmp{allocator};
-  tmp.Reserve(static_cast<usize>(Distance(begin, end)));
-
+namespace internal {
+template <typename Iterator, typename Comparer>
+void MergeWithScratch(
+    Iterator begin, Iterator middle, Iterator end,
+    Array<typename std::iterator_traits<Iterator>::value_type>& tmp,
+    Comparer& comparer) {
   Iterator left{begin};
   Iterator right{middle};
 
@@ -48,6 +47,21 @@ void InplaceMerge(Iterator begin, Iterator middle, Iterator end,
   }
 
   std::move(tmp.begin(), tmp.end(), begin);
+  tmp.Clear();
+}
+}  // namespace internal
+
+template <typename Iterator, typename Comparer = Less>
+void InplaceMerge(Iterator begin, Iterator middle, Iterator end,
+                  memory::Allocator* allocator,
+                  Comparer comparer = Comparer{}) {
+  if (begin == middle || middle == end) {
+    return;
+  }
+
+  Array<typename std::iterator_traits<Iterator>::value_type> tmp{allocator};
+  tmp.Reserve(static_cast<usize>(Distance(begin, end)));
+  internal::MergeWithScratch(begin, middle, end, tmp, comparer);
 }
 }  // namespace comet
 

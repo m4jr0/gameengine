@@ -15,7 +15,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/algorithm/sort.h"
-#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/container/ordered_set.h"
 #include "comet/core/math/matrix.h"
@@ -574,8 +573,7 @@ void RenderProxyHandler::GenerateBatchEntries() {
                                  GenerateHash(record.proxy.mesh_handle));
   }
 
-  Sort(batch_entries_.begin(), batch_entries_.end(),
-       &memory::GetDefaultAllocator(), OnRenderBatchSort);
+  Sort(batch_entries_.begin(), batch_entries_.end(), OnRenderBatchSort);
 }
 
 void RenderProxyHandler::GenerateIndirectBatches() {

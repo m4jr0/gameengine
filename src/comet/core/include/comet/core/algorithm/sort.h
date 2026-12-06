@@ -9,22 +9,42 @@
 #include "comet/core/algorithm/inplace_merge.h"
 #include "comet/core/algorithm/iterator_utils.h"
 #include "comet/core/essentials.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
 
 namespace comet {
-template <typename Iterator, typename Comparer = Less>
-void Sort(Iterator begin, Iterator end, memory::Allocator* allocator,
-          Comparer comparer = Comparer{}) {
-  if (Distance(begin, end) <= 1) {
+namespace internal {
+template <typename Iterator, typename Comparer>
+void SortWithScratch(
+    Iterator begin, Iterator end, usize count,
+    Array<typename std::iterator_traits<Iterator>::value_type>& scratch,
+    Comparer comparer) {
+  if (count <= 1) {
     return;
   }
 
+  const auto left_count{count / 2};
   Iterator middle{begin};
-  Advance(middle, Distance(begin, end) / 2);
+  Advance(middle, left_count);
 
-  Sort(begin, middle, allocator, comparer);
-  Sort(middle, end, allocator, comparer);
+  SortWithScratch(begin, middle, left_count, scratch, comparer);
+  SortWithScratch(middle, end, count - left_count, scratch, comparer);
 
-  InplaceMerge(begin, middle, end, allocator, comparer);
+  MergeWithScratch(begin, middle, end, scratch, comparer);
+}
+}  // namespace internal
+
+template <typename Iterator, typename Comparer = Less>
+void Sort(Iterator begin, Iterator end, Comparer comparer = Comparer{}) {
+  const auto count{Distance(begin, end)};
+
+  if (count <= 1) {
+    return;
+  }
+
+  Array<typename std::iterator_traits<Iterator>::value_type> scratch{
+      &memory::GetScratchAllocator()};
+  scratch.Reserve(count);
+  internal::SortWithScratch(begin, end, count, scratch, comparer);
 }
 }  // namespace comet
 

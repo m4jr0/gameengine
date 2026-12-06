@@ -93,6 +93,7 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/math/vector.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/allocator/allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/allocator/default_allocator.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/allocator/scratch_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/allocator/stateful_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/allocator/system_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/memory/memory.h"

@@ -10,6 +10,7 @@
 #include "comet/core/memory/allocator/default_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 
 namespace comet {
@@ -19,6 +20,7 @@ namespace {
 SystemAllocator fallback_allocator{};
 Allocator* default_allocator{&fallback_allocator};
 bool is_custom_allocator_attached{false};
+thread_local Allocator* scratch_allocator{nullptr};
 }  // namespace
 
 void AttachDefaultAllocator(Allocator* allocator) {
@@ -42,5 +44,24 @@ void DetachDefaultAllocator() {
 Allocator& GetDefaultAllocator() { return *default_allocator; }
 
 bool IsDefaultAllocatorAttached() { return is_custom_allocator_attached; }
+
+void AttachScratchAllocator(Allocator* allocator) {
+  COMET_ASSERT(allocator != nullptr, "memory::AttachScratchAllocator",
+               "allocator is null");
+  COMET_ASSERT(scratch_allocator == nullptr, "memory::AttachScratchAllocator",
+               "scratch allocator is already attached");
+  scratch_allocator = allocator;
+}
+
+void DetachScratchAllocator() {
+  COMET_ASSERT(scratch_allocator != nullptr, "memory::DetachScratchAllocator",
+               "no scratch allocator is attached");
+  scratch_allocator = nullptr;
+}
+
+Allocator& GetScratchAllocator() {
+  return scratch_allocator != nullptr ? *scratch_allocator
+                                      : GetDefaultAllocator();
+}
 }  // namespace memory
 }  // namespace comet

@@ -32,6 +32,7 @@
 #include "comet/core/job/scheduler.h"
 #include "comet/core/job/scheduler_config.h"
 #include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/engine/engine_event.h"
 #include "comet/engine/threading/main_thread_worker_policy.h"
 #include "comet/engine/frame/engine_frame_manager.h"
@@ -562,13 +563,16 @@ void Engine::InitializeScheduler() {
       .worker_lifecycle = {
           .attach =
               [] {
-                frame::AttachFrameAllocator(
-                    frame::FrameManager::Get().GetFrameAllocator());
+                auto* frame_allocator{
+                    frame::FrameManager::Get().GetFrameAllocator()};
+                frame::AttachFrameAllocator(frame_allocator);
+                memory::AttachScratchAllocator(frame_allocator);
                 frame::AttachDoubleFrameAllocator(
                     frame::FrameManager::Get().GetDoubleFrameAllocator());
               },
           .detach =
               [] {
+                memory::DetachScratchAllocator();
                 frame::DetachFrameAllocator();
                 frame::DetachDoubleFrameAllocator();
               },
