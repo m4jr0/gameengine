@@ -164,12 +164,6 @@ void InitializeServices(memory::Allocator* allocator,
 
   memory::AttachDefaultAllocator(allocator);
 
-  InitializeFileSystem({
-      .get_scratch_allocator = []() -> memory::Allocator* {
-        return &memory::GetDefaultAllocator();
-      },
-  });
-
   auto& scheduler{job::Scheduler::Get()};
   scheduler.AttachConfig(scheduler_config);
   scheduler.Initialize();
@@ -180,7 +174,6 @@ void ShutdownServices() {
   scheduler.Shutdown();
   scheduler.DetachConfig();
 
-  ShutdownFileSystem();
   memory::DetachDefaultAllocator();
 
   COMET_LOG_DESTROY();

@@ -12,12 +12,15 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <filesystem>
+#include <string>
 
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/reporters/catch_reporter_event_listener.hpp"
 #include "catch2/reporters/catch_reporter_registrars.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/scratch_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/string/c_string.h"
 #include "comet/core/container/array.h"
 #include "comet/core/string/tstring.h"
@@ -500,4 +503,60 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     REQUIRE(!comet::Remove(comet::comettests::tmp_dir));
     REQUIRE(comet::Remove(comet::comettests::tmp_dir, true));
   }
+}
+TEST_CASE("Filesystem releases oversized scratch buffers",
+          "[comet::filesystem]") {
+  using namespace comet;
+
+  class ScratchTracker final : public memory::Allocator {
+   public:
+    ScratchTracker() { memory::AttachScratchAllocator(this); }
+    ~ScratchTracker() override { memory::DetachScratchAllocator(); }
+
+    void* AllocateAligned(usize size, memory::Alignment alignment) override {
+      ++allocations;
+      return allocator_.AllocateAligned(size, alignment);
+    }
+
+    void Deallocate(void* ptr) override {
+      ++deallocations;
+      allocator_.Deallocate(ptr);
+    }
+
+    usize allocations{0};
+    usize deallocations{0};
+
+   private:
+    memory::SystemAllocator allocator_{};
+  };
+
+  ScratchTracker scratch{};
+  REQUIRE(GetNormalizedPath(COMET_TCHAR("path")) == COMET_TCHAR("path"));
+  REQUIRE(scratch.allocations == 0);
+
+  const TString path{kMaxPathLength, COMET_TCHAR('a')};
+  REQUIRE(GetNormalizedPath(path) == path);
+  REQUIRE(scratch.allocations == 1);
+  REQUIRE(scratch.deallocations == 1);
+}
+
+TEST_CASE("Oversized temporary path conversion survives a later conversion",
+          "[comet::filesystem]") {
+  using namespace comet;
+
+#ifdef COMET_WIDE_TCHAR
+  using SourceChar = schar;
+#else
+  using SourceChar = wchar;
+#endif
+  const auto count{static_cast<usize>(kMaxPathLength) + 1};
+  const std::basic_string<SourceChar> first(count, static_cast<SourceChar>('a'));
+  const std::basic_string<SourceChar> second(count, static_cast<SourceChar>('b'));
+  const auto* first_path{GetTmpTChar(first.c_str(), count)};
+  const auto* second_path{GetTmpTChar(second.c_str(), count)};
+
+  REQUIRE(GetLength(first_path) == count);
+  REQUIRE(GetLength(second_path) == count);
+  REQUIRE(first_path[count - 1] == COMET_TCHAR('a'));
+  REQUIRE(second_path[count - 1] == COMET_TCHAR('b'));
 }

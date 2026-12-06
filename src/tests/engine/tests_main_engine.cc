@@ -6,7 +6,6 @@
 
 #include "catch2/catch_session.hpp"
 
-#include "comet/core/file_system/file_system.h"
 #include "comet/core/id/string_id_allocator.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
@@ -42,11 +41,6 @@ int main(int argc, char** argv) {
   COMET_INITIALIZE_ALLOCATION_TRACKING();
   COMET_LOG_INITIALIZE();
   memory::AttachDefaultAllocator(&allocator);
-  InitializeFileSystem({
-      .get_scratch_allocator = []() -> memory::Allocator* {
-        return &memory::GetDefaultAllocator();
-      },
-  });
 
   auto& config{conf::ConfManager::Get()};
   config.Initialize();
@@ -99,7 +93,6 @@ int main(int argc, char** argv) {
 
   memory::TaggedHeap::Get().Destroy();
   config.Shutdown();
-  ShutdownFileSystem();
   memory::DetachDefaultAllocator();
   COMET_LOG_DESTROY();
   COMET_STRING_ID_DESTROY();

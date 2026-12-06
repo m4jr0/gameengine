@@ -267,10 +267,6 @@ void Engine::InitializeSchedulerBootstrap() {
 
   memory::AttachDefaultAllocator(&core_default_allocator_);
 
-  InitializeFileSystem({
-      .get_scratch_allocator = [] { return &frame::GetFrameAllocator(); },
-  });
-
   frame::FrameManager::Get().Initialize();
   event::EventManager::Get().Initialize();
 #ifdef COMET_PROFILING
@@ -510,8 +506,6 @@ void Engine::Unload() {
 
 void Engine::PostUnload() {
   Engine::engine_ = nullptr;
-
-  ShutdownFileSystem();
 }
 
 void Engine::InitializeScheduler() {

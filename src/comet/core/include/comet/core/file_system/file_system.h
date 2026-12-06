@@ -52,15 +52,6 @@ constexpr CTStringView kDotFolderName{COMET_TCHAR(".")};
 constexpr CTStringView kDotDotFolderName{COMET_TCHAR("..")};
 constexpr auto kMaxPathLength{4096};
 
-using FileSystemAllocatorGetter = memory::Allocator* (*)();
-
-struct FileSystemContext {
-  FileSystemAllocatorGetter get_scratch_allocator{nullptr};
-};
-
-void InitializeFileSystem(const FileSystemContext& context);
-void ShutdownFileSystem();
-
 bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
                        bool is_append = false, bool is_binary = false);
 bool OpenFileToReadFrom(CTStringView path, std::ifstream& in_file,
@@ -309,6 +300,8 @@ void Clean(tchar* str, usize len);
 void Clean(tchar* str);
 void Clean(TString& str);
 
+// If no conversion is needed, returns str. Otherwise the result is borrowed
+// from a thread-local ring; copy it before retaining it across other calls.
 const tchar* GetTmpTChar(const schar* str, usize len);
 const tchar* GetTmpTChar(const schar* str);
 const tchar* GetTmpTChar(const wchar* str, usize len);

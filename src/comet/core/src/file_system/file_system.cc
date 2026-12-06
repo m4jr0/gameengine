@@ -10,11 +10,14 @@
 #include "comet/core/file_system/file_system.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <memory>
+
 #include "comet/core/file_system/file_system_label.h"
 #include "comet/core/file_system/slash_helper.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/memory/allocator/allocator.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/core/type_trait.h"
 
 #ifndef COMET_WINDOWS
@@ -24,58 +27,58 @@
 
 namespace comet {
 namespace {
-struct FileSystemState {
-  FileSystemAllocatorGetter get_scratch_allocator{nullptr};
+constexpr usize kTmpPathRingCount{8};
+
+tchar* GetSmallTmpPath() {
+  thread_local tchar buffers[kTmpPathRingCount][kMaxPathLength]{};
+  thread_local usize index{0};
+
+  auto* buffer{buffers[index]};
+  index = (index + 1) % kTmpPathRingCount;
+  return buffer;
+}
+
+class TmpPathBuffer {
+ public:
+  explicit TmpPathBuffer(usize len) {
+    if (len < kMaxPathLength) {
+      data_ = GetSmallTmpPath();
+      return;
+    }
+
+    allocator_ = &memory::GetScratchAllocator();
+    data_ = allocator_->AllocateMany<tchar>(len + 1);
+  }
+
+  TmpPathBuffer(const TmpPathBuffer&) = delete;
+  TmpPathBuffer& operator=(const TmpPathBuffer&) = delete;
+
+  ~TmpPathBuffer() {
+    if (allocator_ != nullptr) {
+      allocator_->Deallocate(data_);
+    }
+  }
+
+  tchar* GetData() const { return data_; }
+
+ private:
+  memory::Allocator* allocator_{nullptr};
+  tchar* data_{nullptr};
 };
 
-FileSystemState g_file_system_state{};
-
-memory::Allocator& GetScratchAllocator() {
-  COMET_ASSERT(g_file_system_state.get_scratch_allocator != nullptr,
-               "file_system::GetScratchAllocator",
-               "scratch allocator getter is null");
-
-  auto* allocator{g_file_system_state.get_scratch_allocator()};
-  COMET_ASSERT(allocator != nullptr, "file_system::GetScratchAllocator",
-               "scratch allocator is null");
-
-  return *allocator;
-}
-
-tchar* AllocateTmpPath(usize len) {
-  constexpr usize kSmallTmpPathRingCount{8};
-
-  if (len + 1 <= kMaxPathLength) {
-    thread_local tchar buffers[kSmallTmpPathRingCount][kMaxPathLength]{};
-    thread_local usize index{0};
-
-    auto* buffer{buffers[index]};
-    index = (index + 1) % kSmallTmpPathRingCount;
-    return buffer;
+tchar* GetBorrowedTmpPath(usize len) {
+  if (len < kMaxPathLength) {
+    return GetSmallTmpPath();
   }
 
-  COMET_ASSERT(g_file_system_state.get_scratch_allocator != nullptr,
-               "file_system::AllocateTmpPath",
-               "scratch allocator is required for large temporary path",
-               "required_len", len + 1);
+  // Borrowed conversions can outlive a scratch allocation or arena reset.
+  thread_local std::unique_ptr<tchar[]> buffers[kTmpPathRingCount]{};
+  thread_local usize index{0};
 
-  return GetScratchAllocator().AllocateMany<tchar>(len + 1);
-}
-
-const tchar* GetTmpCopyWithNormalizedSlashes(CTStringView str) {
-#ifdef COMET_WINDOWS
-  auto* tmp{AllocateTmpPath(str.GetLength())};
-
-  for (usize i{0}; i < str.GetLength(); ++i) {
-    auto c{str[i]};
-    tmp[i] = c == COMET_TCHAR('\\') ? COMET_TCHAR('/') : c;
-  }
-
-  tmp[str.GetLength()] = COMET_TCHAR('\0');
-  return tmp;
-#else
-  return str.GetCTStr();
-#endif  // COMET_WINDOWS
+  auto& buffer{buffers[index]};
+  buffer = std::make_unique_for_overwrite<tchar[]>(len + 1);
+  index = (index + 1) % kTmpPathRingCount;
+  return buffer.get();
 }
 
 const tchar* GetNextElementForRelativePath(const tchar*& cursor,
@@ -115,13 +118,6 @@ const tchar* GetNextElementForRelativePath(const tchar*& cursor,
   return nullptr;
 }
 }  // namespace
-
-void InitializeFileSystem(const FileSystemContext& context) {
-  g_file_system_state.get_scratch_allocator =
-      context.get_scratch_allocator;
-}
-
-void ShutdownFileSystem() { g_file_system_state = {}; }
 
 bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
                        bool is_append, bool is_binary) {
@@ -497,8 +493,19 @@ TString GetName(CTStringView path) {
   }
 
   usize offset;
-  // Normalize path to work with slashes (/) only.
-  const auto* normalized_path{GetTmpCopyWithNormalizedSlashes(path)};
+#ifdef COMET_WINDOWS
+  TmpPathBuffer buffer{path.GetLength()};
+  auto* normalized_path{buffer.GetData()};
+
+  for (usize i{0}; i < path.GetLength(); ++i) {
+    const auto c{path[i]};
+    normalized_path[i] = c == COMET_TCHAR('\\') ? COMET_TCHAR('/') : c;
+  }
+
+  normalized_path[path.GetLength()] = COMET_TCHAR('\0');
+#else
+  const auto* normalized_path{path.GetCTStr()};
+#endif  // COMET_WINDOWS
 
   if (IsSlash(path.GetLast())) {
     offset = GetNthToLastIndexOf(normalized_path, path.GetLength(),
@@ -576,7 +583,8 @@ TString GetNormalizedPath(CTStringView path) {
   }
 
   usize normalized_cursor{0};
-  auto* normalized{AllocateTmpPath(path.GetLength())};
+  TmpPathBuffer buffer{path.GetLength()};
+  auto* normalized{buffer.GetData()};
   const auto is_absolute{IsAbsolute(path)};
   auto is_previous_slash{false};
   auto dot_index{kInvalidIndex};
@@ -792,7 +800,8 @@ TString GetAbsolutePath(CTStringView relative_path) {
     auto len{last_slash + 1};
 
     if (last_slash != kInvalidIndex) {
-      auto* tmp{AllocateTmpPath(len)};
+      TmpPathBuffer buffer{len};
+      auto* tmp{buffer.GetData()};
       Copy(tmp, relative_path, len);
       tmp[len] = COMET_TCHAR('\0');
 
@@ -944,7 +953,8 @@ TString GetRelativePath(CTStringView to, CTStringView from) {
   }
 
   // 2. Get tmp string with specific size to contain both remaining paths.
-  auto* relative_path{AllocateTmpPath(relative_path_len)};
+  TmpPathBuffer buffer{static_cast<usize>(relative_path_len)};
+  auto* relative_path{buffer.GetData()};
   usize relative_path_cursor{0};
   auto is_previous_slash{IsSlash(*from_cursor)};
 
@@ -1171,7 +1181,8 @@ bool IsPathEmpty(CTStringView path) {
   // Add 1 character for *, 1 for an extra-slash (which could be needed) and 1
   // for the null terminator.
   const auto full_path_capacity{path.GetLength() + 3};
-  auto* full_path{AllocateTmpPath(full_path_capacity)};
+  TmpPathBuffer buffer{full_path_capacity - 1};
+  auto* full_path{buffer.GetData()};
   usize full_path_len{0};
   Append(path, COMET_TCHAR("*"), full_path, full_path_capacity, &full_path_len);
   const auto file_handle{MSVC_FIND_FIRST_FILE(full_path, &find_data)};
@@ -1401,7 +1412,7 @@ void Clean(TString& str) { return Clean(str.GetTStr(), str.GetLength()); }
 
 const tchar* GetTmpTChar(const schar* str, [[maybe_unused]] usize len) {
 #ifdef COMET_WIDE_TCHAR
-  auto* tmp{AllocateTmpPath(len)};
+  auto* tmp{GetBorrowedTmpPath(len)};
   Copy(tmp, str, len);
   tmp[len] = COMET_TCHAR('\0');
   return tmp;
@@ -1418,7 +1429,7 @@ const tchar* GetTmpTChar(const wchar* str, [[maybe_unused]] usize len) {
 #ifdef COMET_WIDE_TCHAR
   return str;
 #else
-  auto* tmp{AllocateTmpPath(len)};
+  auto* tmp{GetBorrowedTmpPath(len)};
   Copy(tmp, str, len);
   tmp[len] = COMET_TCHAR('\0');
   return tmp;
