@@ -98,9 +98,7 @@ void Scheduler::KickAndWait(usize job_count, const IOJobDescr* job_descrs) {
 void Scheduler::KickOnMainThread(const MainThreadJobDescr& descr) {
   COMET_ASSERT(is_initialized_, "Scheduler::KickOnMainThread",
                "scheduler is not initialized");
-  COMET_ASSERT(config_ != nullptr, "Scheduler::KickOnMainThread",
-               "scheduler config is not attached");
-  COMET_ASSERT(config_->is_main_thread_worker_disabled,
+  COMET_ASSERT(config_.is_main_thread_worker_disabled,
                "Scheduler::KickOnMainThread",
                "main thread queue is not being serviced");
 

@@ -74,104 +74,93 @@ Scheduler& Scheduler::Get() {
 Scheduler::~Scheduler() {
   COMET_ASSERT(!is_initialized_, "Scheduler::~Scheduler",
                "scheduler is still initialized");
-  COMET_ASSERT(config_ == nullptr, "Scheduler::~Scheduler",
-               "scheduler config is still attached");
 }
 
-void Scheduler::AttachConfig(const SchedulerConfig& config) {
-  COMET_ASSERT(!is_initialized_, "Scheduler::AttachConfig",
+void Scheduler::Configure(const SchedulerConfig& config) {
+  COMET_ASSERT(!is_initialized_, "Scheduler::Configure",
                "scheduler is already initialized");
-  COMET_ASSERT(config_ == nullptr, "Scheduler::AttachConfig",
-               "scheduler config is already attached");
 
   ValidateSchedulerConfig(config);
-  config_ = &config;
-}
-
-void Scheduler::DetachConfig() {
-  COMET_ASSERT(!is_initialized_, "Scheduler::DetachConfig",
-               "scheduler is still initialized");
-  COMET_ASSERT(config_ != nullptr, "Scheduler::DetachConfig",
-               "scheduler config is not attached");
-
-  config_ = nullptr;
+  config_ = config;
+  is_configured_ = true;
 }
 
 void Scheduler::Initialize() {
   COMET_ASSERT(!is_initialized_, "Scheduler::Initialize",
                "scheduler is already initialized");
-  COMET_ASSERT(config_ != nullptr, "Scheduler::Initialize",
-               "scheduler config is not attached");
+  COMET_ASSERT(is_configured_, "Scheduler::Initialize",
+               "scheduler is not configured");
 
   low_priority_queue_ = LockFreeMPMCRingQueue<JobDescr>{
-      config_->allocators.job_queue_allocator, config_->job_queue_capacity};
+      config_.allocators.job_queue_allocator, config_.job_queue_capacity};
   normal_priority_queue_ = LockFreeMPMCRingQueue<JobDescr>{
-      config_->allocators.job_queue_allocator, config_->job_queue_capacity};
+      config_.allocators.job_queue_allocator, config_.job_queue_capacity};
   high_priority_queue_ = LockFreeMPMCRingQueue<JobDescr>{
-      config_->allocators.job_queue_allocator, config_->job_queue_capacity};
-  io_queue_ = LockFreeMPMCRingQueue<IOJobDescr>{config_->allocators.job_queue_allocator,
-                                                config_->job_queue_capacity};
+      config_.allocators.job_queue_allocator, config_.job_queue_capacity};
+  io_queue_ = LockFreeMPMCRingQueue<IOJobDescr>{
+      config_.allocators.job_queue_allocator, config_.job_queue_capacity};
 
   main_thread_queue_ = LockFreeMPMCRingQueue<MainThreadJobDescr>{
-      config_->allocators.main_thread_queue_allocator,
-      config_->main_thread_queue_capacity};
+      config_.allocators.main_thread_queue_allocator,
+      config_.main_thread_queue_capacity};
 
-  fiber::AttachFiberStackAllocator(config_->allocators.fiber_stack_allocator);
+  fiber::AttachFiberStackAllocator(config_.allocators.fiber_stack_allocator);
 
   large_stack_fibers_.Initialize({
-      .fiber_count = config_->large_fiber_count,
+      .fiber_count = config_.large_fiber_count,
       .fiber_stack_size = fiber::kLargeStackSize,
-      .queue_allocator = config_->allocators.fiber_queue_allocator,
-      .fiber_allocator = config_->allocators.fiber_object_allocator,
+      .queue_allocator = config_.allocators.fiber_queue_allocator,
+      .fiber_allocator = config_.allocators.fiber_object_allocator,
   });
 
   gigantic_stack_fibers_.Initialize({
-      .fiber_count = config_->gigantic_fiber_count,
+      .fiber_count = config_.gigantic_fiber_count,
       .fiber_stack_size = fiber::kGiganticStackSize,
-      .queue_allocator = config_->allocators.fiber_queue_allocator,
-      .fiber_allocator = config_->allocators.fiber_object_allocator,
+      .queue_allocator = config_.allocators.fiber_queue_allocator,
+      .fiber_allocator = config_.allocators.fiber_object_allocator,
   });
 
 #ifdef COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
   external_library_stack_fibers_.Initialize({
-      .fiber_count = config_->external_library_fiber_count,
+      .fiber_count = config_.external_library_fiber_count,
       .fiber_stack_size = fiber::kNormalExternalLibraryStackSize,
-      .queue_allocator = config_->allocators.fiber_queue_allocator,
-      .fiber_allocator = config_->allocators.fiber_object_allocator,
+      .queue_allocator = config_.allocators.fiber_queue_allocator,
+      .fiber_allocator = config_.allocators.fiber_object_allocator,
   });
 #endif  // COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
 
   counters_.Initialize({
-      .counter_count = config_->counter_count,
-      .queue_allocator = config_->allocators.counter_queue_allocator,
-      .counter_allocator = config_->allocators.counter_allocator,
+      .counter_count = config_.counter_count,
+      .queue_allocator = config_.allocators.counter_queue_allocator,
+      .counter_allocator = config_.allocators.counter_allocator,
   });
 
   is_shutdown_required_.store(false, std::memory_order_release);
 
-  io_worker_count_ = config_->forced_io_worker_count != 0
-                         ? config_->forced_io_worker_count
-                         : config_->default_io_worker_count;
+  io_worker_count_ = config_.forced_io_worker_count != 0
+                         ? config_.forced_io_worker_count
+                         : config_.default_io_worker_count;
   fiber_worker_count_ = internal::ResolveFiberWorkerCount(
       thread::GetConcurrentThreadCountLeft(), io_worker_count_,
-      config_->forced_fiber_worker_count, config_->is_main_thread_worker_disabled);
+      config_.forced_fiber_worker_count,
+      config_.is_main_thread_worker_disabled);
 
   COMET_LOG_INFO(LoggerType::Core, "Scheduler::Initialize",
                  "worker counts resolved", "fiber_worker_count",
                  fiber_worker_count_, "io_worker_count", io_worker_count_);
 
-  fiber_workers_ = Array<FiberWorker>{config_->allocators.worker_allocator};
+  fiber_workers_ = Array<FiberWorker>{config_.allocators.worker_allocator};
   fiber_workers_.Reserve(fiber_worker_count_);
 
   for (usize i{0}; i < fiber_worker_count_; ++i) {
-    fiber_workers_.EmplaceLast(&config_->worker_lifecycle);
+    fiber_workers_.EmplaceLast(&config_.worker_lifecycle);
   }
 
-  io_workers_ = Array<IOWorker>{config_->allocators.worker_allocator};
+  io_workers_ = Array<IOWorker>{config_.allocators.worker_allocator};
   io_workers_.Reserve(io_worker_count_);
 
   for (usize i{0}; i < io_worker_count_; ++i) {
-    io_workers_.EmplaceLast(&config_->worker_lifecycle);
+    io_workers_.EmplaceLast(&config_.worker_lifecycle);
   }
 
   is_initialized_ = true;
@@ -213,6 +202,8 @@ void Scheduler::Shutdown() {
   fiber_worker_count_ = 0;
   io_worker_count_ = 0;
   is_initialized_ = false;
+  config_ = {};
+  is_configured_ = false;
 }
 
 void Scheduler::Run(const JobDescr& callback_descr,
@@ -250,7 +241,7 @@ void Scheduler::Run(const JobDescr& callback_descr,
   main_worker.Attach();
   Kick(callback_descr);
 
-  if (config_->is_main_thread_worker_disabled) {
+  if (config_.is_main_thread_worker_disabled) {
     WorkFromMainThread();
   } else {
     WorkOnFibers();
@@ -293,7 +284,7 @@ void Scheduler::Wait(Counter* counter) {
     return;
   }
 
-  CounterWaiter waiter{*counter};
+  [[maybe_unused]] CounterWaiter waiter{*counter};
 }
 
 usize Scheduler::GetFiberWorkerCount() const noexcept {
@@ -306,8 +297,8 @@ CounterGuard::CounterGuard() : counter_(Scheduler::Get().GenerateCounter()) {}
 
 CounterGuard::~CounterGuard() { Scheduler::Get().DestroyCounter(counter_); }
 
-void CounterGuard::Wait() { Scheduler::Get().Wait(counter_); }
+void CounterGuard::Wait() const { Scheduler::Get().Wait(counter_); }
 
-Counter* CounterGuard::GetCounter() { return counter_; }
+Counter* CounterGuard::GetCounter() const { return counter_; }
 }  // namespace job
 }  // namespace comet

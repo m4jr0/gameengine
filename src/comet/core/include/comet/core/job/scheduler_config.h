@@ -55,6 +55,7 @@ struct SchedulerConfig {
 
   bool is_main_thread_worker_disabled{false};
 };
+
 namespace internal {
 constexpr usize ResolveFiberWorkerCount(usize thread_budget, usize io_workers,
                                         usize requested, bool main_disabled) {

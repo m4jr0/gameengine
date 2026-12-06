@@ -157,22 +157,20 @@ job::SchedulerConfig GenerateSchedulerConfig(memory::Allocator* allocator) {
   return scheduler_config;
 }
 
-void InitializeServices(memory::Allocator* allocator,
-                        job::SchedulerConfig& scheduler_config) {
+void InitializeServices(memory::Allocator* allocator) {
   thread::Thread::AttachMainThread();
   COMET_LOG_INITIALIZE();
 
   memory::AttachDefaultAllocator(allocator);
 
   auto& scheduler{job::Scheduler::Get()};
-  scheduler.AttachConfig(scheduler_config);
+  scheduler.Configure(GenerateSchedulerConfig(allocator));
   scheduler.Initialize();
 }
 
 void ShutdownServices() {
   auto& scheduler{job::Scheduler::Get()};
   scheduler.Shutdown();
-  scheduler.DetachConfig();
 
   memory::DetachDefaultAllocator();
 
@@ -210,8 +208,7 @@ int Run(int argc, char** argv) {
   }
 
   memory::SystemAllocator allocator{};
-  auto scheduler_config{GenerateSchedulerConfig(&allocator)};
-  InitializeServices(&allocator, scheduler_config);
+  InitializeServices(&allocator);
   struct ExportRun {
     const Arguments* arguments;
     memory::Allocator* allocator;

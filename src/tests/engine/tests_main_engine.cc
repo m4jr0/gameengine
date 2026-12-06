@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
       .forced_io_worker_count = 1,
   };
   auto& scheduler{job::Scheduler::Get()};
-  scheduler.AttachConfig(scheduler_config);
+  scheduler.Configure(scheduler_config);
   scheduler.Initialize();
 
   TestRun run{&session};
@@ -89,7 +89,6 @@ int main(int argc, char** argv) {
       },
       &run, job::JobStackSize::ExternalLibrary, nullptr, "engine_tests"));
   scheduler.Shutdown();
-  scheduler.DetachConfig();
 
   memory::TaggedHeap::Get().Destroy();
   config.Shutdown();

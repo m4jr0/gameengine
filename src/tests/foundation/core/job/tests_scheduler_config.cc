@@ -29,8 +29,12 @@ TEST_CASE("The main-thread queue has a registered worker context",
           "[comet::scheduler]") {
   using namespace comet;
 
+  static thread_local bool is_test_worker_attached{false};
+
   memory::SystemAllocator allocator{};
   job::SchedulerConfig config{};
+  config.worker_lifecycle.attach = [] { is_test_worker_attached = true; };
+  config.worker_lifecycle.detach = [] { is_test_worker_attached = false; };
   config.allocators = {
       .job_queue_allocator = &allocator,
       .worker_allocator = &allocator,
@@ -59,7 +63,8 @@ TEST_CASE("The main-thread queue has a registered worker context",
   } result;
 
   auto& scheduler{job::Scheduler::Get()};
-  scheduler.AttachConfig(config);
+  scheduler.Configure(config);
+  config = {};
   scheduler.Initialize();
   scheduler.Run(job::GenerateJobDescr(
       job::JobPriority::High,
@@ -75,7 +80,8 @@ TEST_CASE("The main-thread queue has a registered worker context",
               auto& result{*static_cast<Result*>(handle)};
               result.main_job_saw_worker_context =
                   thread::IsMainThread() && job::IsWorkerAttached() &&
-                  job::IsFiberWorker() && job::GetWorkerTypeIndex() == 0;
+                  job::IsFiberWorker() && job::GetWorkerTypeIndex() == 0 &&
+                  is_test_worker_attached;
             },
             &result, guard.GetCounter()));
         guard.Wait();
@@ -83,9 +89,9 @@ TEST_CASE("The main-thread queue has a registered worker context",
       },
       &result, job::JobStackSize::Large, nullptr, "test_main_thread_queue"));
   scheduler.Shutdown();
-  scheduler.DetachConfig();
 
   REQUIRE(result.bootstrap_saw_all_workers);
   REQUIRE(result.main_job_saw_worker_context);
   REQUIRE_FALSE(job::IsWorkerAttached());
+  REQUIRE_FALSE(is_test_worker_attached);
 }

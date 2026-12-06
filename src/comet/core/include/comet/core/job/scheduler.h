@@ -32,8 +32,7 @@ class Scheduler {
   Scheduler& operator=(Scheduler&&) = delete;
   ~Scheduler();
 
-  void AttachConfig(const SchedulerConfig& config);
-  void DetachConfig();
+  void Configure(const SchedulerConfig& config);
 
   void Initialize();
   void Shutdown();
@@ -57,13 +56,14 @@ class Scheduler {
 
   void KickOnMainThread(const MainThreadJobDescr& descr);
 
-  usize GetFiberWorkerCount() const noexcept;
-  usize GetIOWorkerCount() const noexcept;
+  [[nodiscard]] usize GetFiberWorkerCount() const noexcept;
+  [[nodiscard]] usize GetIOWorkerCount() const noexcept;
 
  private:
   std::counting_semaphore<> io_worker_wakeup_{0};
 
-  const SchedulerConfig* config_{nullptr};
+  SchedulerConfig config_{};
+  bool is_configured_{false};
 
   bool is_initialized_{false};
   usize fiber_worker_count_{0};
@@ -125,8 +125,8 @@ class CounterGuard {
   CounterGuard(const CounterGuard&) = delete;
   CounterGuard& operator=(const CounterGuard&) = delete;
 
-  void Wait();
-  Counter* GetCounter();
+  void Wait() const;
+  Counter* GetCounter() const;
 
  private:
   Counter* counter_{nullptr};

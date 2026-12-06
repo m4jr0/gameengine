@@ -5,15 +5,13 @@
 #ifndef COMET_ENGINE_ENGINE_H_
 #define COMET_ENGINE_ENGINE_H_
 
-#include "comet/runtime/memory/allocator/platform_allocator.h"
-#include "comet/core/job/scheduler_config.h"
 #include "comet/core/essentials.h"
 #include "comet/core/job/job.h"
-#include "comet/core/memory/memory.h"
 #include "comet/engine/engine_client.h"
 #include "comet/platform/input/glfw_input_backend.h"
 #include "comet/runtime/event/event.h"
 #include "comet/runtime/event/event_manager.h"
+#include "comet/runtime/memory/allocator/platform_allocator.h"
 #include "comet/runtime/memory/memory_tag.h"
 
 namespace comet {
@@ -34,8 +32,8 @@ class Engine {
   void Shutdown();
   void Quit();
 
-  bool IsRunning() const noexcept;
-  bool IsInitialized() const noexcept;
+  [[nodiscard]] bool IsRunning() const noexcept;
+  [[nodiscard]] bool IsInitialized() const noexcept;
 
  private:
   // Not accessible to prevent some spaghetti code.
@@ -78,15 +76,17 @@ class Engine {
   event::EventListenerId window_close_listener_id_{
       event::kInvalidEventListenerId};
 
-  job::SchedulerConfig scheduler_config_{};
+  bool is_main_thread_worker_disabled_{false};
 
   input::GlfwInputBackend glfw_input_backend_{};
 
-  memory::PlatformAllocator core_default_allocator_{memory::kEngineMemoryTagCore};
+  memory::PlatformAllocator core_default_allocator_{
+      memory::kEngineMemoryTagCore};
 
   memory::PlatformAllocator scheduler_job_queue_allocator_{
       memory::kEngineMemoryTagFiber};
-  memory::PlatformAllocator scheduler_worker_allocator_{memory::kEngineMemoryTagFiber};
+  memory::PlatformAllocator scheduler_worker_allocator_{
+      memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_fiber_queue_allocator_{
       memory::kEngineMemoryTagFiber};
   memory::PlatformAllocator scheduler_counter_queue_allocator_{

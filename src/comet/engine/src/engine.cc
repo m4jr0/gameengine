@@ -408,7 +408,7 @@ void Engine::Load() {
 }
 
 void Engine::PostLoad() {
-  if (scheduler_config_.is_main_thread_worker_disabled) {
+  if (is_main_thread_worker_disabled_) {
     job::CounterGuard guard{};
 
     job::Scheduler::Get().KickOnMainThread(job::GenerateMainThreadJobDescr(
@@ -553,7 +553,9 @@ void Engine::InitializeScheduler() {
       memory::kEngineMemoryTagFiber};
   scheduler_counter_allocator_.Initialize();
 
-  scheduler_config_ = {
+  is_main_thread_worker_disabled_ = engine::IsMainThreadWorkerDisabled();
+
+  const job::SchedulerConfig scheduler_config{
       .worker_lifecycle = {
           .attach =
               [] {
@@ -602,18 +604,17 @@ void Engine::InitializeScheduler() {
       .forced_io_worker_count = COMET_CONF_U8(conf::kCoreForcedIOWorkerCount),
       .default_io_worker_count = 2,
       .promotion_interval = 1000,
-      .is_main_thread_worker_disabled = engine::IsMainThreadWorkerDisabled(),
+      .is_main_thread_worker_disabled = is_main_thread_worker_disabled_,
   };
 
   auto& scheduler{job::Scheduler::Get()};
-  scheduler.AttachConfig(scheduler_config_);
+  scheduler.Configure(scheduler_config);
   scheduler.Initialize();
 }
 
 void Engine::ShutdownScheduler() {
   auto& scheduler{job::Scheduler::Get()};
   scheduler.Shutdown();
-  scheduler.DetachConfig();
 
   scheduler_counter_allocator_.Destroy();
   scheduler_fiber_stack_allocator_.Destroy();
