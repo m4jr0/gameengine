@@ -97,7 +97,7 @@ def report_command_failure(error: subprocess.CalledProcessError) -> int:
     return code if code >= 0 else 128 - code
 
 
-def main() -> int:
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_preset_argument(parser)
     add_parallel_argument(parser)
@@ -107,13 +107,10 @@ def main() -> int:
     try:
         build(args.preset, target=args.target, parallel=args.parallel)
     except subprocess.CalledProcessError as error:
-        return report_command_failure(error)
+        sys.exit(report_command_failure(error))
     except (OSError, RuntimeError) as error:
-        print(f"Comet: {error}", file=sys.stderr)
-        return 1
-
-    return 0
+        sys.exit(f"Comet: {error}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

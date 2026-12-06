@@ -522,7 +522,7 @@ def write_config_from_args(directory: Path, args: argparse.Namespace) -> None:
     write_config(directory.expanduser(), overrides)
 
 
-def main() -> int:
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_quality_arguments(parser)
 
@@ -539,11 +539,8 @@ def main() -> int:
     try:
         write_config_from_args(args.output_dir, args)
     except (OSError, RuntimeError) as error:
-        print(f"Comet: {error}", file=sys.stderr)
-        return 1
-
-    return 0
+        sys.exit(f"Comet: {error}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

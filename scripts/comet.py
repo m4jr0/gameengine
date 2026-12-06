@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from comet_assets import export_assets
+from comet_assets import add_asset_arguments, export_assets
 from comet_build import (
     add_parallel_argument,
     add_preset_argument,
@@ -51,17 +51,12 @@ def _parse_args() -> argparse.Namespace:
             )
 
         if name in ("assets", "prepare"):
-            command.add_argument(
-                "--asset-root",
-                type=Path,
-                metavar="PATH",
-                help="source asset directory (default: repository assets/)",
-            )
+            add_asset_arguments(command, allow_no_build=name == "assets")
 
     return parser.parse_args()
 
 
-def main() -> int:
+def main() -> None:
     args = _parse_args()
 
     try:
@@ -77,17 +72,14 @@ def main() -> int:
                 args.preset,
                 args.asset_root,
                 parallel=args.parallel,
-                build_compiler=args.command == "assets",
+                build_compiler=args.command == "assets" and args.build_compiler,
             )
 
     except subprocess.CalledProcessError as error:
-        return report_command_failure(error)
+        sys.exit(report_command_failure(error))
     except (OSError, RuntimeError) as error:
-        print(f"Comet: {error}", file=sys.stderr)
-        return 1
-
-    return 0
+        sys.exit(f"Comet: {error}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

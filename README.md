@@ -66,11 +66,12 @@ The local CMake presets can bootstrap vcpkg, but `prepare` doesn't install syste
 
 You can still run the steps separately through `comet.py`: `build` compiles the code, `config` sets up the sandbox config, and `assets` builds and runs the asset compiler. They all use the same preset and build directory as the IDE.
 
-The build and config scripts also run directly:
+The build, config, and asset scripts also run directly:
 
 ```sh
 python3 scripts/comet_build.py --preset linux-release --parallel 3
 python3 scripts/comet_config.py --output-dir build/linux-release --quality low
+python3 scripts/comet_assets.py --preset linux-release
 ```
 
 The standalone config script writes to your current directory unless you pass `--output-dir`. It doesn't need CMake, a build, or the other scripts.
@@ -137,7 +138,7 @@ To refresh just the binary resources, use:
 python3 scripts/comet.py assets --preset linux-debug
 ```
 
-By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds and runs `comet_assetc`, writing `resources/` and `asset_metadata/` inside the preset's build directory. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit. For a clean export after deleting or renaming assets, remove those two generated directories first.
+By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds just `comet_assetc` by default, then runs it to write `resources/` and `asset_metadata/` inside the preset's build directory. Pass `--no-build` to the standalone script or `comet.py assets` to reuse an already-built compiler for that preset. `prepare` already builds the compiler with the rest of the project, so it doesn't build it again during export. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit. For a clean export after deleting or renaming assets, remove those two generated directories first.
 
 Select `comet_sandbox` in your IDE and set its working directory to the preset's build directory (for example, `build/linux-debug`). That's where the sandbox looks for `comet_config.cfg` and `resources/`. Use the same working directory if you launch it from a terminal.
 
