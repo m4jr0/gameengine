@@ -7,7 +7,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/frame/frame_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,23 +28,6 @@ FrameManager& FrameManager::Get() {
   static FrameManager singleton{};
   return singleton;
 }
-
-FrameManager::FrameManager()
-    : fiber_frame_allocator_capacity_{
-          COMET_CONF_U32(conf::kCoreFiberFrameAllocatorBaseCapacity)},
-      io_frame_allocator_capacity_{
-          COMET_CONF_U32(conf::kCoreIOFrameAllocatorBaseCapacity)},
-      fiber_frame_allocator_{fiber_frame_allocator_capacity_,
-                             memory::kEngineMemoryTagFrame,
-                             memory::kEngineMemoryTagFrameExtended},
-      io_frame_allocator_{io_frame_allocator_capacity_,
-                          memory::kEngineMemoryTagFrame},
-      fiber_double_frame_allocator_{
-          fiber_frame_allocator_capacity_, memory::kEngineMemoryTagDoubleFrame,
-          memory::kEngineMemoryTagDoubleFrameExtended1,
-          memory::kEngineMemoryTagDoubleFrameExtended2},
-      io_double_frame_allocator_{io_frame_allocator_capacity_,
-                                 memory::kEngineMemoryTagDoubleFrame} {}
 
 void FrameManager::Update() {
   auto& continuation_manager{ContinuationManager::Get()};
@@ -119,6 +101,15 @@ memory::Allocator* FrameManager::GetDoubleFrameAllocator() {
 }
 
 void FrameManager::OnInitialize() {
+  const auto fiber_capacity{
+      COMET_CONF_U32(conf::kCoreFiberFrameAllocatorBaseCapacity)};
+  const auto io_capacity{COMET_CONF_U32(conf::kCoreIOFrameAllocatorBaseCapacity)};
+
+  fiber_frame_allocator_.SetCapacity(fiber_capacity);
+  fiber_double_frame_allocator_.SetCapacity(fiber_capacity);
+  io_frame_allocator_.SetCapacity(io_capacity);
+  io_double_frame_allocator_.SetCapacity(io_capacity);
+
   fiber_frame_allocator_.Initialize();
   fiber_double_frame_allocator_.Initialize();
   io_frame_allocator_.Initialize();

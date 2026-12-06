@@ -10,6 +10,7 @@
 #include "comet/runtime/frame/frame_allocator.h"
 #include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/manager.h"
+#include "comet/runtime/memory/memory_tag.h"
 
 namespace comet {
 namespace frame {
@@ -22,7 +23,7 @@ class FrameManager : public Manager {
  public:
   static FrameManager& Get();
 
-  FrameManager();
+  FrameManager() = default;
   FrameManager(const FrameManager&) = delete;
   FrameManager(FrameManager&&) = delete;
   FrameManager& operator=(const FrameManager&) = delete;
@@ -66,14 +67,17 @@ class FrameManager : public Manager {
   InFlightFramePackets in_flight_frames_{nullptr, nullptr};
   FramePacket* frame_packets_{nullptr};
 
-  // Allocators.
-  usize fiber_frame_allocator_capacity_{0};
-  usize io_frame_allocator_capacity_{0};
-
-  FiberFrameAllocator fiber_frame_allocator_;
-  IOFrameAllocator io_frame_allocator_;
-  FiberDoubleFrameAllocator fiber_double_frame_allocator_;
-  IODoubleFrameAllocator io_double_frame_allocator_;
+  // Keep allocator addresses stable for worker hooks that attach before
+  // initialization.
+  FiberFrameAllocator fiber_frame_allocator_{
+      0, memory::kEngineMemoryTagFrame, memory::kEngineMemoryTagFrameExtended};
+  IOFrameAllocator io_frame_allocator_{0, memory::kEngineMemoryTagFrame};
+  FiberDoubleFrameAllocator fiber_double_frame_allocator_{
+      0, memory::kEngineMemoryTagDoubleFrame,
+      memory::kEngineMemoryTagDoubleFrameExtended1,
+      memory::kEngineMemoryTagDoubleFrameExtended2};
+  IODoubleFrameAllocator io_double_frame_allocator_{
+      0, memory::kEngineMemoryTagDoubleFrame};
 
   fiber::FiberMutex frame_mutex_{};
   fiber::FiberCV frame_cv_{};

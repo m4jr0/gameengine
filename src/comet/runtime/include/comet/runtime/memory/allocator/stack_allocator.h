@@ -61,6 +61,9 @@ class FiberStackAllocator : public StatefulAllocator {
   FiberStackAllocator& operator=(const FiberStackAllocator&) = delete;
   FiberStackAllocator& operator=(FiberStackAllocator&&) = delete;
 
+  // Set the capacity before initialization or after destruction.
+  void SetCapacity(usize capacity);
+
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
@@ -122,6 +125,9 @@ class IOStackAllocator : public StatefulAllocator {
   IOStackAllocator(IOStackAllocator&&) = delete;
   IOStackAllocator& operator=(const IOStackAllocator&) = delete;
   IOStackAllocator& operator=(IOStackAllocator&&) = delete;
+
+  // Set the capacity before initialization or after destruction.
+  void SetCapacity(usize capacity);
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
@@ -214,6 +220,13 @@ class DoubleStackAllocator : public StatefulAllocator {
   DoubleStackAllocator& operator=(DoubleStackAllocator&&) = delete;
   ~DoubleStackAllocator() override = default;
 
+  void SetCapacity(usize capacity) {
+    COMET_ASSERT(!IsInitialized(), "DoubleStackAllocator::SetCapacity",
+                 "allocator is already initialized");
+    stacks_[0].SetCapacity(capacity);
+    stacks_[1].SetCapacity(capacity);
+  }
+
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {
     return stacks_[current_stack_].AllocateAligned(size, align);
   }
@@ -258,6 +271,13 @@ class FiberDoubleStackAllocator : public StatefulAllocator {
       delete;
   FiberDoubleStackAllocator& operator=(FiberDoubleStackAllocator&&) = delete;
   ~FiberDoubleStackAllocator() override = default;
+
+  void SetCapacity(usize capacity) {
+    COMET_ASSERT(!IsInitialized(), "FiberDoubleStackAllocator::SetCapacity",
+                 "allocator is already initialized");
+    stacks_[0].SetCapacity(capacity);
+    stacks_[1].SetCapacity(capacity);
+  }
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {
     return stacks_[current_stack_].AllocateAligned(size, align);
