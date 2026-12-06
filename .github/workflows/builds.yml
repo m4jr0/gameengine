@@ -9,6 +9,7 @@ on:
     branches:
       - master
       - ci/pre-merge
+      - 'ci/pre-merge-*'
   workflow_dispatch:
 
 permissions:

@@ -108,10 +108,10 @@ Pushes to `dev` don't start CI. When you're ready to merge, use **Actions → Co
 gh workflow run builds.yml --ref dev
 ```
 
-GitHub only enables manual dispatch once this workflow is on the default branch. Before that first merge, push the `dev` commit you want to test to the pre-merge branch:
+GitHub only enables manual dispatch once this workflow is on the default branch. Before that first merge, push to a pre-merge branch named for the commit you want to test:
 
 ```sh
-git push origin dev:refs/heads/ci/pre-merge
+git push origin "dev:refs/heads/ci/pre-merge-$(git rev-parse --short dev)"
 ```
 
 Wait for all six jobs on that commit before merging. CI caps the build at three parallel jobs to leave room for memory-heavy C++ compilation. For local builds, `--parallel` is optional.
