@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core.h"
+#include "comet/core/string/tmp_tchar_buffer.h"
 #include "comet/data.h"
 #include "exporter/shader/data/shader_export_keys.h"
 #include "exporter/shader/utils/shader_export_utils.h"
@@ -155,9 +156,11 @@ void ShaderExporter::DumpShaderModules(const nlohmann::json& shader_file,
     const auto& raw_module_path_str{
         raw_module_path.get_ref<const nlohmann::json::string_t&>()};
 
+    const TmpTCharBuffer module_path{raw_module_path_str.c_str(),
+                                    raw_module_path_str.size()};
     const auto module_resource_id{
         resource::GenerateResourceIdFromPath<resource::ShaderModuleResource>(
-            GetTmpTChar(raw_module_path_str.c_str()))};
+            module_path.GetView())};
 
     shader.descr.shader_module_resource_ids.PushLast(module_resource_id);
   }

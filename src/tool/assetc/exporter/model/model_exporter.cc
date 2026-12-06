@@ -16,6 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core.h"
+#include "comet/core/string/tmp_tchar_buffer.h"
 #include "comet/data.h"
 #include "asset_utils.h"
 #include "exporter/model/utils/model_exporter_utils.h"
@@ -122,7 +123,9 @@ void ModelExporter::LoadMaterialTextures(CTStringView resource_path,
     return;
   }
 
-  auto path{resource_path / GetTmpTChar(raw_texture_path.C_Str())};
+  const TmpTCharBuffer texture_path{raw_texture_path.C_Str(),
+                                   raw_texture_path.length};
+  auto path{resource_path / texture_path.GetView()};
   Clean(path);
 
   COMET_LOG_DEBUG(LoggerType::External, "ModelExporter::LoadMaterialTextures",

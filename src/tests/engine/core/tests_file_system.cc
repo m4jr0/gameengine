@@ -23,6 +23,7 @@
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/string/c_string.h"
 #include "comet/core/container/array.h"
+#include "comet/core/string/tmp_tchar_buffer.h"
 #include "comet/core/string/tstring.h"
 
 #ifndef COMET_NORMALIZE_PATHS
@@ -504,7 +505,7 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     REQUIRE(comet::Remove(comet::comettests::tmp_dir, true));
   }
 }
-TEST_CASE("Filesystem releases oversized scratch buffers",
+TEST_CASE("Paths release scoped scratch buffers",
           "[comet::filesystem]") {
   using namespace comet;
 
@@ -531,32 +532,50 @@ TEST_CASE("Filesystem releases oversized scratch buffers",
   };
 
   ScratchTracker scratch{};
-  REQUIRE(GetNormalizedPath(COMET_TCHAR("path")) == COMET_TCHAR("path"));
-  REQUIRE(scratch.allocations == 0);
+  SECTION("Filesystem paths") {
+    REQUIRE(GetNormalizedPath(COMET_TCHAR("path")) == COMET_TCHAR("path"));
+    REQUIRE(scratch.allocations == 0);
 
-  const TString path{kMaxPathLength, COMET_TCHAR('a')};
-  REQUIRE(GetNormalizedPath(path) == path);
-  REQUIRE(scratch.allocations == 1);
-  REQUIRE(scratch.deallocations == 1);
-}
+    const TString path{kMaxPathLength, COMET_TCHAR('a')};
+    REQUIRE(GetNormalizedPath(path) == path);
+    REQUIRE(scratch.allocations == 1);
+    REQUIRE(scratch.deallocations == 1);
+  }
 
-TEST_CASE("Oversized temporary path conversion survives a later conversion",
-          "[comet::filesystem]") {
-  using namespace comet;
+  SECTION("Native paths are borrowed") {
+    const auto* path{COMET_TCHAR("native/path")};
+    const TmpTCharBuffer buffer{path, GetLength(path)};
+    REQUIRE(buffer.GetView().GetCTStr() == path);
+    REQUIRE(scratch.allocations == 0);
+  }
 
+  SECTION("Converted paths use inline storage or scoped scratch") {
 #ifdef COMET_WIDE_TCHAR
-  using SourceChar = schar;
+    using SourceChar = schar;
 #else
-  using SourceChar = wchar;
+    using SourceChar = wchar;
 #endif
-  const auto count{static_cast<usize>(kMaxPathLength) + 1};
-  const std::basic_string<SourceChar> first(count, static_cast<SourceChar>('a'));
-  const std::basic_string<SourceChar> second(count, static_cast<SourceChar>('b'));
-  const auto* first_path{GetTmpTChar(first.c_str(), count)};
-  const auto* second_path{GetTmpTChar(second.c_str(), count)};
+    const auto count{TmpTCharBuffer::kInlineCapacity};
+    const std::basic_string<SourceChar> small(count - 1,
+                                             static_cast<SourceChar>('a'));
+    const std::basic_string<SourceChar> large(count,
+                                             static_cast<SourceChar>('b'));
+    const TmpTCharBuffer inline_buffer{small.c_str(), small.size()};
+    REQUIRE(inline_buffer.GetView().GetLength() == count - 1);
+    REQUIRE(GetLength(inline_buffer.GetView().GetCTStr()) == count - 1);
+    REQUIRE(scratch.allocations == 0);
 
-  REQUIRE(GetLength(first_path) == count);
-  REQUIRE(GetLength(second_path) == count);
-  REQUIRE(first_path[count - 1] == COMET_TCHAR('a'));
-  REQUIRE(second_path[count - 1] == COMET_TCHAR('b'));
+    {
+      const TmpTCharBuffer scratch_buffer{large.c_str(), large.size()};
+      const auto path{scratch_buffer.GetView()};
+      REQUIRE(path.GetLength() == count);
+      REQUIRE(GetLength(path.GetCTStr()) == count);
+      REQUIRE(path[count - 1] == COMET_TCHAR('b'));
+      REQUIRE(inline_buffer.GetView()[count - 2] == COMET_TCHAR('a'));
+      REQUIRE(scratch.allocations == 1);
+      REQUIRE(scratch.deallocations == 0);
+    }
+
+    REQUIRE(scratch.deallocations == 1);
+  }
 }

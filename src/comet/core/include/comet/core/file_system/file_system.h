@@ -300,13 +300,6 @@ void Clean(tchar* str, usize len);
 void Clean(tchar* str);
 void Clean(TString& str);
 
-// If no conversion is needed, returns str. Otherwise the result is borrowed
-// from a thread-local ring; copy it before retaining it across other calls.
-const tchar* GetTmpTChar(const schar* str, usize len);
-const tchar* GetTmpTChar(const schar* str);
-const tchar* GetTmpTChar(const wchar* str, usize len);
-const tchar* GetTmpTChar(const wchar* str);
-
 usize GetSize(CTStringView path);
 }  // namespace comet
 

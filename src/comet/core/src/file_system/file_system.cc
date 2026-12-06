@@ -10,8 +10,6 @@
 #include "comet/core/file_system/file_system.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <memory>
-
 #include "comet/core/file_system/file_system_label.h"
 #include "comet/core/file_system/slash_helper.h"
 #include "comet/core/hash/hash.h"
@@ -65,21 +63,6 @@ class TmpPathBuffer {
   memory::Allocator* allocator_{nullptr};
   tchar* data_{nullptr};
 };
-
-tchar* GetBorrowedTmpPath(usize len) {
-  if (len < kMaxPathLength) {
-    return GetSmallTmpPath();
-  }
-
-  // Borrowed conversions can outlive a scratch allocation or arena reset.
-  thread_local std::unique_ptr<tchar[]> buffers[kTmpPathRingCount]{};
-  thread_local usize index{0};
-
-  auto& buffer{buffers[index]};
-  buffer = std::make_unique_for_overwrite<tchar[]>(len + 1);
-  index = (index + 1) % kTmpPathRingCount;
-  return buffer.get();
-}
 
 const tchar* GetNextElementForRelativePath(const tchar*& cursor,
                                            const tchar* path_end) {
@@ -1409,36 +1392,6 @@ void Clean(tchar* str, usize len) {
 
 void Clean(tchar* str) { return Clean(str, GetLength(str)); }
 void Clean(TString& str) { return Clean(str.GetTStr(), str.GetLength()); }
-
-const tchar* GetTmpTChar(const schar* str, [[maybe_unused]] usize len) {
-#ifdef COMET_WIDE_TCHAR
-  auto* tmp{GetBorrowedTmpPath(len)};
-  Copy(tmp, str, len);
-  tmp[len] = COMET_TCHAR('\0');
-  return tmp;
-#else
-  return str;
-#endif  // COMET_WIDE_TCHAR
-}
-
-const tchar* GetTmpTChar(const schar* str) {
-  return GetTmpTChar(str, GetLength(str));
-}
-
-const tchar* GetTmpTChar(const wchar* str, [[maybe_unused]] usize len) {
-#ifdef COMET_WIDE_TCHAR
-  return str;
-#else
-  auto* tmp{GetBorrowedTmpPath(len)};
-  Copy(tmp, str, len);
-  tmp[len] = COMET_TCHAR('\0');
-  return tmp;
-#endif  // COMET_WIDE_TCHAR
-}
-
-const tchar* GetTmpTChar(const wchar* str) {
-  return GetTmpTChar(str, GetLength(str));
-}
 
 usize GetSize(CTStringView path) {
 #ifdef COMET_MSVC
