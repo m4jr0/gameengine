@@ -7,6 +7,9 @@
 #include "catch2/catch_test_macros.hpp"
 
 #include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/data/animation/animation_id.h"
 #include "comet/runtime/resource/resource_allocator.h"
 #include "comet/runtime/resource/resource_file_loader.h"
 #include "comet/runtime/resource/resource_handler_utils.h"
@@ -64,4 +67,49 @@ TEST_CASE("Resource I/O leaves fiber-only allocation on the caller",
   std::filesystem::resize_file(fixture.path,
                                std::filesystem::file_size(fixture.path) - 1);
   REQUIRE_FALSE(LoadResourceFile(TString{path.GetCTStr(), path.GetLength()}, loaded));
+}
+
+TEST_CASE("Qualified animation IDs preserve the inline and scratch boundary",
+          "[comet::resource]") {
+  using namespace comet;
+  using namespace comet::animation;
+
+  class ScratchTracker final : public memory::Allocator {
+   public:
+    ScratchTracker() { memory::AttachScratchAllocator(this); }
+    ~ScratchTracker() override { memory::DetachScratchAllocator(); }
+
+    void* AllocateAligned(usize size, memory::Alignment alignment) override {
+      ++allocations;
+      return allocator_.AllocateAligned(size, alignment);
+    }
+
+    void Deallocate(void* ptr) override {
+      ++deallocations;
+      allocator_.Deallocate(ptr);
+    }
+
+    usize allocations{0};
+    usize deallocations{0};
+
+   private:
+    memory::SystemAllocator allocator_{};
+  };
+
+  constexpr auto* clip{"idle"};
+  const auto check_id = [](usize path_length) {
+    const TString path{path_length, COMET_TCHAR('a')};
+    TString expected{path};
+    expected.Append(COMET_TCHAR("|idle"));
+    REQUIRE(GenerateQualifiedAnimationClipId(path, clip) ==
+            GenerateAnimationClipId(CTStringView{expected}));
+  };
+
+  ScratchTracker scratch{};
+  check_id(506);  // 506 path chars + separator + 4 clip chars + terminator.
+  REQUIRE(scratch.allocations == 0);
+
+  check_id(507);
+  REQUIRE(scratch.allocations == 1);
+  REQUIRE(scratch.deallocations == 1);
 }
