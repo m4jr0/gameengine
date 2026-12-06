@@ -58,7 +58,9 @@ cd build/windows-release
 .\comet_sandbox.exe
 ```
 
-On a laptop with integrated graphics, add `--quality low` to the `prepare` command for a lighter starting point. Without `--quality`, `prepare` leaves an existing config alone. With no `--preset`, it uses your platform's Debug preset. Use `--parallel 3` if you want to limit the number of build jobs.
+If your Release build needs OpenGL, add `--set rendering_driver=opengl` to the `prepare` command.
+
+On a laptop with integrated graphics, add `--quality low` to the `prepare` command for a lighter starting point. Without `--quality` or `--set`, `prepare` leaves an existing config alone. With no `--preset`, it uses your platform's Debug preset. Use `--parallel 3` if you want to limit the number of build jobs.
 
 The local CMake presets can bootstrap vcpkg, but `prepare` doesn't install system tools or download source assets. It reads `assets/` by default; pass `--asset-root PATH` if your source assets are elsewhere.
 
@@ -102,7 +104,7 @@ If you used `prepare`, these steps are already done. If you built directly with 
 python3 scripts/comet.py config --preset linux-debug
 ```
 
-The defaults and the ASCII header live in the Python script. It generates `comet_config.cfg` inside the selected build directory without a separate template file. CMake doesn't touch it, and both `config` and `prepare` leave an existing file alone unless you pass `--quality`.
+The script generates `comet_config.cfg` from a typed blueprint and keeps the original ASCII header and sections. A fresh config without a quality preset uses the C++ defaults (Vulkan, no AA, 2048px shadow maps). CMake doesn't touch the generated file, and neither does a later `config` or `prepare` unless you ask for a change.
 
 ```sh
 python3 scripts/comet.py config --preset linux-release --quality low
@@ -110,11 +112,15 @@ python3 scripts/comet.py config --preset linux-release --quality low
 
 | Quality | Graphics settings |
 | --- | --- |
-| `default` / `high` | Same built-in settings: 800×600, MSAA with per-sample shading, four shadow cascades. |
-| `medium` | Keeps MSAA, disables per-sample shading, and uses two shadow cascades. |
-| `low` | 400×300, no AA or anisotropic filtering, and one smaller, unfiltered shadow cascade. |
+| `high` | MSAA with per-sample shading and four 2048px shadow cascades. |
+| `medium` | No AA or per-sample shading, and two 512px shadow cascades. |
+| `low` | 400×300, no AA or anisotropic filtering, and one 128px shadow cascade without extra PCF taps. |
 
-Changing quality only updates the settings controlled by these presets; it leaves your renderer choice, worker counts, and other local settings alone. No rebuild or asset export is needed. You can also pass `--quality` to `prepare` when setting up a build.
+Changing quality only updates preset-controlled settings. Use `--set KEY=VALUE` for individual overrides (repeat it as needed); explicit values win over the preset. Both options work with `prepare` too. Use `config --output-dir PATH` to generate a standalone config instead of writing to the preset's build folder. No rebuild or asset export is needed to change the config.
+
+```sh
+python3 scripts/comet.py config --preset linux-release --quality low --set rendering_driver=opengl --set rendering_window_width=640
+```
 
 To refresh just the binary resources, use:
 

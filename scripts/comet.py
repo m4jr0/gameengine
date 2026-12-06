@@ -4,6 +4,8 @@
 
 """Command-line entry point for Comet development."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -12,18 +14,25 @@ import subprocess
 import sys
 
 from comet_assets import export_assets
-from comet_build import ROOT, build
-from comet_config import QUALITY_OVERRIDES, write_config
+from comet_build import ROOT, build, build_dir
+from comet_config import Quality, Setting, Value, parse_override, resolve_overrides, write_config
 
 
-def positive_int(value):
+def positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
     return number
 
 
-def main():
+def config_override(argument: str) -> tuple[Setting, Value]:
+    try:
+        return parse_override(argument)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     platform = "windows" if os.name == "nt" else "linux"
@@ -44,8 +53,15 @@ def main():
             command.add_argument("--parallel", type=positive_int, metavar="JOBS",
                                  help="limit the number of build jobs")
         if name in ("config", "prepare"):
-            command.add_argument("--quality", type=str.lower, choices=QUALITY_OVERRIDES,
-                                 help="apply graphics quality (otherwise keep existing config)")
+            command.add_argument("--quality", type=str.lower,
+                                 choices=[quality.name.lower() for quality in Quality],
+                                 help="apply a graphics preset")
+            command.add_argument("--set", dest="overrides", action="append",
+                                 type=config_override, default=[], metavar="KEY=VALUE",
+                                 help="override one setting (repeatable)")
+        if name == "config":
+            command.add_argument("--output-dir", type=Path, metavar="PATH",
+                                 help="write config here instead of the preset build folder")
         if name in ("assets", "prepare"):
             command.add_argument("--asset-root", type=Path, metavar="PATH",
                                  help="source asset directory (default: repository assets/)")
@@ -55,7 +71,9 @@ def main():
         if args.command in ("build", "prepare"):
             build(args.preset, parallel=args.parallel)
         if args.command in ("config", "prepare"):
-            write_config(args.preset, args.quality)
+            quality = Quality[args.quality.upper()] if args.quality else None
+            directory = getattr(args, "output_dir", None) or build_dir(args.preset)
+            write_config(directory.expanduser(), resolve_overrides(quality, dict(args.overrides)))
         if args.command in ("assets", "prepare"):
             export_assets(args.preset, args.asset_root, parallel=args.parallel,
                           build_compiler=args.command == "assets")

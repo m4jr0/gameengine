@@ -1,20 +1,23 @@
 # Copyright 2026 m4jr0. All Rights Reserved.
 # Use of this source code is governed by the MIT license.
 
-"""Create and update the sandbox configuration for a build preset."""
+"""Generate and update the sandbox configuration from its typed blueprint."""
 
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum, auto
+import math
 from pathlib import Path
 import re
 import shutil
+import struct
 from tempfile import NamedTemporaryFile
-
-from comet_build import build_dir
+from typing import Optional, Union
 
 
 CONFIG_NAME = "comet_config.cfg"
-
-# The complete starter file. Keep its header and section comments in the output.
-DEFAULT_CONFIG = r"""################################################################################
+HEADER = r"""################################################################################
 #    ___ ___  __  __ ___ _____                                                 #
 #   / __/ _ \|  \/  | __|_   _|                                                #
 #  | (_| (_) | |\/| | _|  | |                                                  #
@@ -23,179 +26,368 @@ DEFAULT_CONFIG = r"""###########################################################
 #  | (_| (_) | .` | _| | | (_ | |_| |   / / _ \| |  | | (_) | .` |             #
 #   \___\___/|_|\_|_| |___\___|\___/|_|_\/_/ \_\_| |___\___/|_|\_|             #
 #                                                                              #
-################################################################################
+################################################################################"""
 
-# APPLICATION ##################################################################
-application_name = Comet
-application_major_version = 0
-application_minor_version = 1
-application_patch_version = 0
+Value = Union[bool, int, float, str]
 
-# CORE #########################################################################
-core_ms_per_update = 16.66
-core_forced_fiber_worker_count = 0
-core_forced_io_worker_count = 0
-core_large_fiber_count = 128
-core_gigantic_fiber_count = 32
-core_external_library_fiber_count = 32
-core_job_counter_count = 256
-core_job_queue_count = 2048
-core_is_main_thread_worker_disabled = 0
-core_tagged_heap_capacity = 4294967296 # 4 GiB.
-core_fiber_frame_allocator_base_capacity = 4194304 # 4 MiB.
-core_io_frame_allocator_base_capacity = 4194304 # 4 MiB.
-core_tstring_allocator_capacity = 134217728 # 128 MiB.
 
-# EVENT ########################################################################
-event_max_queue_size = 200
+class ValueType(Enum):
+    BOOL = auto()
+    U8 = auto()
+    U16 = auto()
+    U32 = auto()
+    U64 = auto()
+    S8 = auto()
+    F32 = auto()
+    F64 = auto()
+    STR = auto()
 
-# RENDERING ####################################################################
-# Common
-rendering_driver = opengl
-rendering_window_width = 800
-rendering_window_height = 600
-rendering_clear_color_r = 0.5
-rendering_clear_color_g = 0.5
-rendering_clear_color_b = 0.5
-rendering_clear_color_a = 1.0
-rendering_is_vsync = 1
-rendering_is_triple_buffering = 1
-rendering_fps_cap = 0
-rendering_anti_aliasing = msaa
-rendering_is_sampler_anisotropy = 1
-rendering_is_sample_rate_shading = 1
 
-# Shadows
-rendering_shadow_resolution = 256
-rendering_shadow_distance = 30.0
-rendering_shadow_cascade_count = 4
-rendering_shadow_cascade_lambda = 0.5
-rendering_shadow_bias_constant = 0.00001
-rendering_shadow_bias_slope = 0.00010
-rendering_shadow_caster_extrusion_factor = 4.0
-rendering_shadow_receiver_pad_xy = 2.0
-rendering_shadow_receiver_pad_z = 5.0
-rendering_shadow_cascade_blend_ratio = 0.10
-rendering_shadow_pcf_radius = 1.0
-rendering_shadow_pcf_samples = 4
-rendering_shadow_debug_cascades = 0
-rendering_shadow_debug_single_cascade = -1
-rendering_shadow_disable_blending = 0
+@dataclass(frozen=True, eq=False)
+class Property:
+    # Identity matters: two settings with the same type and default are not aliases.
+    kind: ValueType
+    default: Value
+    comment: str = ""
 
-# OpenGL
-rendering_opengl_major_version = 4
-rendering_opengl_minor_version = 6
 
-# Vulkan
-rendering_vulkan_variant_version = 0
-rendering_vulkan_major_version = 1
-rendering_vulkan_minor_version = 3
-rendering_vulkan_patch_version = 0
-rendering_vulkan_max_frames_in_flight = 2
+class Setting(Enum):
+    # Match config_keys.h and config_defaults.cc. Enum names become CFG keys.
+    APPLICATION_NAME = Property(ValueType.STR, "Application")
+    APPLICATION_MAJOR_VERSION = Property(ValueType.U16, 0)
+    APPLICATION_MINOR_VERSION = Property(ValueType.U16, 1)
+    APPLICATION_PATCH_VERSION = Property(ValueType.U16, 0)
+    CORE_MS_PER_UPDATE = Property(ValueType.F64, 16.66)
+    CORE_FORCED_FIBER_WORKER_COUNT = Property(ValueType.U8, 0)
+    CORE_FORCED_IO_WORKER_COUNT = Property(ValueType.U8, 0)
+    CORE_LARGE_FIBER_COUNT = Property(ValueType.U16, 128)
+    CORE_GIGANTIC_FIBER_COUNT = Property(ValueType.U16, 32)
+    CORE_EXTERNAL_LIBRARY_FIBER_COUNT = Property(ValueType.U16, 32)
+    CORE_JOB_COUNTER_COUNT = Property(ValueType.U16, 2048)
+    CORE_JOB_QUEUE_COUNT = Property(ValueType.U16, 256)
+    CORE_IS_MAIN_THREAD_WORKER_DISABLED = Property(ValueType.BOOL, False)
+    CORE_TAGGED_HEAP_CAPACITY = Property(ValueType.U64, 4_294_967_296, "4 GiB.")
+    CORE_FIBER_FRAME_ALLOCATOR_BASE_CAPACITY = Property(ValueType.U32, 4_194_304, "4 MiB.")
+    CORE_IO_FRAME_ALLOCATOR_BASE_CAPACITY = Property(ValueType.U32, 4_194_304, "4 MiB.")
+    CORE_TSTRING_ALLOCATOR_CAPACITY = Property(ValueType.U32, 134_217_728, "128 MiB.")
+    EVENT_MAX_QUEUE_SIZE = Property(ValueType.U16, 200)
+    RENDERING_DRIVER = Property(ValueType.STR, "vulkan")
+    RENDERING_WINDOW_WIDTH = Property(ValueType.U16, 800)
+    RENDERING_WINDOW_HEIGHT = Property(ValueType.U16, 600)
+    RENDERING_CLEAR_COLOR_R = Property(ValueType.F32, 0.5)
+    RENDERING_CLEAR_COLOR_G = Property(ValueType.F32, 0.5)
+    RENDERING_CLEAR_COLOR_B = Property(ValueType.F32, 0.5)
+    RENDERING_CLEAR_COLOR_A = Property(ValueType.F32, 1.0)
+    RENDERING_IS_VSYNC = Property(ValueType.BOOL, True)
+    RENDERING_IS_TRIPLE_BUFFERING = Property(ValueType.BOOL, True)
+    RENDERING_FPS_CAP = Property(ValueType.U16, 0)
+    RENDERING_ANTI_ALIASING = Property(ValueType.STR, "none")
+    RENDERING_IS_SAMPLER_ANISOTROPY = Property(ValueType.BOOL, True)
+    RENDERING_IS_SAMPLE_RATE_SHADING = Property(ValueType.BOOL, True)
+    RENDERING_SHADOW_RESOLUTION = Property(ValueType.U16, 2048)
+    RENDERING_SHADOW_DISTANCE = Property(ValueType.F32, 30.0)
+    RENDERING_SHADOW_CASCADE_COUNT = Property(ValueType.U8, 4)
+    RENDERING_SHADOW_CASCADE_LAMBDA = Property(ValueType.F32, 0.5)
+    RENDERING_SHADOW_BIAS_CONSTANT = Property(ValueType.F32, 0.0005)
+    RENDERING_SHADOW_BIAS_SLOPE = Property(ValueType.F32, 0.005)
+    RENDERING_SHADOW_CASTER_EXTRUSION_FACTOR = Property(ValueType.F32, 4.0)
+    RENDERING_SHADOW_RECEIVER_PAD_XY = Property(ValueType.F32, 2.0)
+    RENDERING_SHADOW_RECEIVER_PAD_Z = Property(ValueType.F32, 5.0)
+    RENDERING_SHADOW_CASCADE_BLEND_RATIO = Property(ValueType.F32, 0.10)
+    RENDERING_SHADOW_PCF_RADIUS = Property(ValueType.F32, 1.0)
+    RENDERING_SHADOW_PCF_SAMPLES = Property(ValueType.U8, 4)
+    RENDERING_SHADOW_DEBUG_CASCADES = Property(ValueType.BOOL, False)
+    RENDERING_SHADOW_DEBUG_SINGLE_CASCADE = Property(ValueType.S8, -1)
+    RENDERING_SHADOW_DISABLE_BLENDING = Property(ValueType.BOOL, False)
+    RENDERING_OPENGL_MAJOR_VERSION = Property(ValueType.U16, 4)
+    RENDERING_OPENGL_MINOR_VERSION = Property(ValueType.U16, 6)
+    RENDERING_VULKAN_VARIANT_VERSION = Property(ValueType.U16, 0)
+    RENDERING_VULKAN_MAJOR_VERSION = Property(ValueType.U16, 1)
+    RENDERING_VULKAN_MINOR_VERSION = Property(ValueType.U16, 2)
+    RENDERING_VULKAN_PATCH_VERSION = Property(ValueType.U16, 0)
+    RENDERING_VULKAN_MAX_FRAMES_IN_FLIGHT = Property(ValueType.U16, 2)
+    RESOURCE_ROOT_PATH = Property(ValueType.STR, "resources")
 
-# RESOURCE #####################################################################
-resource_root_path = resources""".replace("\n", "\r\n")
+    @property
+    def key(self) -> str:
+        return self.name.lower()
 
-# Default and High use the built-in settings.
-QUALITY_OVERRIDES = {
-    "default": {},
-    "high": {},
-    "medium": {
-        "rendering_is_sample_rate_shading": "0",
-        "rendering_shadow_cascade_count": "2",
-    },
-    "low": {
-        "rendering_window_width": "400",
-        "rendering_window_height": "300",
-        "rendering_anti_aliasing": "none",
-        "rendering_is_sampler_anisotropy": "0",
-        "rendering_is_sample_rate_shading": "0",
-        "rendering_shadow_resolution": "128",
-        "rendering_shadow_distance": "15.0",
-        "rendering_shadow_cascade_count": "1",
-        "rendering_shadow_pcf_samples": "0",
-        "rendering_shadow_disable_blending": "1",
-    },
-}
+    @property
+    def spec(self) -> Property:
+        return self.value
 
-_ASSIGNMENT = re.compile(
-    r"^([ \t]*([a-z0-9_]+)[ \t]*=[ \t]*)([^#\r\n]*?)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)",
-    re.MULTILINE,
+
+@dataclass(frozen=True)
+class Section:
+    title: str
+    settings: tuple[Setting, ...] = ()
+    major: bool = False
+    subsections: tuple[Section, ...] = ()
+
+
+SECTIONS = (
+    Section("APPLICATION", (
+        Setting.APPLICATION_NAME,
+        Setting.APPLICATION_MAJOR_VERSION,
+        Setting.APPLICATION_MINOR_VERSION,
+        Setting.APPLICATION_PATCH_VERSION,
+    ), major=True),
+    Section("CORE", (
+        Setting.CORE_MS_PER_UPDATE,
+        Setting.CORE_FORCED_FIBER_WORKER_COUNT,
+        Setting.CORE_FORCED_IO_WORKER_COUNT,
+        Setting.CORE_LARGE_FIBER_COUNT,
+        Setting.CORE_GIGANTIC_FIBER_COUNT,
+        Setting.CORE_EXTERNAL_LIBRARY_FIBER_COUNT,
+        Setting.CORE_JOB_COUNTER_COUNT,
+        Setting.CORE_JOB_QUEUE_COUNT,
+        Setting.CORE_IS_MAIN_THREAD_WORKER_DISABLED,
+        Setting.CORE_TAGGED_HEAP_CAPACITY,
+        Setting.CORE_FIBER_FRAME_ALLOCATOR_BASE_CAPACITY,
+        Setting.CORE_IO_FRAME_ALLOCATOR_BASE_CAPACITY,
+        Setting.CORE_TSTRING_ALLOCATOR_CAPACITY,
+    ), major=True),
+    Section("EVENT", (
+        Setting.EVENT_MAX_QUEUE_SIZE,
+    ), major=True),
+    Section("RENDERING", major=True, subsections=(
+        Section("Common", (
+            Setting.RENDERING_DRIVER,
+            Setting.RENDERING_WINDOW_WIDTH,
+            Setting.RENDERING_WINDOW_HEIGHT,
+            Setting.RENDERING_CLEAR_COLOR_R,
+            Setting.RENDERING_CLEAR_COLOR_G,
+            Setting.RENDERING_CLEAR_COLOR_B,
+            Setting.RENDERING_CLEAR_COLOR_A,
+            Setting.RENDERING_IS_VSYNC,
+            Setting.RENDERING_IS_TRIPLE_BUFFERING,
+            Setting.RENDERING_FPS_CAP,
+            Setting.RENDERING_ANTI_ALIASING,
+            Setting.RENDERING_IS_SAMPLER_ANISOTROPY,
+            Setting.RENDERING_IS_SAMPLE_RATE_SHADING,
+        )),
+        Section("Shadows", (
+            Setting.RENDERING_SHADOW_RESOLUTION,
+            Setting.RENDERING_SHADOW_DISTANCE,
+            Setting.RENDERING_SHADOW_CASCADE_COUNT,
+            Setting.RENDERING_SHADOW_CASCADE_LAMBDA,
+            Setting.RENDERING_SHADOW_BIAS_CONSTANT,
+            Setting.RENDERING_SHADOW_BIAS_SLOPE,
+            Setting.RENDERING_SHADOW_CASTER_EXTRUSION_FACTOR,
+            Setting.RENDERING_SHADOW_RECEIVER_PAD_XY,
+            Setting.RENDERING_SHADOW_RECEIVER_PAD_Z,
+            Setting.RENDERING_SHADOW_CASCADE_BLEND_RATIO,
+            Setting.RENDERING_SHADOW_PCF_RADIUS,
+            Setting.RENDERING_SHADOW_PCF_SAMPLES,
+            Setting.RENDERING_SHADOW_DEBUG_CASCADES,
+            Setting.RENDERING_SHADOW_DEBUG_SINGLE_CASCADE,
+            Setting.RENDERING_SHADOW_DISABLE_BLENDING,
+        )),
+        Section("OpenGL", (
+            Setting.RENDERING_OPENGL_MAJOR_VERSION,
+            Setting.RENDERING_OPENGL_MINOR_VERSION,
+        )),
+        Section("Vulkan", (
+            Setting.RENDERING_VULKAN_VARIANT_VERSION,
+            Setting.RENDERING_VULKAN_MAJOR_VERSION,
+            Setting.RENDERING_VULKAN_MINOR_VERSION,
+            Setting.RENDERING_VULKAN_PATCH_VERSION,
+            Setting.RENDERING_VULKAN_MAX_FRAMES_IN_FLIGHT,
+        )),
+    )),
+    Section("RESOURCE", (
+        Setting.RESOURCE_ROOT_PATH,
+    ), major=True),
 )
 
 
-def _apply_quality(config, quality):
-    quality_keys = {key for overrides in QUALITY_OVERRIDES.values() for key in overrides}
-    settings = {match[2]: match[3] for match in _ASSIGNMENT.finditer(DEFAULT_CONFIG)
-                if match[2] in quality_keys}
-    missing_defaults = quality_keys - settings.keys()
-    if missing_defaults:
-        raise RuntimeError(f"Missing config defaults: {', '.join(sorted(missing_defaults))}")
-    settings.update(QUALITY_OVERRIDES[quality])
+class Quality(Enum):
+    HIGH = auto()
+    MEDIUM = auto()
+    LOW = auto()
 
-    updated = set()
 
-    def replace(match):
-        key = match[2]
-        if key not in settings:
+QUALITY_OVERRIDES: dict[Quality, dict[Setting, Value]] = {
+    Quality.HIGH: {
+        Setting.RENDERING_ANTI_ALIASING: "msaa",
+    },
+    Quality.MEDIUM: {
+        Setting.RENDERING_IS_SAMPLE_RATE_SHADING: False,
+        Setting.RENDERING_SHADOW_RESOLUTION: 512,
+        Setting.RENDERING_SHADOW_CASCADE_COUNT: 2,
+    },
+    Quality.LOW: {
+        Setting.RENDERING_WINDOW_WIDTH: 400,
+        Setting.RENDERING_WINDOW_HEIGHT: 300,
+        Setting.RENDERING_IS_SAMPLER_ANISOTROPY: False,
+        Setting.RENDERING_IS_SAMPLE_RATE_SHADING: False,
+        Setting.RENDERING_SHADOW_RESOLUTION: 128,
+        Setting.RENDERING_SHADOW_DISTANCE: 15.0,
+        Setting.RENDERING_SHADOW_CASCADE_COUNT: 1,
+        Setting.RENDERING_SHADOW_PCF_SAMPLES: 0,
+        Setting.RENDERING_SHADOW_DISABLE_BLENDING: True,
+    },
+}
+
+_INTEGER_LAYOUT = {
+    ValueType.U8: (8, False),
+    ValueType.U16: (16, False),
+    ValueType.U32: (32, False),
+    ValueType.U64: (64, False),
+    ValueType.S8: (8, True),
+}
+_KEYS = {setting.key: setting for setting in Setting}
+_FORMAT_LINE = re.compile(
+    r"^([ \t]*([a-z0-9_]+)[ \t]*=[ \t]*)([^#\r\n]*?)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)",
+    re.MULTILINE,
+)
+_DECIMAL = re.compile(r"[+-]?[0-9]+")
+_FLOAT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+
+def _parse_value(kind: ValueType, raw: str) -> Value:
+    if kind is ValueType.BOOL:
+        if raw.lower() not in ("0", "1", "false", "true"):
+            raise ValueError("expected true, false, 1, or 0")
+        return raw.lower() in ("1", "true")
+    if kind in _INTEGER_LAYOUT:
+        if _DECIMAL.fullmatch(raw) is None:
+            raise ValueError("expected a decimal integer")
+        bits, signed = _INTEGER_LAYOUT[kind]
+        lower = -(1 << (bits - 1)) if signed else 0
+        upper = (1 << (bits - int(signed))) - 1
+        value = int(raw)
+        if not lower <= value <= upper:
+            raise ValueError(f"expected a value from {lower} to {upper}")
+        return value
+    if kind in (ValueType.F32, ValueType.F64):
+        if _FLOAT.fullmatch(raw) is None:
+            raise ValueError("expected a finite number")
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError("expected a finite number")
+        if kind is ValueType.F32:
+            try:
+                struct.pack("!f", value)
+            except OverflowError as error:
+                raise ValueError("outside the f32 range") from error
+        return value
+    # Match the CFG reader's comment syntax and fixed-size value buffer.
+    if not raw or any(c in raw for c in "#\r\n\0"):
+        raise ValueError("expected nonempty text without comments or line breaks")
+    if len(raw.encode("utf-8")) >= 256:
+        raise ValueError("expected fewer than 256 UTF-8 bytes")
+    return raw
+
+
+def parse_override(argument: str) -> tuple[Setting, Value]:
+    key, separator, raw = argument.partition("=")
+    if not separator:
+        raise ValueError("expected KEY=VALUE")
+    setting = _KEYS.get(key.strip())
+    if setting is None:
+        raise ValueError(f"unknown config key: {key.strip()}")
+    try:
+        return setting, _parse_value(setting.spec.kind, raw.strip())
+    except ValueError as error:
+        raise ValueError(f"{setting.key}: {error}") from error
+
+
+def resolve_overrides(
+    quality: Optional[Quality], explicit: dict[Setting, Value],
+) -> dict[Setting, Value]:
+    settings: dict[Setting, Value] = {}
+    if quality is not None:
+        # Reset only quality-controlled keys so switching Low -> High is reversible.
+        settings = {key: key.spec.default for preset in QUALITY_OVERRIDES.values() for key in preset}
+        settings.update(QUALITY_OVERRIDES[quality])
+    settings.update(explicit)
+    return settings
+
+
+def _format_value(value: Value) -> str:
+    return str(int(value)) if isinstance(value, bool) else str(value)
+
+
+def _format_assignment(setting: Setting, overrides: dict[Setting, Value]) -> str:
+    value = overrides.get(setting, setting.spec.default)
+    text = f"{setting.key} = {_format_value(value)}"
+    return f"{text} # {setting.spec.comment}" if setting.spec.comment else text
+
+
+def _render_section(section: Section, overrides: dict[Setting, Value]) -> str:
+    heading = f"# {section.title}"
+    if section.major:
+        heading = (heading + " ").ljust(80, "#")
+    lines = [heading, *(_format_assignment(setting, overrides) for setting in section.settings)]
+    if section.subsections:
+        lines.append("\n\n".join(_render_section(group, overrides) for group in section.subsections))
+    return "\n".join(lines)
+
+
+def render_config(overrides: dict[Setting, Value]) -> str:
+    sections = [_render_section(section, overrides) for section in SECTIONS]
+    return "\n\n".join([HEADER, *sections]).replace("\n", "\r\n")
+
+
+def update_config(config: str, overrides: dict[Setting, Value]) -> str:
+    remaining = set(overrides)
+
+    def replace(match: re.Match[str]) -> str:
+        setting = _KEYS.get(match[2])
+        if setting is None or setting not in overrides:
             return match[0]
-        updated.add(key)
-        return f"{match[1]}{settings[key]}{match[4]}"
+        remaining.discard(setting)
+        return f"{match[1]}{_format_value(overrides[setting])}{match[4]}"
 
-    config = _ASSIGNMENT.sub(replace, config)
-    missing = [f"{key} = {value}" for key, value in settings.items() if key not in updated]
-    if missing:
+    config = _FORMAT_LINE.sub(replace, config)
+    if remaining:
         newline = "\r\n" if "\r\n" in config else "\n"
         if config and not config.endswith("\n"):
             config += newline
-        config += newline.join(missing) + newline
+        config += newline.join(_format_assignment(key, overrides) for key in Setting if key in remaining)
+        config += newline
     return config
 
 
-def write_config(preset, quality=None):
-    """Seed a missing config; update quality only if explicitly requested."""
-    path = build_dir(preset) / CONFIG_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if quality is None and (path.exists() or path.is_symlink()):
+def _replace_config(path: Path, config: str) -> None:
+    temporary: Optional[Path] = None
+    try:
+        # Close the temporary file before replacing the config on Windows.
+        with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+            file.write(config.encode("utf-8"))
+        shutil.copymode(path, temporary)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def write_config(directory: Path, overrides: dict[Setting, Value]) -> None:
+    """Create a new file, or update only explicitly selected settings in an existing one."""
+    path = directory / CONFIG_NAME
+    directory.mkdir(parents=True, exist_ok=True)
+    if not overrides and (path.exists() or path.is_symlink()):
         print(f"Comet: keeping {path}")
         return
     if path.is_symlink():
         raise RuntimeError(f"Refusing to overwrite symlink: {path}")
 
     try:
-        existing = path.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        existing = None
-    except UnicodeError as error:
-        raise RuntimeError(f"Expected UTF-8 config at {path}") from error
-
-    if existing is None:
-        config = _apply_quality(DEFAULT_CONFIG, quality) if quality else DEFAULT_CONFIG
         # Exclusive creation also protects a config created by another process.
-        try:
-            with path.open("xb") as file:
-                file.write(config.encode("utf-8"))
-        except FileExistsError:
-            if quality is not None:
-                raise
+        with path.open("xb") as file:
+            file.write(render_config(overrides).encode("utf-8"))
+    except FileExistsError:
+        if not overrides:
             print(f"Comet: keeping {path}")
             return
-    elif quality is not None:
-        config = _apply_quality(existing, quality)
-        if config != existing:
-            # Close before replacing so this also works on Windows.
-            temporary = None
-            try:
-                with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-                    temporary = Path(file.name)
-                    file.write(config.encode("utf-8"))
-                shutil.copymode(path, temporary)
-                temporary.replace(path)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-    else:
-        print(f"Comet: keeping {path}")
-        return
+        try:
+            existing = path.read_bytes().decode("utf-8")
+        except UnicodeError as error:
+            raise RuntimeError(f"Expected UTF-8 config at {path}") from error
+        updated = update_config(existing, overrides)
+        if updated != existing:
+            _replace_config(path, updated)
 
-    print(f"Comet: {quality or 'default'} config at {path}")
+    print(f"Comet: config at {path}")
