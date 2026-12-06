@@ -30,6 +30,8 @@ enum class ParseResult : u8 {
 
 // Parse long (--name) and short (-n) options without allocating memory.
 // String options accept --name=value, --name value, -n=value and -n value.
+// Separate values can be negative decimal numbers unless they match a short
+// option. Use the equals form for other values starting with a dash.
 // Combined short flags and positional arguments are not supported.
 //
 // On failure, error_argument points to the offending argv entry.

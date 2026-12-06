@@ -10,6 +10,9 @@
 #include "comet/core/command_line/command_line.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <charconv>
+#include <span>
+
 #include "comet/core/string/c_string.h"
 
 namespace comet {
@@ -45,11 +48,8 @@ bool DecodeArgument(const schar* arg, ParsedArgument& parsed) {
          (!parsed.is_short || parsed.name_length == 1);
 }
 
-Option* FindOption(const ParsedArgument& arg, Option* options,
-                   usize option_count) {
-  for (usize i{0}; i < option_count; ++i) {
-    auto& option{options[i]};
-
+Option* FindOption(const ParsedArgument& arg, std::span<Option> options) {
+  for (auto& option : options) {
     if (arg.is_short) {
       if (option.short_name == arg.name[0]) {
         return &option;
@@ -67,8 +67,36 @@ Option* FindOption(const ParsedArgument& arg, Option* options,
   return nullptr;
 }
 
+bool CanReadSeparateValue(const schar* value, std::span<Option> options) {
+  if (value == nullptr) {
+    return false;
+  }
+
+  if (value[0] != '-') {
+    return true;
+  }
+
+  if ((value[1] < '0' || value[1] > '9') && value[1] != '.') {
+    return false;
+  }
+
+  const auto* end{value + GetLength(value)};
+  double number{};
+  const auto result{std::from_chars(value, end, number)};
+
+  if (result.ptr != end || (result.ec != std::errc{} &&
+                            result.ec != std::errc::result_out_of_range)) {
+    return false;
+  }
+
+  ParsedArgument parsed{};
+  return !DecodeArgument(value, parsed) ||
+         FindOption(parsed, options) == nullptr;
+}
+
 ParseResult ReadValue(const ParsedArgument& arg, int argc,
-                      const schar* const* argv, int& index, Option& option) {
+                      const schar* const* argv, int& index, Option& option,
+                      std::span<Option> options) {
   if (!option.takes_value) {
     return arg.has_inline_value ? ParseResult::UnexpectedValue
                                 : ParseResult::Success;
@@ -76,8 +104,8 @@ ParseResult ReadValue(const ParsedArgument& arg, int argc,
 
   if (arg.has_inline_value) {
     option.value = arg.inline_value;
-  } else if (index + 1 < argc && argv[index + 1] != nullptr &&
-             argv[index + 1][0] != '-') {
+  } else if (index + 1 < argc &&
+             CanReadSeparateValue(argv[index + 1], options)) {
     option.value = argv[++index];
   } else {
     return ParseResult::MissingValue;
@@ -111,6 +139,8 @@ ParseResult Parse(int argc, const schar* const* argv, Option* options,
     option.value = nullptr;
   }
 
+  const std::span option_span{options, option_count};
+
   for (int i{1}; i < argc; ++i) {
     const auto* arg{argv[i]};
 
@@ -124,7 +154,7 @@ ParseResult Parse(int argc, const schar* const* argv, Option* options,
       return ParseResult::InvalidArgument;
     }
 
-    auto* option{FindOption(parsed, options, option_count)};
+    auto* option{FindOption(parsed, option_span)};
 
     if (option == nullptr) {
       return ParseResult::UnknownOption;
@@ -134,7 +164,7 @@ ParseResult Parse(int argc, const schar* const* argv, Option* options,
       return ParseResult::DuplicateOption;
     }
 
-    const auto result{ReadValue(parsed, argc, argv, i, *option)};
+    const auto result{ReadValue(parsed, argc, argv, i, *option, option_span)};
 
     if (result != ParseResult::Success) {
       return result;

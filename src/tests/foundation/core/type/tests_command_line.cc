@@ -76,3 +76,40 @@ TEST_CASE("Command line parses short options", "[comet][command_line]") {
   const char* unexpected[]{"tool", "-f=yes"};
   REQUIRE(Parse(2, unexpected, options, 4) == ParseResult::UnexpectedValue);
 }
+
+TEST_CASE("Command line accepts negative numbers and preserves literal values",
+          "[comet][command_line]") {
+  using comet::command_line::Option;
+  using comet::command_line::Parse;
+  using comet::command_line::ParseResult;
+
+  Option options[]{
+      {"value", true, false, nullptr, 'v'},
+      {"force", false, false, nullptr, 'f'},
+      {"seven", false, false, nullptr, '7'},
+  };
+
+  for (const auto* value : {"-4", "-42", "-.5", "-1.25e-3", "-1e9999"}) {
+    const char* argv[]{"tool", "--value", value, "--force"};
+    REQUIRE(Parse(4, argv, options, 3) == ParseResult::Success);
+    REQUIRE(std::string_view{options[0].value} == value);
+    REQUIRE(options[1].is_present);
+  }
+
+  for (const auto* value : {"-f", "--force", "-7", "-42tail", "-1e", "-."}) {
+    const char* argv[]{"tool", "-v", value};
+    REQUIRE(Parse(3, argv, options, 3) == ParseResult::MissingValue);
+  }
+
+  for (const auto* arg : {"--value=YQ==", "--value=-foo", "--value=-7"}) {
+    const char* argv[]{"tool", arg};
+    REQUIRE(Parse(2, argv, options, 3) == ParseResult::Success);
+    REQUIRE(std::string_view{options[0].value} ==
+            std::string_view{arg}.substr(std::string_view{"--value="}.size()));
+  }
+
+  const char* short_argv[]{"tool", "-v", "-42", "-7"};
+  REQUIRE(Parse(4, short_argv, options, 3) == ParseResult::Success);
+  REQUIRE(std::string_view{options[0].value} == "-42");
+  REQUIRE(options[2].is_present);
+}
