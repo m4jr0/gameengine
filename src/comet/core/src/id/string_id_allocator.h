@@ -45,7 +45,7 @@ class StringIdAllocator : public memory::StatefulAllocator {
 
  private:
   using StringIdAllocatorOffset = sptrdiff;
-  static inline constexpr StringIdAllocatorOffset kInvalidOffset_{-1};
+  static constexpr StringIdAllocatorOffset kInvalidOffset_{-1};
 
   usize capacity_{0};
   static_assert(

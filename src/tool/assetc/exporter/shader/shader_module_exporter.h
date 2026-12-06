@@ -28,7 +28,7 @@ class ShaderModuleExporter : public AssetExporter {
 
  protected:
   struct ShaderCodeContext {
-    static inline constexpr usize kMaxShaderCodeLen_{32768};
+    static constexpr usize kMaxShaderCodeLen_{32768};
 
     schar* code{nullptr};
     usize code_len;

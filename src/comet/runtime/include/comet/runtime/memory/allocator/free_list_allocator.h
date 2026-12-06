@@ -50,8 +50,8 @@ class FiberFreeListAllocator : public StatefulAllocator {
   Block* ReserveBlocks(usize size);
 
 #ifdef COMET_DEBUG_FREE_LIST_ALLOCATOR
-  static inline constexpr u32 kMagicAllocated_{0xC0FFEE42};
-  static inline constexpr u32 kMagicDeallocated_{0xDEADDEAD};
+  static constexpr u32 kMagicAllocated_{0xC0FFEE42};
+  static constexpr u32 kMagicDeallocated_{0xDEADDEAD};
 
 #if defined(COMET_DEBUG_FREE_LIST_ALLOCATOR) && \
     defined(COMET_VERBOSE_ALLOCATOR_LOGS)

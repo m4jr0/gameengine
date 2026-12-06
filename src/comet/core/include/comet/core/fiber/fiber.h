@@ -115,12 +115,12 @@ class Fiber {
 #ifdef COMET_FIBER_DEBUG_LABEL
   const schar* GetDebugLabel() const noexcept;
 
-  static inline constexpr usize kDebugLabelMaxLen_{31};
-  static inline constexpr schar kDefaultDebugLabel_[4]{"???"};
+  static constexpr usize kDebugLabelMaxLen_{31};
+  static constexpr schar kDefaultDebugLabel_[4]{"???"};
 #endif  // COMET_FIBER_DEBUG_LABEL
 
  private:
-  inline static constexpr usize kThreadStacktraceSize_{kUSizeMax};
+  static constexpr usize kThreadStacktraceSize_{kUSizeMax};
 
   static_assert(
       std::atomic<FiberId>::is_always_lock_free,

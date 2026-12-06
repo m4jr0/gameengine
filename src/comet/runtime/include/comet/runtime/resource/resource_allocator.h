@@ -37,11 +37,11 @@ class ResourceAllocator : public memory::StatefulAllocator {
   void OnDestroy() override;
 
  private:
-  inline static constexpr usize kHeaderSize_{sizeof(AllocatorType)};
-  inline static constexpr usize kSmallAllocatorAllocationUnitSize_{
+  static constexpr usize kHeaderSize_{sizeof(AllocatorType)};
+  static constexpr usize kSmallAllocatorAllocationUnitSize_{
       8192};                                                         // 64 KiB.
-  inline static constexpr usize kSmallAllocatorCapacity_{16777216};  // 128 MiB.
-  inline static constexpr usize kAllocationThresholdSize_{
+  static constexpr usize kSmallAllocatorCapacity_{16777216};  // 128 MiB.
+  static constexpr usize kAllocationThresholdSize_{
       20 * kSmallAllocatorAllocationUnitSize_};
   memory::FiberFreeListAllocator small_allocator_{};
   memory::PlatformAllocator big_allocator_{memory::kEngineMemoryTagResource};

@@ -57,8 +57,8 @@ class FrameManager : public Manager {
   void UpdateInFlightFrames();
   void StepFrame();
 
-  static inline constexpr usize kInFlightFramePacketCount_{3};
-  static inline constexpr usize kFramePacketCount_{16};
+  static constexpr usize kInFlightFramePacketCount_{3};
+  static constexpr usize kFramePacketCount_{16};
   static_assert(kFramePacketCount_ >= kInFlightFramePacketCount_,
                 "kFramePacketCount_ must be >= kInFlightFramePacketCount_");
 

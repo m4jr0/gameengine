@@ -129,7 +129,7 @@ class Map {
   using Iterator = typename Pairs::Iterator;
   using ConstIterator = typename Pairs::ConstIterator;
 
-  static inline constexpr usize kDefaultCapacity{16};
+  static constexpr usize kDefaultCapacity{16};
 
   static Map WithCapacity(memory::Allocator* allocator, usize capacity) {
     return Map{allocator, WithCapacityTag{}, capacity};

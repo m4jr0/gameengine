@@ -49,7 +49,7 @@ class Bitset {
  private:
   Bitset(memory::Allocator* allocator, WithSizeTag, usize bit_count);
 
-  static inline constexpr usize kWordBitCount_{sizeof(Word) * kCharBit};
+  static constexpr usize kWordBitCount_{sizeof(Word) * kCharBit};
   static_assert((kWordBitCount_ & (kWordBitCount_ - 1)) == 0,
                 "kWordBitCount_ must be a power of 2");
 

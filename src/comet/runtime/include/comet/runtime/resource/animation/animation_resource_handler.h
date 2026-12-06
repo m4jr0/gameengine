@@ -42,8 +42,8 @@ class AnimationClipResourceHandler
   void OnDestroy() override;
 
  private:
-  inline static constexpr usize kDefaultAllocatorCapacity_{1024};
-  inline static constexpr usize kAnimAllocatorElementSize_{
+  static constexpr usize kDefaultAllocatorCapacity_{1024};
+  static constexpr usize kAnimAllocatorElementSize_{
       math::Max(sizeof(animation::CompressedAnimationSample),
                 sizeof(animation::CompressedJointPose))};
   memory::FiberFreeListAllocator anim_allocator_{};

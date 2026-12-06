@@ -76,7 +76,7 @@ class EnvironmentManager : public Manager {
   void OnShutdown() override;
 
  private:
-  static inline constexpr f32 kRealDayDurationSeconds{86400.0f};
+  static constexpr f32 kRealDayDurationSeconds{86400.0f};
 
   void AdvanceTime(f32 delta_seconds);
 

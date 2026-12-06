@@ -245,7 +245,7 @@ struct RegionGpuBuffer {
 
  protected:
 #ifdef COMET_RENDERING_USE_DEBUG_LABELS
-  inline static constexpr usize kMaxDebugLabelLen_{31};
+  static constexpr usize kMaxDebugLabelLen_{31};
   schar debug_label_[kMaxDebugLabelLen_ + 1]{'\0'};
 #endif  // COMET_RENDERING_USE_DEBUG_LABELS
   VkBufferUsageFlags usage_{0};
@@ -293,7 +293,7 @@ struct VertexGpuBuffer : public RegionGpuBuffer<geometry::SkinnedVertex> {
   }
 
  private:
-  inline static constexpr usize kDefaultElementCount_{8192};
+  static constexpr usize kDefaultElementCount_{8192};
 };
 
 struct IndexGpuBuffer : public RegionGpuBuffer<geometry::Index> {
@@ -319,7 +319,7 @@ struct IndexGpuBuffer : public RegionGpuBuffer<geometry::Index> {
   }
 
  private:
-  inline static constexpr usize kDefaultElementCount_{16384};
+  static constexpr usize kDefaultElementCount_{16384};
 };
 }  // namespace vk
 }  // namespace render

@@ -78,8 +78,8 @@ class ModelHandler : public Handler {
   void OnShutdown() override;
 
  private:
-  static constexpr inline usize kMaxConcurrentJobs_{10};
-  static constexpr inline usize kGenerationScratchCapacity_{4096};
+  static constexpr usize kMaxConcurrentJobs_{10};
+  static constexpr usize kGenerationScratchCapacity_{4096};
 
   mutable memory::PlatformAllocator scratch_allocator_{memory::kEngineMemoryTagEntity};
 

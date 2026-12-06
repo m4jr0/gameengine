@@ -44,15 +44,15 @@ class EntityMemoryContext {
  private:
   bool is_initialized_{false};
 
-  static inline constexpr usize kSmallBlockSize_{16};
-  static inline constexpr usize kMediumBlockSize_{64};
-  static inline constexpr usize kBigBlockSize_{sizeof(Archetype)};
+  static constexpr usize kSmallBlockSize_{16};
+  static constexpr usize kMediumBlockSize_{64};
+  static constexpr usize kBigBlockSize_{sizeof(Archetype)};
 
-  static inline constexpr usize kSmallComponentBlockSize_{128};
-  static inline constexpr usize kMediumComponentBlockSize_{1024};
-  static inline constexpr usize kBigComponentBlockSize_{16384};
+  static constexpr usize kSmallComponentBlockSize_{128};
+  static constexpr usize kMediumComponentBlockSize_{1024};
+  static constexpr usize kBigComponentBlockSize_{16384};
 
-  static inline constexpr usize kDefaultBlockCount_{512};
+  static constexpr usize kDefaultBlockCount_{512};
 
   memory::FiberFreeListAllocator small_block_allocator_{};
   memory::FiberFreeListAllocator medium_block_allocator_{};

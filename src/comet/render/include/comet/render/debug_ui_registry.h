@@ -25,7 +25,7 @@ class DebugUiRegistry {
   using DrawCallback = std::function<void()>;
   using CallbackId = u64;
 
-  static inline constexpr CallbackId kInvalidCallbackId{0};
+  static constexpr CallbackId kInvalidCallbackId{0};
 
   static DebugUiRegistry& Get();
 

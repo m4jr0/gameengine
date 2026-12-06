@@ -75,14 +75,14 @@ class DebugHandler : public Handler {
   void OnShutdown() override;
 
  private:
-  static inline constexpr usize kDebugDataBufferCount_{2};
-  static inline constexpr u32 kDebugAabbLineVertexCount_{24};
-  static inline constexpr u32 kDebugFrustumLineVertexCount_{24};
-  static inline constexpr u32 kDefaultDebugAabbCount_{512};
-  static inline constexpr u32 kMaxDebugCascadeFrustumCount_{
+  static constexpr usize kDebugDataBufferCount_{2};
+  static constexpr u32 kDebugAabbLineVertexCount_{24};
+  static constexpr u32 kDebugFrustumLineVertexCount_{24};
+  static constexpr u32 kDefaultDebugAabbCount_{512};
+  static constexpr u32 kMaxDebugCascadeFrustumCount_{
       kMaxShadowLayerCount};
-  static inline constexpr u32 kMaxDebugLightFrustumCount_{kMaxShadowLayerCount};
-  static inline constexpr u32 kMaxDebugCameraFrustumCount_{5};
+  static constexpr u32 kMaxDebugLightFrustumCount_{kMaxShadowLayerCount};
+  static constexpr u32 kMaxDebugCameraFrustumCount_{5};
 
   void InitializeReadbackData();
   void DestroyReadbackData();

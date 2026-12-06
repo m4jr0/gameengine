@@ -75,13 +75,13 @@ class MeshHandler : public Handler {
       SharedInstanceRegistry<geometry::MeshHandle, MeshProxyRegistryTag,
                              MeshProxy>;
 
-  static inline constexpr usize kVertexCountPerBlock_{2048};
-  static inline constexpr usize kIndexCountPerBlock_{3 * kVertexCountPerBlock_};
-  static inline constexpr usize kDefaultVertexCount_{
+  static constexpr usize kVertexCountPerBlock_{2048};
+  static constexpr usize kIndexCountPerBlock_{3 * kVertexCountPerBlock_};
+  static constexpr usize kDefaultVertexCount_{
       memory::RoundUpToMultiple(3'000'000, kVertexCountPerBlock_)};
-  static inline constexpr usize kDefaultIndexCount_{memory::RoundUpToMultiple(
+  static constexpr usize kDefaultIndexCount_{memory::RoundUpToMultiple(
       3 * kDefaultVertexCount_, kIndexCountPerBlock_)};
-  static inline constexpr usize kDefaultStagingBufferSize_{
+  static constexpr usize kDefaultStagingBufferSize_{
       kDefaultVertexCount_ * sizeof(geometry::SkinnedVertex) +
       kDefaultIndexCount_ * sizeof(geometry::Index)};
 

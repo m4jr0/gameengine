@@ -58,7 +58,7 @@ class ContinuationManager : public Manager {
   void OnShutdown() override;
 
  private:
-  static inline constexpr usize kContinuationPhaseCount_{
+  static constexpr usize kContinuationPhaseCount_{
       static_cast<usize>(ContinuationPhase::AfterEndFrame) + 1};
 
   struct ContinuationHandle {

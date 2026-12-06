@@ -190,7 +190,7 @@ class LockFreeStackAllocator : public StatefulAllocator {
 
  private:
   using LockFreeStackAllocatorOffset = sptrdiff;
-  static inline constexpr LockFreeStackAllocatorOffset kInvalidOffset_{-1};
+  static constexpr LockFreeStackAllocatorOffset kInvalidOffset_{-1};
 
   MemoryTag memory_tag_{memory::kEngineMemoryTagUntagged};
   usize capacity_{0};

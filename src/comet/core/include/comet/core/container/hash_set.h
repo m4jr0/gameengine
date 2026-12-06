@@ -164,7 +164,7 @@ class HashSet {
   using Iterator = IteratorImpl<false>;
   using ConstIterator = IteratorImpl<true>;
 
-  static inline constexpr usize kDefaultObjCount{16};
+  static constexpr usize kDefaultObjCount{16};
 
   static HashSet WithCapacity(memory::Allocator* allocator, usize capacity) {
     return HashSet{allocator, WithCapacityTag{}, capacity};

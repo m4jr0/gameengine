@@ -34,10 +34,10 @@ namespace entity {
 class EntityManager : public Manager {
  private:
   // Private constants.
-  static inline constexpr f32 kGrowthThreshold_{.1f};
-  static inline constexpr f32 kShrinkThreshold_{.25f};
-  static inline constexpr usize kMinCapacity_{16};
-  inline static constexpr usize kPendingAllocatorCapacity_{262144};  // 256 KiB.
+  static constexpr f32 kGrowthThreshold_{.1f};
+  static constexpr f32 kShrinkThreshold_{.25f};
+  static constexpr usize kMinCapacity_{16};
+  static constexpr usize kPendingAllocatorCapacity_{262144};  // 256 KiB.
 
  public:
   static EntityManager& Get();
@@ -287,7 +287,7 @@ class EntityManager : public Manager {
   usize GetPendingEntityCount() const;
 
  private:
-  inline static constexpr usize kPendingEntityInitialCount_{128};
+  static constexpr usize kPendingEntityInitialCount_{128};
 
   internal::PendingEntity& GetOrCreatePendingEntity(EntityId entity_id);
 

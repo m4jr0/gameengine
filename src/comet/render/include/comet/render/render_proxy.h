@@ -38,7 +38,7 @@ struct RenderProxyModelBindings {
 
 struct RenderBatchEntry {
   using SortKey = u64;
-  static inline constexpr auto kInvalidSortKey{static_cast<SortKey>(-1)};
+  static constexpr auto kInvalidSortKey{static_cast<SortKey>(-1)};
 
   SortKey sort_key{kInvalidSortKey};
   RenderProxyId proxy_id{kInvalidRenderProxyId};

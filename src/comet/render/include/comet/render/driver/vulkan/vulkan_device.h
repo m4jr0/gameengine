@@ -104,7 +104,7 @@ class Device {
   bool IsInitialized() const noexcept;
 
  private:
-  static inline constexpr bool kForceUploadQueueGraphics_{false};
+  static constexpr bool kForceUploadQueueGraphics_{false};
 
   PhysicalDeviceScore GetPhysicalDeviceScore(
       VkPhysicalDevice physical_device_handle) const;

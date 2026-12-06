@@ -55,8 +55,8 @@ class DescriptorHandler : public Handler {
   void OnShutdown() override;
 
  private:
-  static inline constexpr u32 kMaxStaticSetCount_{256};
-  static inline constexpr u32 kMaxDynamicSetCount_{1024};
+  static constexpr u32 kMaxStaticSetCount_{256};
+  static constexpr u32 kMaxDynamicSetCount_{1024};
 
   VkDescriptorPool static_descriptor_pool_{VK_NULL_HANDLE};
   Array<VkDescriptorPool> dynamic_descriptor_pools_{};

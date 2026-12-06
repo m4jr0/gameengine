@@ -121,18 +121,18 @@ class RenderProxyHandler : public Handler {
   void OnShutdown() override;
 
  private:
-  static inline constexpr usize kDefaultRenderIndirectBatchCount_{128};
-  static inline constexpr usize kDefaultRenderBatchGroupCount_{128};
-  static inline constexpr usize kDefaultProxyCount_{512};
-  static inline constexpr usize kDefaultShadowCullRangeCount_{16};
-  static inline constexpr usize kMaxSkinningMatricesPerModel_{100};
-  static inline constexpr usize kDefaultUpdateBarrierCapacity_{4};
-  static inline constexpr usize kDefaultCullBarrierCapacity_{2};
-  static inline constexpr usize kDefaultSparseUploadBarrierCapacity_{1};
+  static constexpr usize kDefaultRenderIndirectBatchCount_{128};
+  static constexpr usize kDefaultRenderBatchGroupCount_{128};
+  static constexpr usize kDefaultProxyCount_{512};
+  static constexpr usize kDefaultShadowCullRangeCount_{16};
+  static constexpr usize kMaxSkinningMatricesPerModel_{100};
+  static constexpr usize kDefaultUpdateBarrierCapacity_{4};
+  static constexpr usize kDefaultCullBarrierCapacity_{2};
+  static constexpr usize kDefaultSparseUploadBarrierCapacity_{1};
 
-  static inline constexpr f32 kReuploadAllLocalDataThreshold_{.8f};
+  static constexpr f32 kReuploadAllLocalDataThreshold_{.8f};
 
-  static inline constexpr usize kDefaultShaderToTransferBarrierCapacity_{3};
+  static constexpr usize kDefaultShaderToTransferBarrierCapacity_{3};
 
   static bool OnRenderBatchSort(const RenderBatchEntry& a,
                                 const RenderBatchEntry& b);

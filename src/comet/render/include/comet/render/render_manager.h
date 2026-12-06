@@ -60,7 +60,7 @@ class RenderManager : public Manager {
 
   void FillDriverDescr(DriverDescr& descr) const;
 
-  inline static constexpr usize kDefaultRenderProxyCount_{512};
+  static constexpr usize kDefaultRenderProxyCount_{512};
 
   frame::FrameArray<RenderingViewDescr> GenerateRenderingViewDescrs() const;
   light::ShadowSettings GenerateShadowSettings() const;

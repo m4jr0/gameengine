@@ -80,8 +80,8 @@ class LightingHandler : public Handler {
   void OnShutdown() override;
 
  private:
-  static inline constexpr usize kDefaultLightCount_{128};
-  static inline constexpr u32 kMaxShadowCascades_{4};
+  static constexpr usize kDefaultLightCount_{128};
+  static constexpr u32 kMaxShadowCascades_{4};
 
   void AddLights(const frame::AddedLights* lights);
   void UpdateLights(const frame::DirtyLights* lights);

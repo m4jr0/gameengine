@@ -66,7 +66,7 @@ class Thread {
   void Attach();
   void Detach();
 
-  inline static constexpr ThreadId kMainThreadId_{0};
+  static constexpr ThreadId kMainThreadId_{0};
 
   static_assert(std::atomic<ThreadId>::is_always_lock_free,
                 "std::atomic<ThreadId> must be always lock-free");

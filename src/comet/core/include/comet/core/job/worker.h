@@ -63,7 +63,7 @@ class Worker {
 
 class FiberWorker : public Worker {
  public:
-  inline static constexpr WorkerTag kTag_{1};
+  static constexpr WorkerTag kTag_{1};
 
   explicit FiberWorker(const WorkerLifecycleCallbacks* lifecycle);
   FiberWorker(const FiberWorker&) = delete;
@@ -86,7 +86,7 @@ class FiberWorker : public Worker {
 
 class IOWorker : public Worker {
  public:
-  inline static constexpr WorkerTag kTag_{2};
+  static constexpr WorkerTag kTag_{2};
 
   explicit IOWorker(const WorkerLifecycleCallbacks* lifecycle);
   IOWorker(const IOWorker&) = delete;

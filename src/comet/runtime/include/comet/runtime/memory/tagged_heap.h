@@ -68,9 +68,9 @@ class TaggedHeap {
   usize GetBlockSize() const noexcept;
 
  private:
-  static inline constexpr usize kBucketCount_{100};
-  static inline constexpr usize kTagsPerBucketCount_{10};
-  static inline constexpr usize kMaxTagCount_{kBucketCount_ *
+  static constexpr usize kBucketCount_{100};
+  static constexpr usize kTagsPerBucketCount_{10};
+  static constexpr usize kMaxTagCount_{kBucketCount_ *
                                               kTagsPerBucketCount_};
 
   struct TagBlockMap {

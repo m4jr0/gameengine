@@ -121,7 +121,7 @@ class ResourceHandler {
                       T* resource) = 0;
 
  protected:
-  inline static constexpr usize kDefaultResourceCapacity_{128};
+  static constexpr usize kDefaultResourceCapacity_{128};
 
   virtual void OnInitialize() {}
   virtual void OnDestroy() {}
