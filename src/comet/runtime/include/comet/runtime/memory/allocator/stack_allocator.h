@@ -51,6 +51,10 @@ class StackAllocator : public StatefulAllocator {
 #endif  // COMET_DEBUG_STACK_ALLOCATOR
 };
 
+struct StackAllocatorConfig {
+  usize capacity{0};
+};
+
 class FiberStackAllocator : public StatefulAllocator {
  public:
   FiberStackAllocator() = delete;
@@ -61,8 +65,8 @@ class FiberStackAllocator : public StatefulAllocator {
   FiberStackAllocator& operator=(const FiberStackAllocator&) = delete;
   FiberStackAllocator& operator=(FiberStackAllocator&&) = delete;
 
-  // Set the capacity before initialization or after destruction.
-  void SetCapacity(usize capacity);
+  // Copy the settings before initialization or after destruction.
+  void Configure(const StackAllocatorConfig& config);
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
@@ -126,8 +130,8 @@ class IOStackAllocator : public StatefulAllocator {
   IOStackAllocator& operator=(const IOStackAllocator&) = delete;
   IOStackAllocator& operator=(IOStackAllocator&&) = delete;
 
-  // Set the capacity before initialization or after destruction.
-  void SetCapacity(usize capacity);
+  // Copy the settings before initialization or after destruction.
+  void Configure(const StackAllocatorConfig& config);
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
@@ -220,11 +224,11 @@ class DoubleStackAllocator : public StatefulAllocator {
   DoubleStackAllocator& operator=(DoubleStackAllocator&&) = delete;
   ~DoubleStackAllocator() override = default;
 
-  void SetCapacity(usize capacity) {
-    COMET_ASSERT(!IsInitialized(), "DoubleStackAllocator::SetCapacity",
+  void Configure(const StackAllocatorConfig& config) {
+    COMET_ASSERT(!IsInitialized(), "DoubleStackAllocator::Configure",
                  "allocator is already initialized");
-    stacks_[0].SetCapacity(capacity);
-    stacks_[1].SetCapacity(capacity);
+    stacks_[0].Configure(config);
+    stacks_[1].Configure(config);
   }
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {
@@ -272,11 +276,11 @@ class FiberDoubleStackAllocator : public StatefulAllocator {
   FiberDoubleStackAllocator& operator=(FiberDoubleStackAllocator&&) = delete;
   ~FiberDoubleStackAllocator() override = default;
 
-  void SetCapacity(usize capacity) {
-    COMET_ASSERT(!IsInitialized(), "FiberDoubleStackAllocator::SetCapacity",
+  void Configure(const StackAllocatorConfig& config) {
+    COMET_ASSERT(!IsInitialized(), "FiberDoubleStackAllocator::Configure",
                  "allocator is already initialized");
-    stacks_[0].SetCapacity(capacity);
-    stacks_[1].SetCapacity(capacity);
+    stacks_[0].Configure(config);
+    stacks_[1].Configure(config);
   }
 
   [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {

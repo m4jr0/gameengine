@@ -101,14 +101,15 @@ memory::Allocator* FrameManager::GetDoubleFrameAllocator() {
 }
 
 void FrameManager::OnInitialize() {
-  const auto fiber_capacity{
-      COMET_CONF_U32(conf::kCoreFiberFrameAllocatorBaseCapacity)};
-  const auto io_capacity{COMET_CONF_U32(conf::kCoreIOFrameAllocatorBaseCapacity)};
+  const memory::StackAllocatorConfig fiber_config{
+      .capacity = COMET_CONF_U32(conf::kCoreFiberFrameAllocatorBaseCapacity)};
+  const memory::StackAllocatorConfig io_config{
+      .capacity = COMET_CONF_U32(conf::kCoreIOFrameAllocatorBaseCapacity)};
 
-  fiber_frame_allocator_.SetCapacity(fiber_capacity);
-  fiber_double_frame_allocator_.SetCapacity(fiber_capacity);
-  io_frame_allocator_.SetCapacity(io_capacity);
-  io_double_frame_allocator_.SetCapacity(io_capacity);
+  fiber_frame_allocator_.Configure(fiber_config);
+  fiber_double_frame_allocator_.Configure(fiber_config);
+  io_frame_allocator_.Configure(io_config);
+  io_double_frame_allocator_.Configure(io_config);
 
   fiber_frame_allocator_.Initialize();
   fiber_double_frame_allocator_.Initialize();

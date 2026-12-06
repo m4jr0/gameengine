@@ -166,10 +166,10 @@ FiberStackAllocator::FiberStackAllocator(usize base_capacity,
       root_{nullptr},
       marker_{root_} {}
 
-void FiberStackAllocator::SetCapacity(usize capacity) {
-  COMET_ASSERT(!IsInitialized(), "FiberStackAllocator::SetCapacity",
+void FiberStackAllocator::Configure(const StackAllocatorConfig& config) {
+  COMET_ASSERT(!IsInitialized(), "FiberStackAllocator::Configure",
                "allocator is already initialized");
-  base_capacity_ = capacity;
+  base_capacity_ = config.capacity;
 }
 
 void* FiberStackAllocator::AllocateAligned(usize size, Alignment align) {
@@ -416,10 +416,10 @@ void FiberStackAllocator::ExtendCommonMemory(usize capacity) {
 IOStackAllocator::IOStackAllocator(usize thread_capacity, MemoryTag memory_tag)
     : memory_tag_{memory_tag}, thread_capacity_{thread_capacity} {}
 
-void IOStackAllocator::SetCapacity(usize capacity) {
-  COMET_ASSERT(!IsInitialized(), "IOStackAllocator::SetCapacity",
+void IOStackAllocator::Configure(const StackAllocatorConfig& config) {
+  COMET_ASSERT(!IsInitialized(), "IOStackAllocator::Configure",
                "allocator is already initialized");
-  thread_capacity_ = capacity;
+  thread_capacity_ = config.capacity;
 }
 
 void* IOStackAllocator::AllocateAligned(usize size, Alignment align) {
