@@ -102,7 +102,7 @@ If you used `prepare`, these steps are already done. If you built directly with 
 python3 scripts/comet.py config --preset linux-debug
 ```
 
-The script uses the checked-in `comet_config.cfg` as a template and writes the local file inside the selected build directory. CMake does not copy it, so reconfiguring and building won't overwrite it. Both `config` and `prepare` leave an existing file alone unless you pass `--quality`.
+The defaults and the ASCII header live in the Python script. It generates `comet_config.cfg` inside the selected build directory without a separate template file. CMake doesn't touch it, and both `config` and `prepare` leave an existing file alone unless you pass `--quality`.
 
 ```sh
 python3 scripts/comet.py config --preset linux-release --quality low
@@ -110,7 +110,7 @@ python3 scripts/comet.py config --preset linux-release --quality low
 
 | Quality | Graphics settings |
 | --- | --- |
-| `default` / `high` | Same as the checked-in settings: 800×600, MSAA with per-sample shading, four shadow cascades. |
+| `default` / `high` | Same built-in settings: 800×600, MSAA with per-sample shading, four shadow cascades. |
 | `medium` | Keeps MSAA, disables per-sample shading, and uses two shadow cascades. |
 | `low` | 400×300, no AA or anisotropic filtering, and one smaller, unfiltered shadow cascade. |
 

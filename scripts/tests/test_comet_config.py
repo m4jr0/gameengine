@@ -19,13 +19,11 @@ class CometConfigTests(unittest.TestCase):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.root = Path(workspace.name)
-        for name in ("comet_config.cfg", "CMakePresets.json"):
-            shutil.copyfile(ROOT / name, self.root / name)
+        shutil.copyfile(ROOT / "CMakePresets.json", self.root / "CMakePresets.json")
         shutil.copytree(ROOT / "scripts", self.root / "scripts",
                         ignore=shutil.ignore_patterns("__pycache__", "tests"))
         self.preset = "windows-release" if sys.platform == "win32" else "linux-release"
-        self.template = self.root / "comet_config.cfg"
-        self.output = self.root / "build" / self.preset / self.template.name
+        self.output = self.root / "build" / self.preset / "comet_config.cfg"
 
     def config(self, *args):
         return subprocess.run(
@@ -36,7 +34,12 @@ class CometConfigTests(unittest.TestCase):
 
     def test_seed_default_then_keep_local_edits(self):
         self.config()
-        self.assertEqual(self.output.read_bytes(), self.template.read_bytes())
+        config = self.output.read_text(encoding="utf-8")
+        self.assertTrue(config.startswith("#" * 80 + "\n"))
+        self.assertIn("___ ___  __  __ ___ _____", config.splitlines()[1])
+        self.assertIn("rendering_anti_aliasing = msaa\n", config)
+        self.assertIn("resource_root_path = resources", config)
+        self.assertFalse((self.root / "comet_config.cfg").exists())
         self.output.write_bytes(b"rendering_driver = vulkan\r\n# My local settings\r\n")
         before = self.output.stat().st_mtime_ns
         self.config()
@@ -45,7 +48,8 @@ class CometConfigTests(unittest.TestCase):
         self.assertEqual(self.output.stat().st_mtime_ns, before)
 
     def test_all_quality_levels(self):
-        original = self.template.read_bytes()
+        self.config()
+        original = self.output.read_bytes()
         for quality in ("default", "high"):
             with self.subTest(quality=quality):
                 self.config("--quality", quality)
@@ -63,7 +67,6 @@ class CometConfigTests(unittest.TestCase):
         self.assertIn("rendering_shadow_pcf_samples = 0\n", low)
         self.config("--quality", "high")
         self.assertEqual(self.output.read_bytes(), original)
-        self.assertEqual(self.template.read_bytes(), original)
 
     def test_quality_keeps_unrelated_settings_and_fills_missing_keys(self):
         self.output.parent.mkdir(parents=True)

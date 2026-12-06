@@ -206,7 +206,7 @@ Events derive from a base `Event` class and are dispatched via an `EventManager`
 
 ## Configuration
 
-Comet loads settings from a simple `comet_config.cfg` next to the executable.
+Comet reads `comet_config.cfg` from its working directory if the file is present. `scripts/comet.py config` (or `prepare`) generates it in the chosen build directory; without a file, Comet uses its runtime defaults.
 Things like thread counts, renderer backend, and paths can be customized here.
 
 ## Logging
