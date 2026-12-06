@@ -29,8 +29,8 @@
 #endif  // COMET_MSVC
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/string/c_string.h"
 #include "comet/core/compiler.h"
+#include "comet/core/string/c_string.h"
 
 #ifdef COMET_MSVC
 #include "comet/core/windows.h"
@@ -48,21 +48,19 @@
 namespace comet {
 namespace debug {
 namespace {
-// A shared lock pins the provider while it is running. Unregistering waits
-// for active providers to finish before runtime managers are destroyed.
+// Hold a shared lock while invoking the provider.
+// Unregister it before destroying runtime managers.
 std::shared_mutex diagnostics_mutex;
 CriticalErrorDiagnosticsCallback diagnostics_callback{nullptr};
 thread_local bool is_reporting_critical_error{false};
 }  // namespace
 
 void SetCriticalErrorDiagnostics(CriticalErrorDiagnosticsCallback callback) {
-  std::unique_lock<std::shared_mutex> lock{diagnostics_mutex};
+  std::unique_lock lock{diagnostics_mutex};
   diagnostics_callback = callback;
 }
 
-void UnsetCriticalErrorDiagnostics() {
-  SetCriticalErrorDiagnostics(nullptr);
-}
+void UnsetCriticalErrorDiagnostics() { SetCriticalErrorDiagnostics(nullptr); }
 
 // TODO(m4jr0): Handle critical error properly.
 void HandleCriticalError() {
@@ -72,16 +70,17 @@ void HandleCriticalError() {
   if (!is_reporting_critical_error) {
     is_reporting_critical_error = true;
     // try_lock prevents deadlock if an assertion occurs during registration.
-    std::shared_lock<std::shared_mutex> lock{diagnostics_mutex,
-                                            std::try_to_lock};
+    std::shared_lock lock{diagnostics_mutex, std::try_to_lock};
+
     if (lock.owns_lock() && diagnostics_callback != nullptr) {
       diagnostics_callback(std::cerr);
     }
+
     is_reporting_critical_error = false;
   }
 
   constexpr auto kBufferLen{4096};
-  schar buffer[kBufferLen]{'\0'};
+  schar buffer[kBufferLen]{};
   GenerateStackTrace(buffer, kBufferLen);
 
   std::cerr << buffer << '\n';
@@ -195,13 +194,13 @@ void GenerateStackTrace(schar* buffer, usize buffer_len) {
   }
 
   constexpr usize kDepthBufferLen{4};
-  schar depth[kDepthBufferLen]{'\0'};
+  schar depth[kDepthBufferLen]{};
   usize depth_len{0};
 
   constexpr usize kHexAddressLen{memory::kHexAddressLength};
   constexpr usize kHexAddressBufferLen{kHexAddressLen + 1};
-  schar hex_address[kHexAddressBufferLen]{'\0'};
-  schar module_hex_address[kHexAddressBufferLen]{'\0'};
+  schar hex_address[kHexAddressBufferLen]{};
+  schar module_hex_address[kHexAddressBufferLen]{};
 
   // Start from index 2 to avoid printing current function.
   for (usize i{2}; i < frame_count; ++i) {

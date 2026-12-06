@@ -9,7 +9,6 @@
 #include <stdio.h>
 
 #include <cassert>
-#include <concepts>
 #include <cstddef>
 #include <cwchar>
 #include <iostream>
@@ -18,8 +17,6 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/compiler.h"
-#include "comet/core/core_define.h"
 #include "comet/core/primitive.h"
 
 #if defined(_MSC_VER)
