@@ -14,7 +14,6 @@
 #include "comet/core/thread/thread.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/id/string_id.h"
-#include "comet/core/id/string_id_allocator.h"
 
 class CoreTestsEventListener : public Catch::EventListenerBase {
  public:

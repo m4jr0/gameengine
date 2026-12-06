@@ -11,13 +11,9 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <atomic>
-#include <shared_mutex>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/container/map.h"
 #include "comet/core/memory/allocator/stateful_allocator.h"
-#include "comet/core/memory/memory.h"
-#include "comet/core/id/string_id.h"
 #endif  // COMET_LABELIZE_STRING_IDS
 
 namespace comet {
@@ -65,20 +61,6 @@ class StringIdAllocator : public memory::StatefulAllocator {
   std::atomic<usize> clear_count_{0};
 #endif  // COMET_DEBUG_STRING_ID_ALLOCATOR
 };
-
-struct DebugData {
-  StringIdAllocator string_id_allocator{2097152};  // 2 MiB.
-  // TODO(m4jr0): Consider lock-free solution.
-  Map<StringId, schar*> label_table{};
-  std::shared_mutex label_mutex{};
-
-  void Initialize();
-  void Destroy();
-  bool IsInitialized() const noexcept;
-  void InitializeIfNeeded();
-};
-
-DebugData& GetDebugData();
 }  // namespace internal
 #endif  // COMET_LABELIZE_STRING_IDS
 }  // namespace stringid

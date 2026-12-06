@@ -6,7 +6,6 @@
 #define COMET_RUNTIME_INPUT_INPUT_EVENT_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/id/string_id_allocator.h"
 #include "comet/core/id/string_id.h"
 #include "comet/runtime/event/event.h"
 #include "comet/data/input/input.h"

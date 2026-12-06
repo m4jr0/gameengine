@@ -8,7 +8,6 @@
 #include "comet/core/essentials.h"
 #include "comet/core/id/string_id.h"
 #include "comet/runtime/event/event.h"
-#include "comet/core/id/string_id_allocator.h"
 #include "comet/platform/window/window_common.h"
 
 namespace comet {

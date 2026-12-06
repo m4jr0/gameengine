@@ -12,7 +12,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/id/string_id.h"
-#include "comet/core/id/string_id_allocator.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/render/label/texture_label.h"
 

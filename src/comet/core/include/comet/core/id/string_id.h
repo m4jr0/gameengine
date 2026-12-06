@@ -14,7 +14,7 @@ constexpr auto kInvalidStringId{static_cast<StringId>(-1)};
 
 class StringIdHandler {
  public:
-  StringIdHandler() = default;
+  StringIdHandler();
   StringIdHandler(const StringIdHandler&) = delete;
   StringIdHandler(StringIdHandler&&) = delete;
   StringIdHandler& operator=(const StringIdHandler&) = delete;

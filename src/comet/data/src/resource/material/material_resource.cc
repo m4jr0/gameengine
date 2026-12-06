@@ -10,7 +10,6 @@
 #include "comet/data/resource/material/material_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/id/string_id_allocator.h"
 #include "comet/core/id/string_id.h"
 #include "comet/core/memory/memory_utils.h"
 

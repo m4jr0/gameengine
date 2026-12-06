@@ -21,7 +21,6 @@
 #include "comet/core/string/c_string.h"
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/id/string_id.h"
-#include "comet/core/id/string_id_allocator.h"
 #endif  // COMET_RENDERING_USE_DEBUG_LABELS
 
 #include "comet/core/memory/allocator/allocator.h"

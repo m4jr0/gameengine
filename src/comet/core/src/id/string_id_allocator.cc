@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/core/id/string_id_allocator.h"
+#include "string_id_allocator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/allocator/default_allocator.h"
@@ -147,35 +147,6 @@ void StringIdAllocator::OnDestroy() {
 #endif  // COMET_DEBUG_STRING_ID_ALLOCATOR
 }
 
-void DebugData::Initialize() {
-  string_id_allocator.Initialize();
-  label_table = Map<StringId, schar*>{&string_id_allocator};
-}
-
-void DebugData::Destroy() {
-  label_table.Release();
-
-  if (string_id_allocator.IsInitialized()) {
-    string_id_allocator.Destroy();
-  }
-}
-
-bool DebugData::IsInitialized() const noexcept {
-  return string_id_allocator.IsInitialized();
-}
-
-void DebugData::InitializeIfNeeded() {
-  if (IsInitialized()) {
-    return;
-  }
-
-  Initialize();
-}
-
-DebugData& GetDebugData() {
-  static DebugData debug_data{};
-  return debug_data;
-}
 }  // namespace internal
 #endif  // COMET_LABELIZE_STRING_IDS
 }  // namespace stringid

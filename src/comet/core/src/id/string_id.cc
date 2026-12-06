@@ -10,35 +10,56 @@
 #include "comet/core/id/string_id.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/string/c_string.h"
 #include "comet/core/hash/hash.h"
-#include "comet/core/memory/memory.h"
-#include "comet/core/id/string_id_allocator.h"
+#include "comet/core/string/c_string.h"
 
 #ifdef COMET_LABELIZE_STRING_IDS
-// External. ///////////////////////////////////////////////////////////////////
 #include <mutex>
 #include <shared_mutex>
-////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/id/string_id_allocator.h"
-
-#if defined(COMET_DEBUG_STRING_ID_ALLOCATOR) && \
-    defined(COMET_VERBOSE_ALLOCATOR_LOGS)
-#include "comet/core/logger/logging.h"
-#endif  // defined(COMET_DEBUG_STRING_ID_ALLOCATOR) &&
-        //  defined(COMET_VERBOSE_ALLOCATOR_LOGS)
+#include "comet/core/container/map.h"
+#include "string_id_allocator.h"
 #endif  // COMET_LABELIZE_STRING_IDS
 
 namespace comet {
 namespace stringid {
-StringIdHandler::~StringIdHandler() {
 #ifdef COMET_LABELIZE_STRING_IDS
-  auto& debug_data{internal::GetDebugData()};
-  std::unique_lock<std::shared_mutex> lock{debug_data.label_mutex};
-  debug_data.Destroy();
+namespace {
+struct DebugData {
+  internal::StringIdAllocator string_id_allocator{2097152};  // 2 MiB.
+  Map<StringId, schar*> label_table{};
+  std::shared_mutex label_mutex{};
+};
+
+DebugData& GetDebugData() {
+  static DebugData debug_data{};
+  return debug_data;
+}
+}  // namespace
+#endif  // COMET_LABELIZE_STRING_IDS
+
+StringIdHandler::StringIdHandler() {
+#ifdef COMET_LABELIZE_STRING_IDS
+  // Keep the label state alive until after the handler is destroyed.
+  GetDebugData();
 #endif  // COMET_LABELIZE_STRING_IDS
 }
+
+namespace {
+void DestroyLabels() {
+#ifdef COMET_LABELIZE_STRING_IDS
+  auto& debug_data{GetDebugData()};
+  std::unique_lock lock{debug_data.label_mutex};
+  debug_data.label_table.Release();
+
+  if (debug_data.string_id_allocator.IsInitialized()) {
+    debug_data.string_id_allocator.Destroy();
+  }
+#endif  // COMET_LABELIZE_STRING_IDS
+}
+}  // namespace
+
+StringIdHandler::~StringIdHandler() { DestroyLabels(); }
 
 StringId StringIdHandler::Generate(const schar* str, usize length) {
   COMET_ASSERT(str != nullptr, "StringIdHandler::Generate", "string is null");
@@ -47,9 +68,14 @@ StringId StringIdHandler::Generate(const schar* str, usize length) {
   const auto string_id{HashCrC32(str, length)};
 
 #ifdef COMET_LABELIZE_STRING_IDS
-  auto& debug_data{internal::GetDebugData()};
-  std::unique_lock<std::shared_mutex> lock{debug_data.label_mutex};
-  debug_data.InitializeIfNeeded();
+  auto& debug_data{GetDebugData()};
+  std::unique_lock lock{debug_data.label_mutex};
+
+  if (!debug_data.string_id_allocator.IsInitialized()) {
+    debug_data.string_id_allocator.Initialize();
+    debug_data.label_table =
+        Map<StringId, schar*>{&debug_data.string_id_allocator};
+  }
 
   if (!debug_data.label_table.IsContained(string_id)) {
     auto* saved_str{
@@ -90,43 +116,36 @@ StringId StringIdHandler::Generate(const wchar* str) {
 // stored.
 const schar* StringIdHandler::Labelize(StringId string_id) const {
 #ifdef COMET_LABELIZE_STRING_IDS
-  auto& debug_data{internal::GetDebugData()};
-  std::shared_lock<std::shared_mutex> lock{debug_data.label_mutex};
-  debug_data.InitializeIfNeeded();
-  const auto* label{debug_data.label_table.TryGet(string_id)};
+  {
+    auto& debug_data{GetDebugData()};
+    std::shared_lock lock{debug_data.label_mutex};
 
-  if (label == nullptr) {
-#endif  // COMET_LABELIZE_STRING_IDS
-    thread_local schar placeholder[16]{'\0'};
-    usize len{0};
-
-    placeholder[0] = '?';
-    ConvertToStr(string_id, placeholder + 1, 14, &len);
-    placeholder[len + 1] = '?';
-    placeholder[len + 2] = '\0';
-
-    return placeholder;
-#ifdef COMET_LABELIZE_STRING_IDS
+    if (debug_data.string_id_allocator.IsInitialized()) {
+      if (const auto* label{debug_data.label_table.TryGet(string_id)}) {
+        return *label;
+      }
+    }
   }
-
-  return *label;
 #endif  // COMET_LABELIZE_STRING_IDS
+
+  thread_local schar placeholder[16]{'\0'};
+  usize len{0};
+
+  placeholder[0] = '?';
+  ConvertToStr(string_id, placeholder + 1, 14, &len);
+  placeholder[len + 1] = '?';
+  placeholder[len + 2] = '\0';
+  return placeholder;
 }
 
 StringIdHandler* SetHandler(bool is_destroy) {
-  static memory::UniquePtr<stringid::StringIdHandler> string_id_handler{
-      nullptr};
-
   if (is_destroy) {
-    string_id_handler = nullptr;
-    return string_id_handler.get();
+    DestroyLabels();
+    return nullptr;
   }
 
-  if (string_id_handler == nullptr) {
-    string_id_handler = std::make_unique<stringid::StringIdHandler>();
-  }
-
-  return string_id_handler.get();
+  static StringIdHandler string_id_handler{};
+  return &string_id_handler;
 }
 }  // namespace stringid
 }  // namespace comet

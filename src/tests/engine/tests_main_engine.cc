@@ -6,7 +6,7 @@
 
 #include "catch2/catch_session.hpp"
 
-#include "comet/core/id/string_id_allocator.h"
+#include "comet/core/id/string_id.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"

@@ -14,7 +14,6 @@
 #include "comet/core/memory/memory.h"
 #include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/id/string_id.h"
-#include "comet/core/id/string_id_allocator.h"
 
 namespace comet {
 namespace event {

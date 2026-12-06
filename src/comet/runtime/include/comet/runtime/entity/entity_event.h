@@ -6,7 +6,6 @@
 #define COMET_COMET_ENTITY_ENTITY_EVENT_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/id/string_id_allocator.h"
 #include "comet/core/id/string_id.h"
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/event/event.h"
