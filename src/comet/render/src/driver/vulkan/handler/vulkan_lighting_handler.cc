@@ -65,6 +65,8 @@ void LightingHandler::Update(const frame::FramePacket* packet) {
 
   const auto frame_index{context_->GetFrameInFlightIndex()};
   RebuildRenderJobs(packet);
+  // The driver has waited for this frame slot's upload and render fences.
+  // Both lighting buffers are rewritten in full before the slot is submitted.
   UploadGpuShadowData(frame_index);
   UploadGpuLights(frame_index);
 }
@@ -500,15 +502,12 @@ void LightingHandler::UploadGpuLights(FrameInFlightIndex frame_index) {
       static_cast<VkDeviceSize>(live_light_count * sizeof(GpuLight))};
 
   if (required_size > ssbo_lights.size) {
-    auto& frame_data{context_->GetFrameData(frame_index)};
-
-    EnsureBufferCapacity(
-        ssbo_lights, frame_data.upload_command_buffer_handle,
-        context_->GetAllocatorHandle(),
+    RecreateBuffer(
+        ssbo_lights, context_->GetAllocatorHandle(),
         math::Max<VkDeviceSize>(required_size, sizeof(GpuLight)),
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VMA_MEMORY_USAGE_CPU_TO_GPU, 0, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        VK_SHARING_MODE_EXCLUSIVE, false, "ssbo_lights_");
+        VK_SHARING_MODE_EXCLUSIVE, "ssbo_lights_");
   }
 
   ScopedMappedBuffer mapped{ssbo_lights};
@@ -540,16 +539,13 @@ void LightingHandler::UploadGpuShadowData(FrameInFlightIndex frame_index) {
       static_cast<VkDeviceSize>(shadow_count * sizeof(GpuShadowData))};
 
   if (required_size > ssbo_shadow_data.size) {
-    auto& frame_data{context_->GetFrameData(frame_index)};
-
-    EnsureBufferCapacity(
-        ssbo_shadow_data, frame_data.upload_command_buffer_handle,
-        context_->GetAllocatorHandle(),
+    RecreateBuffer(
+        ssbo_shadow_data, context_->GetAllocatorHandle(),
         math::Max<VkDeviceSize>(required_size,
                                 kMaxShadowLayerCount * sizeof(GpuShadowData)),
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VMA_MEMORY_USAGE_CPU_TO_GPU, 0, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        VK_SHARING_MODE_EXCLUSIVE, false, "ssbo_shadow_data_");
+        VK_SHARING_MODE_EXCLUSIVE, "ssbo_shadow_data_");
   }
 
   ScopedMappedBuffer mapped{ssbo_shadow_data};

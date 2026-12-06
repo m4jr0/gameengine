@@ -39,6 +39,8 @@ void CopyBufferImmediate(const Device& device,
                          VkQueue queue_handle,
                          BarrierDescr* barrier_descr = nullptr);
 
+// Discards contents and destroys the old buffer immediately on growth.
+// The caller must ensure the GPU has finished using the old buffer.
 void RecreateBuffer(Buffer& buffer, VmaAllocator allocator_handle,
                     VkDeviceSize new_size, VkBufferUsageFlags usage,
                     VmaMemoryUsage vma_memory_usage,
@@ -46,7 +48,7 @@ void RecreateBuffer(Buffer& buffer, VmaAllocator allocator_handle,
                     VmaAllocationCreateFlags vma_flags,
                     VkSharingMode sharing_mode, const schar* debug_label);
 
-BufferCapacityResult EnsureBufferCapacity(
+[[nodiscard]] BufferCapacityResult EnsureBufferCapacity(
     Buffer& buffer, VkCommandBuffer command_buffer_handle,
     VmaAllocator allocator_handle, VkDeviceSize required_size,
     VkBufferUsageFlags usage, VmaMemoryUsage vma_memory_usage,
