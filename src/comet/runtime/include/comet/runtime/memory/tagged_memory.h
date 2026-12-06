@@ -16,21 +16,22 @@
 
 namespace comet {
 namespace memory {
-void* Allocate(usize size, MemoryTag tag = memory::kEngineMemoryTagUntagged);
-void* AllocateAligned(usize size, Alignment align, MemoryTag tag);
+[[nodiscard]] void* Allocate(usize size,
+                             MemoryTag tag = memory::kEngineMemoryTagUntagged);
+[[nodiscard]] void* AllocateAligned(usize size, Alignment align, MemoryTag tag);
 
 template <typename T>
-T* AllocateMany(usize count, MemoryTag tag) {
+[[nodiscard]] T* AllocateMany(usize count, MemoryTag tag) {
   return static_cast<T*>(AllocateAligned(sizeof(T) * count, alignof(T), tag));
 }
 
 template <typename T>
-T* AllocateOne(MemoryTag tag) {
+[[nodiscard]] T* AllocateOne(MemoryTag tag) {
   return AllocateMany<T>(1, tag);
 }
 
 template <typename T, typename... Targs>
-T* AllocateOneAndPopulate(MemoryTag tag, Targs&&... args) {
+[[nodiscard]] T* AllocateOneAndPopulate(MemoryTag tag, Targs&&... args) {
   auto* ptr{AllocateOne<T>(tag)};
   return Populate<T>(ptr, std::forward<Targs>(args)...);
 }

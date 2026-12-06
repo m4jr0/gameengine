@@ -25,7 +25,7 @@ class StackAllocator : public StatefulAllocator {
   StackAllocator& operator=(const StackAllocator&) = delete;
   StackAllocator& operator=(StackAllocator&& other) noexcept;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
   // These functions are not thread-safe and must only be called during specific
@@ -61,7 +61,7 @@ class FiberStackAllocator : public StatefulAllocator {
   FiberStackAllocator& operator=(const FiberStackAllocator&) = delete;
   FiberStackAllocator& operator=(FiberStackAllocator&&) = delete;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
   // This function is not thread-safe and must only be called during specific
@@ -123,7 +123,7 @@ class IOStackAllocator : public StatefulAllocator {
   IOStackAllocator& operator=(const IOStackAllocator&) = delete;
   IOStackAllocator& operator=(IOStackAllocator&&) = delete;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
   // This function is not thread-safe and must only be called during specific
@@ -167,7 +167,7 @@ class LockFreeStackAllocator : public StatefulAllocator {
   LockFreeStackAllocator& operator=(const LockFreeStackAllocator&) = delete;
   LockFreeStackAllocator& operator=(LockFreeStackAllocator&&) = delete;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
   // This function is not thread-safe and must only be called during specific
@@ -214,7 +214,7 @@ class DoubleStackAllocator : public StatefulAllocator {
   DoubleStackAllocator& operator=(DoubleStackAllocator&&) = delete;
   ~DoubleStackAllocator() override = default;
 
-  void* AllocateAligned(usize size, Alignment align) override {
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {
     return stacks_[current_stack_].AllocateAligned(size, align);
   }
 
@@ -259,7 +259,7 @@ class FiberDoubleStackAllocator : public StatefulAllocator {
   FiberDoubleStackAllocator& operator=(FiberDoubleStackAllocator&&) = delete;
   ~FiberDoubleStackAllocator() override = default;
 
-  void* AllocateAligned(usize size, Alignment align) override {
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override {
     return stacks_[current_stack_].AllocateAligned(size, align);
   }
 
@@ -297,7 +297,7 @@ class StaticStackAllocator : public Allocator {
   StaticStackAllocator& operator=(StaticStackAllocator&&) = delete;
   ~StaticStackAllocator() override = default;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
   void Clear();
 

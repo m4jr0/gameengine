@@ -38,8 +38,10 @@ class TextureHandler : public Handler {
   TextureHandle GetOrGenerate(resource::TextureResourceId texture_resource_id,
                               TextureType type);
 
-  TextureHandle GenerateRuntimeDeferred(const RuntimeTextureDescr& descr);
-  TextureHandle GenerateRuntimeImmediate(const RuntimeTextureDescr& descr);
+  [[nodiscard]] TextureHandle GenerateRuntimeDeferred(
+      const RuntimeTextureDescr& descr);
+  [[nodiscard]] TextureHandle GenerateRuntimeImmediate(
+      const RuntimeTextureDescr& descr);
 
   void Destroy(TextureHandle handle);
 
@@ -58,7 +60,7 @@ class TextureHandler : public Handler {
                            TextureType type);
   Texture* GenerateRuntimeTexture(const RuntimeTextureDescr& descr);
 
-  TextureHandle RegisterTexture(Texture* texture);
+  [[nodiscard]] TextureHandle RegisterTexture(Texture* texture);
 
   void DestroyTexture(Texture* texture);
   void GenerateMipmaps(const Texture* texture) const;

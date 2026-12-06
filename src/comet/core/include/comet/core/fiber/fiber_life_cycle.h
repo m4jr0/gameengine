@@ -55,10 +55,10 @@ class FiberLifeCycleHandler {
   void AttachWorkerFiber(Fiber* fiber);
   void DetachWorkerFiber();
   void PutToSleep(Fiber* fiber);
-  Fiber* TryWakingUp();
+  [[nodiscard]] Fiber* TryWakingUp();
 
   void PutToCompleted(Fiber* fiber);
-  Fiber* TryGetCompleted();
+  [[nodiscard]] Fiber* TryGetCompleted();
 
  private:
   static inline thread_local Fiber* tls_worker_fiber_{nullptr};

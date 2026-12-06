@@ -46,8 +46,8 @@ class EventManager : public Manager {
   EventManager& operator=(EventManager&&) = delete;
   ~EventManager() override = default;
 
-  EventListenerId Register(const Callback& function,
-                           stringid::StringId event_type);
+  [[nodiscard]] EventListenerId Register(const Callback& function,
+                                         stringid::StringId event_type);
   void Unregister(EventListenerId id);
 
   template <typename T, typename... Args>

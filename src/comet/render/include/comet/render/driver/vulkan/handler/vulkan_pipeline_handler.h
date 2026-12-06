@@ -37,9 +37,10 @@ class PipelineHandler : public Handler {
   PipelineHandler& operator=(PipelineHandler&&) = delete;
   ~PipelineHandler() override = default;
 
-  PipelineLayoutHandle GenerateLayout(const PipelineLayoutDescr& descr);
-  PipelineHandle Generate(const GraphicsPipelineDescr& descr);
-  PipelineHandle Generate(const ComputePipelineDescr& descr);
+  [[nodiscard]] PipelineLayoutHandle GenerateLayout(
+      const PipelineLayoutDescr& descr);
+  [[nodiscard]] PipelineHandle Generate(const GraphicsPipelineDescr& descr);
+  [[nodiscard]] PipelineHandle Generate(const ComputePipelineDescr& descr);
 
   void DestroyLayout(PipelineLayoutHandle handle);
   void Destroy(PipelineHandle handle);

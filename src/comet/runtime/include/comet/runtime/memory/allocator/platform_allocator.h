@@ -23,7 +23,8 @@ class PlatformAllocator : public Allocator {
   PlatformAllocator& operator=(PlatformAllocator&&) = default;
   ~PlatformAllocator() override = default;
 
-  virtual void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] virtual void* AllocateAligned(usize size,
+                                              Alignment align) override;
   virtual void Deallocate(void* ptr) override;
 
  private:
@@ -39,7 +40,7 @@ class PlatformStackAllocator : public StatefulAllocator {
   PlatformStackAllocator& operator=(const PlatformStackAllocator&) = delete;
   PlatformStackAllocator& operator=(PlatformStackAllocator&& other) noexcept;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void*) override;
 
   // These functions are not thread-safe and must only be called during specific

@@ -66,7 +66,7 @@ class SharedInstanceRegistry {
     handle_pool_.Shutdown();
   }
 
-  ItemHandle TryAcquire(SourceId source_id) {
+  [[nodiscard]] ItemHandle TryAcquire(SourceId source_id) {
     fiber::FiberLockGuard lock{mtx_};
     auto* handle_ptr{source_ids_.TryGet(source_id)};
 
@@ -89,7 +89,7 @@ class SharedInstanceRegistry {
     return handle;
   }
 
-  ItemHandle Create(SourceId source_id, T* item) {
+  [[nodiscard]] ItemHandle Create(SourceId source_id, T* item) {
     COMET_ASSERT(item != nullptr, "SharedInstanceRegistry::Create",
                  "item is null");
 
@@ -116,7 +116,7 @@ class SharedInstanceRegistry {
     return handle;
   }
 
-  bool Release(ItemHandle handle) {
+  [[nodiscard]] bool Release(ItemHandle handle) {
     fiber::FiberLockGuard lock{mtx_};
 
     if (!handle_pool_.IsAlive(handle)) {
@@ -254,7 +254,7 @@ class SharedInstanceRegistry {
     handle_pool_.Destroy(handle);
   }
 
-  T* Drain(ItemHandle handle) {
+  [[nodiscard]] T* Drain(ItemHandle handle) {
     fiber::FiberLockGuard lock{mtx_};
 
     COMET_ASSERT(is_initialized_, "SharedInstanceRegistry::Drain",

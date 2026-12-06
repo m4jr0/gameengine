@@ -492,7 +492,7 @@ TEST_CASE("File system management", "[comet::filesystem]") {
     comet::CreateFile(empty_file_path);
     comet::CreateFile(non_empty_file_path);
 
-    WriteStrToFile(non_empty_file_path, "Hello World");
+    REQUIRE(WriteStrToFile(non_empty_file_path, "Hello World"));
 
     REQUIRE(comet::IsPathEmpty(empty_directory_path));
     REQUIRE(!comet::IsPathEmpty(non_empty_directory_path));

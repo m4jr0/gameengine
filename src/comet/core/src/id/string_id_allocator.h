@@ -30,7 +30,8 @@ class StringIdAllocator : public memory::StatefulAllocator {
   StringIdAllocator& operator=(StringIdAllocator&&) = delete;
   ~StringIdAllocator() override = default;
 
-  void* AllocateAligned(usize size, memory::Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size,
+                                      memory::Alignment align) override;
   void Deallocate(void*) override;
 
   // These functions are not thread-safe and must only be called during specific

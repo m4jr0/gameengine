@@ -23,16 +23,16 @@ VkDescriptorPool GenerateDescriptorPool(VkDevice device_handle,
 void DestroyDescriptorPool(VkDevice device_handle,
                            VkDescriptorPool& descriptor_pool_handle);
 
-bool AllocateDescriptor(VkDevice device_handle,
-                        VkDescriptorSetLayout descriptor_set_layout_handle,
-                        VkDescriptorSet& descriptor_set_handle,
-                        VkDescriptorPool& descriptor_pool_handle);
-bool AllocateDescriptor(
+[[nodiscard]] bool AllocateDescriptor(
+    VkDevice device_handle, VkDescriptorSetLayout descriptor_set_layout_handle,
+    VkDescriptorSet& descriptor_set_handle,
+    VkDescriptorPool& descriptor_pool_handle);
+[[nodiscard]] bool AllocateDescriptor(
     VkDevice device_handle,
     const Array<VkDescriptorSetLayout>& descriptor_set_layout_handles,
     Array<VkDescriptorSet>& descriptor_set_handles,
     VkDescriptorPool& descriptor_pool_handle);
-bool AllocateDescriptor(
+[[nodiscard]] bool AllocateDescriptor(
     VkDevice device_handle,
     const VkDescriptorSetLayout* descriptor_set_layout_handles,
     VkDescriptorSet* descriptor_set_handles,

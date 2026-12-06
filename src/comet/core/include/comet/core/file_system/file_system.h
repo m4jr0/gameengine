@@ -52,27 +52,29 @@ constexpr CTStringView kDotFolderName{COMET_TCHAR(".")};
 constexpr CTStringView kDotDotFolderName{COMET_TCHAR("..")};
 constexpr auto kMaxPathLength{4096};
 
-bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
-                       bool is_append = false, bool is_binary = false);
-bool OpenFileToReadFrom(CTStringView path, std::ifstream& in_file,
-                        bool is_at_end = false, bool is_binary = false);
+[[nodiscard]] bool OpenFileToWriteTo(CTStringView path, std::ofstream& out_file,
+                                     bool is_append = false,
+                                     bool is_binary = false);
+[[nodiscard]] bool OpenFileToReadFrom(CTStringView path, std::ifstream& in_file,
+                                      bool is_at_end = false,
+                                      bool is_binary = false);
 
 void CloseFile(std::ofstream& file);
 
-bool WriteBinaryToFile(CTStringView path, const u8* buff, usize buff_len,
-                       bool is_append = false);
-bool ReadBinaryFromFile(CTStringView path, Array<u8>& buff);
+[[nodiscard]] bool WriteBinaryToFile(CTStringView path, const u8* buff,
+                                     usize buff_len, bool is_append = false);
+[[nodiscard]] bool ReadBinaryFromFile(CTStringView path, Array<u8>& buff);
 
 void CloseFile(std::ifstream& file);
 
-bool WriteStrToFile(CTStringView path, const schar* buff,
-                    bool is_append = false);
+[[nodiscard]] bool WriteStrToFile(CTStringView path, const schar* buff,
+                                  bool is_append = false);
 
 bool ReadStrFromFile(CTStringView path, schar* buff, usize buff_len,
                      usize* out_len = nullptr);
 
-bool GetLine(std::istream& stream, schar* buff, usize buff_len,
-             usize* out_len = nullptr);
+[[nodiscard]] bool GetLine(std::istream& stream, schar* buff, usize buff_len,
+                           usize* out_len = nullptr);
 
 bool CreateFile(CTStringView path, bool is_recursive = false);
 bool CreateDirectory(CTStringView path, bool is_recursive = false);

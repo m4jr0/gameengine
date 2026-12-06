@@ -15,12 +15,12 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-bool PopulateSpvShaderCode(CTStringView asset_abs_path, schar* code,
-                           memory::Allocator* allocator,
-                           resource::ShaderModuleResource& shader_module);
-bool PopulateGlShaderCode(schar* code, usize code_len,
-                          memory::Allocator* allocator,
-                          resource::ShaderModuleResource& shader_module);
+[[nodiscard]] bool PopulateSpvShaderCode(
+    CTStringView asset_abs_path, schar* code, memory::Allocator* allocator,
+    resource::ShaderModuleResource& shader_module);
+[[nodiscard]] bool PopulateGlShaderCode(
+    schar* code, usize code_len, memory::Allocator* allocator,
+    resource::ShaderModuleResource& shader_module);
 
 void AddSpvMacroDefinitions(shaderc::CompileOptions& options);
 }  // namespace assetc

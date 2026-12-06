@@ -32,14 +32,15 @@ class DescriptorHandler : public Handler {
   DescriptorHandler& operator=(DescriptorHandler&&) = delete;
   ~DescriptorHandler() override = default;
 
-  bool Generate(const VkDescriptorSetLayout* descriptor_set_layout_handles,
-                VkDescriptorSet* outDescriptorSets, u32 count,
-                DescriptorType type);
-  bool Generate(
+  [[nodiscard]] bool Generate(
+      const VkDescriptorSetLayout* descriptor_set_layout_handles,
+      VkDescriptorSet* outDescriptorSets, u32 count, DescriptorType type);
+  [[nodiscard]] bool Generate(
       const Array<VkDescriptorSetLayout>& descriptor_set_layout_handles,
       Array<VkDescriptorSet>& outDescriptorSets, DescriptorType type);
-  bool Generate(const VkDescriptorSetLayout* descriptor_set_layout_handle,
-                VkDescriptorSet& outDescriptorSet, DescriptorType type);
+  [[nodiscard]] bool Generate(
+      const VkDescriptorSetLayout* descriptor_set_layout_handle,
+      VkDescriptorSet& outDescriptorSet, DescriptorType type);
 
   void Destroy(VkDescriptorSet* descriptor_set_handles, u32 count,
                DescriptorType type);

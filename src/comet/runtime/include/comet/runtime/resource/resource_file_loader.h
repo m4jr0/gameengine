@@ -11,7 +11,7 @@
 
 namespace comet {
 namespace resource {
-bool LoadResourceFile(TString path, ResourceFile& file);
+[[nodiscard]] bool LoadResourceFile(TString path, ResourceFile& file);
 }  // namespace resource
 }  // namespace comet
 

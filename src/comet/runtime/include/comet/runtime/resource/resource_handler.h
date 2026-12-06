@@ -97,10 +97,10 @@ class ResourceHandler {
   T* Get(LoadedHandle handle);
   const T* Get(LoadedHandle handle) const;
 
-  LoadedHandle Load(CTStringView path,
-                    ResourceLifeSpan life_span = ResourceLifeSpan::Manual);
-  LoadedHandle Load(Id id,
-                    ResourceLifeSpan life_span = ResourceLifeSpan::Manual);
+  [[nodiscard]] LoadedHandle Load(
+      CTStringView path, ResourceLifeSpan life_span = ResourceLifeSpan::Manual);
+  [[nodiscard]] LoadedHandle Load(
+      Id id, ResourceLifeSpan life_span = ResourceLifeSpan::Manual);
 
   void Unload(LoadedHandle handle);
 

@@ -15,7 +15,8 @@ namespace assetc {
 
 class AssetAllocator final : public memory::Allocator {
  public:
-  void* AllocateAligned(usize size, memory::Alignment align) override {
+  [[nodiscard]] void* AllocateAligned(usize size,
+                                      memory::Alignment align) override {
     return ::operator new(size, std::align_val_t{align});
   }
 

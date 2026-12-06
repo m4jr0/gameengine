@@ -29,7 +29,7 @@ class HandlePool {
     gid_pool_.Initialize(allocator);
   }
 
-  H Generate() noexcept { return H{gid_pool_.Generate()}; }
+  [[nodiscard]] H Generate() noexcept { return H{gid_pool_.Generate()}; }
 
   bool IsAlive(H handle) const noexcept {
     return handle.IsValid() && gid_pool_.IsAlive(handle.GetValue());

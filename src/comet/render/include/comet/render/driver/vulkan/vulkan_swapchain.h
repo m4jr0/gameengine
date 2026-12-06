@@ -63,11 +63,11 @@ class Swapchain {
   void Initialize();
   void Destroy();
 
-  bool Reload();
+  [[nodiscard]] bool Reload();
 
-  VkResult AcquireNextImage(VkSemaphore semaphore_handle);
+  [[nodiscard]] VkResult AcquireNextImage(VkSemaphore semaphore_handle);
 
-  VkResult QueuePresent();
+  [[nodiscard]] VkResult QueuePresent();
 
   bool IsPresentationAvailable() const noexcept;
 

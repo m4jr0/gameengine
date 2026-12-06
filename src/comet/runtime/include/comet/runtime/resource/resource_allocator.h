@@ -28,7 +28,8 @@ class ResourceAllocator : public memory::StatefulAllocator {
   ResourceAllocator& operator=(ResourceAllocator&& other) noexcept = delete;
   ~ResourceAllocator() override = default;
 
-  void* AllocateAligned(usize size, memory::Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size,
+                                      memory::Alignment align) override;
   void Deallocate(void* ptr) override;
 
  protected:

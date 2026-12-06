@@ -19,25 +19,25 @@ class Allocator {
  public:
   virtual ~Allocator() = default;
 
-  void* Allocate(usize size);
+  [[nodiscard]] void* Allocate(usize size);
 
   template <typename T>
-  T* AllocateMany(usize count) {
+  [[nodiscard]] T* AllocateMany(usize count) {
     return static_cast<T*>(AllocateAligned(sizeof(T) * count, alignof(T)));
   }
 
   template <typename T>
-  T* AllocateOne() {
+  [[nodiscard]] T* AllocateOne() {
     return AllocateMany<T>(1);
   }
 
   template <typename T, typename... Targs>
-  T* AllocateOneAndPopulate(Targs... args) {
+  [[nodiscard]] T* AllocateOneAndPopulate(Targs... args) {
     auto* ptr{AllocateOne<T>()};
     return Populate<T>(ptr, std::forward<Targs>(args)...);
   }
 
-  virtual void* AllocateAligned(usize size, Alignment align) = 0;
+  [[nodiscard]] virtual void* AllocateAligned(usize size, Alignment align) = 0;
   virtual void Deallocate(void* ptr) = 0;
 };
 }  // namespace memory

@@ -85,15 +85,18 @@ void UnpackPodResourceDescr(const ResourceFile& file,
               file.packed_descr_size, descr);
 }
 
-bool SaveResourceFile(CTStringView path, const ResourceFile& file);
-bool ReadResourceFile(CTStringView path, ResourceFile& file);
+[[nodiscard]] bool SaveResourceFile(CTStringView path,
+                                    const ResourceFile& file);
+[[nodiscard]] bool ReadResourceFile(CTStringView path, ResourceFile& file);
 
 // On success the stream remains open, positioned at the payload. Resize the
 // two buffers before reading it; this lets callers choose where allocation runs.
-bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
-                            ResourceFile& file);
-bool ReadResourceFilePayload(CTStringView path, std::ifstream& in_file,
-                             ResourceFile& file);
+[[nodiscard]] bool ReadResourceFileHeader(CTStringView path,
+                                          std::ifstream& in_file,
+                                          ResourceFile& file);
+[[nodiscard]] bool ReadResourceFilePayload(CTStringView path,
+                                           std::ifstream& in_file,
+                                           ResourceFile& file);
 }  // namespace resource
 }  // namespace comet
 

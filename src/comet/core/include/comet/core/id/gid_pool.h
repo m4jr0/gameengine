@@ -25,7 +25,7 @@ class GidPool {
   void Initialize(memory::Allocator* allocator);
   void Shutdown();
 
-  Gid Generate();
+  [[nodiscard]] Gid Generate();
   void Destroy(Gid id);
 
   bool IsAlive(Gid id) const;

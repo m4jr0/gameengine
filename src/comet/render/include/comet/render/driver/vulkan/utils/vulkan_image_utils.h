@@ -27,7 +27,7 @@ void GenerateImage(Image& image, const Device& device, u32 width, u32 height,
                    const schar* debug_label = nullptr);
 void DestroyImage(Image& image);
 
-VkImageView GenerateImageView(
+[[nodiscard]] VkImageView GenerateImageView(
     VkDevice device_handle, VkImage image_handle, VkFormat format,
     VkImageAspectFlags aspect_flags, u32 mip_levels, u32 base_array_layer = 0,
     u32 layer_count = 1, VkImageViewType view_type = VK_IMAGE_VIEW_TYPE_2D);

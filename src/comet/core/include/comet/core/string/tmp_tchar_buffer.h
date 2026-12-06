@@ -46,11 +46,11 @@ class TmpTCharBuffer {
     }
   }
 
-  CTStringView GetView() const& noexcept { return view_; }
-  CTStringView GetView() const&& = delete;
+  [[nodiscard]] CTStringView GetView() const& noexcept { return view_; }
+  [[nodiscard]] CTStringView GetView() const&& = delete;
 
  private:
-  tchar inline_data_[kInlineCapacity];
+  tchar inline_data_[kInlineCapacity]{};
   CTStringView view_{};
   memory::Allocator* allocator_{nullptr};
   tchar* scratch_data_{nullptr};

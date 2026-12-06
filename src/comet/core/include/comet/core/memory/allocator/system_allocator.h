@@ -12,7 +12,7 @@ namespace comet {
 namespace memory {
 class SystemAllocator final : public Allocator {
  public:
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void* ptr) override;
 };
 }  // namespace memory

@@ -79,7 +79,7 @@ class ResourceSlots {
     pool_.Shutdown();
   }
 
-  LoadedHandle TryRetain(Id id, ResourceLifeSpan life_span) {
+  [[nodiscard]] LoadedHandle TryRetain(Id id, ResourceLifeSpan life_span) {
     fiber::FiberLockGuard lock{mtx_};
 
     COMET_ASSERT(is_initialized_, "ResourceSlots::TryRetain",
@@ -118,8 +118,8 @@ class ResourceSlots {
   }
 
   template <typename Loader, typename Releaser>
-  LoadedHandle Acquire(Id id, ResourceLifeSpan life_span, Loader&& loader,
-                       Releaser&& releaser) {
+  [[nodiscard]] LoadedHandle Acquire(Id id, ResourceLifeSpan life_span,
+                                     Loader&& loader, Releaser&& releaser) {
     COMET_ASSERT(id.IsValid(), "ResourceSlots::Acquire",
                  "resource id is invalid");
 

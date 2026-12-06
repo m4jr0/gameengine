@@ -9,8 +9,8 @@
 
 namespace comet {
 namespace memory {
-void* ReserveVirtualMemory(usize size);
-void* CommitVirtualMemory(void* memory, usize size);
+[[nodiscard]] void* ReserveVirtualMemory(usize size);
+[[nodiscard]] void* CommitVirtualMemory(void* memory, usize size);
 void FreeVirtualMemory(void* memory, usize size);
 }  // namespace memory
 }  // namespace comet

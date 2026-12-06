@@ -10,13 +10,13 @@
 
 namespace comet {
 namespace job {
-JobDescr GenerateJobDescr(
+[[nodiscard]] JobDescr GenerateJobDescr(
     JobPriority priority, JobEntryPoint entry_point,
     JobParamsHandle params_handle = kInvalidJobParamsHandle,
     JobStackSize stack_size = JobStackSize::Normal, Counter* counter = nullptr,
     const schar* debug_label = nullptr);
 
-IOJobDescr GenerateIOJobDescr(
+[[nodiscard]] IOJobDescr GenerateIOJobDescr(
     IOEntryPoint entry_point,
     IOJobParamsHandle params_handle = kInvalidIOJobParamsHandle,
     Counter* counter = nullptr);

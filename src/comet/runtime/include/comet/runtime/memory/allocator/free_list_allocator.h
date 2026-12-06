@@ -25,7 +25,7 @@ class FiberFreeListAllocator : public StatefulAllocator {
   FiberFreeListAllocator& operator=(FiberFreeListAllocator&&) noexcept;
   ~FiberFreeListAllocator() override = default;
 
-  void* AllocateAligned(usize size, Alignment align) override;
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align) override;
   void Deallocate(void* ptr) override;
   void DeallocateAll();
 

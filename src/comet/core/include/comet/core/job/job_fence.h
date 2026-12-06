@@ -19,7 +19,7 @@ class CounterFence {
   CounterFence& operator=(CounterFence&&) noexcept = default;
   ~CounterFence() = default;
 
-  bool Poll() const noexcept;
+  [[nodiscard]] bool Poll() const noexcept;
 
  private:
   job::Counter* counter_{nullptr};

@@ -47,15 +47,18 @@ class TaggedHeap {
   void Initialize();
   void Destroy();
 
-  void* Allocate(usize size, MemoryTag tag, usize* out_size = nullptr);
-  void* AllocateAligned(usize size, Alignment align, MemoryTag tag,
-                        usize* out_size = nullptr);
-  void* AllocateBlock(MemoryTag tag, usize* out_size = nullptr);
-  void* AllocateBlockAligned(Alignment align, MemoryTag tag,
-                             usize* out_size = nullptr);
-  void* AllocateBlocks(usize count, MemoryTag tag, usize* out_size = nullptr);
-  void* AllocateBlocksAligned(usize count, Alignment align, MemoryTag tag,
-                              usize* out_size = nullptr);
+  [[nodiscard]] void* Allocate(usize size, MemoryTag tag,
+                               usize* out_size = nullptr);
+  [[nodiscard]] void* AllocateAligned(usize size, Alignment align,
+                                      MemoryTag tag, usize* out_size = nullptr);
+  [[nodiscard]] void* AllocateBlock(MemoryTag tag, usize* out_size = nullptr);
+  [[nodiscard]] void* AllocateBlockAligned(Alignment align, MemoryTag tag,
+                                           usize* out_size = nullptr);
+  [[nodiscard]] void* AllocateBlocks(usize count, MemoryTag tag,
+                                     usize* out_size = nullptr);
+  [[nodiscard]] void* AllocateBlocksAligned(usize count, Alignment align,
+                                            MemoryTag tag,
+                                            usize* out_size = nullptr);
   void DeallocateAll(MemoryTag tag);
 
   TaggedHeapStats GetStats() const;

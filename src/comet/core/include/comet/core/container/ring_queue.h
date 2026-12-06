@@ -31,12 +31,12 @@ class RingQueue {
 
   void Destroy();
 
-  bool TryPush(T&& element);
-  bool TryPush(const T& element);
+  [[nodiscard]] bool TryPush(T&& element);
+  [[nodiscard]] bool TryPush(const T& element);
   void Push(T&& element);
   void Push(const T& element);
 
-  T* TryGet() noexcept;
+  [[nodiscard]] T* TryGet() noexcept;
   const T* TryGet() const noexcept;
   T& Get();
   const T& Get() const;
@@ -244,12 +244,12 @@ class LockFreeMPSCRingQueue {
 
   void Destroy();
 
-  bool TryPush(T&& element);
-  bool TryPush(const T& element);
+  [[nodiscard]] bool TryPush(T&& element);
+  [[nodiscard]] bool TryPush(const T& element);
   void Push(T&& element);
   void Push(const T& element);
 
-  bool TryPop(T& element);
+  [[nodiscard]] bool TryPop(T& element);
   void Clear();
 
   usize GetCapacity() const noexcept;
@@ -493,12 +493,12 @@ class LockFreeMPMCRingQueue {
 
   void Destroy();
 
-  bool TryPush(const T& element);
-  bool TryPush(T&& element);
+  [[nodiscard]] bool TryPush(const T& element);
+  [[nodiscard]] bool TryPush(T&& element);
   void Push(const T& element);
   void Push(T&& element);
 
-  std::optional<T> TryPop();
+  [[nodiscard]] std::optional<T> TryPop();
   void Clear();
 
   usize GetCapacity() const noexcept;

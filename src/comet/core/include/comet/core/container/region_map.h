@@ -25,7 +25,7 @@ class RegionMap {
   void Clear();
   void Resize(usize new_size);
 
-  usize Claim(usize size);
+  [[nodiscard]] usize Claim(usize size);
   void Release(usize block_index, usize size);
 
   usize GetBlockSize() const noexcept;

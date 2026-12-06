@@ -29,13 +29,14 @@ class AssetProcessor {
   void Initialize(const AssetcConfig& config);
   void Shutdown();
 
-  bool Refresh();
+  [[nodiscard]] bool Refresh();
 
   const TString& GetAssetsRootPath() const noexcept;
   const TString& GetResourcesRootPath() const noexcept;
 
  private:
-  bool RefreshAsset(CTStringView asset_abs_path, CTStringView asset_path);
+  [[nodiscard]] bool RefreshAsset(CTStringView asset_abs_path,
+                                  CTStringView asset_path);
 
   bool IsRefreshNeeded(CTStringView asset_abs_path,
                        CTStringView metadata_file_path) const;

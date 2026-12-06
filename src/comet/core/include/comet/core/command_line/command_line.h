@@ -35,8 +35,9 @@ enum class ParseResult : u8 {
 // Combined short flags and positional arguments are not supported.
 //
 // On failure, error_argument points to the offending argv entry.
-ParseResult Parse(int argc, const schar* const* argv, Option* options,
-                  usize option_count, const schar** error_argument = nullptr);
+[[nodiscard]] ParseResult Parse(int argc, const schar* const* argv,
+                                Option* options, usize option_count,
+                                const schar** error_argument = nullptr);
 
 }  // namespace command_line
 }  // namespace comet

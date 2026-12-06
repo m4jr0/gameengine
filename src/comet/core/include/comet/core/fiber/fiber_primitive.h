@@ -32,14 +32,14 @@ class SimpleLock {
   ~SimpleLock() = default;
 
   void Lock();
-  bool TryLock();
+  [[nodiscard]] bool TryLock();
   void Unlock();
 
  private:
   std::atomic_flag flag_{};
 };
 
-class SimpleLockGuard {
+class [[nodiscard]] SimpleLockGuard {
  public:
   SimpleLockGuard() = delete;
   explicit SimpleLockGuard(SimpleLock& lock);
@@ -75,7 +75,7 @@ class FiberSpinLock {
   SimpleLock lock_{};
 };
 
-class FiberSpinLockGuard {
+class [[nodiscard]] FiberSpinLockGuard {
  public:
   FiberSpinLockGuard() = delete;
   explicit FiberSpinLockGuard(FiberSpinLock& spin_lock);
@@ -118,7 +118,7 @@ class FiberMutex {
   Fiber* owner_{nullptr};
 };
 
-class FiberLockGuard {
+class [[nodiscard]] FiberLockGuard {
  public:
   FiberLockGuard() = delete;
   explicit FiberLockGuard(FiberMutex& mutex);
@@ -138,7 +138,7 @@ class FiberLockGuard {
   FiberMutex& mutex_;
 };
 
-class FiberAwareLockGuard {
+class [[nodiscard]] FiberAwareLockGuard {
  public:
   FiberAwareLockGuard() = delete;
   explicit FiberAwareLockGuard(SimpleLock& lock);
@@ -248,7 +248,7 @@ class FiberSharedMutex {
 
 enum class FiberSharedLockType { Unknown = 0, Shared, Exclusive };
 
-class FiberSharedLockGuard {
+class [[nodiscard]] FiberSharedLockGuard {
  public:
   FiberSharedLockGuard(FiberSharedMutex& mutex, FiberSharedLockType type);
   FiberSharedLockGuard(const FiberSharedLockGuard&) = delete;

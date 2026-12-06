@@ -31,7 +31,7 @@ const schar* GenerateTmpVkResultString(VkResult result);
 #define VMA_ASSERT(cond) \
   COMET_ASSERT((cond), "vulkan_debug::internal::VmaAssert", "vma assert failed")
 
-VkResult CreateDebugUtilsMessengerEXT(
+[[nodiscard]] VkResult CreateDebugUtilsMessengerEXT(
     VkInstance instance_handle,
     const VkDebugUtilsMessengerCreateInfoEXT* create_info,
     const VkAllocationCallbacks* allocator,
@@ -40,10 +40,10 @@ void DestroyDebugUtilsMessengerEXT(VkInstance instance_handle,
                                    VkDebugUtilsMessengerEXT messenger,
                                    const VkAllocationCallbacks* allocator);
 
-VkResult CreateDebugReportCallback(const VkInstance instance_handle,
-                                   const VkDebugReportFlagsEXT flags,
-                                   const PFN_vkDebugReportCallbackEXT callback,
-                                   VkDebugReportCallbackEXT& report_callback);
+[[nodiscard]] VkResult CreateDebugReportCallback(
+    const VkInstance instance_handle, const VkDebugReportFlagsEXT flags,
+    const PFN_vkDebugReportCallbackEXT callback,
+    VkDebugReportCallbackEXT& report_callback);
 void DestroyDebugReportCallback(const VkInstance instance_handle,
                                 const VkDebugReportCallbackEXT report_callback);
 

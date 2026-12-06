@@ -38,7 +38,7 @@ class AssetExporter {
 
   virtual bool IsCompatible(CTStringView extension) const = 0;
 
-  bool Process(const AssetExportDescr& descr);
+  [[nodiscard]] bool Process(const AssetExportDescr& descr);
 
   template <typename ResourcePath>
   void SetRootResourcePath(ResourcePath&& path) {

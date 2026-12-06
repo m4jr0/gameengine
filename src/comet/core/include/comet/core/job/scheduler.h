@@ -40,7 +40,7 @@ class Scheduler {
   void Run(const JobDescr& callback_descr, bool is_main_thread_worker = true);
   void RequestShutdown();
 
-  Counter* GenerateCounter();
+  [[nodiscard]] Counter* GenerateCounter();
   void DestroyCounter(Counter* counter);
 
   void Kick(const JobDescr& job_descr);
