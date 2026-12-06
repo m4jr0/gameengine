@@ -25,9 +25,6 @@ constexpr auto kInvalidWorkerTypeIndex{static_cast<WorkerTypeIndex>(-1)};
 using WorkerTag = u32;
 constexpr auto kInvalidWorkerTag{static_cast<WorkerTag>(-1)};
 
-using WorkerAttachHook = void (*)();
-using WorkerDetachHook = void (*)();
-
 class Worker {
  public:
   virtual ~Worker() = default;
