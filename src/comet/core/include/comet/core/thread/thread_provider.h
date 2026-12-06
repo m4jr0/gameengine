@@ -45,8 +45,9 @@ class ThreadProvider {
 
   virtual T& Get() = 0;
   T& GetFromIndex(usize index) { return this->array_[index]; }
+  const T& GetFromIndex(usize index) const { return this->array_[index]; }
 
-  ThreadId GetThreadIdFromIndex(usize index) {
+  ThreadId GetThreadIdFromIndex(usize index) const noexcept {
     return static_cast<ThreadId>(index);
   }
 

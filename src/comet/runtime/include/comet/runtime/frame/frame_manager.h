@@ -34,7 +34,9 @@ class FrameManager : public Manager {
   void WaitForNextFrame();
 
   FramePacket* GetLogicFramePacket();
+  const FramePacket* GetLogicFramePacket() const;
   FramePacket* GetRenderingFramePacket();
+  const FramePacket* GetRenderingFramePacket() const;
   InFlightFramePackets& GetInFlightFramePackets();
 
   memory::Allocator* GetFrameAllocator();

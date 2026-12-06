@@ -21,7 +21,7 @@ ResourceManager& ResourceManager::Get() {
   return singleton;
 }
 
-const TString& ResourceManager::GetRootResourcePath() {
+const TString& ResourceManager::GetRootResourcePath() const {
   COMET_ASSERT(!root_resource_path_.IsEmpty(),
                "ResourceManager::GetRootResourcePath",
                "root resource path is empty");

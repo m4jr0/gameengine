@@ -74,7 +74,15 @@ FramePacket* FrameManager::GetLogicFramePacket() {
   return in_flight_frames_.logic_frame_packet;
 }
 
+const FramePacket* FrameManager::GetLogicFramePacket() const {
+  return in_flight_frames_.logic_frame_packet;
+}
+
 FramePacket* FrameManager::GetRenderingFramePacket() {
+  return in_flight_frames_.rendering_frame_packet;
+}
+
+const FramePacket* FrameManager::GetRenderingFramePacket() const {
   return in_flight_frames_.rendering_frame_packet;
 }
 

@@ -33,7 +33,7 @@ class ResourceManager : public Manager {
   ResourceManager& operator=(ResourceManager&&) = delete;
   ~ResourceManager() override = default;
 
-  const TString& GetRootResourcePath();
+  const TString& GetRootResourcePath() const;
 
   MaterialResourceHandler* GetMaterials();
   StaticModelResourceHandler* GetStaticModels();
