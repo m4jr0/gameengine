@@ -138,7 +138,18 @@ To refresh just the binary resources, use:
 python3 scripts/comet.py assets --preset linux-debug
 ```
 
-By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds just `comet_assetc` by default, then runs it to write `resources/` and `asset_metadata/` inside the preset's build directory. Pass `--no-build` to the standalone script or `comet.py assets` to reuse an already-built compiler for that preset. `prepare` already builds the compiler with the rest of the project, so it doesn't build it again during export. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit. For a clean export after deleting or renaming assets, remove those two generated directories first.
+By default, the script reads `assets/` in place. If you keep the source assets somewhere else, pass `--asset-root /path/to/assets`. The script doesn't download anything yet. It builds just `comet_assetc` by default, then runs it to write `resources/` and `asset_metadata/` inside the preset's build directory. Pass `--no-build` to the standalone script or `comet.py assets` to reuse an already-built compiler for that preset. `prepare` already builds the compiler with the rest of the project, so it doesn't build it again during export. Rerun it after editing an asset or its sidecar files. There's nothing generated to commit.
+
+### Clean Generated Assets
+
+If you delete or rename source assets, remove the old exports before running the exporter again:
+
+```sh
+python3 scripts/comet_assets.py --preset linux-debug --clean
+python3 scripts/comet_assets.py --preset linux-debug --no-build
+```
+
+You can also use `python3 scripts/comet.py assets --preset linux-debug --clean`. The clean command only removes `resources/` and `asset_metadata/` for the selected preset. It doesn't build or re-export, and it leaves source assets, executables, and the preset’s `comet_config.cfg` alone. Omit `--no-build` on the second command if you haven't built `comet_assetc` yet.
 
 Select `comet_sandbox` in your IDE and set its working directory to the preset's build directory (for example, `build/linux-debug`). That's where the sandbox looks for `comet_config.cfg` and `resources/`. Use the same working directory if you launch it from a terminal.
 
