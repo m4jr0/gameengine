@@ -13,8 +13,6 @@
 #include "comet/core/string/tstring.h"
 
 namespace comet {
-// Borrows native input or holds a converted copy. Keep the input and buffer
-// alive while using the view, and don't keep either across a scratch reset.
 class TmpTCharBuffer {
  public:
   static constexpr usize kInlineCapacity{256};

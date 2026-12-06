@@ -622,8 +622,9 @@ bool ParseBool(const Char* str) {
 }
 }  // namespace internal
 
-// Formats into caller-owned storage. Returns the required character count
+// Format into caller-owned storage and return the required character count
 // (excluding the terminator), or a negative value on formatting failure.
+//
 // A return value >= buffer_size indicates truncation.
 s32 VFormatToBuffer(schar* buffer, usize buffer_size, const schar* format,
                     va_list args);

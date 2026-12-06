@@ -37,7 +37,8 @@ struct SchedulerConfig {
   usize large_fiber_count{0};
   usize gigantic_fiber_count{0};
 
-// Optional pool for jobs that need larger stacks when calling external libraries.
+// Optional pool for jobs that need larger stacks when calling external
+// libraries.
 #ifdef COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
   usize external_library_fiber_count{0};
 #endif  // COMET_FIBER_EXTERNAL_LIBRARY_SUPPORT
@@ -57,12 +58,12 @@ struct SchedulerConfig {
 namespace internal {
 constexpr usize ResolveFiberWorkerCount(usize thread_budget, usize io_workers,
                                         usize requested, bool main_disabled) {
-  // Worker zero is reserved for the main thread; when it only pumps the
-  // main-thread queue, at least one other worker must run fiber jobs.
   const usize minimum{main_disabled ? 2u : 1u};
+
   if (requested == 0) {
     requested = thread_budget > io_workers ? thread_budget - io_workers : 0;
   }
+
   return requested < minimum ? minimum : requested;
 }
 }  // namespace internal
