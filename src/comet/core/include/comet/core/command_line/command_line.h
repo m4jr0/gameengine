@@ -28,13 +28,13 @@ enum class ParseResult : u8 {
   InvalidArgument,
 };
 
-// Parses long (--name) and short (-n) options without allocating memory.
+// Parse long (--name) and short (-n) options without allocating memory.
 // String options accept --name=value, --name value, -n=value and -n value.
 // Combined short flags and positional arguments are not supported.
+//
 // On failure, error_argument points to the offending argv entry.
 ParseResult Parse(int argc, const schar* const* argv, Option* options,
-                  usize option_count,
-                  const schar** error_argument = nullptr);
+                  usize option_count, const schar** error_argument = nullptr);
 
 }  // namespace command_line
 }  // namespace comet

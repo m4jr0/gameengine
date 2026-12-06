@@ -84,7 +84,7 @@ ParseResult ReadValue(const ParsedArgument& arg, int argc,
   }
 
   return option.value[0] == '\0' ? ParseResult::MissingValue
-                                  : ParseResult::Success;
+                                 : ParseResult::Success;
 }
 }  // namespace internal
 
