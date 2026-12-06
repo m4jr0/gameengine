@@ -2,7 +2,9 @@ name: Comet builds
 
 on:
   push:
-    branches: [review/comet-full-build]
+    branches:
+      - master
+      - ci/pre-merge
   workflow_dispatch:
 
 permissions:
@@ -14,38 +16,41 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.compiler }} / ${{ matrix.configuration }}
-    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.target.compiler }} / ${{ matrix.mode.configuration }}
+    runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {runner: ubuntu-24.04, compiler: GCC, configuration: Debug, preset: ci-linux-debug}
-          - {runner: ubuntu-24.04, compiler: GCC, configuration: Release, preset: ci-linux-release}
-          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Debug, preset: ci-windows-debug}
-          - {runner: windows-2025-vs2026, compiler: MSVC, configuration: Release, preset: ci-windows-release}
+        target:
+          - { runner: ubuntu-24.04, compiler: GCC, platform: linux }
+          - { runner: windows-2025-vs2026, compiler: MSVC, platform: windows }
+        mode:
+          - { configuration: Debug, suffix: debug }
+          - { configuration: DebugRelease, suffix: debug-release }
+          - { configuration: Release, suffix: release }
     defaults:
       run:
         shell: pwsh
     env:
-      COMET_PRESET: ${{ matrix.preset }}
-      COMET_CONFIGURATION: ${{ matrix.configuration }}
-      # Includes the upstream kubazip 0.3.15#1 port. The manifest baseline stays pinned.
+      COMET_PRESET: ci-${{ matrix.target.platform }}-${{ matrix.mode.suffix }}
+      COMET_CONFIGURATION: ${{ matrix.mode.configuration }}
       VCPKG_PORTS_REVISION: 504152f3f2a9fc3290c4214d05ff641be2c9b4c1
-      # Make the fixed port revision available in the shallow Windows/Linux checkouts.
       VCPKG_CATCH2_PORT_REVISION: e5c783276d5f9a8d7da1eb7affc9549bdecac5a9
       VCPKG_MAX_CONCURRENCY: 3
+      COMET_BUILD_JOBS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev xorg-dev libgl1-mesa-dev libglu1-mesa-dev
+
       - name: Bootstrap vcpkg
         run: |
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
@@ -58,7 +63,9 @@ jobs:
           } else {
             & ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
           }
+
       - name: Build and generate sandbox resources
-        run: python scripts/comet.py prepare --preset $env:COMET_PRESET --parallel 3
+        run: python scripts/comet.py prepare --preset $env:COMET_PRESET --parallel $env:COMET_BUILD_JOBS
+
       - name: Run tests
         run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error

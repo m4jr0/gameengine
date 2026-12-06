@@ -262,6 +262,14 @@
       "inherits": ["ci-base", "windows-debug"]
     },
     {
+      "name": "ci-windows-debug-release",
+      "displayName": "CI MSVC DebugRelease",
+      "inherits": ["ci-base", "windows-debug-release"],
+      "cacheVariables": {
+        "CMAKE_MAP_IMPORTED_CONFIG_DEBUGRELEASE": "Release;"
+      }
+    },
+    {
       "name": "ci-windows-release",
       "displayName": "CI MSVC Release",
       "inherits": ["ci-base", "windows-release"]
@@ -270,6 +278,11 @@
       "name": "ci-linux-debug",
       "displayName": "CI GCC Debug",
       "inherits": ["ci-base", "linux-debug"]
+    },
+    {
+      "name": "ci-linux-debug-release",
+      "displayName": "CI GCC DebugRelease",
+      "inherits": ["ci-base", "linux-debug-release"]
     },
     {
       "name": "ci-linux-release",
@@ -402,6 +415,10 @@
       "configurePreset": "ci-linux-debug"
     },
     {
+      "name": "ci-linux-debug-release",
+      "configurePreset": "ci-linux-debug-release"
+    },
+    {
       "name": "ci-linux-release",
       "configurePreset": "ci-linux-release"
     },
@@ -409,6 +426,11 @@
       "name": "ci-windows-debug",
       "configurePreset": "ci-windows-debug",
       "configuration": "Debug"
+    },
+    {
+      "name": "ci-windows-debug-release",
+      "configurePreset": "ci-windows-debug-release",
+      "configuration": "DebugRelease"
     },
     {
       "name": "ci-windows-release",

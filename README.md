@@ -98,7 +98,23 @@ cmake --build build/foundation-debug --target comet_assetc comet_foundation_test
 ctest --test-dir build/foundation-debug --output-on-failure
 ```
 
-The [CI workflow](.github/workflows/builds.yml) builds the full engine, sandbox, tools, and tests with GCC and MSVC, in Debug and Release. It doesn't open a graphical window.
+### GitHub Actions
+
+The [Comet builds workflow](.github/workflows/builds.yml) runs all six combinations on every push to `master`: GCC and MSVC, each in Debug, DebugRelease, and Release. Each job builds the full project, exports the sandbox resources, then runs the foundation, engine, and asset compiler smoke tests with CTest. It doesn't open a graphical window.
+
+Pushes to `dev` don't start CI. When you're ready to merge, use **Actions → Comet builds → Run workflow → dev**, or run this after pushing `dev`:
+
+```sh
+gh workflow run builds.yml --ref dev
+```
+
+GitHub only enables manual dispatch once this workflow is on the default branch. Before that first merge, push the `dev` commit you want to test to the pre-merge branch:
+
+```sh
+git push origin dev:refs/heads/ci/pre-merge
+```
+
+Wait for all six jobs on that commit before merging. CI caps the build at three parallel jobs to leave room for memory-heavy C++ compilation. For local builds, `--parallel` is optional.
 
 ### With an IDE
 
