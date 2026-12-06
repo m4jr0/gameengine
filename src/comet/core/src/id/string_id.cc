@@ -14,8 +14,10 @@
 #include "comet/core/string/c_string.h"
 
 #ifdef COMET_LABELIZE_STRING_IDS
+// External. ///////////////////////////////////////////////////////////////////
 #include <mutex>
 #include <shared_mutex>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/map.h"
 #include "string_id_allocator.h"
