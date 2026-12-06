@@ -372,19 +372,13 @@ bool Remove(CTStringView path, bool is_recursive) {
 
 #ifdef COMET_MSVC
   MSVC_WIN32_FIND_DATA find_data;
-  // Add 1 character for *, 1 for an extra-slash (which could be needed) and 1
-  // for the null terminator.
-  const auto full_path_capacity{path.GetLength() + 3};
-  auto* full_path{internal::AllocateTmpPath(full_path_capacity)};
-  usize full_path_len{0};
-  Append(path, COMET_TCHAR("*"), full_path, full_path_capacity, &full_path_len);
-  const auto file_handle{MSVC_FIND_FIRST_FILE(full_path, &find_data)};
+  // Keep the search pattern and each child path owned across recursion.
+  const auto pattern{Append(path, COMET_TCHAR("*"))};
+  const auto file_handle{MSVC_FIND_FIRST_FILE(pattern.GetCTStr(), &find_data)};
 
   if (file_handle == INVALID_HANDLE_VALUE) {
     return false;
   }
-
-  full_path[--full_path_len] = COMET_TCHAR('\0');
 
   do {
     const auto path_len{GetLength(find_data.cFileName)};
@@ -398,9 +392,7 @@ bool Remove(CTStringView path, bool is_recursive) {
       continue;
     }
 
-    const auto sub_path_len{full_path_len + path_len + 2};
-    auto* sub_path{internal::AllocateTmpPath(sub_path_len)};
-    Append(full_path, find_data.cFileName, sub_path, sub_path_len);
+    const auto sub_path{Append(path, CTStringView{find_data.cFileName, path_len})};
 
     if (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
       if (!Remove(sub_path, true)) {
@@ -411,7 +403,8 @@ bool Remove(CTStringView path, bool is_recursive) {
       continue;
     }
 
-    if (!MSVC_DELETE_FILE(sub_path)) {
+    if (!MSVC_DELETE_FILE(sub_path.GetCTStr())) {
+      FindClose(file_handle);
       return false;
     }
   } while (MSVC_FIND_NEXT_FILE(file_handle, &find_data) != 0);
