@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_CAMERA_HANDLER_H_
-#define COMET_EDITOR_CAMERA_HANDLER_H_
+#ifndef SANDBOX_CAMERA_HANDLER_H_
+#define SANDBOX_CAMERA_HANDLER_H_
 
 #include "comet/core/essentials.h"
 #include "comet/core/math/vector.h"
@@ -86,4 +86,4 @@ class CameraHandler {
 }  // namespace sandbox
 }  // namespace comet
 
-#endif  // COMET_EDITOR_CAMERA_HANDLER_H_
+#endif  // SANDBOX_CAMERA_HANDLER_H_

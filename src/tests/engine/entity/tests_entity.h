@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_TESTS_ENTITY_TESTS_ENTITY_H_
-#define COMET_TESTS_ENTITY_TESTS_ENTITY_H_
+#ifndef TESTS_ENGINE_ENTITY_TESTS_ENTITY_H_
+#define TESTS_ENGINE_ENTITY_TESTS_ENTITY_H_
 
 #include "comet/core/essentials.h"
 #include "comet/runtime/entity/entity_id.h"
@@ -37,4 +37,4 @@ struct DummyHpComponent {
 }  // namespace comettests
 }  // namespace comet
 
-#endif  // COMET_TESTS_ENTITY_TESTS_ENTITY_H_
+#endif  // TESTS_ENGINE_ENTITY_TESTS_ENTITY_H_

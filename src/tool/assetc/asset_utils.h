@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_ASSET_UTILS_H_
-#define COMET_EDITOR_ASSET_ASSET_UTILS_H_
+#ifndef COMET_TOOL_ASSETC_ASSET_UTILS_H_
+#define COMET_TOOL_ASSETC_ASSET_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "nlohmann/json.hpp"
@@ -73,4 +73,4 @@ struct adl_serializer<comet::Array<T>> {
 #define COMET_ASSET_HANDLE_FIBER_DEBUG_LABEL(path, buffer, buffer_len) nullptr
 #endif  // COMET_FIBER_DEBUG_LABEL
 
-#endif  // COMET_EDITOR_ASSET_ASSET_UTILS_H_
+#endif  // COMET_TOOL_ASSETC_ASSET_UTILS_H_

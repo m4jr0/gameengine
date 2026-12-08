@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_ASSET_H_
-#define COMET_EDITOR_ASSET_ASSET_H_
+#ifndef COMET_TOOL_ASSETC_ASSET_H_
+#define COMET_TOOL_ASSETC_ASSET_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <string_view>
@@ -48,4 +48,4 @@ struct AssetDescr {
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_ASSET_H_
+#endif  // COMET_TOOL_ASSETC_ASSET_H_

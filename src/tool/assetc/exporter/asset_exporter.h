@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_EXPORTER_ASSET_EXPORTER_H_
-#define COMET_EDITOR_ASSET_EXPORTER_ASSET_EXPORTER_H_
+#ifndef COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
+#define COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
 
 #include "asset.h"
 #include "comet/core.h"
@@ -67,4 +67,4 @@ class AssetExporter {
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_EXPORTER_ASSET_EXPORTER_H_
+#endif  // COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_

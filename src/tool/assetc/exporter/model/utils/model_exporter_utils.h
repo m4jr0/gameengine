@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_
-#define COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_
+#ifndef COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_
+#define COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "assimp/matrix4x4.h"
@@ -161,4 +161,4 @@ render::TextureRepeatMode GetTextureRepeatMode(
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_
+#endif  // COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_MODEL_EXPORTER_UTILS_H_

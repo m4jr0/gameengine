@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_
-#define COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_
+#ifndef COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_
+#define COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "assimp/anim.h"
@@ -65,4 +65,4 @@ Array<resource::AnimationClipResource> LoadAnimationClips(
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_
+#endif  // COMET_TOOL_ASSETC_EXPORTER_MODEL_UTILS_ANIMATION_EXPORT_UTILS_H_

@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_
-#define COMET_EDITOR_ASSET_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_
+#ifndef COMET_TOOL_ASSETC_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_
+#define COMET_TOOL_ASSETC_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_
 
 #include "comet/core.h"
 #include "comet/core/essentials.h"
@@ -23,4 +23,4 @@ static constexpr auto kCometEditorTextureFormatRgba8{"rgba8"sv};
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_
+#endif  // COMET_TOOL_ASSETC_EXPORTER_TEXTURE_DATA_TEXTURE_EXPORT_KEYS_H_

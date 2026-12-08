@@ -2,8 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_EDITOR_ASSET_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
-#define COMET_EDITOR_ASSET_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
+#ifndef COMET_TOOL_ASSETC_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
+#define COMET_TOOL_ASSETC_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "shaderc/shaderc.hpp"
@@ -46,4 +46,4 @@ class ShaderModuleExporter : public AssetExporter {
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_EDITOR_ASSET_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
+#endif  // COMET_TOOL_ASSETC_EXPORTER_SHADER_SHADER_MODULE_EXPORTER_H_
