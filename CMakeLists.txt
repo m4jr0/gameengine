@@ -24,6 +24,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # Executables.
 set(COMET_SANDBOX_TARGET "comet_sandbox")
 set(COMET_ASSETC_TARGET "comet_assetc")
+set(COMET_METAC_TARGET "comet_metac")
 
 set(COMET_TARGET "comet")
 set(COMET_BUILD_TARGET "comet_build")
@@ -49,6 +50,8 @@ option(COMET_BUILD_FOUNDATION_ONLY
 )
 
 option(COMET_BUILD_TESTS "Build Comet tests" ON)
+
+option(COMET_BUILD_METAC "Build the Comet metadata compiler" OFF)
 
 # Vcpkg setup ##################################################################
 # Select manifest features before project() loads the toolchain.
@@ -404,6 +407,10 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
     ${COMET_RUNTIME_TARGET} ${COMET_PLATFORM_TARGET} ${COMET_RENDER_TARGET})
 endif()
 
+if(COMET_BUILD_METAC)
+  comet_validate_dependencies(${COMET_METAC_TARGET}
+    ${COMET_CORE_TARGET})
+endif()
 
 # Post-configure operations ####################################################
 # Copy "vk_layer_settings.txt" file if necessary.

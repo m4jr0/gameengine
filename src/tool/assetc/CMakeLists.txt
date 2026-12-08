@@ -99,6 +99,6 @@ if(COMET_BUILD_TESTS)
     COMMAND "${CMAKE_COMMAND}"
       "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
       "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/smoke-$<CONFIG>"
-      -P "${PROJECT_SOURCE_DIR}/src/tests/foundation/assetc_smoke.cmake"
+      -P "${PROJECT_SOURCE_DIR}/src/tests/tool/assetc/assetc_smoke.cmake"
   )
 endif()
