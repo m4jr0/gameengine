@@ -10,9 +10,10 @@
 #include "prism/compiler.h"
 
 bool TestFrontend();
+bool TestGenerator();
 
 int main() {
-  if (!TestFrontend()) {
+  if (!TestFrontend() || !TestGenerator()) {
     std::fputs("Frontend tests failed\n", stderr);
     return 1;
   }

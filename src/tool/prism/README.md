@@ -45,5 +45,13 @@ Prism has no dependency on Comet Core, including when built as a Comet
 tool. Its CLI uses the same argument reader in both build modes.
 
 Namespaces are explicit; no namespace declaration means global scope.
-No code generation yet. Attributes, imports, defaults, custom
+## Generate C++
+
+```sh
+build-prism/prismc --input file.prism --generator cpp --output file.generated.h
+```
+
+Generated headers use Comet primitive aliases and explicit namespaces.
+Standalone tests validate generator output; embedded tests compile generated
+headers against Comet Core. Attributes, imports, defaults, custom
 types, methods, adapters and generators are later milestones.

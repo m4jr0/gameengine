@@ -5,45 +5,58 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
+#include "prism/generator/cpp/cpp_generator.h"
 
 namespace {
 void PrintUsage() {
-  std::puts("Usage: prismc -i <file.prism> [-h]");
-  std::puts("  -i, --input    Definition file to validate");
-  std::puts("  -h, --help     Show this help");
+  std::puts("Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
+  std::puts("  -h, --help    Show this help");
 }
 
-const char* ReadInput(int argc, char** argv, bool& show_help) {
-  if (argc == 2) {
-    const std::string_view option{argv[1]};
-    if (option == "-h" || option == "--help") show_help = true;
+struct Options {
+  std::string_view input;
+  std::string_view generator;
+  std::string_view output;
+};
+
+bool ParseOptions(int argc, char** argv, Options& options) {
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view option{argv[i]};
+    std::string_view* target{nullptr};
+    if (option == "-i" || option == "--input") target = &options.input;
+    else if (option == "-g" || option == "--generator") target = &options.generator;
+    else if (option == "-o" || option == "--output") target = &options.output;
+    else return false;
+    if (!target->empty() || ++i == argc) return false;
+    *target = argv[i];
+    if (target->empty() || target->starts_with('-')) return false;
   }
-  if (argc == 3) {
-    const std::string_view option{argv[1]};
-    if (option == "-i" || option == "--input") return argv[2];
-  }
-  return nullptr;
+  return !options.input.empty() &&
+         ((options.generator.empty() && options.output.empty()) ||
+          (options.generator == "cpp" && !options.output.empty()));
 }
 }  // namespace
 
 int main(int argc, char** argv) {
-  bool show_help{false};
-  const char* input_path{ReadInput(argc, argv, show_help)};
-  if (show_help) {
+  if (argc == 2 && (std::string_view{argv[1]} == "-h" ||
+                    std::string_view{argv[1]} == "--help")) {
     PrintUsage();
     return EXIT_SUCCESS;
   }
-  if (input_path == nullptr || *input_path == '\0') {
+  Options options{};
+  if (!ParseOptions(argc, argv, options)) {
     PrintUsage();
     return EXIT_FAILURE;
   }
-
+  const char* input_path{options.input.data()};
   std::ifstream file{input_path, std::ios::binary};
   if (!file) {
     std::fprintf(stderr, "Cannot open %s\n", input_path);
@@ -66,5 +79,28 @@ int main(int argc, char** argv) {
                  diagnostic.span.start.line, diagnostic.span.start.column,
                  diagnostic.message);
   }
-  return result.Succeeded() ? EXIT_SUCCESS : EXIT_FAILURE;
+  if (!result.Succeeded()) return EXIT_FAILURE;
+  if (options.generator.empty()) return EXIT_SUCCESS;
+
+  std::ostringstream generated;
+  std::string error;
+  if (!prism::CppGenerator{}.Generate(result.model, generated, error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return EXIT_FAILURE;
+  }
+  std::error_code path_error;
+  const bool same_file{std::filesystem::equivalent(
+      options.input.data(), options.output.data(), path_error)};
+  if (options.input == options.output || same_file) {
+    std::fputs("Input and output must differ\n", stderr);
+    return EXIT_FAILURE;
+  }
+  std::ofstream output{options.output.data(), std::ios::binary};
+  output << generated.str();
+  output.close();
+  if (!output) {
+    std::fputs("Cannot write output file\n", stderr);
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
 }

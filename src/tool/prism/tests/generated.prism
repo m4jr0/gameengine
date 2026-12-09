@@ -1,0 +1,15 @@
+namespace prism_test.generated;
+struct All {
+  property bool value0;
+  property s8 value1;
+  property s16 value2;
+  property s32 value3;
+  property s64 value4;
+  property u8 value5;
+  property u16 value6;
+  property u32 value7;
+  property u64 value8;
+  property f32 value9;
+  property f64 value10;
+}
+struct Empty {}

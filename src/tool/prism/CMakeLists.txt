@@ -49,11 +49,32 @@ endif()
 if(PRISM_TESTS_ENABLED)
   add_executable(prism_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler_tests.cc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend_tests.cc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend_tests.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generator_tests.cc")
   target_link_libraries(prism_tests PRIVATE prism_compiler)
   add_test(NAME prism_compiler COMMAND prism_tests)
   add_test(NAME prism_cli COMMAND "${CMAKE_COMMAND}"
     "-DPRISMC=$<TARGET_FILE:prismc>"
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/smoke-$<CONFIG>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.cmake")
+endif()
+
+# Compile generated code against the real Comet headers in embedded builds.
+if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
+  set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
+  set(generated_header "${generated_dir}/generated.h")
+  add_custom_command(OUTPUT "${generated_header}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${generated_dir}"
+    COMMAND $<TARGET_FILE:prismc>
+      --input "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated.prism"
+      --generator cpp --output "${generated_header}"
+    DEPENDS prismc "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated.prism"
+    VERBATIM)
+  add_executable(prism_generated_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_tests.cc"
+    "${generated_header}")
+  target_include_directories(prism_generated_tests PRIVATE "${generated_dir}")
+  target_link_libraries(prism_generated_tests PRIVATE ${COMET_CORE_TARGET})
+  comet_configure_target(prism_generated_tests)
+  add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
 endif()
