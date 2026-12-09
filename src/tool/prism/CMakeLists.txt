@@ -21,14 +21,6 @@ set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 add_executable(prismc "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc")
 target_link_libraries(prismc PRIVATE prism_compiler)
 
-# An embedded Comet build may reuse the existing command-line library.
-# The parser/library themselves are independent of Comet Core.
-if(DEFINED COMET_CORE_TARGET AND TARGET ${COMET_CORE_TARGET})
-  target_link_libraries(prismc PRIVATE ${COMET_CORE_TARGET})
-  target_compile_definitions(prismc PRIVATE PRISM_WITH_COMET_COMMAND_LINE)
-  comet_configure_target(prismc)
-endif()
-
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(PRISM_TESTS_ENABLED ${BUILD_TESTING})
 else()

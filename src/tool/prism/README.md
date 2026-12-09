@@ -40,11 +40,8 @@ ctest --test-dir build-prism -C Debug --output-on-failure
 build-prism/prismc --input file.prism
 ```
 
-When enabled inside a Comet build, the CLI reuses Comet Core's command-line
-parser. The compiler library remains independent, and standalone builds
-use a minimal equivalent CLI argument reader. The library's small owning
-string/vector primitives may be replaced by a standalone shared foundation
-in the future.
+Prism has no dependency on Comet Core, including when built as a Comet
+tool. Its CLI uses the same argument reader in both build modes.
 
 No code generation yet. Namespaces, attributes, imports, defaults, custom
 types, methods, adapters and generators are later milestones.

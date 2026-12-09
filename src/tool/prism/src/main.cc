@@ -3,10 +3,6 @@
 #include <cstdio>
 #include <cstdlib>
 
-#ifdef PRISM_WITH_COMET_COMMAND_LINE
-#include "comet/core/command_line/command_line.h"
-#endif
-
 namespace {
 void PrintUsage() {
   std::puts("Usage: prismc -i <file.prism> [-h]");
@@ -14,7 +10,6 @@ void PrintUsage() {
   std::puts("  -h, --help     Show this help");
 }
 
-#ifndef PRISM_WITH_COMET_COMMAND_LINE
 bool Equal(const char* first, const char* second) {
   while (*first != '\0' && *second != '\0' && *first == *second) {
     ++first;
@@ -22,19 +17,8 @@ bool Equal(const char* first, const char* second) {
   }
   return *first == *second;
 }
-#endif
 
 const char* ReadInput(int argc, char** argv, bool& show_help) {
-#ifdef PRISM_WITH_COMET_COMMAND_LINE
-  comet::command_line::Option options[]{
-      {.name = "help", .takes_value = false, .short_name = 'h'},
-      {.name = "input", .takes_value = true, .short_name = 'i'},
-  };
-  const auto result{comet::command_line::Parse(argc, argv, options, 2)};
-  if (result != comet::command_line::ParseResult::Success) return nullptr;
-  show_help = options[0].is_present;
-  return options[1].value;
-#else
   if (argc == 2 && (Equal(argv[1], "-h") || Equal(argv[1], "--help"))) {
     show_help = true;
     return nullptr;
@@ -43,7 +27,6 @@ const char* ReadInput(int argc, char** argv, bool& show_help) {
     return argv[2];
   }
   return nullptr;
-#endif
 }
 }  // namespace
 
