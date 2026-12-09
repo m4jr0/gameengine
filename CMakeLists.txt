@@ -394,7 +394,8 @@ comet_validate_dependencies(${COMET_DATA_TARGET} ${COMET_CORE_TARGET})
 comet_validate_dependencies(${COMET_ASSETC_TARGET}
   ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
 if(COMET_BUILD_PRISM)
-  comet_validate_dependencies(prismc ${COMET_CORE_TARGET})
+  comet_validate_dependencies(prism_compiler)
+  comet_validate_dependencies(prismc)
 endif()
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   comet_validate_dependencies(${COMET_RUNTIME_TARGET}

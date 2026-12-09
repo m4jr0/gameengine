@@ -47,6 +47,11 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
         model.structures.Clear();
         return false;
       }
+      if (ResolvePrimitive(field.name, reserved_type)) {
+        diagnostics.PushLast({field.span, "reserved primitive type name"});
+        model.structures.Clear();
+        return false;
+      }
       for (const auto& previous : structure.properties) {
         if (previous.name.Equals(field.name)) {
           diagnostics.PushLast({field.span, "duplicate property"});

@@ -35,7 +35,10 @@ class Vector {
     if (size_ == capacity_) Grow();
     data_[size_++] = static_cast<T&&>(value);
   }
-  void Clear() { size_ = 0; }
+  void Clear() {
+    for (Size i{0}; i < size_; ++i) data_[i] = T{};
+    size_ = 0;
+  }
   [[nodiscard]] Size GetSize() const { return size_; }
   [[nodiscard]] bool IsEmpty() const { return size_ == 0; }
   T& operator[](Size index) { return data_[index]; }

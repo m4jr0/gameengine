@@ -17,7 +17,7 @@ struct Health {
 
 Supported primitives: bool, s8/s16/s32/s64, u8/u16/u32/u64, f32/f64.
 Identifiers are ASCII. Line and block comments are supported. Empty
-structures and multiple declarations are supported. Duplicate names,
+structures and multiple declarations are supported. Duplicate names, reserved primitive names,
 unknown types, and malformed declarations produce source diagnostics.
 
 Provisional grammar:
@@ -42,6 +42,9 @@ build-prism/prismc --input file.prism
 
 Prism has no dependency on Comet Core, including when built as a Comet
 tool. Its CLI uses the same argument reader in both build modes.
+
+The owning vector is deliberately limited to default-constructible,
+move-assignable compiler records; it is not a general-purpose container.
 
 No code generation yet. Namespaces, attributes, imports, defaults, custom
 types, methods, adapters and generators are later milestones.
