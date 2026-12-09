@@ -10,6 +10,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 set(PRISM_COMPILER_SOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_generator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/compiler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/lexer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/parser.cc"
@@ -17,6 +18,7 @@ set(PRISM_COMPILER_SOURCES
 )
 
 set(PRISM_COMPILER_HEADERS
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/model.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/compiler.h"
