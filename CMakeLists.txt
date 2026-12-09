@@ -50,7 +50,7 @@ option(COMET_BUILD_FOUNDATION_ONLY
 
 option(COMET_BUILD_TESTS "Build Comet tests" ON)
 
-option(COMET_BUILD_PRISM "Build the Prism interface compiler" OFF)
+option(COMET_BUILD_PRISM "Build the Prism interface compiler" ON)
 
 # Vcpkg setup ##################################################################
 # Select manifest features before project() loads the toolchain.

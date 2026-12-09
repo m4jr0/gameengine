@@ -1,3 +1,7 @@
+# Copyright 2026 m4jr0. All Rights Reserved.
+# Use of this source code is governed by the MIT
+# license that can be found in the LICENSE file.
+
 cmake_minimum_required(VERSION 3.21)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -12,7 +16,18 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_analyzer.cc"
 )
 
-add_library(prism_compiler STATIC ${PRISM_COMPILER_SOURCES})
+set(PRISM_COMPILER_HEADERS
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/compiler.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/ast.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/diagnostic.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/lexer.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/parser.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/semantic_analyzer.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/source_location.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/token.h"
+)
+
+add_library(prism_compiler STATIC ${PRISM_COMPILER_SOURCES} ${PRISM_COMPILER_HEADERS})
 target_include_directories(prism_compiler PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(prism_compiler PUBLIC cxx_std_20)

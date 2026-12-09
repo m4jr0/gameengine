@@ -1,3 +1,7 @@
+# Copyright 2026 m4jr0. All Rights Reserved.
+# Use of this source code is governed by the MIT
+# license that can be found in the LICENSE file.
+
 cmake_minimum_required(VERSION 3.21)
 file(MAKE_DIRECTORY "${TEST_ROOT}")
 set(valid "${TEST_ROOT}/valid.prism")

@@ -1,10 +1,15 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <cstdio>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/frontend/ast.h"
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
-
-#include <cstdio>
 
 bool TestFrontend() {
   prism::Lexer lexer{"// hi\nstruct Foo { /* block\ncomment */ property u32 id; }"};
