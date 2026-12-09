@@ -1,0 +1,95 @@
+#include "prism/frontend/parser.h"
+
+namespace prism {
+Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
+
+bool Parser::ParseCompilationUnit(CompilationUnit& unit,
+                                  Vector<Diagnostic>& diagnostics) {
+  while (!Check(TokenType::kEndOfFile)) {
+    StructureDeclaration structure{};
+    if (!ParseStructure(structure, diagnostics)) {
+      unit.structures.Clear();
+      return false;
+    }
+    unit.structures.PushLast(static_cast<StructureDeclaration&&>(structure));
+  }
+  return true;
+}
+
+void Parser::Advance() {
+  previous_ = current_;
+  current_ = lexer_.NextToken();
+}
+
+bool Parser::Check(TokenType type) const { return current_.type == type; }
+
+bool Parser::Match(TokenType type) {
+  if (!Check(type)) return false;
+  Advance();
+  return true;
+}
+
+bool Parser::Error(const char* message, Vector<Diagnostic>& diagnostics) {
+  diagnostics.PushLast({current_.span, message});
+  return false;
+}
+
+bool Parser::Expect(TokenType type, const char* message,
+                    Vector<Diagnostic>& diagnostics) {
+  if (!Match(type)) return Error(message, diagnostics);
+  return true;
+}
+
+bool Parser::ParseStructure(StructureDeclaration& structure,
+                            Vector<Diagnostic>& diagnostics) {
+  if (!Expect(TokenType::kStruct, "expected 'struct'", diagnostics)) {
+    return false;
+  }
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected structure name", diagnostics);
+  }
+  structure.name = current_.lexeme;
+  structure.span.start = previous_.span.start;
+  Advance();
+  if (!Expect(TokenType::kLeftBrace, "expected '{'", diagnostics)) {
+    return false;
+  }
+  while (!Check(TokenType::kRightBrace)) {
+    if (Check(TokenType::kEndOfFile)) {
+      return Error("expected '}'", diagnostics);
+    }
+    PropertyDeclaration property{};
+    if (!ParseProperty(property, diagnostics)) return false;
+    structure.properties.PushLast(property);
+  }
+  Advance();
+  structure.span.length = previous_.span.start.offset +
+                          previous_.span.length - structure.span.start.offset;
+  return true;
+}
+
+bool Parser::ParseProperty(PropertyDeclaration& property,
+                           Vector<Diagnostic>& diagnostics) {
+  if (!Expect(TokenType::kProperty, "expected 'property' or '}'",
+              diagnostics)) {
+    return false;
+  }
+  property.span.start = previous_.span.start;
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected property type", diagnostics);
+  }
+  property.type = current_.lexeme;
+  Advance();
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected property name", diagnostics);
+  }
+  property.name = current_.lexeme;
+  Advance();
+  if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
+    return false;
+  }
+  property.span.length = previous_.span.start.offset +
+                         previous_.span.length - property.span.start.offset;
+  return true;
+}
+}  // namespace prism

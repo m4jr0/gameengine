@@ -10,3 +10,7 @@
 
 # Subdirectories ###############################################################
 add_subdirectory(assetc)
+
+if(COMET_BUILD_PRISM)
+  add_subdirectory(prism)
+endif()

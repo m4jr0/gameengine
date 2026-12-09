@@ -1,0 +1,119 @@
+#include "prism/frontend/lexer.h"
+
+namespace prism {
+namespace {
+bool IsIdentifierStart(char value) {
+  return (value >= 'a' && value <= 'z') ||
+         (value >= 'A' && value <= 'Z') || value == '_';
+}
+
+bool IsIdentifierContinue(char value) {
+  return IsIdentifierStart(value) || (value >= '0' && value <= '9');
+}
+
+bool IsWhitespace(char value) {
+  return value == ' ' || value == '\n' || value == '\t' || value == '\r';
+}
+}  // namespace
+
+Lexer::Lexer(StringView source) : source_{source} {}
+
+Token Lexer::NextToken() {
+  for (;;) {
+    while (IsWhitespace(Peek())) Advance();
+    if (Peek() == '/' && PeekNext() == '/') {
+      SkipLineComment();
+      continue;
+    }
+    if (Peek() == '/' && PeekNext() == '*') {
+      const SourceLocation start{position_, line_, column_};
+      if (!SkipBlockComment()) return MakeToken(TokenType::kInvalid, start);
+      continue;
+    }
+    break;
+  }
+
+  const SourceLocation start{position_, line_, column_};
+  const char value{Peek()};
+  if (value == '\0' && position_ >= source_.size) {
+    return MakeToken(TokenType::kEndOfFile, start);
+  }
+
+  switch (value) {
+    case '{':
+      Advance();
+      return MakeToken(TokenType::kLeftBrace, start);
+    case '}':
+      Advance();
+      return MakeToken(TokenType::kRightBrace, start);
+    case ';':
+      Advance();
+      return MakeToken(TokenType::kSemicolon, start);
+    default:
+      break;
+  }
+
+  if (IsIdentifierStart(value)) {
+    Advance();
+    while (IsIdentifierContinue(Peek())) Advance();
+    return MakeToken(GetIdentifierType(
+                         {source_.data + start.offset, position_ - start.offset}),
+                     start);
+  }
+
+  Advance();
+  return MakeToken(TokenType::kInvalid, start);
+}
+
+char Lexer::Advance() {
+  const char value{source_.data[position_++]};
+  if (value == '\n') {
+    ++line_;
+    column_ = 1;
+  } else {
+    ++column_;
+  }
+  return value;
+}
+
+char Lexer::Peek() const {
+  return position_ < source_.size ? source_.data[position_] : '\0';
+}
+
+char Lexer::PeekNext() const {
+  return position_ + 1 < source_.size ? source_.data[position_ + 1] : '\0';
+}
+
+void Lexer::SkipLineComment() {
+  Advance();
+  Advance();
+  while (position_ < source_.size && Peek() != '\n') Advance();
+}
+
+bool Lexer::SkipBlockComment() {
+  Advance();
+  Advance();
+  while (position_ < source_.size) {
+    if (Peek() == '*' && PeekNext() == '/') {
+      Advance();
+      Advance();
+      return true;
+    }
+    Advance();
+  }
+  return false;
+}
+
+Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
+  return {type,
+          {source_.data == nullptr ? nullptr : source_.data + start.offset,
+           position_ - start.offset},
+          {start, position_ - start.offset}};
+}
+
+TokenType Lexer::GetIdentifierType(StringView lexeme) const {
+  if (lexeme.Equals("struct")) return TokenType::kStruct;
+  if (lexeme.Equals("property")) return TokenType::kProperty;
+  return TokenType::kIdentifier;
+}
+}  // namespace prism

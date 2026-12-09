@@ -50,6 +50,8 @@ option(COMET_BUILD_FOUNDATION_ONLY
 
 option(COMET_BUILD_TESTS "Build Comet tests" ON)
 
+option(COMET_BUILD_PRISM "Build the Prism interface compiler" OFF)
+
 # Vcpkg setup ##################################################################
 # Select manifest features before project() loads the toolchain.
 set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON)
@@ -391,6 +393,9 @@ comet_validate_dependencies(${COMET_CORE_TARGET})
 comet_validate_dependencies(${COMET_DATA_TARGET} ${COMET_CORE_TARGET})
 comet_validate_dependencies(${COMET_ASSETC_TARGET}
   ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
+if(COMET_BUILD_PRISM)
+  comet_validate_dependencies(prismc ${COMET_CORE_TARGET})
+endif()
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   comet_validate_dependencies(${COMET_RUNTIME_TARGET}
     ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
