@@ -14,6 +14,8 @@
 namespace prism {
 enum class TokenType {
   kIdentifier,
+  kNamespace,
+  kDot,
   kStruct,
   kProperty,
   kLeftBrace,

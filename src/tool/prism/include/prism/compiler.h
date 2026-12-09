@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/frontend/diagnostic.h"
-#include "prism/frontend/semantic_analyzer.h"
+#include "prism/semantic/model.h"
 
 namespace prism {
 struct CompileResult {

@@ -32,10 +32,12 @@ int main() {
     return 1;
   }
   const auto owned{[] {
-    char source[]{"struct Owned { property u32 value; }"};
+    char source[]{"namespace comet.game; struct Owned { property u32 value; }"};
     return prism::Compiler{}.Compile(source);
   }()};
-  if (!owned.Succeeded() || owned.model.structures.size() != 1 ||
+  if (!owned.Succeeded() || owned.model.namespace_segments.size() != 2 ||
+      owned.model.namespace_segments[0] != "comet" ||
+      owned.model.namespace_segments[1] != "game" || owned.model.structures.size() != 1 ||
       !(owned.model.structures[0].name == "Owned") ||
       !(owned.model.structures[0].properties[0].name == "value")) return 1;
 
@@ -59,6 +61,9 @@ int main() {
   if (!prism::Compiler{}.Compile("").Succeeded()) return 1;
 
   const char* invalid_sources[]{
+      "namespace comet.; struct X {}",
+      "namespace ;",
+      "namespace a; namespace b;",
       "struct X { property unknown x; }",
       "struct X { property u32 x; property u32 x; }",
       "struct X {} struct X {}",

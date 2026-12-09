@@ -26,6 +26,7 @@ struct StructureDeclaration {
 };
 
 struct CompilationUnit {
+  std::vector<std::string_view> namespace_segments;
   std::vector<StructureDeclaration> structures;
 };
 }  // namespace prism

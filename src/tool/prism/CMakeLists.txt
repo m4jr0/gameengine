@@ -17,6 +17,8 @@ set(PRISM_COMPILER_SOURCES
 )
 
 set(PRISM_COMPILER_HEADERS
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/model.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/compiler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/ast.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/diagnostic.h"

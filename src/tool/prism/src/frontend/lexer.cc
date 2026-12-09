@@ -48,6 +48,9 @@ Token Lexer::NextToken() {
   }
 
   switch (value) {
+    case '.':
+      Advance();
+      return MakeToken(TokenType::kDot, start);
     case '{':
       Advance();
       return MakeToken(TokenType::kLeftBrace, start);
@@ -119,6 +122,7 @@ Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
 }
 
 TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
+  if (lexeme == "namespace") return TokenType::kNamespace;
   if ((lexeme == "struct")) return TokenType::kStruct;
   if ((lexeme == "property")) return TokenType::kProperty;
   return TokenType::kIdentifier;

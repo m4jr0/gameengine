@@ -23,7 +23,8 @@ unknown types, and malformed declarations produce source diagnostics.
 Provisional grammar:
 
 ```text
-file      = structure* EOF
+file      = namespace? structure* EOF
+namespace = "namespace" identifier ("." identifier)* ";"
 structure = "struct" identifier "{" field* "}"
 field     = "property" primitive identifier ";"
 ```
@@ -43,5 +44,6 @@ build-prism/prismc --input file.prism
 Prism has no dependency on Comet Core, including when built as a Comet
 tool. Its CLI uses the same argument reader in both build modes.
 
-No code generation yet. Namespaces, attributes, imports, defaults, custom
+Namespaces are explicit; no namespace declaration means global scope.
+No code generation yet. Attributes, imports, defaults, custom
 types, methods, adapters and generators are later milestones.

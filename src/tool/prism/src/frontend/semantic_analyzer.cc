@@ -35,17 +35,20 @@ bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
 bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
                                SemanticModel& model,
                                std::vector<Diagnostic>& diagnostics) const {
+  for (const auto& segment : unit.namespace_segments) {
+    model.namespace_segments.emplace_back(segment);
+  }
   for (const auto& declaration : unit.structures) {
     PrimitiveType reserved_type{};
     if (ResolvePrimitive(declaration.name, reserved_type)) {
       diagnostics.push_back({declaration.span, "reserved primitive type name"});
-      model.structures.clear();
+      model = {};
       return false;
     }
     for (const auto& previous : model.structures) {
       if ((previous.name == declaration.name)) {
         diagnostics.push_back({declaration.span, "duplicate structure"});
-        model.structures.clear();
+        model = {};
         return false;
       }
     }
@@ -55,18 +58,18 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
       PrimitiveType type{};
       if (!ResolvePrimitive(field.type, type)) {
         diagnostics.push_back({field.span, "unknown primitive type"});
-        model.structures.clear();
+        model = {};
         return false;
       }
       if (ResolvePrimitive(field.name, reserved_type)) {
         diagnostics.push_back({field.span, "reserved primitive type name"});
-        model.structures.clear();
+        model = {};
         return false;
       }
       for (const auto& previous : structure.properties) {
         if ((previous.name == field.name)) {
           diagnostics.push_back({field.span, "duplicate property"});
-          model.structures.clear();
+          model = {};
           return false;
         }
       }

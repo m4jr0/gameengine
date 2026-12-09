@@ -14,6 +14,18 @@ Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
+  if (Match(TokenType::kNamespace)) {
+    do {
+      if (!Check(TokenType::kIdentifier)) {
+        return Error("expected namespace identifier", diagnostics);
+      }
+      unit.namespace_segments.push_back(current_.lexeme);
+      Advance();
+    } while (Match(TokenType::kDot));
+    if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
+      return false;
+    }
+  }
   while (!Check(TokenType::kEndOfFile)) {
     StructureDeclaration structure{};
     if (!ParseStructure(structure, diagnostics)) {
