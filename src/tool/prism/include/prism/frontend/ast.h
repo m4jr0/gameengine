@@ -14,20 +14,20 @@
 
 namespace prism {
 struct PropertyDeclaration {
-  std::string_view type;
-  std::string_view name;
-  SourceSpan span;
+  std::string_view type{};
+  std::string_view name{};
+  SourceSpan span{};
 };
 
 struct StructureDeclaration {
-  std::string_view name;
-  std::vector<PropertyDeclaration> properties;
-  SourceSpan span;
+  std::string_view name{};
+  std::vector<PropertyDeclaration> properties{};
+  SourceSpan span{};
 };
 
 struct CompilationUnit {
-  std::vector<std::string_view> namespace_segments;
-  std::vector<StructureDeclaration> structures;
+  std::vector<std::string_view> namespace_segments{};
+  std::vector<StructureDeclaration> structures{};
 };
 }  // namespace prism
 

@@ -18,5 +18,4 @@ struct SourceSpan {
 };
 }  // namespace prism
 
-#endif  // PRISM_FRONTEND_SOURCE_LOCATION_H_#include <cstddef>
-
+#endif  // PRISM_FRONTEND_SOURCE_LOCATION_H_

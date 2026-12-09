@@ -16,6 +16,7 @@ namespace prism {
 class Generator {
  public:
   virtual ~Generator() = default;
+
   virtual bool Generate(const SemanticModel& model, std::ostream& output,
                         std::string& error) const = 0;
 };

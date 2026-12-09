@@ -17,19 +17,23 @@ namespace prism {
 class Parser {
  public:
   explicit Parser(Lexer& lexer);
+
   bool ParseCompilationUnit(CompilationUnit& unit,
                             std::vector<Diagnostic>& diagnostics);
 
  private:
   void Advance();
+
   [[nodiscard]] bool Check(TokenType type) const;
   bool Match(TokenType type);
   bool Expect(TokenType type, const char* message,
               std::vector<Diagnostic>& diagnostics);
+
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(PropertyDeclaration& property,
                      std::vector<Diagnostic>& diagnostics);
+
   bool Error(const char* message, std::vector<Diagnostic>& diagnostics);
 
   Lexer& lexer_;

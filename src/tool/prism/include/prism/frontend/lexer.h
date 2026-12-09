@@ -16,14 +16,18 @@ namespace prism {
 class Lexer {
  public:
   explicit Lexer(std::string_view source);
+
   Token NextToken();
 
  private:
   char Advance();
+
   [[nodiscard]] char Peek() const;
   [[nodiscard]] char PeekNext() const;
+
   void SkipLineComment();
   bool SkipBlockComment();
+
   [[nodiscard]] Token MakeToken(TokenType type, SourceLocation start) const;
   [[nodiscard]] TokenType GetIdentifierType(std::string_view lexeme) const;
 

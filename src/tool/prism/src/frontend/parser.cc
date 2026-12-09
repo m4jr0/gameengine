@@ -19,21 +19,27 @@ bool Parser::ParseCompilationUnit(CompilationUnit& unit,
       if (!Check(TokenType::kIdentifier)) {
         return Error("expected namespace identifier", diagnostics);
       }
+
       unit.namespace_segments.push_back(current_.lexeme);
       Advance();
     } while (Match(TokenType::kDot));
+
     if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
       return false;
     }
   }
+
   while (!Check(TokenType::kEndOfFile)) {
     StructureDeclaration structure{};
+
     if (!ParseStructure(structure, diagnostics)) {
       unit.structures.clear();
       return false;
     }
+
     unit.structures.push_back(std::move(structure));
   }
+
   return true;
 }
 
@@ -51,7 +57,11 @@ bool Parser::Match(TokenType type) {
 }
 
 bool Parser::Error(const char* message, std::vector<Diagnostic>& diagnostics) {
-  diagnostics.push_back({current_.span, message});
+  diagnostics.push_back({
+      .span = current_.span,
+      .message = message,
+  });
+
   return false;
 }
 
@@ -66,26 +76,35 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
   if (!Expect(TokenType::kStruct, "expected 'struct'", diagnostics)) {
     return false;
   }
+
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected structure name", diagnostics);
   }
+
   structure.name = current_.lexeme;
   structure.span.start = previous_.span.start;
   Advance();
+
   if (!Expect(TokenType::kLeftBrace, "expected '{'", diagnostics)) {
     return false;
   }
+
   while (!Check(TokenType::kRightBrace)) {
     if (Check(TokenType::kEndOfFile)) {
       return Error("expected '}'", diagnostics);
     }
+
     PropertyDeclaration property{};
     if (!ParseProperty(property, diagnostics)) return false;
+
     structure.properties.push_back(property);
   }
+
   Advance();
-  structure.span.length = previous_.span.start.offset +
-                          previous_.span.length - structure.span.start.offset;
+
+  structure.span.length = previous_.span.start.offset + previous_.span.length -
+                          structure.span.start.offset;
+
   return true;
 }
 
@@ -95,22 +114,30 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
               diagnostics)) {
     return false;
   }
+
   property.span.start = previous_.span.start;
+
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected property type", diagnostics);
   }
+
   property.type = current_.lexeme;
   Advance();
+
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected property name", diagnostics);
   }
+
   property.name = current_.lexeme;
   Advance();
+
   if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
     return false;
   }
-  property.span.length = previous_.span.start.offset +
-                         previous_.span.length - property.span.start.offset;
+
+  property.span.length = previous_.span.start.offset + previous_.span.length -
+                         property.span.start.offset;
+
   return true;
 }
 }  // namespace prism

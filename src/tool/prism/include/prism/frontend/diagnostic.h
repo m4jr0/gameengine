@@ -9,7 +9,7 @@
 
 namespace prism {
 struct Diagnostic {
-  SourceSpan span;
+  SourceSpan span{};
   const char* message{nullptr};
 };
 }  // namespace prism

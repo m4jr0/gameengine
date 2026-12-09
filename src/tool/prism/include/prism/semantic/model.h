@@ -12,22 +12,32 @@
 
 namespace prism {
 enum class PrimitiveType {
-  kBool, kS8, kS16, kS32, kS64, kU8, kU16, kU32, kU64, kF32, kF64
+  kBool,
+  kS8,
+  kS16,
+  kS32,
+  kS64,
+  kU8,
+  kU16,
+  kU32,
+  kU64,
+  kF32,
+  kF64
 };
 
 struct Property {
-  std::string name;
+  std::string name{};
   PrimitiveType type{};
 };
 
 struct Structure {
-  std::string name;
-  std::vector<Property> properties;
+  std::string name{};
+  std::vector<Property> properties{};
 };
 
 struct SemanticModel {
-  std::vector<std::string> namespace_segments;
-  std::vector<Structure> structures;
+  std::vector<std::string> namespace_segments{};
+  std::vector<Structure> structures{};
 };
 
 }  // namespace prism

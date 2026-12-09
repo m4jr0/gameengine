@@ -11,8 +11,8 @@
 namespace prism {
 namespace {
 bool IsIdentifierStart(char value) {
-  return (value >= 'a' && value <= 'z') ||
-         (value >= 'A' && value <= 'Z') || value == '_';
+  return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
+         value == '_';
 }
 
 bool IsIdentifierContinue(char value) {
@@ -29,20 +29,24 @@ Lexer::Lexer(std::string_view source) : source_{source} {}
 Token Lexer::NextToken() {
   for (;;) {
     while (IsWhitespace(Peek())) Advance();
+
     if (Peek() == '/' && PeekNext() == '/') {
       SkipLineComment();
       continue;
     }
+
     if (Peek() == '/' && PeekNext() == '*') {
       const SourceLocation start{position_, line_, column_};
       if (!SkipBlockComment()) return MakeToken(TokenType::kInvalid, start);
       continue;
     }
+
     break;
   }
 
   const SourceLocation start{position_, line_, column_};
   const char value{Peek()};
+
   if (value == '\0' && position_ >= source_.size()) {
     return MakeToken(TokenType::kEndOfFile, start);
   }
@@ -51,24 +55,30 @@ Token Lexer::NextToken() {
     case '.':
       Advance();
       return MakeToken(TokenType::kDot, start);
+
     case '{':
       Advance();
       return MakeToken(TokenType::kLeftBrace, start);
+
     case '}':
       Advance();
       return MakeToken(TokenType::kRightBrace, start);
+
     case ';':
       Advance();
       return MakeToken(TokenType::kSemicolon, start);
+
     default:
       break;
   }
 
   if (IsIdentifierStart(value)) {
     Advance();
+
     while (IsIdentifierContinue(Peek())) Advance();
-    return MakeToken(GetIdentifierType(
-                         source_.substr(start.offset, position_ - start.offset)),
+
+    return MakeToken(GetIdentifierType(source_.substr(
+                         start.offset, position_ - start.offset)),
                      start);
   }
 
@@ -77,22 +87,24 @@ Token Lexer::NextToken() {
 }
 
 char Lexer::Advance() {
-  const char value{source_.data()[position_++]};
+  const char value{source_[position_++]};
+
   if (value == '\n') {
     ++line_;
     column_ = 1;
   } else {
     ++column_;
   }
+
   return value;
 }
 
 char Lexer::Peek() const {
-  return position_ < source_.size() ? source_.data()[position_] : '\0';
+  return position_ < source_.size() ? source_[position_] : '\0';
 }
 
 char Lexer::PeekNext() const {
-  return position_ + 1 < source_.size() ? source_.data()[position_ + 1] : '\0';
+  return position_ + 1 < source_.size() ? source_[position_ + 1] : '\0';
 }
 
 void Lexer::SkipLineComment() {
@@ -104,27 +116,36 @@ void Lexer::SkipLineComment() {
 bool Lexer::SkipBlockComment() {
   Advance();
   Advance();
+
   while (position_ < source_.size()) {
     if (Peek() == '*' && PeekNext() == '/') {
       Advance();
       Advance();
       return true;
     }
+
     Advance();
   }
+
   return false;
 }
 
 Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
-  return {type,
-          source_.substr(start.offset, position_ - start.offset),
-          {start, position_ - start.offset}};
+  return {
+      .type = type,
+      .lexeme = source_.substr(start.offset, position_ - start.offset),
+      .span =
+          {
+              .start = start,
+              .length = position_ - start.offset,
+          },
+  };
 }
 
 TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
   if (lexeme == "namespace") return TokenType::kNamespace;
-  if ((lexeme == "struct")) return TokenType::kStruct;
-  if ((lexeme == "property")) return TokenType::kProperty;
+  if (lexeme == "struct") return TokenType::kStruct;
+  if (lexeme == "property") return TokenType::kProperty;
   return TokenType::kIdentifier;
 }
 }  // namespace prism

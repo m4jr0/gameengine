@@ -15,8 +15,8 @@
 
 namespace prism {
 struct CompileResult {
-  SemanticModel model;
-  std::vector<Diagnostic> diagnostics;
+  SemanticModel model{};
+  std::vector<Diagnostic> diagnostics{};
 
   [[nodiscard]] bool Succeeded() const { return diagnostics.empty(); }
 };
