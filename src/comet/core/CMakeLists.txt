@@ -49,7 +49,6 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/debug/debug_label.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/essentials.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/profiler/profiler.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/reflection/annotation.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/reflection/property.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/reflection/property_collection.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/reflection/reflection.h"
