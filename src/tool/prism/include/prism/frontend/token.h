@@ -1,7 +1,8 @@
 #ifndef PRISM_FRONTEND_TOKEN_H_
 #define PRISM_FRONTEND_TOKEN_H_
 
-#include "prism/core/string.h"
+#include <string_view>
+
 #include "prism/frontend/source_location.h"
 
 namespace prism {
@@ -18,7 +19,7 @@ enum class TokenType {
 
 struct Token {
   TokenType type{TokenType::kInvalid};
-  StringView lexeme{};
+  std::string_view lexeme{};
   SourceSpan span{};
 };
 }  // namespace prism

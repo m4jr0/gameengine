@@ -1,12 +1,15 @@
 #ifndef PRISM_FRONTEND_LEXER_H_
 #define PRISM_FRONTEND_LEXER_H_
 
+#include <string_view>
+#include <cstddef>
+
 #include "prism/frontend/token.h"
 
 namespace prism {
 class Lexer {
  public:
-  explicit Lexer(StringView source);
+  explicit Lexer(std::string_view source);
   Token NextToken();
 
  private:
@@ -16,12 +19,12 @@ class Lexer {
   void SkipLineComment();
   bool SkipBlockComment();
   [[nodiscard]] Token MakeToken(TokenType type, SourceLocation start) const;
-  [[nodiscard]] TokenType GetIdentifierType(StringView lexeme) const;
+  [[nodiscard]] TokenType GetIdentifierType(std::string_view lexeme) const;
 
-  StringView source_;
-  Size position_{0};
-  Size line_{1};
-  Size column_{1};
+  std::string_view source_;
+  std::size_t position_{0};
+  std::size_t line_{1};
+  std::size_t column_{1};
 };
 }  // namespace prism
 

@@ -1,8 +1,13 @@
+#include <vector>
+#include <string_view>
+#include <string>
+#include <utility>
+
 #include "prism/frontend/semantic_analyzer.h"
 
 namespace prism {
 namespace {
-bool ResolvePrimitive(StringView spelling, PrimitiveType& type) {
+bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
   struct Entry { const char* spelling; PrimitiveType type; };
   constexpr Entry types[]{
       {"bool", PrimitiveType::kBool}, {"s8", PrimitiveType::kS8},
@@ -12,7 +17,7 @@ bool ResolvePrimitive(StringView spelling, PrimitiveType& type) {
       {"u64", PrimitiveType::kU64}, {"f32", PrimitiveType::kF32},
       {"f64", PrimitiveType::kF64}};
   for (const auto& entry : types) {
-    if (spelling.Equals(entry.spelling)) {
+    if ((spelling == entry.spelling)) {
       type = entry.type;
       return true;
     }
@@ -23,45 +28,45 @@ bool ResolvePrimitive(StringView spelling, PrimitiveType& type) {
 
 bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
                                SemanticModel& model,
-                               Vector<Diagnostic>& diagnostics) const {
+                               std::vector<Diagnostic>& diagnostics) const {
   for (const auto& declaration : unit.structures) {
     PrimitiveType reserved_type{};
     if (ResolvePrimitive(declaration.name, reserved_type)) {
-      diagnostics.PushLast({declaration.span, "reserved primitive type name"});
-      model.structures.Clear();
+      diagnostics.push_back({declaration.span, "reserved primitive type name"});
+      model.structures.clear();
       return false;
     }
     for (const auto& previous : model.structures) {
-      if (previous.name.Equals(declaration.name)) {
-        diagnostics.PushLast({declaration.span, "duplicate structure"});
-        model.structures.Clear();
+      if ((previous.name == declaration.name)) {
+        diagnostics.push_back({declaration.span, "duplicate structure"});
+        model.structures.clear();
         return false;
       }
     }
     Structure structure{};
-    structure.name = String{declaration.name};
+    structure.name = std::string{declaration.name};
     for (const auto& field : declaration.properties) {
       PrimitiveType type{};
       if (!ResolvePrimitive(field.type, type)) {
-        diagnostics.PushLast({field.span, "unknown primitive type"});
-        model.structures.Clear();
+        diagnostics.push_back({field.span, "unknown primitive type"});
+        model.structures.clear();
         return false;
       }
       if (ResolvePrimitive(field.name, reserved_type)) {
-        diagnostics.PushLast({field.span, "reserved primitive type name"});
-        model.structures.Clear();
+        diagnostics.push_back({field.span, "reserved primitive type name"});
+        model.structures.clear();
         return false;
       }
       for (const auto& previous : structure.properties) {
-        if (previous.name.Equals(field.name)) {
-          diagnostics.PushLast({field.span, "duplicate property"});
-          model.structures.Clear();
+        if ((previous.name == field.name)) {
+          diagnostics.push_back({field.span, "duplicate property"});
+          model.structures.clear();
           return false;
         }
       }
-      structure.properties.PushLast({String{field.name}, type});
+      structure.properties.push_back({std::string{field.name}, type});
     }
-    model.structures.PushLast(static_cast<Structure&&>(structure));
+    model.structures.push_back(std::move(structure));
   }
   return true;
 }

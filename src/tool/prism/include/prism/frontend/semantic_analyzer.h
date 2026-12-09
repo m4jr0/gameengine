@@ -1,6 +1,9 @@
 #ifndef PRISM_FRONTEND_SEMANTIC_ANALYZER_H_
 #define PRISM_FRONTEND_SEMANTIC_ANALYZER_H_
 
+#include <vector>
+#include <string>
+
 #include "prism/frontend/ast.h"
 #include "prism/frontend/diagnostic.h"
 
@@ -10,23 +13,23 @@ enum class PrimitiveType {
 };
 
 struct Property {
-  String name;
+  std::string name;
   PrimitiveType type{};
 };
 
 struct Structure {
-  String name;
-  Vector<Property> properties;
+  std::string name;
+  std::vector<Property> properties;
 };
 
 struct SemanticModel {
-  Vector<Structure> structures;
+  std::vector<Structure> structures;
 };
 
 class SemanticAnalyzer {
  public:
   bool Analyze(const CompilationUnit& unit, SemanticModel& model,
-               Vector<Diagnostic>& diagnostics) const;
+               std::vector<Diagnostic>& diagnostics) const;
 };
 }  // namespace prism
 

@@ -1,3 +1,5 @@
+#include <vector>
+
 #include "prism/frontend/ast.h"
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
@@ -19,17 +21,17 @@ bool TestFrontend() {
   prism::Lexer parser_lexer{"struct Foo { property u32 id; }"};
   prism::Parser parser{parser_lexer};
   prism::CompilationUnit unit{};
-  prism::Vector<prism::Diagnostic> diagnostics{};
+  std::vector<prism::Diagnostic> diagnostics{};
   if (!parser.ParseCompilationUnit(unit, diagnostics) ||
-      unit.structures.GetSize() != 1 ||
-      !unit.structures[0].name.Equals("Foo") ||
-      unit.structures[0].properties.GetSize() != 1 ||
-      !unit.structures[0].properties[0].name.Equals("id")) return false;
+      unit.structures.size() != 1 ||
+      !(unit.structures[0].name == "Foo") ||
+      unit.structures[0].properties.size() != 1 ||
+      !(unit.structures[0].properties[0].name == "id")) return false;
 
   prism::Lexer invalid_lexer{"struct Foo { /* unterminated"};
   prism::Parser invalid_parser{invalid_lexer};
   prism::CompilationUnit invalid_unit{};
-  prism::Vector<prism::Diagnostic> errors{};
+  std::vector<prism::Diagnostic> errors{};
   return !invalid_parser.ParseCompilationUnit(invalid_unit, errors) &&
-         !errors.IsEmpty() && invalid_unit.structures.IsEmpty();
+         !errors.empty() && invalid_unit.structures.empty();
 }

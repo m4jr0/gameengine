@@ -1,3 +1,5 @@
+#include <string_view>
+
 #include "prism/compiler.h"
 
 #include "prism/frontend/ast.h"
@@ -6,7 +8,7 @@
 #include "prism/frontend/semantic_analyzer.h"
 
 namespace prism {
-CompileResult Compiler::Compile(StringView source) const {
+CompileResult Compiler::Compile(std::string_view source) const {
   CompileResult result{};
   Lexer lexer{source};
   Parser parser{lexer};

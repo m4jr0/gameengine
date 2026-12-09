@@ -1,3 +1,5 @@
+#include <string_view>
+
 #include "prism/frontend/lexer.h"
 
 namespace prism {
@@ -16,7 +18,7 @@ bool IsWhitespace(char value) {
 }
 }  // namespace
 
-Lexer::Lexer(StringView source) : source_{source} {}
+Lexer::Lexer(std::string_view source) : source_{source} {}
 
 Token Lexer::NextToken() {
   for (;;) {
@@ -35,7 +37,7 @@ Token Lexer::NextToken() {
 
   const SourceLocation start{position_, line_, column_};
   const char value{Peek()};
-  if (value == '\0' && position_ >= source_.size) {
+  if (value == '\0' && position_ >= source_.size()) {
     return MakeToken(TokenType::kEndOfFile, start);
   }
 
@@ -57,7 +59,7 @@ Token Lexer::NextToken() {
     Advance();
     while (IsIdentifierContinue(Peek())) Advance();
     return MakeToken(GetIdentifierType(
-                         {source_.data + start.offset, position_ - start.offset}),
+                         source_.substr(start.offset, position_ - start.offset)),
                      start);
   }
 
@@ -66,7 +68,7 @@ Token Lexer::NextToken() {
 }
 
 char Lexer::Advance() {
-  const char value{source_.data[position_++]};
+  const char value{source_.data()[position_++]};
   if (value == '\n') {
     ++line_;
     column_ = 1;
@@ -77,23 +79,23 @@ char Lexer::Advance() {
 }
 
 char Lexer::Peek() const {
-  return position_ < source_.size ? source_.data[position_] : '\0';
+  return position_ < source_.size() ? source_.data()[position_] : '\0';
 }
 
 char Lexer::PeekNext() const {
-  return position_ + 1 < source_.size ? source_.data[position_ + 1] : '\0';
+  return position_ + 1 < source_.size() ? source_.data()[position_ + 1] : '\0';
 }
 
 void Lexer::SkipLineComment() {
   Advance();
   Advance();
-  while (position_ < source_.size && Peek() != '\n') Advance();
+  while (position_ < source_.size() && Peek() != '\n') Advance();
 }
 
 bool Lexer::SkipBlockComment() {
   Advance();
   Advance();
-  while (position_ < source_.size) {
+  while (position_ < source_.size()) {
     if (Peek() == '*' && PeekNext() == '/') {
       Advance();
       Advance();
@@ -106,14 +108,13 @@ bool Lexer::SkipBlockComment() {
 
 Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
   return {type,
-          {source_.data == nullptr ? nullptr : source_.data + start.offset,
-           position_ - start.offset},
+          source_.substr(start.offset, position_ - start.offset),
           {start, position_ - start.offset}};
 }
 
-TokenType Lexer::GetIdentifierType(StringView lexeme) const {
-  if (lexeme.Equals("struct")) return TokenType::kStruct;
-  if (lexeme.Equals("property")) return TokenType::kProperty;
+TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
+  if ((lexeme == "struct")) return TokenType::kStruct;
+  if ((lexeme == "property")) return TokenType::kProperty;
   return TokenType::kIdentifier;
 }
 }  // namespace prism

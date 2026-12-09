@@ -1,17 +1,20 @@
+#include <vector>
+#include <utility>
+
 #include "prism/frontend/parser.h"
 
 namespace prism {
 Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
-                                  Vector<Diagnostic>& diagnostics) {
+                                  std::vector<Diagnostic>& diagnostics) {
   while (!Check(TokenType::kEndOfFile)) {
     StructureDeclaration structure{};
     if (!ParseStructure(structure, diagnostics)) {
-      unit.structures.Clear();
+      unit.structures.clear();
       return false;
     }
-    unit.structures.PushLast(static_cast<StructureDeclaration&&>(structure));
+    unit.structures.push_back(std::move(structure));
   }
   return true;
 }
@@ -29,19 +32,19 @@ bool Parser::Match(TokenType type) {
   return true;
 }
 
-bool Parser::Error(const char* message, Vector<Diagnostic>& diagnostics) {
-  diagnostics.PushLast({current_.span, message});
+bool Parser::Error(const char* message, std::vector<Diagnostic>& diagnostics) {
+  diagnostics.push_back({current_.span, message});
   return false;
 }
 
 bool Parser::Expect(TokenType type, const char* message,
-                    Vector<Diagnostic>& diagnostics) {
+                    std::vector<Diagnostic>& diagnostics) {
   if (!Match(type)) return Error(message, diagnostics);
   return true;
 }
 
 bool Parser::ParseStructure(StructureDeclaration& structure,
-                            Vector<Diagnostic>& diagnostics) {
+                            std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kStruct, "expected 'struct'", diagnostics)) {
     return false;
   }
@@ -60,7 +63,7 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
     }
     PropertyDeclaration property{};
     if (!ParseProperty(property, diagnostics)) return false;
-    structure.properties.PushLast(property);
+    structure.properties.push_back(property);
   }
   Advance();
   structure.span.length = previous_.span.start.offset +
@@ -69,7 +72,7 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
 }
 
 bool Parser::ParseProperty(PropertyDeclaration& property,
-                           Vector<Diagnostic>& diagnostics) {
+                           std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kProperty, "expected 'property' or '}'",
               diagnostics)) {
     return false;

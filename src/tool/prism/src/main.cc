@@ -2,6 +2,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <string>
+#include <string_view>
 
 namespace {
 void PrintUsage() {
@@ -10,21 +13,14 @@ void PrintUsage() {
   std::puts("  -h, --help     Show this help");
 }
 
-bool Equal(const char* first, const char* second) {
-  while (*first != '\0' && *second != '\0' && *first == *second) {
-    ++first;
-    ++second;
-  }
-  return *first == *second;
-}
-
 const char* ReadInput(int argc, char** argv, bool& show_help) {
-  if (argc == 2 && (Equal(argv[1], "-h") || Equal(argv[1], "--help"))) {
-    show_help = true;
-    return nullptr;
+  if (argc == 2) {
+    const std::string_view option{argv[1]};
+    if (option == "-h" || option == "--help") show_help = true;
   }
-  if (argc == 3 && (Equal(argv[1], "-i") || Equal(argv[1], "--input"))) {
-    return argv[2];
+  if (argc == 3) {
+    const std::string_view option{argv[1]};
+    if (option == "-i" || option == "--input") return argv[2];
   }
   return nullptr;
 }
@@ -42,37 +38,27 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
-  std::FILE* file{std::fopen(input_path, "rb")};
-  if (file == nullptr) {
+  std::ifstream file{input_path, std::ios::binary};
+  if (!file) {
     std::fprintf(stderr, "Cannot open %s\n", input_path);
     return EXIT_FAILURE;
   }
-  if (std::fseek(file, 0, SEEK_END) != 0) {
-    std::fclose(file);
+  std::string content;
+  char buffer[4096];
+  while (file.read(buffer, sizeof(buffer))) {
+    content.append(buffer, sizeof(buffer));
+  }
+  content.append(buffer, static_cast<std::size_t>(file.gcount()));
+  if (file.bad() || !file.eof()) {
+    std::fprintf(stderr, "Cannot read %s\n", input_path);
     return EXIT_FAILURE;
   }
-  const long length{std::ftell(file)};
-  if (length < 0 || std::fseek(file, 0, SEEK_SET) != 0) {
-    std::fclose(file);
-    return EXIT_FAILURE;
-  }
-  char* content{new char[static_cast<prism::Size>(length) + 1]};
-  const auto size{std::fread(content, 1, static_cast<prism::Size>(length), file)};
-  const int close_result{std::fclose(file)};
-  const bool read_failed{size != static_cast<prism::Size>(length) ||
-                         close_result != 0};
-  if (read_failed) {
-    delete[] content;
-    return EXIT_FAILURE;
-  }
-  content[size] = '\0';
-  const prism::CompileResult result{
-      prism::Compiler{}.Compile({content, size})};
+
+  const auto result{prism::Compiler{}.Compile(content)};
   for (const auto& diagnostic : result.diagnostics) {
     std::fprintf(stderr, "%s:%zu:%zu: %s\n", input_path,
                  diagnostic.span.start.line, diagnostic.span.start.column,
                  diagnostic.message);
   }
-  delete[] content;
   return result.Succeeded() ? EXIT_SUCCESS : EXIT_FAILURE;
 }

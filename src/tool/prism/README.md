@@ -29,7 +29,7 @@ field     = "property" primitive identifier ";"
 ```
 
 The frontend AST references the source text, while the semantic model owns
-its names and can outlive that text. The library uses no STL containers.
+its names and can outlive that text. The compiler uses the C++20 standard library.
 
 ## Build and test independently
 
@@ -42,9 +42,6 @@ build-prism/prismc --input file.prism
 
 Prism has no dependency on Comet Core, including when built as a Comet
 tool. Its CLI uses the same argument reader in both build modes.
-
-The owning vector is deliberately limited to default-constructible,
-move-assignable compiler records; it is not a general-purpose container.
 
 No code generation yet. Namespaces, attributes, imports, defaults, custom
 types, methods, adapters and generators are later milestones.

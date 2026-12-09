@@ -1,6 +1,8 @@
 #ifndef PRISM_FRONTEND_PARSER_H_
 #define PRISM_FRONTEND_PARSER_H_
 
+#include <vector>
+
 #include "prism/frontend/ast.h"
 #include "prism/frontend/diagnostic.h"
 #include "prism/frontend/lexer.h"
@@ -10,19 +12,19 @@ class Parser {
  public:
   explicit Parser(Lexer& lexer);
   bool ParseCompilationUnit(CompilationUnit& unit,
-                            Vector<Diagnostic>& diagnostics);
+                            std::vector<Diagnostic>& diagnostics);
 
  private:
   void Advance();
   [[nodiscard]] bool Check(TokenType type) const;
   bool Match(TokenType type);
   bool Expect(TokenType type, const char* message,
-              Vector<Diagnostic>& diagnostics);
+              std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
-                      Vector<Diagnostic>& diagnostics);
+                      std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(PropertyDeclaration& property,
-                     Vector<Diagnostic>& diagnostics);
-  bool Error(const char* message, Vector<Diagnostic>& diagnostics);
+                     std::vector<Diagnostic>& diagnostics);
+  bool Error(const char* message, std::vector<Diagnostic>& diagnostics);
 
   Lexer& lexer_;
   Token current_;

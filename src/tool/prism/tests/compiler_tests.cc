@@ -1,3 +1,5 @@
+#include <cstddef>
+
 #include "prism/compiler.h"
 
 #include <cstdio>
@@ -12,15 +14,15 @@ int main() {
   const auto valid{prism::Compiler{}.Compile(
       "// Example\nstruct Health { property f32 health; "
       "property bool alive; } struct Empty {}")};
-  if (!valid.Succeeded() || valid.model.structures.GetSize() != 2 ||
-      !valid.model.structures[0].name.Equals("Health") ||
-      valid.model.structures[0].properties.GetSize() != 2 ||
-      !valid.model.structures[0].properties[0].name.Equals("health") ||
+  if (!valid.Succeeded() || valid.model.structures.size() != 2 ||
+      !(valid.model.structures[0].name == "Health") ||
+      valid.model.structures[0].properties.size() != 2 ||
+      !(valid.model.structures[0].properties[0].name == "health") ||
       valid.model.structures[0].properties[0].type !=
           prism::PrimitiveType::kF32 ||
       valid.model.structures[0].properties[1].type !=
           prism::PrimitiveType::kBool ||
-      !valid.model.structures[1].properties.IsEmpty()) {
+      !valid.model.structures[1].properties.empty()) {
     std::fputs("Valid definitions failed\n", stderr);
     return 1;
   }
@@ -28,9 +30,9 @@ int main() {
     char source[]{"struct Owned { property u32 value; }"};
     return prism::Compiler{}.Compile(source);
   }()};
-  if (!owned.Succeeded() || owned.model.structures.GetSize() != 1 ||
-      !owned.model.structures[0].name.Equals("Owned") ||
-      !owned.model.structures[0].properties[0].name.Equals("value")) return 1;
+  if (!owned.Succeeded() || owned.model.structures.size() != 1 ||
+      !(owned.model.structures[0].name == "Owned") ||
+      !(owned.model.structures[0].properties[0].name == "value")) return 1;
 
   const auto primitives{prism::Compiler{}.Compile(
       "struct All { property bool a; property s8 b; property s16 c; "
@@ -43,9 +45,9 @@ int main() {
       prism::PrimitiveType::kU16, prism::PrimitiveType::kU32,
       prism::PrimitiveType::kU64, prism::PrimitiveType::kF32,
       prism::PrimitiveType::kF64};
-  if (!primitives.Succeeded() || primitives.model.structures.GetSize() != 1 ||
-      primitives.model.structures[0].properties.GetSize() != 11) return 1;
-  for (prism::Size i{0}; i < 11; ++i) {
+  if (!primitives.Succeeded() || primitives.model.structures.size() != 1 ||
+      primitives.model.structures[0].properties.size() != 11) return 1;
+  for (std::size_t i{0}; i < 11; ++i) {
     if (primitives.model.structures[0].properties[i].type != expected[i])
       return 1;
   }
@@ -66,7 +68,7 @@ int main() {
   };
   for (const char* source : invalid_sources) {
     const auto invalid{prism::Compiler{}.Compile(source)};
-    if (invalid.Succeeded() || !invalid.model.structures.IsEmpty()) {
+    if (invalid.Succeeded() || !invalid.model.structures.empty()) {
       std::fprintf(stderr, "Invalid source accepted: %s\n", source);
       return 1;
     }
