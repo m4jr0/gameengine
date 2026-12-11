@@ -113,11 +113,8 @@ static_assert(
     reflection::PropertyCollection<const ValidCollection&, TestObject>);
 
 static_assert(!reflection::PropertyCollection<ValidCollection, OtherObject>);
-
 static_assert(!reflection::PropertyCollection<MixedCollection, TestObject>);
-
 static_assert(!reflection::PropertyCollection<InvalidCollection, TestObject>);
-
 static_assert(reflection::PropertyCollection<EmptyCollection, TestObject>);
 
 static_assert(reflection::Reflected<TestObject>);

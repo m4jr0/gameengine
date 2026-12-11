@@ -34,6 +34,11 @@ its names and can outlive that text. The compiler uses the C++20 standard librar
 
 ## Build and test independently
 
+Tests require Catch2 3, discoverable by CMake (for example via a Vcpkg
+toolchain or `Catch2_DIR`). Embedded builds use Comet's Catch2 package.
+For a dependency-free standalone compiler build, configure with
+`-DBUILD_TESTING=OFF`.
+
 ```sh
 cmake -S src/tool/prism -B build-prism
 cmake --build build-prism --config Debug

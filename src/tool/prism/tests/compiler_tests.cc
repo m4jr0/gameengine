@@ -3,52 +3,48 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
 
-bool TestFrontend();
-bool TestGenerator();
+TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
+  const auto valid{
+      prism::Compiler{}.Compile("// Foobar. \nstruct Foo { property f32 bar; "
+                                "property bool foo; } struct Empty {}")};
 
-int main() {
-  if (!TestFrontend() || !TestGenerator()) {
-    std::fputs("Frontend tests failed\n", stderr);
-    return EXIT_FAILURE;
-  }
+  REQUIRE(valid.Succeeded());
+  REQUIRE(valid.model.structures.size() == 2);
+  CHECK(valid.model.structures[0].name == "Foo");
 
-  const auto valid{prism::Compiler{}.Compile(
-      "// Example\nstruct Health { property f32 health; "
-      "property bool alive; } struct Empty {}")};
+  REQUIRE(valid.model.structures[0].properties.size() == 2);
+  CHECK(valid.model.structures[0].properties[0].name == "bar");
+  CHECK(valid.model.structures[0].properties[0].type ==
+        prism::PrimitiveType::kF32);
+  CHECK(valid.model.structures[0].properties[1].type ==
+        prism::PrimitiveType::kBool);
+  CHECK(valid.model.structures[1].properties.empty());
+}
 
-  if (!valid.Succeeded() || valid.model.structures.size() != 2 ||
-      valid.model.structures[0].name != "Health" ||
-      valid.model.structures[0].properties.size() != 2 ||
-      valid.model.structures[0].properties[0].name != "health" ||
-      valid.model.structures[0].properties[0].type !=
-          prism::PrimitiveType::kF32 ||
-      valid.model.structures[0].properties[1].type !=
-          prism::PrimitiveType::kBool ||
-      !valid.model.structures[1].properties.empty()) {
-    std::fputs("Valid definitions failed\n", stderr);
-    return EXIT_FAILURE;
-  }
-
+TEST_CASE("Prism semantic model owns names", "[prism][compiler]") {
   const auto owned{[] {
     char source[]{"namespace comet.game; struct Owned { property u32 value; }"};
     return prism::Compiler{}.Compile(source);
   }()};
 
-  if (!owned.Succeeded() || owned.model.namespace_segments.size() != 2 ||
-      owned.model.namespace_segments[0] != "comet" ||
-      owned.model.namespace_segments[1] != "game" ||
-      owned.model.structures.size() != 1 ||
-      !(owned.model.structures[0].name == "Owned") ||
-      !(owned.model.structures[0].properties[0].name == "value"))
-    return EXIT_FAILURE;
+  REQUIRE(owned.Succeeded());
+  REQUIRE(owned.model.namespace_segments.size() == 2);
+  CHECK(owned.model.namespace_segments[0] == "comet");
+  CHECK(owned.model.namespace_segments[1] == "game");
 
+  REQUIRE(owned.model.structures.size() == 1);
+  CHECK(owned.model.structures[0].name == "Owned");
+  REQUIRE(owned.model.structures[0].properties.size() == 1);
+  CHECK(owned.model.structures[0].properties[0].name == "value");
+}
+
+TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
   const auto primitives{prism::Compiler{}.Compile(
       "struct All { property bool a; property s8 b; property s16 c; "
       "property s32 d; property s64 e; property u8 f; property u16 g; "
@@ -62,17 +58,21 @@ int main() {
       prism::PrimitiveType::kU64,  prism::PrimitiveType::kF32,
       prism::PrimitiveType::kF64};
 
-  if (!primitives.Succeeded() || primitives.model.structures.size() != 1 ||
-      primitives.model.structures[0].properties.size() != 11)
-    return EXIT_FAILURE;
+  REQUIRE(primitives.Succeeded());
+  REQUIRE(primitives.model.structures.size() == 1);
+  REQUIRE(primitives.model.structures[0].properties.size() == 11);
 
   for (std::size_t i{0}; i < 11; ++i) {
-    if (primitives.model.structures[0].properties[i].type != expected[i])
-      return EXIT_FAILURE;
+    CAPTURE(i);
+    CHECK(primitives.model.structures[0].properties[i].type == expected[i]);
   }
+}
 
-  if (!prism::Compiler{}.Compile("").Succeeded()) return EXIT_FAILURE;
+TEST_CASE("Prism accepts empty source", "[prism][compiler]") {
+  CHECK(prism::Compiler{}.Compile("").Succeeded());
+}
 
+TEST_CASE("Prism rejects invalid source", "[prism][compiler]") {
   const char* invalid_sources[]{
       "namespace comet.; struct X {}",
       "namespace ;",
@@ -91,13 +91,9 @@ int main() {
   };
 
   for (const char* source : invalid_sources) {
+    CAPTURE(source);
     const auto invalid{prism::Compiler{}.Compile(source)};
-
-    if (invalid.Succeeded() || !invalid.model.structures.empty()) {
-      std::fprintf(stderr, "Invalid source accepted: %s\n", source);
-      return EXIT_FAILURE;
-    }
+    CHECK_FALSE(invalid.Succeeded());
+    CHECK(invalid.model.structures.empty());
   }
-
-  return EXIT_SUCCESS;
 }

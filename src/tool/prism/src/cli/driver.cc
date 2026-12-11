@@ -53,6 +53,7 @@ bool ParseOptions(int argc, char** argv, Options& options) {
          ((options.generator.empty() && options.output.empty()) ||
           (options.generator == "cpp" && !options.output.empty()));
 }
+
 bool ReadSource(const char* path, std::string& content) {
   std::ifstream file{path, std::ios::binary};
   if (!file) {
@@ -76,9 +77,8 @@ bool ReadSource(const char* path, std::string& content) {
 
 void PrintDiagnostics(const char* path, const CompileResult& result) {
   for (const auto& diagnostic : result.diagnostics) {
-    std::fprintf(stderr, "%s:%zu:%zu: %s\n", path,
-                 diagnostic.span.start.line, diagnostic.span.start.column,
-                 diagnostic.message);
+    std::fprintf(stderr, "%s:%zu:%zu: %s\n", path, diagnostic.span.start.line,
+                 diagnostic.span.start.column, diagnostic.message);
   }
 }
 
@@ -86,6 +86,7 @@ bool CheckOutputPath(const Options& options) {
   std::error_code path_error;
   const bool same_file{std::filesystem::equivalent(
       options.input.data(), options.output.data(), path_error)};
+
   if (options.input == options.output || same_file) {
     std::fputs("Input and output must differ\n", stderr);
     return false;

@@ -21,7 +21,7 @@ CompileResult Compiler::Compile(std::string_view source) const {
 
   if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
 
-  const SemanticAnalyzer analyzer{};
+  constexpr SemanticAnalyzer analyzer{};
   analyzer.Analyze(unit, result.model, result.diagnostics);
   return result;
 }

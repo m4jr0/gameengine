@@ -22,7 +22,7 @@ bool IsCppIdentifier(std::string_view name) {
 
   if (!is_letter(name.front())) return false;
 
-  for (char c : name) {
+  for (const char c : name) {
     if (!is_letter(c) && !(c >= '0' && c <= '9') && c != '_') return false;
   }
 
@@ -112,6 +112,7 @@ bool ValidateStructure(const Structure& structure, bool is_global,
 
   for (const auto& property : structure.properties) {
     if (!ValidateIdentifier(property.name, error)) return false;
+
     if (property.name == structure.name || !GetCppType(property.type)) {
       error = "Invalid C++ property: " + property.name;
       return false;
@@ -156,8 +157,7 @@ void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output) {
 void WriteProperty(const Property& property, bool in_comet,
                    std::ostream& output) {
   output << "  ";
-  if (!in_comet && property.type != PrimitiveType::kBool)
-    output << "::comet::";
+  if (!in_comet && property.type != PrimitiveType::kBool) output << "::comet::";
   output << GetCppType(property.type) << ' ' << property.name << "{};\n";
 }
 
@@ -174,6 +174,7 @@ void WriteStructures(const SemanticModel& model, std::ostream& output) {
   const bool in_comet{!model.namespace_segments.empty() &&
                       model.namespace_segments.front() == "comet"};
   bool first{true};
+
   for (const auto& structure : model.structures) {
     if (!first) output << '\n';
     WriteStructure(structure, in_comet, output);

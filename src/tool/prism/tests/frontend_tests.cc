@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <cstdio>
+#include <catch2/catch_test_macros.hpp>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -11,35 +11,41 @@
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
 
-bool TestFrontend() {
+TEST_CASE("Prism lexer skips comments", "[prism][lexer]") {
   prism::Lexer lexer{
-      "// hi\nstruct Foo { /* block\ncomment */ property u32 id; }"};
+      "// Foobar.\nstruct Foo { /* Foo.\nBar. */ property u32 id; }"};
   const prism::TokenType types[]{
       prism::TokenType::kStruct,     prism::TokenType::kIdentifier,
       prism::TokenType::kLeftBrace,  prism::TokenType::kProperty,
       prism::TokenType::kIdentifier, prism::TokenType::kIdentifier,
       prism::TokenType::kSemicolon,  prism::TokenType::kRightBrace,
       prism::TokenType::kEndOfFile};
-  for (const auto type : types) {
-    if (lexer.NextToken().type != type) return false;
-  }
 
-  prism::Lexer parser_lexer{"struct Foo { property u32 id; }"};
+  for (const auto type : types) {
+    REQUIRE(lexer.NextToken().type == type);
+  }
+}
+
+TEST_CASE("Prism parser accepts structures", "[prism][parser]") {
+  prism::Lexer parser_lexer{"struct Foo { property u32 bar; }"};
   prism::Parser parser{parser_lexer};
   prism::CompilationUnit unit{};
   std::vector<prism::Diagnostic> diagnostics{};
 
-  if (!parser.ParseCompilationUnit(unit, diagnostics) ||
-      unit.structures.size() != 1 || unit.structures[0].name != "Foo" ||
-      unit.structures[0].properties.size() != 1 ||
-      unit.structures[0].properties[0].name != "id")
-    return false;
+  REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+  REQUIRE(unit.structures.size() == 1);
+  CHECK(unit.structures[0].name == "Foo");
+  REQUIRE(unit.structures[0].properties.size() == 1);
+  CHECK(unit.structures[0].properties[0].name == "bar");
+}
 
-  prism::Lexer invalid_lexer{"struct Foo { /* unterminated"};
+TEST_CASE("Prism parser rejects unterminated comments", "[prism][parser]") {
+  prism::Lexer invalid_lexer{"struct Foo { /* Unterminated"};
   prism::Parser invalid_parser{invalid_lexer};
   prism::CompilationUnit invalid_unit{};
   std::vector<prism::Diagnostic> errors{};
 
-  return !invalid_parser.ParseCompilationUnit(invalid_unit, errors) &&
-         !errors.empty() && invalid_unit.structures.empty();
+  CHECK_FALSE(invalid_parser.ParseCompilationUnit(invalid_unit, errors));
+  CHECK_FALSE(errors.empty());
+  CHECK(invalid_unit.structures.empty());
 }

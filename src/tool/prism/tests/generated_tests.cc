@@ -3,12 +3,13 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <catch2/catch_test_macros.hpp>
 #include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "generated.h"
 
-int main() {
+TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   using T = prism_test::generated::All;
   static_assert(std::is_same_v<decltype(T::value0), bool>);
   static_assert(std::is_same_v<decltype(T::value1), comet::s8>);
@@ -22,5 +23,5 @@ int main() {
   static_assert(std::is_same_v<decltype(T::value9), comet::f32>);
   static_assert(std::is_same_v<decltype(T::value10), comet::f64>);
   static_assert(std::is_trivially_copyable_v<T>);
-  return T{}.value0 ? 1 : 0;
+  CHECK_FALSE(T{}.value0);
 }
