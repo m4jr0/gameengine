@@ -37,7 +37,10 @@ target_include_directories(prism_compiler PUBLIC
 target_compile_features(prism_compiler PUBLIC cxx_std_20)
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 
-add_executable(prismc "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc")
+add_executable(prismc
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h")
 target_link_libraries(prismc PRIVATE prism_compiler)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

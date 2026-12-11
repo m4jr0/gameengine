@@ -5,6 +5,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
@@ -15,7 +16,7 @@ bool TestGenerator();
 int main() {
   if (!TestFrontend() || !TestGenerator()) {
     std::fputs("Frontend tests failed\n", stderr);
-    return 1;
+    return EXIT_FAILURE;
   }
 
   const auto valid{prism::Compiler{}.Compile(
@@ -32,7 +33,7 @@ int main() {
           prism::PrimitiveType::kBool ||
       !valid.model.structures[1].properties.empty()) {
     std::fputs("Valid definitions failed\n", stderr);
-    return 1;
+    return EXIT_FAILURE;
   }
 
   const auto owned{[] {
@@ -46,7 +47,7 @@ int main() {
       owned.model.structures.size() != 1 ||
       !(owned.model.structures[0].name == "Owned") ||
       !(owned.model.structures[0].properties[0].name == "value"))
-    return 1;
+    return EXIT_FAILURE;
 
   const auto primitives{prism::Compiler{}.Compile(
       "struct All { property bool a; property s8 b; property s16 c; "
@@ -63,14 +64,14 @@ int main() {
 
   if (!primitives.Succeeded() || primitives.model.structures.size() != 1 ||
       primitives.model.structures[0].properties.size() != 11)
-    return 1;
+    return EXIT_FAILURE;
 
   for (std::size_t i{0}; i < 11; ++i) {
     if (primitives.model.structures[0].properties[i].type != expected[i])
-      return 1;
+      return EXIT_FAILURE;
   }
 
-  if (!prism::Compiler{}.Compile("").Succeeded()) return 1;
+  if (!prism::Compiler{}.Compile("").Succeeded()) return EXIT_FAILURE;
 
   const char* invalid_sources[]{
       "namespace comet.; struct X {}",
@@ -94,9 +95,9 @@ int main() {
 
     if (invalid.Succeeded() || !invalid.model.structures.empty()) {
       std::fprintf(stderr, "Invalid source accepted: %s\n", source);
-      return 1;
+      return EXIT_FAILURE;
     }
   }
 
-  return 0;
+  return EXIT_SUCCESS;
 }
