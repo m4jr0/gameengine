@@ -356,6 +356,14 @@ else()
 endif()
 
 # Subdirectories ###############################################################
+if(NOT COMET_BUILD_FOUNDATION_ONLY AND NOT COMET_BUILD_PRISM)
+  message(FATAL_ERROR "Comet Runtime requires Prism for generated components")
+endif()
+
+if(COMET_BUILD_PRISM)
+  include("${PROJECT_SOURCE_DIR}/src/tool/prism/cmake/Prism.cmake")
+endif()
+
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/comet")
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   add_subdirectory("${PROJECT_SOURCE_DIR}/src/sandbox")

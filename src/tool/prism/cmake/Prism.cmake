@@ -10,8 +10,8 @@ function(comet_generate_prism)
     message(FATAL_ERROR "comet_generate_prism requires TARGET and SOURCE_DIR")
   endif()
 
-  if(NOT TARGET "${PRISM_TARGET}" OR NOT TARGET prismc)
-    message(FATAL_ERROR "Prism generation requires an existing target and prismc")
+  if(NOT TARGET "${PRISM_TARGET}")
+    message(FATAL_ERROR "Prism generation requires an existing consumer target")
   endif()
 
   get_filename_component(source_dir "${PRISM_SOURCE_DIR}" ABSOLUTE)

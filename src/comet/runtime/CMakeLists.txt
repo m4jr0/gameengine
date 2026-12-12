@@ -215,3 +215,8 @@ target_link_libraries(${COMET_RUNTIME_TARGET}
     ${COMET_CORE_TARGET}
     ${COMET_DATA_TARGET}
 )
+# Generate public declarations before compiling Runtime or its consumers.
+comet_generate_prism(
+  TARGET ${COMET_RUNTIME_TARGET}
+  SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)

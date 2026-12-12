@@ -8,13 +8,10 @@
 #include "comet/core/essentials.h"
 #include "comet/core/math/matrix.h"
 #include "comet/runtime/entity/entity_id.h"
+#include "comet/runtime/transform/component/transform_root_component.generated.h"
 
 namespace comet {
 namespace transform {
-struct TransformRootComponent {
-  bool is_child_dirty{false};
-};
-
 struct TransformComponent {
   bool is_dirty{false};
   entity::EntityId root_entity_id{entity::kInvalidEntityId};
