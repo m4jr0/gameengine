@@ -146,3 +146,21 @@ TEST_CASE("Prism rejects invalid defaults", "[prism][compiler]") {
     CHECK(result.model.structures.empty());
   }
 }
+
+TEST_CASE("Prism checks numeric conversions", "[prism][compiler]") {
+  using T = prism::PrimitiveType;
+  CHECK(prism::CanImplicitlyConvert(T::kS16, T::kF32));
+  CHECK_FALSE(prism::CanImplicitlyConvert(T::kS32, T::kF32));
+  CHECK(prism::CanImplicitlyConvert(T::kU32, T::kS64));
+  CHECK_FALSE(prism::CanImplicitlyConvert(T::kS8, T::kU64));
+  CHECK(prism::CanImplicitlyConvert(T::kF32, T::kF64));
+  CHECK_FALSE(prism::CanImplicitlyConvert(T::kF64, T::kF32));
+  CHECK(prism::CanRepresentInteger(T::kF32, 16777216));
+  CHECK_FALSE(prism::CanRepresentInteger(T::kF32, 16777217));
+  CHECK(prism::CanRepresentInteger(T::kF32, 16777218));
+  CHECK(prism::CanRepresentNegativeInteger(T::kS64, 9223372036854775808ULL));
+  CHECK(prism::Compiler{}.Compile("struct X { property f32 x = 42; }").Succeeded());
+  CHECK_FALSE(prism::Compiler{}.Compile("struct X { property f32 x = 16777217; }").Succeeded());
+  CHECK_FALSE(prism::Compiler{}.Compile("struct X { property f64 x = 9007199254740993; }").Succeeded());
+  CHECK(prism::Compiler{}.Compile("struct X { property f32 x = 0.1; }").Succeeded());
+}

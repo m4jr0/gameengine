@@ -15,11 +15,13 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/lexer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/parser.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_analyzer.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
 )
 
 set(PRISM_COMPILER_HEADERS
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/model.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/type.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/compiler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/frontend/ast.h"

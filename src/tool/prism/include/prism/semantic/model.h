@@ -12,21 +12,9 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-namespace prism {
-enum class PrimitiveType {
-  kBool,
-  kS8,
-  kS16,
-  kS32,
-  kS64,
-  kU8,
-  kU16,
-  kU32,
-  kU64,
-  kF32,
-  kF64
-};
+#include "prism/semantic/type.h"
 
+namespace prism {
 using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
                                   std::uint64_t, float, double>;
 

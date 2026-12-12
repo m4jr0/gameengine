@@ -17,36 +17,6 @@
 
 namespace prism {
 namespace {
-bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
-  struct Entry {
-    const char* spelling;
-    PrimitiveType type;
-  };
-
-  constexpr Entry types[]{
-      {.spelling = "bool", .type = PrimitiveType::kBool},
-      {.spelling = "s8", .type = PrimitiveType::kS8},
-      {.spelling = "s16", .type = PrimitiveType::kS16},
-      {.spelling = "s32", .type = PrimitiveType::kS32},
-      {.spelling = "s64", .type = PrimitiveType::kS64},
-      {.spelling = "u8", .type = PrimitiveType::kU8},
-      {.spelling = "u16", .type = PrimitiveType::kU16},
-      {.spelling = "u32", .type = PrimitiveType::kU32},
-      {.spelling = "u64", .type = PrimitiveType::kU64},
-      {.spelling = "f32", .type = PrimitiveType::kF32},
-      {.spelling = "f64", .type = PrimitiveType::kF64},
-  };
-
-  for (const auto& entry : types) {
-    if (spelling == entry.spelling) {
-      type = entry.type;
-      return true;
-    }
-  }
-
-  return false;
-}
-
 bool IsReservedName(std::string_view name) {
   PrimitiveType type{};
   return ResolvePrimitive(name, type);
@@ -67,42 +37,71 @@ bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
   return false;
 }
 
-template <typename T>
-bool ParseNumber(std::string_view spelling, DefaultValue& value) {
-  T parsed{};
-  const auto end{spelling.data() + spelling.size()};
-  const auto result{std::from_chars(spelling.data(), end, parsed)};
+enum class LiteralKind {
+  kBool,
+  kInteger,
+  kFloatingPoint,
+};
 
-  if (result.ec != std::errc{} || result.ptr != end) return false;
+LiteralKind GetLiteralKind(std::string_view spelling) {
+  if (spelling == "true" || spelling == "false") return LiteralKind::kBool;
+  if (spelling.find_first_of(".eE") != std::string_view::npos)
+    return LiteralKind::kFloatingPoint;
+  return LiteralKind::kInteger;
+}
 
-  value = parsed;
+bool ParseBool(std::string_view spelling, DefaultValue& value) {
+  if (spelling != "true" && spelling != "false") return false;
+  value = spelling == "true";
   return true;
 }
 
 template <typename T>
-bool ParseSigned(std::string_view spelling, DefaultValue& value) {
-  std::int64_t parsed{};
+bool ParseNumber(std::string_view spelling, T& value) {
   const auto end{spelling.data() + spelling.size()};
-  const auto result{std::from_chars(spelling.data(), end, parsed)};
+  const auto result{std::from_chars(spelling.data(), end, value)};
+  return result.ec == std::errc{} && result.ptr == end;
+}
 
-  if (result.ec != std::errc{} || result.ptr != end ||
-      parsed < std::numeric_limits<T>::min() ||
-      parsed > std::numeric_limits<T>::max()) return false;
+bool ConvertInteger(std::uint64_t magnitude, bool negative,
+                    PrimitiveType type, DefaultValue& value) {
+  if (negative ? !CanRepresentNegativeInteger(type, magnitude)
+               : !CanRepresentInteger(type, magnitude)) return false;
 
-  value = parsed;
+  if (IsSignedInteger(type)) {
+    if (negative && magnitude == (std::uint64_t{1} << 63)) {
+      value = std::numeric_limits<std::int64_t>::min();
+    } else {
+      const auto integer{static_cast<std::int64_t>(magnitude)};
+      value = negative ? -integer : integer;
+    }
+  } else if (IsUnsignedInteger(type)) {
+    value = magnitude;
+  } else if (type == PrimitiveType::kF32) {
+    const auto number{static_cast<float>(magnitude)};
+    value = negative ? -number : number;
+  } else {
+    const auto number{static_cast<double>(magnitude)};
+    value = negative ? -number : number;
+  }
+
   return true;
 }
 
+bool ParseInteger(std::string_view spelling, PrimitiveType type,
+                  DefaultValue& value) {
+  const bool negative{spelling.front() == '-'};
+  if (negative) spelling.remove_prefix(1);
+  std::uint64_t magnitude{};
+  if (!ParseNumber(spelling, magnitude)) return false;
+  return ConvertInteger(magnitude, negative, type, value);
+}
+
 template <typename T>
-bool ParseUnsigned(std::string_view spelling, DefaultValue& value) {
-  std::uint64_t parsed{};
-  const auto end{spelling.data() + spelling.size()};
-  const auto result{std::from_chars(spelling.data(), end, parsed)};
-
-  if (result.ec != std::errc{} || result.ptr != end ||
-      parsed > std::numeric_limits<T>::max()) return false;
-
-  value = parsed;
+bool ParseFloating(std::string_view spelling, DefaultValue& value) {
+  T number{};
+  if (!ParseNumber(spelling, number)) return false;
+  value = number;
   return true;
 }
 
@@ -110,31 +109,17 @@ bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
                     DefaultValue& value) {
   if (spelling.empty()) return true;
 
-  switch (type) {
-    case PrimitiveType::kBool:
-      if (spelling != "true" && spelling != "false") return false;
-      value = spelling == "true";
-      return true;
-    case PrimitiveType::kS8:
-      return ParseSigned<std::int8_t>(spelling, value);
-    case PrimitiveType::kS16:
-      return ParseSigned<std::int16_t>(spelling, value);
-    case PrimitiveType::kS32:
-      return ParseSigned<std::int32_t>(spelling, value);
-    case PrimitiveType::kS64:
-      return ParseSigned<std::int64_t>(spelling, value);
-    case PrimitiveType::kU8:
-      return ParseUnsigned<std::uint8_t>(spelling, value);
-    case PrimitiveType::kU16:
-      return ParseUnsigned<std::uint16_t>(spelling, value);
-    case PrimitiveType::kU32:
-      return ParseUnsigned<std::uint32_t>(spelling, value);
-    case PrimitiveType::kU64:
-      return ParseUnsigned<std::uint64_t>(spelling, value);
-    case PrimitiveType::kF32:
-      return ParseNumber<float>(spelling, value);
-    case PrimitiveType::kF64:
-      return ParseNumber<double>(spelling, value);
+  switch (GetLiteralKind(spelling)) {
+    case LiteralKind::kBool:
+      return type == PrimitiveType::kBool && ParseBool(spelling, value);
+    case LiteralKind::kInteger:
+      return ParseInteger(spelling, type, value);
+    case LiteralKind::kFloatingPoint:
+      if (type == PrimitiveType::kF32)
+        return ParseFloating<float>(spelling, value);
+      if (type == PrimitiveType::kF64)
+        return ParseFloating<double>(spelling, value);
+      return false;
   }
 
   return false;
