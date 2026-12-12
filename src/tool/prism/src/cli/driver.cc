@@ -3,13 +3,9 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <map>
-#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -17,9 +13,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "driver.h"
+#include "file_io.h"
+#include "module_resolver.h"
 #include "prism/compiler.h"
-#include "prism/frontend/lexer.h"
-#include "prism/frontend/parser.h"
 #include "prism/generator/generator_registry.h"
 
 namespace prism {
@@ -79,64 +75,6 @@ bool ParseOptions(int argc, char** argv, Options& options, const GeneratorRegist
           (registry.Contains(options.generator) && !options.output.empty()));
 }
 
-bool ReadSource(const char* path, std::string& content) {
-  std::ifstream file{path, std::ios::binary};
-  if (!file) {
-    std::fprintf(stderr, "Cannot open %s\n", path);
-    return false;
-  }
-
-  char buffer[4096];
-  while (file.read(buffer, sizeof(buffer))) {
-    content.append(buffer, sizeof(buffer));
-  }
-
-  content.append(buffer, static_cast<std::size_t>(file.gcount()));
-  if (file.bad() || !file.eof()) {
-    std::fprintf(stderr, "Cannot read %s\n", path);
-    return false;
-  }
-
-  return true;
-}
-
-void PrintDiagnostics(const char* path, const CompileResult& result) {
-  for (const auto& diagnostic : result.diagnostics) {
-    std::fprintf(stderr, "%s:%zu:%zu: %s\n", path, diagnostic.span.start.line,
-                 diagnostic.span.start.column, diagnostic.message);
-  }
-}
-
-bool CheckOutputPath(const Options& options) {
-  std::error_code path_error;
-  const bool same_file{std::filesystem::equivalent(
-      options.input.data(), options.output.data(), path_error)};
-
-  if (options.input == options.output || same_file ||
-      (!options.bindings.empty() &&
-       (options.bindings == options.output ||
-        std::filesystem::equivalent(options.bindings.data(),
-                                    options.output.data(), path_error)))) {
-    std::fputs("Input and output must differ\n", stderr);
-    return false;
-  }
-
-  return true;
-}
-
-bool WriteOutput(const char* path, const std::string& content) {
-  std::ofstream output{path, std::ios::binary};
-  output << content;
-  output.close();
-
-  if (!output) {
-    std::fputs("Cannot write output file\n", stderr);
-    return false;
-  }
-
-  return true;
-}
-
 bool GenerateOutput(const Options& options, const SemanticModel& model, const GeneratorRegistry& registry) {
   std::ostringstream generated;
   std::string error;
@@ -156,164 +94,19 @@ bool GenerateOutput(const Options& options, const SemanticModel& model, const Ge
     return false;
   }
 
-  return CheckOutputPath(options) &&
-         WriteOutput(options.output.data(), generated.str());
+  return WriteOutput(options.output.data(), generated.str());
 }
 
-// Index source files by their root-relative paths. Resolve declarations
-// from parsed namespaces, not from assumptions about file naming.
-class ModuleResolver {
- public:
-  explicit ModuleResolver(const Options& options) : options_{options} {}
-
-  bool Index() {
-    for (const auto& root : options_.import_roots) {
-      std::error_code error;
-      std::filesystem::recursive_directory_iterator end;
-
-      for (std::filesystem::recursive_directory_iterator it{root, error};
-           !error && it != end; it.increment(error)) {
-        if (it->path().extension() != ".prism" || !it->is_regular_file(error)) {
-          continue;
-        }
-
-        const auto path = std::filesystem::canonical(it->path(), error);
-        if (error) break;
-
-        auto header = it->path().lexically_relative(root);
-        header.replace_extension(".generated.h");
-
-        const auto logical = header.generic_string();
-        if (const auto [entry, inserted] = files_.emplace(path, logical);
-            !inserted && entry->second != logical) {
-          return false;
-        }
-      }
-
-      if (error) return false;
-    }
-
-    return true;
-  }
-
-  CompileResult Compile(const std::filesystem::path& path,
-                        std::string_view source) {
-    active_.insert(path);
-
-    auto result = Compiler{}.Compile(
-        source, [this](const auto& segments, auto& imported) {
-          return Resolve(segments, imported);
-        });
-
-    active_.erase(path);
-    return result;
-  }
-
-  bool ProtectOutput() const {
-    if (options_.output.empty()) return true;
-
-    for (const auto& [path, header] : files_) {
-      std::error_code error;
-
-      if (std::filesystem::equivalent(path, options_.output.data(), error)) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
- private:
-  bool Resolve(const std::vector<std::string_view>& segments,
-               DeclaredType& imported) {
-    std::filesystem::path selected;
-    bool is_external{false};
-
-    for (const auto& [path, header] : files_) {
-      std::string source;
-
-      if (!ReadSource(path.string().c_str(), source)) {
-        return false;
-      }
-
-      Lexer lexer{source};
-      Parser parser{lexer};
-      CompilationUnit unit;
-      std::vector<Diagnostic> diagnostics;
-
-      if (!parser.ParseCompilationUnit(unit, diagnostics)) {
-        CompileResult failure;
-        failure.diagnostics = std::move(diagnostics);
-        PrintDiagnostics(path.string().c_str(), failure);
-        return false;
-      }
-
-      if (segments.size() != unit.namespace_segments.size() + 1) {
-        continue;
-      }
-
-      if (!std::equal(unit.namespace_segments.begin(),
-                      unit.namespace_segments.end(), segments.begin())) {
-        continue;
-      }
-
-      for (const auto& structure : unit.structures) {
-        if (structure.name != segments.back()) continue;
-        if (!selected.empty()) return false;
-        selected = path;
-      }
-
-      for (const auto name : unit.external_types) {
-        if (name != segments.back()) continue;
-        if (!selected.empty()) return false;
-        selected = path;
-        is_external = true;
-      }
-    }
-
-    if (selected.empty() || active_.contains(selected)) {
-      if (!selected.empty()) std::fputs("Circular import\n", stderr);
-      return false;
-    }
-
-    if (!validated_.contains(selected)) {
-      std::string source;
-      if (!ReadSource(selected.string().c_str(), source)) return false;
-
-      auto result = Compile(selected, source);
-
-      if (!result.Succeeded()) {
-        PrintDiagnostics(selected.string().c_str(), result);
-        return false;
-      }
-
-      validated_.insert(selected);
-    }
-
-    imported.name = segments.back();
-
-    for (std::size_t i = 0; i + 1 < segments.size(); ++i) {
-      imported.namespace_segments.emplace_back(segments[i]);
-    }
-
-    imported.is_external = is_external;
-
-    if (!is_external) imported.header_path = files_.at(selected);
-    return true;
-  }
-
-  const Options& options_;
-  std::map<std::filesystem::path, std::string> files_;
-  std::set<std::filesystem::path> active_;
-  std::set<std::filesystem::path> validated_;
-};
-
-bool CompileFile(const Options& options) {
+bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
   std::string content{};
   if (!ReadSource(options.input.data(), content)) return false;
 
-  ModuleResolver resolver{options};
-  if (!resolver.Index() || !resolver.ProtectOutput()) {
+  ModuleResolver resolver{};
+  if (!resolver.Index(options.import_roots) ||
+      !resolver.ValidateOutputPath(options.output) ||
+      (!options.output.empty() &&
+       (IsSameFile(options.input, options.output) ||
+        (!options.bindings.empty() && IsSameFile(options.bindings, options.output))))) {
     std::fputs("Invalid import roots or output path\n", stderr);
     return false;
   }

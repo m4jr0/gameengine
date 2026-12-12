@@ -51,7 +51,11 @@ set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 add_executable(prismc
   "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h")
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/file_io.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/file_io.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.cc")
 
 target_link_libraries(prismc PRIVATE prism_compiler)
 
@@ -85,7 +89,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Prism.cmake")
 # Compile generated code against the real Comet headers in embedded builds.
 if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
   add_executable(prism_generated_tests
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_tests.cc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_tests.cc")
 
   comet_generate_prism(TARGET prism_generated_tests
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
