@@ -5,14 +5,27 @@
 #ifndef PRISM_GENERATOR_CPP_CPP_GENERATOR_H_
 #define PRISM_GENERATOR_CPP_CPP_GENERATOR_H_
 
+#include <map>
+#include <vector>
+
 #include "prism/generator/generator.h"
 
 namespace prism {
+struct CppBindings {
+  std::map<PrimitiveType, std::string> types;
+  std::vector<std::string> includes;
+  static CppBindings Standard();
+};
+
 class CppGenerator final : public Generator {
  public:
+  explicit CppGenerator(CppBindings bindings = CppBindings::Standard());
   bool Generate(const SemanticModel& model, std::string_view header_path,
                 std::ostream& output,
                 std::string& error) const override;
+
+ private:
+  CppBindings bindings_;
 };
 }  // namespace prism
 

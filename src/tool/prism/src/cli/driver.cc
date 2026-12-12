@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "driver.h"
@@ -22,6 +23,7 @@ void PrintUsage() {
   std::puts(
       "Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
   std::puts("  --header-path <path>  Logical include path for the guard");
+  std::puts("  --bindings <path>  C++ primitive mapping file");
   std::puts("  -h, --help    Show this help");
 }
 
@@ -30,6 +32,7 @@ struct Options {
   std::string_view generator{};
   std::string_view output{};
   std::string_view header_path{};
+  std::string_view bindings{};
 };
 
 bool ParseOptions(int argc, char** argv, Options& options) {
@@ -41,6 +44,8 @@ bool ParseOptions(int argc, char** argv, Options& options) {
       target = &options.input;
     else if (option == "-g" || option == "--generator")
       target = &options.generator;
+    else if (option == "--bindings")
+      target = &options.bindings;
     else if (option == "--header-path")
       target = &options.header_path;
     else if (option == "-o" || option == "--output")
@@ -55,7 +60,7 @@ bool ParseOptions(int argc, char** argv, Options& options) {
 
   return !options.input.empty() &&
          ((options.generator.empty() && options.output.empty() &&
-           options.header_path.empty()) ||
+           options.header_path.empty() && options.bindings.empty()) ||
           (options.generator == "cpp" && !options.output.empty()));
 }
 
@@ -92,7 +97,9 @@ bool CheckOutputPath(const Options& options) {
   const bool same_file{std::filesystem::equivalent(
       options.input.data(), options.output.data(), path_error)};
 
-  if (options.input == options.output || same_file) {
+  if (options.input == options.output || same_file ||
+      (!options.bindings.empty() && (options.bindings == options.output ||
+       std::filesystem::equivalent(options.bindings.data(), options.output.data(), path_error)))) {
     std::fputs("Input and output must differ\n", stderr);
     return false;
   }
@@ -113,13 +120,46 @@ bool WriteOutput(const char* path, const std::string& content) {
   return true;
 }
 
+bool ReadBindings(const Options& options, CppBindings& bindings) {
+  if (options.bindings.empty()) return true;
+  std::string content;
+  if (!ReadSource(options.bindings.data(), content)) return false;
+  std::istringstream input{content};
+  std::string line;
+  CppBindings parsed;
+  while (std::getline(input, line)) {
+    std::istringstream row{line};
+    std::string key, value, extra;
+    if (!(row >> key) || key.starts_with('#')) continue;
+    if (!(row >> value) || (row >> extra)) return false;
+    if (key == "include") {
+      if (value.size() < 3 ||
+          !((value.front() == '<' && value.back() == '>') ||
+            (value.front() == '"' && value.back() == '"'))) return false;
+      parsed.includes.push_back(value);
+    } else {
+      PrimitiveType type{};
+      if (!ResolvePrimitive(key, type) ||
+          !parsed.types.emplace(type, value).second) return false;
+    }
+  }
+  if (parsed.types.size() != CppBindings::Standard().types.size()) return false;
+  bindings = std::move(parsed);
+  return true;
+}
+
 bool GenerateOutput(const Options& options, const SemanticModel& model) {
   std::ostringstream generated;
   std::string error;
   const std::string header_path{options.header_path.empty()
       ? std::filesystem::path{options.output}.filename().generic_string()
       : std::string{options.header_path}};
-  if (!CppGenerator{}.Generate(model, header_path, generated, error)) {
+  CppBindings bindings = CppBindings::Standard();
+  if (!ReadBindings(options, bindings)) {
+    std::fputs("Invalid C++ bindings file\\n", stderr);
+    return false;
+  }
+  if (!CppGenerator{std::move(bindings)}.Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }

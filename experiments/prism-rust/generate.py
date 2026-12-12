@@ -16,7 +16,7 @@ native = {name.split(".")[-1]: bindings[name] for name in imports}
 lowered = re.sub(r"^import [\w.]+;$", "", source, flags=re.M)
 lowered += "\n" + "\n".join("struct " + name + " {}" for name in native)
 (out / "lowered.prism").write_text(lowered)
-subprocess.run([str(prismc), "-i", str(out / "lowered.prism"), "-g", "cpp",
+subprocess.run([str(prismc), "-i", str(out / "lowered.prism"), "-g", "cpp", "--bindings", str(next(p for p in here.parents if (p / "src/comet/prism/cpp.bindings").is_file()) / "src/comet/prism/cpp.bindings"),
                 "-o", str(out / "probe.generated.h")], check=True)
 header = (out / "probe.generated.h").read_text()
 for name, binding in native.items():

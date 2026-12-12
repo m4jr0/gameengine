@@ -46,7 +46,7 @@ if(NOT generated_text MATCHES "#ifndef TEST_GENERATED_H_")
   message(FATAL_ERROR "Missing path-based include guard")
 endif()
 
-if(NOT generated_text MATCHES "comet::f32 value")
+if(NOT generated_text MATCHES "float value")
   message(FATAL_ERROR "Missing generated property")
 endif()
 

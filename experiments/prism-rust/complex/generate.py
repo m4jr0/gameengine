@@ -14,7 +14,7 @@ lowered = re.sub(r"^import [\w.]+;$", "", source, flags=re.M)
 lowered += "\n" + "\n".join("struct " + n + " {}" for n in native)
 (out / "lowered.prism").write_text(lowered)
 header = out / "complex.generated.h"
-subprocess.run([sys.argv[1], "-i", str(out / "lowered.prism"), "-g", "cpp", "-o", str(header)], check=True)
+subprocess.run([sys.argv[1], "-i", str(out / "lowered.prism"), "-g", "cpp", "--bindings", str(next(p for p in here.parents if (p / "src/comet/prism/cpp.bindings").is_file()) / "src/comet/prism/cpp.bindings"), "-o", str(header)], check=True)
 text = header.read_text()
 for name, binding in native.items():
     text = re.sub(r"struct " + name + r" \{\s*\};\n", "", text)
