@@ -17,11 +17,9 @@ function(comet_generate_prism)
   get_filename_component(source_dir "${PRISM_SOURCE_DIR}" ABSOLUTE)
 
   file(GLOB_RECURSE definitions CONFIGURE_DEPENDS "${source_dir}/*.prism")
-  if(NOT definitions)
-    return()
-  endif()
-
-  set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/prism/${PRISM_TARGET}/$<CONFIG>")
+  set(generated_root "${CMAKE_CURRENT_BINARY_DIR}/generated/prism/${PRISM_TARGET}")
+  set(generated_dir "${generated_root}/config-$<CONFIG>")
+  set(header_paths "")
   set(headers "")
   set(guards "")
 
@@ -49,7 +47,32 @@ function(comet_generate_prism)
       VERBATIM)
 
     list(APPEND headers "${header}")
+    list(APPEND header_paths "${header_path}")
   endforeach()
+
+  # Remove only obsolete headers from Prism-owned configuration directories.
+  file(GLOB_RECURSE existing_headers RELATIVE "${generated_root}"
+    "${generated_root}/*.generated.h")
+
+  foreach(existing IN LISTS existing_headers)
+    if(NOT existing MATCHES "^config-[^/]*/")
+      # Older layouts are obsolete within this dedicated directory.
+      file(REMOVE "${generated_root}/${existing}")
+      continue()
+    endif()
+    string(REGEX REPLACE "^config-[^/]*/" "" relative "${existing}")
+
+    if(NOT relative IN_LIST header_paths)
+      file(REMOVE "${generated_root}/${existing}")
+    endif()
+  endforeach()
+
+  set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES
+    "${generated_dir}")
+
+  if(NOT definitions)
+    return()
+  endif()
 
   add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS ${headers})
   add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_prism_generated)
