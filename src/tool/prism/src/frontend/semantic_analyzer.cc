@@ -4,11 +4,12 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string>
-#include <system_error>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -63,10 +64,11 @@ bool ParseNumber(std::string_view spelling, T& value) {
   return result.ec == std::errc{} && result.ptr == end;
 }
 
-bool ConvertInteger(std::uint64_t magnitude, bool negative,
-                    PrimitiveType type, DefaultValue& value) {
+bool ConvertInteger(std::uint64_t magnitude, bool negative, PrimitiveType type,
+                    DefaultValue& value) {
   if (negative ? !CanRepresentNegativeInteger(type, magnitude)
-               : !CanRepresentInteger(type, magnitude)) return false;
+               : !CanRepresentInteger(type, magnitude))
+    return false;
 
   if (IsSignedInteger(type)) {
     if (negative && magnitude == (std::uint64_t{1} << 63)) {
@@ -125,11 +127,25 @@ bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
   return false;
 }
 
+bool ResolveType(std::string_view spelling, const SemanticModel& model,
+                 Type& type) {
+  PrimitiveType primitive{};
+  if (ResolvePrimitive(spelling, primitive)) {
+    type = primitive;
+    return true;
+  }
+
+  if (!ContainsName(model.structures, spelling)) return false;
+  type = DeclaredType{.name = std::string{spelling}};
+  return true;
+}
+
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
+                     const SemanticModel& model,
                      std::vector<Diagnostic>& diagnostics) {
-  PrimitiveType type{};
-  if (!ResolvePrimitive(field.type, type)) {
-    return ReportError(diagnostics, field.span, "unknown primitive type");
+  Type type{};
+  if (!ResolveType(field.type, model, type)) {
+    return ReportError(diagnostics, field.span, "unknown property type");
   }
 
   if (IsReservedName(field.name)) {
@@ -141,36 +157,92 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
   }
 
   DefaultValue value{};
-  if (!AnalyzeDefault(field.default_value, type, value)) {
+  if (const auto* primitive = std::get_if<PrimitiveType>(&type)) {
+    if (!AnalyzeDefault(field.default_value, *primitive, value)) {
+      return ReportError(diagnostics, field.default_span,
+                         "invalid or out-of-range default value");
+    }
+  } else if (!field.default_value.empty()) {
     return ReportError(diagnostics, field.default_span,
-                       "invalid or out-of-range default value");
+                       "custom type defaults are not supported");
   }
 
-  structure.properties.push_back(
-      {.name = std::string{field.name}, .type = type, .default_value = value});
+  structure.properties.push_back({
+      .name = std::string{field.name},
+      .type = std::move(type),
+      .default_value = value,
+  });
+
   return true;
 }
 
-bool AnalyzeStructure(const StructureDeclaration& declaration,
-                      SemanticModel& model,
-                      std::vector<Diagnostic>& diagnostics) {
-  if (IsReservedName(declaration.name)) {
-    return ReportError(diagnostics, declaration.span,
-                       "reserved primitive type name");
+bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
+                       std::vector<Diagnostic>& diagnostics) {
+  for (const auto& declaration : unit.structures) {
+    if (IsReservedName(declaration.name)) {
+      return ReportError(diagnostics, declaration.span,
+                         "reserved primitive type name");
+    }
+
+    if (ContainsName(model.structures, declaration.name)) {
+      return ReportError(diagnostics, declaration.span, "duplicate structure");
+    }
+
+    model.structures.push_back({.name = std::string{declaration.name}});
   }
 
-  if (ContainsName(model.structures, declaration.name)) {
-    return ReportError(diagnostics, declaration.span, "duplicate structure");
+  return true;
+}
+
+enum class VisitState { kUnvisited, kVisiting, kVisited };
+
+bool VisitStructure(std::size_t index, const CompilationUnit& unit,
+                    const SemanticModel& model, std::vector<VisitState>& states,
+                    std::vector<std::size_t>& order,
+                    std::vector<Diagnostic>& diagnostics) {
+  if (states[index] == VisitState::kVisited) return true;
+
+  if (states[index] == VisitState::kVisiting) {
+    return ReportError(diagnostics, unit.structures[index].span,
+                       "circular structure dependency");
   }
 
-  Structure structure{};
-  structure.name = std::string{declaration.name};
+  states[index] = VisitState::kVisiting;
+  for (const auto& property : model.structures[index].properties) {
+    const auto* declared = std::get_if<DeclaredType>(&property.type);
 
-  for (const auto& field : declaration.properties) {
-    if (!AnalyzeProperty(field, structure, diagnostics)) return false;
+    if (!declared) continue;
+
+    for (std::size_t i{0}; i < model.structures.size(); ++i) {
+      if (model.structures[i].name == declared->name &&
+          !VisitStructure(i, unit, model, states, order, diagnostics))
+        return false;
+    }
   }
 
-  model.structures.push_back(std::move(structure));
+  states[index] = VisitState::kVisited;
+  order.push_back(index);
+  return true;
+}
+
+bool OrderStructures(const CompilationUnit& unit, SemanticModel& model,
+                     std::vector<Diagnostic>& diagnostics) {
+  std::vector<VisitState> states(model.structures.size(),
+                                 VisitState::kUnvisited);
+  std::vector<std::size_t> order{};
+  for (std::size_t i{0}; i < model.structures.size(); ++i) {
+    if (!VisitStructure(i, unit, model, states, order, diagnostics))
+      return false;
+  }
+
+  std::vector<Structure> sorted{};
+  sorted.reserve(order.size());
+
+  for (const auto index : order) {
+    sorted.push_back(std::move(model.structures[index]));
+  }
+
+  model.structures = std::move(sorted);
   return true;
 }
 
@@ -182,11 +254,17 @@ void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
 
 bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
                        std::vector<Diagnostic>& diagnostics) {
-  for (const auto& declaration : unit.structures) {
-    if (!AnalyzeStructure(declaration, model, diagnostics)) return false;
+  if (!DeclareStructures(unit, model, diagnostics)) return false;
+
+  for (std::size_t i{0}; i < unit.structures.size(); ++i) {
+    for (const auto& field : unit.structures[i].properties) {
+      if (!AnalyzeProperty(field, model.structures[i], model, diagnostics)) {
+        return false;
+      }
+    }
   }
 
-  return true;
+  return OrderStructures(unit, model, diagnostics);
 }
 }  // namespace
 

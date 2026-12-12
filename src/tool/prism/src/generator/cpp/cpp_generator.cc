@@ -105,11 +105,11 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
   return false;
 }
 
-bool ValidateStructure(const Structure& structure, bool is_global,
+bool ValidateStructure(const Structure& structure, const SemanticModel& model,
                        std::string& error) {
   if (!ValidateIdentifier(structure.name, error)) return false;
 
-  if (is_global && structure.name == "comet") {
+  if (model.namespace_segments.empty() && structure.name == "comet") {
     error = "Structure conflicts with Comet namespace";
     return false;
   }
@@ -117,7 +117,18 @@ bool ValidateStructure(const Structure& structure, bool is_global,
   for (const auto& property : structure.properties) {
     if (!ValidateIdentifier(property.name, error)) return false;
 
-    if (property.name == structure.name || !GetCppType(property.type)) {
+    bool valid_type{false};
+    if (const auto* primitive = std::get_if<PrimitiveType>(&property.type)) {
+      valid_type = GetCppType(*primitive) != nullptr;
+    } else if (const auto* declared = std::get_if<DeclaredType>(&property.type)) {
+      // By-value dependencies must precede their users.
+      for (const auto& dependency : model.structures) {
+        if (&dependency == &structure) break;
+        if (dependency.name == declared->name) valid_type = true;
+      }
+    }
+
+    if (property.name == structure.name || !valid_type) {
       error = "Invalid C++ property: " + property.name;
       return false;
     }
@@ -132,7 +143,7 @@ bool ValidateModel(const SemanticModel& model, std::string& error) {
   }
 
   for (const auto& structure : model.structures) {
-    if (!ValidateStructure(structure, model.namespace_segments.empty(), error))
+    if (!ValidateStructure(structure, model, error))
       return false;
   }
 
@@ -230,22 +241,31 @@ void WriteDefault(const DefaultValue& value, std::ostream& output) {
 }
 
 void WriteProperty(const Property& property, bool in_comet,
+                   const std::vector<std::string>& namespace_segments,
                    std::ostream& output) {
   output << "  ";
 
-  if (!in_comet && property.type != PrimitiveType::kBool) output << "::comet::";
+  if (const auto* primitive = std::get_if<PrimitiveType>(&property.type)) {
+    if (!in_comet && *primitive != PrimitiveType::kBool) output << "::comet::";
+    output << GetCppType(*primitive);
+  } else {
+    output << "::";
+    for (const auto& segment : namespace_segments) output << segment << "::";
+    output << std::get<DeclaredType>(property.type).name;
+  }
 
-  output << GetCppType(property.type) << ' ' << property.name << '{';
+  output << ' ' << property.name << '{';
   WriteDefault(property.default_value, output);
   output << "};\n";
 }
 
 void WriteStructure(const Structure& structure, bool in_comet,
+                    const std::vector<std::string>& namespace_segments,
                     std::ostream& output) {
   output << "struct " << structure.name << " {\n";
 
   for (const auto& property : structure.properties) {
-    WriteProperty(property, in_comet, output);
+    WriteProperty(property, in_comet, namespace_segments, output);
   }
 
   output << "};\n";
@@ -258,7 +278,7 @@ void WriteStructures(const SemanticModel& model, std::ostream& output) {
 
   for (const auto& structure : model.structures) {
     if (!first) output << '\n';
-    WriteStructure(structure, in_comet, output);
+    WriteStructure(structure, in_comet, model.namespace_segments, output);
     first = false;
   }
 }

@@ -23,3 +23,10 @@ struct Defaults {
   property f32 speed = 1.0;
   property f64 offset = -2.5e-2;
 }
+
+struct Container {
+  property Nested nested;
+}
+struct Nested {
+  property u32 count = 42;
+}

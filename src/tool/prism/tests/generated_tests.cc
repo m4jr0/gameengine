@@ -38,3 +38,10 @@ TEST_CASE("Prism generated defaults preserve values", "[prism][generated]") {
   static_assert(defaults.offset == -0.025);
   CHECK(defaults.enabled);
 }
+
+TEST_CASE("Prism initializes nested declared types", "[prism][generated]") {
+  constexpr prism_test::generated::Container container{};
+  static_assert(container.nested.count == 42);
+  static_assert(std::is_trivially_copyable_v<decltype(container)>);
+  CHECK(container.nested.count == 42);
+}

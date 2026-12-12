@@ -18,9 +18,15 @@ namespace prism {
 using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
                                   std::uint64_t, float, double>;
 
+struct DeclaredType {
+  std::string name{};
+};
+
+using Type = std::variant<PrimitiveType, DeclaredType>;
+
 struct Property {
   std::string name{};
-  PrimitiveType type{};
+  Type type{};
   DefaultValue default_value{};
 };
 

@@ -20,9 +20,11 @@ TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
 
   REQUIRE(valid.model.structures[0].properties.size() == 2);
   CHECK(valid.model.structures[0].properties[0].name == "bar");
-  CHECK(valid.model.structures[0].properties[0].type ==
+  CHECK(std::get<prism::PrimitiveType>(
+            valid.model.structures[0].properties[0].type) ==
         prism::PrimitiveType::kF32);
-  CHECK(valid.model.structures[0].properties[1].type ==
+  CHECK(std::get<prism::PrimitiveType>(
+            valid.model.structures[0].properties[1].type) ==
         prism::PrimitiveType::kBool);
   CHECK(valid.model.structures[1].properties.empty());
 }
@@ -64,7 +66,9 @@ TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
 
   for (std::size_t i{0}; i < 11; ++i) {
     CAPTURE(i);
-    CHECK(primitives.model.structures[0].properties[i].type == expected[i]);
+    CHECK(std::get<prism::PrimitiveType>(
+              primitives.model.structures[0].properties[i].type) ==
+          expected[i]);
   }
 }
 
@@ -159,8 +163,49 @@ TEST_CASE("Prism checks numeric conversions", "[prism][compiler]") {
   CHECK_FALSE(prism::CanRepresentInteger(T::kF32, 16777217));
   CHECK(prism::CanRepresentInteger(T::kF32, 16777218));
   CHECK(prism::CanRepresentNegativeInteger(T::kS64, 9223372036854775808ULL));
-  CHECK(prism::Compiler{}.Compile("struct X { property f32 x = 42; }").Succeeded());
-  CHECK_FALSE(prism::Compiler{}.Compile("struct X { property f32 x = 16777217; }").Succeeded());
-  CHECK_FALSE(prism::Compiler{}.Compile("struct X { property f64 x = 9007199254740993; }").Succeeded());
-  CHECK(prism::Compiler{}.Compile("struct X { property f32 x = 0.1; }").Succeeded());
+  CHECK(prism::Compiler{}
+            .Compile("struct X { property f32 x = 42; }")
+            .Succeeded());
+  CHECK_FALSE(prism::Compiler{}
+                  .Compile("struct X { property f32 x = 16777217; }")
+                  .Succeeded());
+  CHECK_FALSE(prism::Compiler{}
+                  .Compile("struct X { property f64 x = 9007199254740993; }")
+                  .Succeeded());
+  CHECK(prism::Compiler{}
+            .Compile("struct X { property f32 x = 0.1; }")
+            .Succeeded());
+}
+
+TEST_CASE("Prism resolves declared types", "[prism][compiler]") {
+  const auto result{prism::Compiler{}.Compile(
+      "struct Transform { property Position position; } "
+      "struct Position { property f32 x; }")};
+  REQUIRE(result.Succeeded());
+
+  REQUIRE(result.model.structures.size() == 2);
+  CHECK(result.model.structures[0].name == "Position");
+  CHECK(result.model.structures[1].name == "Transform");
+  REQUIRE(result.model.structures[1].properties.size() == 1);
+  CHECK(std::get<prism::DeclaredType>(
+            result.model.structures[1].properties[0].type)
+            .name == "Position");
+}
+
+TEST_CASE("Prism rejects invalid declared types", "[prism][compiler]") {
+  const char* sources[]{
+      "struct A { property Missing value; }",
+      "struct A { property A value; }",
+      "struct A { property B value; } struct B { property A value; }",
+      "struct A { property B value; } struct B { property C value; } "
+      "struct C { property A value; }",
+      "struct A {} struct B { property A value = 1; }",
+  };
+
+  for (const auto* source : sources) {
+    CAPTURE(source);
+    const auto result{prism::Compiler{}.Compile(source)};
+    CHECK_FALSE(result.Succeeded());
+    CHECK(result.model.structures.empty());
+  }
 }

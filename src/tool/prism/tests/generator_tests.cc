@@ -80,3 +80,17 @@ TEST_CASE("Prism supports global declarations", "[prism][generator]") {
   REQUIRE(prism::CppGenerator{}.Generate(global.model, "game/health.generated.h", output, error));
   CHECK(output.str().find("namespace comet") == std::string::npos);
 }
+
+TEST_CASE("Prism generates declared types in dependency order", "[prism][generator]") {
+  const auto result{prism::Compiler{}.Compile(
+      "namespace game; struct Transform { property Position position; } "
+      "struct Position { property f32 x; }")};
+  REQUIRE(result.Succeeded());
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(prism::CppGenerator{}.Generate(result.model, "game/types.generated.h",
+                                         output, error));
+  const auto code{output.str()};
+  CHECK(code.find("struct Position") < code.find("struct Transform"));
+  CHECK(code.find("::game::Position position{};") != std::string::npos);
+}
