@@ -19,17 +19,3 @@ Enable `BUILD_TESTING` to build the tests (requires Catch2 3). Comet builds disc
 build/prismc -i example.prism
 build/prismc -i example.prism -g cpp -o example.generated.h --header-path example.generated.h
 ```
-
-## Definitions
-
-```cpp
-namespace comet.example;
-
-struct Settings {
-  property bool enabled = true;
-  property f32 speed = 1.0;
-  property u32 count;
-}
-```
-
-Properties are value-initialized unless an explicit default is provided. Integer defaults must be representable by their destination type, including exact integer-to-floating-point conversions. Decimal floating-point literals allow normal rounding.
