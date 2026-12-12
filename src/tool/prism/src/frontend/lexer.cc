@@ -185,6 +185,7 @@ Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
 TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
   if (lexeme == "true") return TokenType::kTrue;
   if (lexeme == "false") return TokenType::kFalse;
+  if (lexeme == "import") return TokenType::kImport;
   if (lexeme == "namespace") return TokenType::kNamespace;
   if (lexeme == "struct") return TokenType::kStruct;
   if (lexeme == "property") return TokenType::kProperty;

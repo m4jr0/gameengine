@@ -27,7 +27,13 @@ struct StructureDeclaration {
   SourceSpan span{};
 };
 
+struct ImportDeclaration {
+  std::vector<std::string_view> segments{};
+  SourceSpan span{};
+};
+
 struct CompilationUnit {
+  std::vector<ImportDeclaration> imports{};
   std::vector<std::string_view> namespace_segments{};
   std::vector<StructureDeclaration> structures{};
 };

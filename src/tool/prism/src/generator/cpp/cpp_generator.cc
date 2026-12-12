@@ -9,6 +9,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <set>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/generator/cpp/cpp_generator.h"
@@ -89,10 +90,16 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
     if (const auto* primitive = std::get_if<PrimitiveType>(&property.type)) {
       valid_type = bindings.types.contains(*primitive);
     } else if (const auto* declared = std::get_if<DeclaredType>(&property.type)) {
+      for (const auto& imported : model.imports) {
+        if (imported.name == declared->name &&
+            imported.namespace_segments == declared->namespace_segments &&
+            imported.header_path == declared->header_path &&
+            !imported.header_path.empty()) valid_type = true;
+      }
       // By-value dependencies must precede their users.
       for (const auto& dependency : model.structures) {
         if (&dependency == &structure) break;
-        if (dependency.name == declared->name) valid_type = true;
+        if (dependency.name == declared->name && declared->header_path.empty()) valid_type = true;
       }
     }
 
@@ -212,7 +219,6 @@ void WriteDefault(const DefaultValue& value, std::ostream& output) {
 }
 
 void WriteProperty(const Property& property, const CppBindings& bindings,
-                   const std::vector<std::string>& namespace_segments,
                    std::ostream& output) {
   output << "  ";
 
@@ -220,7 +226,8 @@ void WriteProperty(const Property& property, const CppBindings& bindings,
     output << bindings.types.at(*primitive);
   } else {
     output << "::";
-    for (const auto& segment : namespace_segments) output << segment << "::";
+    for (const auto& segment : std::get<DeclaredType>(property.type).namespace_segments)
+      output << segment << "::";
     output << std::get<DeclaredType>(property.type).name;
   }
 
@@ -230,12 +237,11 @@ void WriteProperty(const Property& property, const CppBindings& bindings,
 }
 
 void WriteStructure(const Structure& structure, const CppBindings& bindings,
-                    const std::vector<std::string>& namespace_segments,
                     std::ostream& output) {
   output << "struct " << structure.name << " {\n";
 
   for (const auto& property : structure.properties) {
-    WriteProperty(property, bindings, namespace_segments, output);
+    WriteProperty(property, bindings, output);
   }
 
   output << "};\n";
@@ -247,7 +253,7 @@ void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
 
   for (const auto& structure : model.structures) {
     if (!first) output << '\n';
-    WriteStructure(structure, bindings, model.namespace_segments, output);
+    WriteStructure(structure, bindings, output);
     first = false;
   }
 }
@@ -280,6 +286,12 @@ bool CppGenerator::Generate(const SemanticModel& model,
 
   const auto guard{MakeIncludeGuard(header_path)};
   WriteHeader(guard, bindings_, output);
+  std::set<std::string> headers;
+  for (const auto& imported : model.imports)
+    headers.insert(imported.header_path);
+  for (const auto& header : headers)
+    output << "#include \"" << header << "\"\n";
+  if (!headers.empty()) output << '\n';
   WriteNamespaceOpening(model, output);
   WriteStructures(model, bindings_, output);
   WriteNamespaceClosing(model, output);

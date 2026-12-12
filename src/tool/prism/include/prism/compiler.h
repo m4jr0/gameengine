@@ -7,6 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <string_view>
+#include <functional>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,9 +22,14 @@ struct CompileResult {
   [[nodiscard]] bool Succeeded() const { return diagnostics.empty(); }
 };
 
+// Resolve a qualified import to a validated declaration.
+using ImportResolver = std::function<bool(
+    const std::vector<std::string_view>&, DeclaredType&)>;
+
 class Compiler {
  public:
-  [[nodiscard]] CompileResult Compile(std::string_view source) const;
+  [[nodiscard]] CompileResult Compile(std::string_view source,
+                                      const ImportResolver& resolver = {}) const;
 };
 }  // namespace prism
 

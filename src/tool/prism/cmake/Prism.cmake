@@ -43,8 +43,8 @@ function(comet_generate_prism)
     add_custom_command(OUTPUT "${header}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
       COMMAND $<TARGET_FILE:prismc> --input "${definition}"
-        --generator cpp --bindings "${bindings}" --output "${header}" --header-path "${header_path}"
-      DEPENDS prismc "${definition}" "${bindings}"
+        --import-dir "${source_dir}" --generator cpp --bindings "${bindings}" --output "${header}" --header-path "${header_path}"
+      DEPENDS prismc ${definitions} "${bindings}"
       VERBATIM)
 
     list(APPEND headers "${header}")

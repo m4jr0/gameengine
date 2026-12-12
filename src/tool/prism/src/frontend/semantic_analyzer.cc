@@ -135,9 +135,18 @@ bool ResolveType(std::string_view spelling, const SemanticModel& model,
     return true;
   }
 
-  if (!ContainsName(model.structures, spelling)) return false;
-  type = DeclaredType{.name = std::string{spelling}};
-  return true;
+  if (ContainsName(model.structures, spelling)) {
+    type = DeclaredType{.name = std::string{spelling},
+                        .namespace_segments = model.namespace_segments};
+    return true;
+  }
+  for (const auto& imported : model.imports) {
+    if (imported.name == spelling) {
+      type = imported;
+      return true;
+    }
+  }
+  return false;
 }
 
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
@@ -184,7 +193,8 @@ bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
                          "reserved primitive type name");
     }
 
-    if (ContainsName(model.structures, declaration.name)) {
+    if (ContainsName(model.structures, declaration.name) ||
+        ContainsName(model.imports, declaration.name)) {
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
@@ -211,7 +221,7 @@ bool VisitStructure(std::size_t index, const CompilationUnit& unit,
   for (const auto& property : model.structures[index].properties) {
     const auto* declared = std::get_if<DeclaredType>(&property.type);
 
-    if (!declared) continue;
+    if (!declared || !declared->header_path.empty()) continue;
 
     for (std::size_t i{0}; i < model.structures.size(); ++i) {
       if (model.structures[i].name == declared->name &&
@@ -270,8 +280,10 @@ bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
 
 bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
                                SemanticModel& model,
-                               std::vector<Diagnostic>& diagnostics) const {
+                               std::vector<Diagnostic>& diagnostics,
+                               const std::vector<DeclaredType>& imports) const {
   SemanticModel analyzed{};
+  analyzed.imports = imports;
   AnalyzeNamespace(unit, analyzed);
 
   if (!AnalyzeStructures(unit, analyzed, diagnostics)) {

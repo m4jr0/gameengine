@@ -29,6 +29,20 @@ bool Parser::ParseCompilationUnit(CompilationUnit& unit,
     }
   }
 
+  while (Match(TokenType::kImport)) {
+    ImportDeclaration import{};
+    import.span.start = previous_.span.start;
+    do {
+      if (!Check(TokenType::kIdentifier))
+        return Error("expected import identifier", diagnostics);
+      import.segments.push_back(current_.lexeme);
+      Advance();
+    } while (Match(TokenType::kDot));
+    if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics))
+      return false;
+    unit.imports.push_back(std::move(import));
+  }
+
   while (!Check(TokenType::kEndOfFile)) {
     StructureDeclaration structure{};
 

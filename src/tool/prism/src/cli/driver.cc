@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -11,10 +12,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <set>
+#include <map>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "driver.h"
 #include "prism/compiler.h"
+#include "prism/frontend/lexer.h"
+#include "prism/frontend/parser.h"
 #include "prism/generator/cpp/cpp_generator.h"
 
 namespace prism {
@@ -23,6 +28,7 @@ void PrintUsage() {
   std::puts(
       "Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
   std::puts("  --header-path <path>  Logical include path for the guard");
+  std::puts("  -I <directory>  Import root (repeatable)");
   std::puts("  --bindings <path>  C++ primitive mapping file");
   std::puts("  -h, --help    Show this help");
 }
@@ -33,11 +39,17 @@ struct Options {
   std::string_view output{};
   std::string_view header_path{};
   std::string_view bindings{};
+  std::vector<std::filesystem::path> import_roots{};
 };
 
 bool ParseOptions(int argc, char** argv, Options& options) {
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
+    if (option == "-I" || option == "--import-dir") {
+      if (++i == argc || !*argv[i] || argv[i][0] == '-') return false;
+      options.import_roots.emplace_back(argv[i]);
+      continue;
+    }
     std::string_view* target{nullptr};
 
     if (option == "-i" || option == "--input")
@@ -168,11 +180,119 @@ bool GenerateOutput(const Options& options, const SemanticModel& model) {
          WriteOutput(options.output.data(), generated.str());
 }
 
+// Index source files by their root-relative paths. Resolve declarations
+// from parsed namespaces, not from assumptions about file naming.
+class ModuleResolver {
+ public:
+  explicit ModuleResolver(const Options& options) : options_{options} {}
+
+  bool Index() {
+    for (const auto& root : options_.import_roots) {
+      std::error_code error;
+      std::filesystem::recursive_directory_iterator it{root, error}, end;
+      for (; !error && it != end; it.increment(error)) {
+        if (it->path().extension() != ".prism" || !it->is_regular_file(error))
+          continue;
+        const auto path = std::filesystem::canonical(it->path(), error);
+        if (error) break;
+        auto header = it->path().lexically_relative(root);
+        header.replace_extension(".generated.h");
+        const auto logical = header.generic_string();
+        const auto [entry, inserted] = files_.emplace(path, logical);
+        if (!inserted && entry->second != logical) return false;
+      }
+      if (error) return false;
+    }
+    return true;
+  }
+
+  CompileResult Compile(const std::filesystem::path& path,
+                        std::string_view source) {
+    active_.insert(path);
+    auto result = Compiler{}.Compile(source, [this](const auto& segments,
+                                                     auto& imported) {
+      return Resolve(segments, imported);
+    });
+    active_.erase(path);
+    return result;
+  }
+
+  bool ProtectOutput() const {
+    if (options_.output.empty()) return true;
+    for (const auto& [path, header] : files_) {
+      std::error_code error;
+      if (std::filesystem::equivalent(path, options_.output.data(), error))
+        return false;
+    }
+    return true;
+  }
+
+ private:
+  bool Resolve(const std::vector<std::string_view>& segments,
+               DeclaredType& imported) {
+    std::filesystem::path selected;
+    for (const auto& [path, header] : files_) {
+      std::string source;
+      if (!ReadSource(path.string().c_str(), source)) return false;
+      Lexer lexer{source};
+      Parser parser{lexer};
+      CompilationUnit unit;
+      std::vector<Diagnostic> diagnostics;
+      if (!parser.ParseCompilationUnit(unit, diagnostics)) {
+        CompileResult failure;
+        failure.diagnostics = std::move(diagnostics);
+        PrintDiagnostics(path.string().c_str(), failure);
+        return false;
+      }
+      if (segments.size() != unit.namespace_segments.size() + 1) continue;
+      if (!std::equal(unit.namespace_segments.begin(),
+                      unit.namespace_segments.end(), segments.begin())) continue;
+      for (const auto& structure : unit.structures) {
+        if (structure.name != segments.back()) continue;
+        if (!selected.empty()) return false;
+        selected = path;
+      }
+    }
+    if (selected.empty() || active_.contains(selected)) {
+      if (!selected.empty()) std::fputs("Circular import\n", stderr);
+      return false;
+    }
+    if (!validated_.contains(selected)) {
+      std::string source;
+      if (!ReadSource(selected.string().c_str(), source)) return false;
+      auto result = Compile(selected, source);
+      if (!result.Succeeded()) {
+        PrintDiagnostics(selected.string().c_str(), result);
+        return false;
+      }
+      validated_.insert(selected);
+    }
+    imported.name = segments.back();
+    for (std::size_t i = 0; i + 1 < segments.size(); ++i)
+      imported.namespace_segments.emplace_back(segments[i]);
+    imported.header_path = files_.at(selected);
+    return true;
+  }
+
+  const Options& options_;
+  std::map<std::filesystem::path, std::string> files_;
+  std::set<std::filesystem::path> active_;
+  std::set<std::filesystem::path> validated_;
+};
+
 bool CompileFile(const Options& options) {
   std::string content{};
   if (!ReadSource(options.input.data(), content)) return false;
 
-  const auto result{Compiler{}.Compile(content)};
+  ModuleResolver resolver{options};
+  if (!resolver.Index() || !resolver.ProtectOutput()) {
+    std::fputs("Invalid import roots or output path\n", stderr);
+    return false;
+  }
+  std::error_code error;
+  const auto path = std::filesystem::canonical(options.input.data(), error);
+  if (error) return false;
+  const auto result{resolver.Compile(path, content)};
   PrintDiagnostics(options.input.data(), result);
   if (!result.Succeeded()) return false;
 
