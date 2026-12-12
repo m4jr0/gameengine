@@ -195,21 +195,33 @@ void WriteFloatingDefault(T value, std::ostream& output) {
   if constexpr (std::is_same_v<T, float>) output << 'f';
 }
 
+void WriteSignedDefault(std::int64_t value, std::ostream& output) {
+  if (value == std::numeric_limits<std::int64_t>::min()) {
+    output << "(-9223372036854775807LL - 1LL)";
+  } else {
+    output << value << "LL";
+  }
+}
+
+void WriteUnsignedDefault(std::uint64_t value, std::ostream& output) {
+  output << value << "ULL";
+}
+
+void WriteBoolDefault(bool value, std::ostream& output) {
+  output << (value ? "true" : "false");
+}
+
 void WriteDefault(const DefaultValue& value, std::ostream& output) {
   std::visit(
       [&output](const auto& literal) {
-        using T = std::decay_t<decltype(literal)>;
+        using T = std::remove_cvref_t<decltype(literal)>;
 
         if constexpr (std::is_same_v<T, bool>) {
-          output << (literal ? "true" : "false");
+          WriteBoolDefault(literal, output);
         } else if constexpr (std::is_same_v<T, std::int64_t>) {
-          if (literal == std::numeric_limits<T>::min()) {
-            output << "(-9223372036854775807LL - 1LL)";
-          } else {
-            output << literal << "LL";
-          }
+          WriteSignedDefault(literal, output);
         } else if constexpr (std::is_same_v<T, std::uint64_t>) {
-          output << literal << "ULL";
+          WriteUnsignedDefault(literal, output);
         } else if constexpr (std::is_floating_point_v<T>) {
           WriteFloatingDefault(literal, output);
         }
