@@ -1,0 +1,15 @@
+# Complex native types probe
+
+Run from the repository root on Linux:
+
+```sh
+python3 experiments/prism-rust/complex/run.py --jobs 2
+```
+
+Requires Ninja, Rust 1.85+, Python, CMake and the existing .vcpkg checkout.
+Use --vcpkg-root to override. Builds a separate PIC Release foundation build
+under the ignored experiment build directory. No production CMake edits.
+Tests EntityId, narrow TString (UTF-8 byte snapshots), and Array<f32>.
+FloatArray is an experimental alias, not generic Prism syntax.
+The C++ transfer adapters are handwritten; Rust FFI declarations and native
+struct are generated. Single-threaded only; allocation failure is not tested.
