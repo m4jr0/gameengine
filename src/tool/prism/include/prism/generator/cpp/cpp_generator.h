@@ -11,9 +11,15 @@
 #include "prism/generator/generator.h"
 
 namespace prism {
+struct CppNativeBinding {
+  std::string type;
+  std::string include;
+};
+
 struct CppBindings {
   std::map<PrimitiveType, std::string> types;
   std::vector<std::string> includes;
+  std::map<std::string, CppNativeBinding> native_types{};
   static CppBindings Standard();
 };
 

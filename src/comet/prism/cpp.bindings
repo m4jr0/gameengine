@@ -10,3 +10,29 @@ u32 ::comet::u32
 u64 ::comet::u64
 f32 ::comet::f32
 f64 ::comet::f64
+
+native comet.entity.EntityId ::comet::entity::EntityId "comet/runtime/entity/entity_id.h"
+
+native comet.math.Vec2 ::comet::math::Vec2 "comet/core/math/vector.h"
+native comet.math.Vec3 ::comet::math::Vec3 "comet/core/math/vector.h"
+native comet.math.Vec4 ::comet::math::Vec4 "comet/core/math/vector.h"
+native comet.math.S32Vec2 ::comet::math::S32Vec2 "comet/core/math/vector.h"
+native comet.math.S32Vec3 ::comet::math::S32Vec3 "comet/core/math/vector.h"
+native comet.math.S32Vec4 ::comet::math::S32Vec4 "comet/core/math/vector.h"
+
+native comet.math.Mat2 ::comet::math::Mat2 "comet/core/math/matrix.h"
+native comet.math.Mat3 ::comet::math::Mat3 "comet/core/math/matrix.h"
+native comet.math.Mat4 ::comet::math::Mat4 "comet/core/math/matrix.h"
+native comet.math.Mat2x2 ::comet::math::Mat2x2 "comet/core/math/matrix.h"
+native comet.math.Mat3x3 ::comet::math::Mat3x3 "comet/core/math/matrix.h"
+native comet.math.Mat4x4 ::comet::math::Mat4x4 "comet/core/math/matrix.h"
+native comet.math.Mat2x3 ::comet::math::Mat2x3 "comet/core/math/matrix.h"
+native comet.math.Mat2x4 ::comet::math::Mat2x4 "comet/core/math/matrix.h"
+native comet.math.Mat3x2 ::comet::math::Mat3x2 "comet/core/math/matrix.h"
+native comet.math.Mat3x4 ::comet::math::Mat3x4 "comet/core/math/matrix.h"
+native comet.math.Mat4x2 ::comet::math::Mat4x2 "comet/core/math/matrix.h"
+native comet.math.Mat4x3 ::comet::math::Mat4x3 "comet/core/math/matrix.h"
+
+native comet.math.Quat ::comet::math::Quat "comet/core/math/quaternion.h"
+
+native comet.TString ::comet::TString "comet/core/string/tstring.h"

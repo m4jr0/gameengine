@@ -87,9 +87,11 @@ bool IsNumericType(PrimitiveType type) {
 bool CanImplicitlyConvert(PrimitiveType from, PrimitiveType to) {
   if (from == to) return true;
   if (!IsNumericType(from) || !IsNumericType(to)) return false;
+
   if (IsFloatingPoint(from)) {
     return from == PrimitiveType::kF32 && to == PrimitiveType::kF64;
   }
+
   if (IsSignedInteger(from) && IsUnsignedInteger(to)) return false;
   return GetPrecision(from) <= GetPrecision(to);
 }

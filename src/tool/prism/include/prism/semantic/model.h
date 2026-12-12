@@ -22,6 +22,7 @@ struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
   std::string header_path{};
+  bool is_external{false};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;
@@ -38,6 +39,7 @@ struct Structure {
 };
 
 struct SemanticModel {
+  std::vector<DeclaredType> external_types{};
   std::vector<DeclaredType> imports{};
   std::vector<std::string> namespace_segments{};
   std::vector<Structure> structures{};

@@ -33,6 +33,7 @@ struct ImportDeclaration {
 };
 
 struct CompilationUnit {
+  std::vector<std::string_view> external_types{};
   std::vector<ImportDeclaration> imports{};
   std::vector<std::string_view> namespace_segments{};
   std::vector<StructureDeclaration> structures{};

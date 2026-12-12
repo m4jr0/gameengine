@@ -24,6 +24,8 @@ function(comet_generate_prism)
   set(guards "")
 
   set(bindings "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/cpp.bindings")
+  set(native_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/types")
+  file(GLOB_RECURSE native_definitions CONFIGURE_DEPENDS "${native_root}/*.prism")
   foreach(definition IN LISTS definitions)
     file(RELATIVE_PATH relative "${source_dir}" "${definition}")
 
@@ -43,8 +45,8 @@ function(comet_generate_prism)
     add_custom_command(OUTPUT "${header}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
       COMMAND $<TARGET_FILE:prismc> --input "${definition}"
-        --import-dir "${source_dir}" --generator cpp --bindings "${bindings}" --output "${header}" --header-path "${header_path}"
-      DEPENDS prismc ${definitions} "${bindings}"
+        --import-dir "${source_dir}" --import-dir "${native_root}" --generator cpp --bindings "${bindings}" --output "${header}" --header-path "${header_path}"
+      DEPENDS prismc ${definitions} ${native_definitions} "${bindings}"
       VERBATIM)
 
     list(APPEND headers "${header}")

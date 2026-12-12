@@ -29,15 +29,23 @@ CompileResult Compiler::Compile(std::string_view source,
     PrimitiveType primitive{};
     bool valid = resolver && resolver(declaration.segments, imported) &&
                  !ResolvePrimitive(imported.name, primitive);
-    for (const auto& previous : imports)
+
+    for (const auto& previous : imports) {
       if (previous.name == imported.name) valid = false;
+    }
+
     if (!valid) {
-      result.diagnostics.push_back({.span = declaration.span,
-                                    .message = "unresolved or ambiguous import"});
+      result.diagnostics.push_back({
+          .span = declaration.span,
+          .message = "unresolved or ambiguous import",
+      });
+
       return result;
     }
+
     imports.push_back(std::move(imported));
   }
+
   constexpr SemanticAnalyzer analyzer{};
   analyzer.Analyze(unit, result.model, result.diagnostics, imports);
   return result;

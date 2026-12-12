@@ -45,9 +45,14 @@ enum class LiteralKind {
 };
 
 LiteralKind GetLiteralKind(std::string_view spelling) {
-  if (spelling == "true" || spelling == "false") return LiteralKind::kBool;
-  if (spelling.find_first_of(".eE") != std::string_view::npos)
+  if (spelling == "true" || spelling == "false") {
+    return LiteralKind::kBool;
+  }
+
+  if (spelling.find_first_of(".eE") != std::string_view::npos) {
     return LiteralKind::kFloatingPoint;
+  }
+
   return LiteralKind::kInteger;
 }
 
@@ -117,10 +122,14 @@ bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
     case LiteralKind::kInteger:
       return ParseInteger(spelling, type, value);
     case LiteralKind::kFloatingPoint:
-      if (type == PrimitiveType::kF32)
+      if (type == PrimitiveType::kF32) {
         return ParseFloating<float>(spelling, value);
-      if (type == PrimitiveType::kF64)
+      }
+
+      if (type == PrimitiveType::kF64) {
         return ParseFloating<double>(spelling, value);
+      }
+
       return false;
   }
 
@@ -140,12 +149,21 @@ bool ResolveType(std::string_view spelling, const SemanticModel& model,
                         .namespace_segments = model.namespace_segments};
     return true;
   }
+
+  for (const auto& external : model.external_types) {
+    if (external.name == spelling) {
+      type = external;
+      return true;
+    }
+  }
+
   for (const auto& imported : model.imports) {
     if (imported.name == spelling) {
       type = imported;
       return true;
     }
   }
+
   return false;
 }
 
@@ -194,7 +212,8 @@ bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
     }
 
     if (ContainsName(model.structures, declaration.name) ||
-        ContainsName(model.imports, declaration.name)) {
+        ContainsName(model.imports, declaration.name) ||
+        ContainsName(model.external_types, declaration.name)) {
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
@@ -221,12 +240,14 @@ bool VisitStructure(std::size_t index, const CompilationUnit& unit,
   for (const auto& property : model.structures[index].properties) {
     const auto* declared = std::get_if<DeclaredType>(&property.type);
 
-    if (!declared || !declared->header_path.empty()) continue;
+    if (!declared || declared->is_external || !declared->header_path.empty())
+      continue;
 
     for (std::size_t i{0}; i < model.structures.size(); ++i) {
       if (model.structures[i].name == declared->name &&
-          !VisitStructure(i, unit, model, states, order, diagnostics))
+          !VisitStructure(i, unit, model, states, order, diagnostics)) {
         return false;
+      }
     }
   }
 
@@ -237,9 +258,9 @@ bool VisitStructure(std::size_t index, const CompilationUnit& unit,
 
 bool OrderStructures(const CompilationUnit& unit, SemanticModel& model,
                      std::vector<Diagnostic>& diagnostics) {
-  std::vector<VisitState> states(model.structures.size(),
-                                 VisitState::kUnvisited);
+  std::vector states(model.structures.size(), VisitState::kUnvisited);
   std::vector<std::size_t> order{};
+
   for (std::size_t i{0}; i < model.structures.size(); ++i) {
     if (!VisitStructure(i, unit, model, states, order, diagnostics))
       return false;
@@ -285,6 +306,20 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
   SemanticModel analyzed{};
   analyzed.imports = imports;
   AnalyzeNamespace(unit, analyzed);
+  for (const auto name : unit.external_types) {
+    if (IsReservedName(name) || ContainsName(analyzed.imports, name) ||
+        ContainsName(analyzed.external_types, name)) {
+      model = {};
+      return ReportError(diagnostics, {},
+                         "duplicate or reserved external type");
+    }
+
+    analyzed.external_types.push_back({
+        .name = std::string{name},
+        .namespace_segments = analyzed.namespace_segments,
+        .is_external = true,
+    });
+  }
 
   if (!AnalyzeStructures(unit, analyzed, diagnostics)) {
     model = {};

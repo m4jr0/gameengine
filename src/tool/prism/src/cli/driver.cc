@@ -8,12 +8,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <set>
-#include <map>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "driver.h"
@@ -29,7 +29,7 @@ void PrintUsage() {
       "Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
   std::puts("  --header-path <path>  Logical include path for the guard");
   std::puts("  -I <directory>  Import root (repeatable)");
-  std::puts("  --bindings <path>  C++ primitive mapping file");
+  std::puts("  --bindings <path>  C++ binding file");
   std::puts("  -h, --help    Show this help");
 }
 
@@ -45,25 +45,28 @@ struct Options {
 bool ParseOptions(int argc, char** argv, Options& options) {
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
+
     if (option == "-I" || option == "--import-dir") {
       if (++i == argc || !*argv[i] || argv[i][0] == '-') return false;
       options.import_roots.emplace_back(argv[i]);
       continue;
     }
+
     std::string_view* target{nullptr};
 
-    if (option == "-i" || option == "--input")
+    if (option == "-i" || option == "--input") {
       target = &options.input;
-    else if (option == "-g" || option == "--generator")
+    } else if (option == "-g" || option == "--generator")
       target = &options.generator;
-    else if (option == "--bindings")
+    else if (option == "--bindings") {
       target = &options.bindings;
-    else if (option == "--header-path")
+    } else if (option == "--header-path")
       target = &options.header_path;
-    else if (option == "-o" || option == "--output")
+    else if (option == "-o" || option == "--output") {
       target = &options.output;
-    else
+    } else {
       return false;
+    }
 
     if (!target->empty() || ++i == argc) return false;
     *target = argv[i];
@@ -110,8 +113,10 @@ bool CheckOutputPath(const Options& options) {
       options.input.data(), options.output.data(), path_error)};
 
   if (options.input == options.output || same_file ||
-      (!options.bindings.empty() && (options.bindings == options.output ||
-       std::filesystem::equivalent(options.bindings.data(), options.output.data(), path_error)))) {
+      (!options.bindings.empty() &&
+       (options.bindings == options.output ||
+        std::filesystem::equivalent(options.bindings.data(),
+                                    options.output.data(), path_error)))) {
     std::fputs("Input and output must differ\n", stderr);
     return false;
   }
@@ -134,27 +139,54 @@ bool WriteOutput(const char* path, const std::string& content) {
 
 bool ReadBindings(const Options& options, CppBindings& bindings) {
   if (options.bindings.empty()) return true;
+
   std::string content;
   if (!ReadSource(options.bindings.data(), content)) return false;
+
   std::istringstream input{content};
   std::string line;
   CppBindings parsed;
+
   while (std::getline(input, line)) {
     std::istringstream row{line};
     std::string key, value, extra;
+
     if (!(row >> key) || key.starts_with('#')) continue;
+
+    if (key == "native") {
+      std::string type, header;
+      if (!(row >> value >> type >> header) || (row >> extra) ||
+          header.size() < 3 || header.front() != '"' || header.back() != '"' ||
+          !parsed.native_types
+               .emplace(
+                   value,
+                   CppNativeBinding{type, header.substr(1, header.size() - 2)})
+               .second) {
+        return false;
+      }
+
+      continue;
+    }
+
     if (!(row >> value) || (row >> extra)) return false;
+
     if (key == "include") {
       if (value.size() < 3 ||
           !((value.front() == '<' && value.back() == '>') ||
-            (value.front() == '"' && value.back() == '"'))) return false;
+            (value.front() == '"' && value.back() == '"'))) {
+        return false;
+      }
+
       parsed.includes.push_back(value);
     } else {
       PrimitiveType type{};
       if (!ResolvePrimitive(key, type) ||
-          !parsed.types.emplace(type, value).second) return false;
+          !parsed.types.emplace(type, value).second) {
+        return false;
+      }
     }
   }
+
   if (parsed.types.size() != CppBindings::Standard().types.size()) return false;
   bindings = std::move(parsed);
   return true;
@@ -163,15 +195,17 @@ bool ReadBindings(const Options& options, CppBindings& bindings) {
 bool GenerateOutput(const Options& options, const SemanticModel& model) {
   std::ostringstream generated;
   std::string error;
-  const std::string header_path{options.header_path.empty()
-      ? std::filesystem::path{options.output}.filename().generic_string()
-      : std::string{options.header_path}};
+  const std::string header_path{
+      options.header_path.empty()
+          ? std::filesystem::path{options.output}.filename().generic_string()
+          : std::string{options.header_path}};
   CppBindings bindings = CppBindings::Standard();
   if (!ReadBindings(options, bindings)) {
     std::fputs("Invalid C++ bindings file\\n", stderr);
     return false;
   }
-  if (!CppGenerator{std::move(bindings)}.Generate(model, header_path, generated, error)) {
+  if (!CppGenerator{std::move(bindings)}.Generate(model, header_path, generated,
+                                                  error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }
@@ -189,41 +223,57 @@ class ModuleResolver {
   bool Index() {
     for (const auto& root : options_.import_roots) {
       std::error_code error;
-      std::filesystem::recursive_directory_iterator it{root, error}, end;
-      for (; !error && it != end; it.increment(error)) {
-        if (it->path().extension() != ".prism" || !it->is_regular_file(error))
+      std::filesystem::recursive_directory_iterator end;
+
+      for (std::filesystem::recursive_directory_iterator it{root, error};
+           !error && it != end; it.increment(error)) {
+        if (it->path().extension() != ".prism" || !it->is_regular_file(error)) {
           continue;
+        }
+
         const auto path = std::filesystem::canonical(it->path(), error);
         if (error) break;
+
         auto header = it->path().lexically_relative(root);
         header.replace_extension(".generated.h");
+
         const auto logical = header.generic_string();
-        const auto [entry, inserted] = files_.emplace(path, logical);
-        if (!inserted && entry->second != logical) return false;
+        if (const auto [entry, inserted] = files_.emplace(path, logical);
+            !inserted && entry->second != logical) {
+          return false;
+        }
       }
+
       if (error) return false;
     }
+
     return true;
   }
 
   CompileResult Compile(const std::filesystem::path& path,
                         std::string_view source) {
     active_.insert(path);
-    auto result = Compiler{}.Compile(source, [this](const auto& segments,
-                                                     auto& imported) {
-      return Resolve(segments, imported);
-    });
+
+    auto result = Compiler{}.Compile(
+        source, [this](const auto& segments, auto& imported) {
+          return Resolve(segments, imported);
+        });
+
     active_.erase(path);
     return result;
   }
 
   bool ProtectOutput() const {
     if (options_.output.empty()) return true;
+
     for (const auto& [path, header] : files_) {
       std::error_code error;
-      if (std::filesystem::equivalent(path, options_.output.data(), error))
+
+      if (std::filesystem::equivalent(path, options_.output.data(), error)) {
         return false;
+      }
     }
+
     return true;
   }
 
@@ -231,46 +281,78 @@ class ModuleResolver {
   bool Resolve(const std::vector<std::string_view>& segments,
                DeclaredType& imported) {
     std::filesystem::path selected;
+    bool is_external{false};
+
     for (const auto& [path, header] : files_) {
       std::string source;
-      if (!ReadSource(path.string().c_str(), source)) return false;
+
+      if (!ReadSource(path.string().c_str(), source)) {
+        return false;
+      }
+
       Lexer lexer{source};
       Parser parser{lexer};
       CompilationUnit unit;
       std::vector<Diagnostic> diagnostics;
+
       if (!parser.ParseCompilationUnit(unit, diagnostics)) {
         CompileResult failure;
         failure.diagnostics = std::move(diagnostics);
         PrintDiagnostics(path.string().c_str(), failure);
         return false;
       }
-      if (segments.size() != unit.namespace_segments.size() + 1) continue;
+
+      if (segments.size() != unit.namespace_segments.size() + 1) {
+        continue;
+      }
+
       if (!std::equal(unit.namespace_segments.begin(),
-                      unit.namespace_segments.end(), segments.begin())) continue;
+                      unit.namespace_segments.end(), segments.begin())) {
+        continue;
+      }
+
       for (const auto& structure : unit.structures) {
         if (structure.name != segments.back()) continue;
         if (!selected.empty()) return false;
         selected = path;
       }
+
+      for (const auto name : unit.external_types) {
+        if (name != segments.back()) continue;
+        if (!selected.empty()) return false;
+        selected = path;
+        is_external = true;
+      }
     }
+
     if (selected.empty() || active_.contains(selected)) {
       if (!selected.empty()) std::fputs("Circular import\n", stderr);
       return false;
     }
+
     if (!validated_.contains(selected)) {
       std::string source;
       if (!ReadSource(selected.string().c_str(), source)) return false;
+
       auto result = Compile(selected, source);
+
       if (!result.Succeeded()) {
         PrintDiagnostics(selected.string().c_str(), result);
         return false;
       }
+
       validated_.insert(selected);
     }
+
     imported.name = segments.back();
-    for (std::size_t i = 0; i + 1 < segments.size(); ++i)
+
+    for (std::size_t i = 0; i + 1 < segments.size(); ++i) {
       imported.namespace_segments.emplace_back(segments[i]);
-    imported.header_path = files_.at(selected);
+    }
+
+    imported.is_external = is_external;
+
+    if (!is_external) imported.header_path = files_.at(selected);
     return true;
   }
 
@@ -289,11 +371,15 @@ bool CompileFile(const Options& options) {
     std::fputs("Invalid import roots or output path\n", stderr);
     return false;
   }
+
   std::error_code error;
   const auto path = std::filesystem::canonical(options.input.data(), error);
+
   if (error) return false;
+
   const auto result{resolver.Compile(path, content)};
   PrintDiagnostics(options.input.data(), result);
+
   if (!result.Succeeded()) return false;
 
   return options.generator.empty() || GenerateOutput(options, result.model);

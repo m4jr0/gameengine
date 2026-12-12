@@ -1,4 +1,5 @@
 namespace prism_test.generated;
+
 struct All {
   property bool value0;
   property s8 value1;
@@ -12,6 +13,7 @@ struct All {
   property f32 value9;
   property f64 value10;
 }
+
 struct Empty {}
 
 struct Defaults {
@@ -27,6 +29,7 @@ struct Defaults {
 struct Container {
   property Nested nested;
 }
+
 struct Nested {
   property u32 count = 42;
 }
