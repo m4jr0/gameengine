@@ -21,6 +21,7 @@ namespace {
 void PrintUsage() {
   std::puts(
       "Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
+  std::puts("  --header-path <path>  Logical include path for the guard");
   std::puts("  -h, --help    Show this help");
 }
 
@@ -28,6 +29,7 @@ struct Options {
   std::string_view input{};
   std::string_view generator{};
   std::string_view output{};
+  std::string_view header_path{};
 };
 
 bool ParseOptions(int argc, char** argv, Options& options) {
@@ -39,6 +41,8 @@ bool ParseOptions(int argc, char** argv, Options& options) {
       target = &options.input;
     else if (option == "-g" || option == "--generator")
       target = &options.generator;
+    else if (option == "--header-path")
+      target = &options.header_path;
     else if (option == "-o" || option == "--output")
       target = &options.output;
     else
@@ -50,7 +54,8 @@ bool ParseOptions(int argc, char** argv, Options& options) {
   }
 
   return !options.input.empty() &&
-         ((options.generator.empty() && options.output.empty()) ||
+         ((options.generator.empty() && options.output.empty() &&
+           options.header_path.empty()) ||
           (options.generator == "cpp" && !options.output.empty()));
 }
 
@@ -111,7 +116,10 @@ bool WriteOutput(const char* path, const std::string& content) {
 bool GenerateOutput(const Options& options, const SemanticModel& model) {
   std::ostringstream generated;
   std::string error;
-  if (!CppGenerator{}.Generate(model, generated, error)) {
+  const std::string header_path{options.header_path.empty()
+      ? std::filesystem::path{options.output}.filename().generic_string()
+      : std::string{options.header_path}};
+  if (!CppGenerator{}.Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }

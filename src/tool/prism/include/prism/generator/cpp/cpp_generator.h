@@ -10,7 +10,8 @@
 namespace prism {
 class CppGenerator final : public Generator {
  public:
-  bool Generate(const SemanticModel& model, std::ostream& output,
+  bool Generate(const SemanticModel& model, std::string_view header_path,
+                std::ostream& output,
                 std::string& error) const override;
 };
 }  // namespace prism
