@@ -283,6 +283,25 @@ void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
   }
 }
 
+bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
+                          std::vector<Diagnostic>& diagnostics) {
+  for (const auto name : unit.external_types) {
+    if (IsReservedName(name) || ContainsName(model.imports, name) ||
+        ContainsName(model.external_types, name)) {
+      return ReportError(diagnostics, {},
+                         "duplicate or reserved external type");
+    }
+
+    model.external_types.push_back({
+        .name = std::string{name},
+        .namespace_segments = model.namespace_segments,
+        .is_external = true,
+    });
+  }
+
+  return true;
+}
+
 bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
                        std::vector<Diagnostic>& diagnostics) {
   if (!DeclareStructures(unit, model, diagnostics)) return false;
@@ -306,22 +325,9 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
   SemanticModel analyzed{};
   analyzed.imports = imports;
   AnalyzeNamespace(unit, analyzed);
-  for (const auto name : unit.external_types) {
-    if (IsReservedName(name) || ContainsName(analyzed.imports, name) ||
-        ContainsName(analyzed.external_types, name)) {
-      model = {};
-      return ReportError(diagnostics, {},
-                         "duplicate or reserved external type");
-    }
 
-    analyzed.external_types.push_back({
-        .name = std::string{name},
-        .namespace_segments = analyzed.namespace_segments,
-        .is_external = true,
-    });
-  }
-
-  if (!AnalyzeStructures(unit, analyzed, diagnostics)) {
+  if (!AnalyzeExternalTypes(unit, analyzed, diagnostics) ||
+      !AnalyzeStructures(unit, analyzed, diagnostics)) {
     model = {};
     return false;
   }

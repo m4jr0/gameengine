@@ -14,18 +14,12 @@
 #include "prism/frontend/semantic_analyzer.h"
 
 namespace prism {
-CompileResult Compiler::Compile(std::string_view source,
-                                const ImportResolver& resolver) const {
-  CompileResult result{};
-  Lexer lexer{source};
-  Parser parser{lexer};
-  CompilationUnit unit{};
-
-  if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
-
-  std::vector<DeclaredType> imports;
+namespace {
+bool ResolveImports(const CompilationUnit& unit, const ImportResolver& resolver,
+                    std::vector<DeclaredType>& imports,
+                    std::vector<Diagnostic>& diagnostics) {
   for (const auto& declaration : unit.imports) {
-    DeclaredType imported;
+    DeclaredType imported{};
     PrimitiveType primitive{};
     bool valid = resolver && resolver(declaration.segments, imported) &&
                  !ResolvePrimitive(imported.name, primitive);
@@ -35,15 +29,33 @@ CompileResult Compiler::Compile(std::string_view source,
     }
 
     if (!valid) {
-      result.diagnostics.push_back({
+      diagnostics.push_back({
           .span = declaration.span,
           .message = "unresolved or ambiguous import",
       });
 
-      return result;
+      return false;
     }
 
     imports.push_back(std::move(imported));
+  }
+
+  return true;
+}
+}  // namespace
+
+CompileResult Compiler::Compile(std::string_view source,
+                                const ImportResolver& resolver) const {
+  CompileResult result{};
+  Lexer lexer{source};
+  Parser parser{lexer};
+  CompilationUnit unit{};
+
+  if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
+
+  std::vector<DeclaredType> imports{};
+  if (!ResolveImports(unit, resolver, imports, result.diagnostics)) {
+    return result;
   }
 
   constexpr SemanticAnalyzer analyzer{};

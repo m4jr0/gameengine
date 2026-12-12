@@ -14,73 +14,77 @@ Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
-  if (Match(TokenType::kNamespace)) {
-    do {
-      if (!Check(TokenType::kIdentifier)) {
-        return Error("expected namespace identifier", diagnostics);
-      }
+  return ParseNamespace(unit, diagnostics) &&
+         ParseImports(unit, diagnostics) &&
+         ParseDeclarations(unit, diagnostics);
+}
 
-      unit.namespace_segments.push_back(current_.lexeme);
-      Advance();
-    } while (Match(TokenType::kDot));
+bool Parser::ParseQualifiedName(std::vector<std::string_view>& segments,
+                                const char* message,
+                                std::vector<Diagnostic>& diagnostics) {
+  do {
+    if (!Check(TokenType::kIdentifier)) return Error(message, diagnostics);
+    segments.push_back(current_.lexeme);
+    Advance();
+  } while (Match(TokenType::kDot));
+  return Expect(TokenType::kSemicolon, "expected ';'", diagnostics);
+}
 
-    if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
-      return false;
-    }
-  }
+bool Parser::ParseNamespace(CompilationUnit& unit,
+                            std::vector<Diagnostic>& diagnostics) {
+  if (!Match(TokenType::kNamespace)) return true;
+  return ParseQualifiedName(unit.namespace_segments,
+                            "expected namespace identifier", diagnostics);
+}
 
+bool Parser::ParseImports(CompilationUnit& unit,
+                          std::vector<Diagnostic>& diagnostics) {
   while (Match(TokenType::kImport)) {
     ImportDeclaration import{};
     import.span.start = previous_.span.start;
-
-    do {
-      if (!Check(TokenType::kIdentifier)) {
-        return Error("expected import identifier", diagnostics);
-      }
-
-      import.segments.push_back(current_.lexeme);
-      Advance();
-    } while (Match(TokenType::kDot));
-
-    if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
+    if (!ParseQualifiedName(import.segments, "expected import identifier",
+                            diagnostics)) {
       return false;
     }
-
+    import.span.length = previous_.span.start.offset + previous_.span.length -
+                         import.span.start.offset;
     unit.imports.push_back(std::move(import));
   }
+  return true;
+}
 
+bool Parser::ParseExternalType(CompilationUnit& unit,
+                               std::vector<Diagnostic>& diagnostics) {
+  if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
+    return Error("expected 'type'", diagnostics);
+  }
+  Advance();
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected external type name", diagnostics);
+  }
+  const auto name{current_.lexeme};
+  Advance();
+  if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
+    return false;
+  }
+  unit.external_types.push_back(name);
+  return true;
+}
+
+bool Parser::ParseDeclarations(CompilationUnit& unit,
+                               std::vector<Diagnostic>& diagnostics) {
   while (!Check(TokenType::kEndOfFile)) {
     if (Match(TokenType::kExtern)) {
-      if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
-        return Error("expected 'type'", diagnostics);
-      }
-
-      Advance();
-
-      if (!Check(TokenType::kIdentifier)) {
-        return Error("expected external type name", diagnostics);
-      }
-
-      unit.external_types.push_back(current_.lexeme);
-      Advance();
-
-      if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
-        return false;
-      }
-
+      if (!ParseExternalType(unit, diagnostics)) return false;
       continue;
     }
-
     StructureDeclaration structure{};
-
     if (!ParseStructure(structure, diagnostics)) {
       unit.structures.clear();
       return false;
     }
-
     unit.structures.push_back(std::move(structure));
   }
-
   return true;
 }
 

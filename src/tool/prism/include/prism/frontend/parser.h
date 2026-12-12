@@ -6,6 +6,7 @@
 #define PRISM_FRONTEND_PARSER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string_view>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,6 +30,13 @@ class Parser {
   bool Expect(TokenType type, const char* message,
               std::vector<Diagnostic>& diagnostics);
 
+  bool ParseQualifiedName(std::vector<std::string_view>& segments,
+                          const char* message,
+                          std::vector<Diagnostic>& diagnostics);
+  bool ParseNamespace(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseImports(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseExternalType(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseDeclarations(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(PropertyDeclaration& property,
@@ -37,8 +45,8 @@ class Parser {
   bool Error(const char* message, std::vector<Diagnostic>& diagnostics);
 
   Lexer& lexer_;
-  Token current_;
-  Token previous_;
+  Token current_{};
+  Token previous_{};
 };
 }  // namespace prism
 
