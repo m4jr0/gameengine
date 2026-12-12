@@ -238,3 +238,22 @@ TEST_CASE("Prism validates external constant defaults", "[prism][compiler]") {
   CHECK_FALSE(prism::Compiler{}.Compile(
       "extern const u32 Value; struct Data { property Value id; }").Succeeded());
 }
+
+TEST_CASE("Prism validates typed native constructors", "[prism][compiler]") {
+  const auto valid{prism::Compiler{}.Compile(
+      "extern type Mat { constructor(f32); } "
+      "struct Data { property Mat local = Mat(1.0); }")};
+  REQUIRE(valid.Succeeded());
+  const auto& value{std::get<prism::ConstructorDefault>(
+      valid.model.structures[0].properties[0].default_value)};
+  REQUIRE(value.arguments.size() == 1);
+  CHECK(std::get<float>(value.arguments[0]) == 1.0f);
+  CHECK_FALSE(prism::Compiler{}.Compile(
+      "extern type Mat { constructor(f32); } "
+      "struct Data { property Mat local = Mat(true); }").Succeeded());
+  CHECK_FALSE(prism::Compiler{}.Compile(
+      "extern type Mat { constructor(f32); constructor(f64); } "
+      "struct Data { property Mat local = Mat(1.0); }").Succeeded());
+  CHECK_FALSE(prism::Compiler{}.Compile(
+      "extern type Mat { constructor(f32); constructor(f32); }").Succeeded());
+}

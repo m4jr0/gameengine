@@ -44,3 +44,10 @@ TEST_CASE("Prism initializes nested declared types", "[prism][generated]") {
   static_assert(std::is_trivially_copyable_v<decltype(container)>);
   CHECK(container.nested.count == 42);
 }
+
+TEST_CASE("Prism preserves native constructor defaults", "[prism][generated]") {
+  const prism_test::generated::NativeDefaults defaults{};
+  CHECK(defaults.local == comet::math::Mat4{1.0f});
+  CHECK((defaults.position == comet::math::Vec3{1.0f, 2.0f, 3.0f}));
+  CHECK((defaults.rotation == comet::math::Quat{1.0f, 0.0f, 0.0f, 0.0f}));
+}

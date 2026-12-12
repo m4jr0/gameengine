@@ -1,14 +1,38 @@
 namespace comet.math;
 
-extern type Mat2;
-extern type Mat3;
-extern type Mat4;
-extern type Mat2x2;
-extern type Mat3x3;
-extern type Mat4x4;
-extern type Mat2x3;
-extern type Mat2x4;
-extern type Mat3x2;
-extern type Mat3x4;
-extern type Mat4x2;
-extern type Mat4x3;
+extern type Mat2 {
+  constructor(f32);
+}
+extern type Mat3 {
+  constructor(f32);
+}
+extern type Mat4 {
+  constructor(f32);
+}
+extern type Mat2x2 {
+  constructor(f32);
+}
+extern type Mat3x3 {
+  constructor(f32);
+}
+extern type Mat4x4 {
+  constructor(f32);
+}
+extern type Mat2x3 {
+  constructor(f32);
+}
+extern type Mat2x4 {
+  constructor(f32);
+}
+extern type Mat3x2 {
+  constructor(f32);
+}
+extern type Mat3x4 {
+  constructor(f32);
+}
+extern type Mat4x2 {
+  constructor(f32);
+}
+extern type Mat4x3 {
+  constructor(f32);
+}

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <type_traits>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -164,6 +165,38 @@ bool SameType(const Type& left, const Type& right) {
          a.is_external == b.is_external;
 }
 
+bool AnalyzeConstructor(const PropertyDeclaration& field, const Type& type,
+                        const SymbolTable& symbols, DefaultValue& value) {
+  const auto* declared{symbols.FindType(field.default_value)};
+  if (!declared || !declared->is_external || !SameType(type, Type{*declared})) {
+    return false;
+  }
+  bool matched{false};
+  for (const auto& signature : declared->constructors) {
+    if (signature.size() != field.constructor_arguments.size()) continue;
+    ConstructorDefault candidate{.type = *declared, .parameter_types = signature};
+    bool valid{true};
+    for (std::size_t i{0}; i < signature.size(); ++i) {
+      DefaultValue argument{};
+      if (!AnalyzeDefault(field.constructor_arguments[i], signature[i], argument)) {
+        valid = false;
+        break;
+      }
+      std::visit([&candidate](const auto& literal) {
+        using T = std::remove_cvref_t<decltype(literal)>;
+        if constexpr (std::is_constructible_v<ConstructorArgument, T>) {
+          candidate.arguments.emplace_back(literal);
+        }
+      }, argument);
+    }
+    if (!valid) continue;
+    if (matched) return false;
+    value = std::move(candidate);
+    matched = true;
+  }
+  return matched;
+}
+
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
@@ -181,7 +214,12 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
   }
 
   DefaultValue value{};
-  if (field.default_is_identifier) {
+  if (field.default_is_constructor) {
+    if (!AnalyzeConstructor(field, type, symbols, value)) {
+      return ReportError(diagnostics, field.default_span,
+                         "invalid or ambiguous constructor");
+    }
+  } else if (field.default_is_identifier) {
     const auto* constant{symbols.FindConstant(field.default_value)};
     if (!constant || !SameType(type, constant->type)) {
       return ReportError(diagnostics, field.default_span,
@@ -290,19 +328,33 @@ void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
 bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
                           SymbolTable& symbols,
                           std::vector<Diagnostic>& diagnostics) {
-  for (const auto name : unit.external_types) {
-    if (!symbols.Register(DeclaredType{.name = std::string{name},
-                                       .namespace_segments = model.namespace_segments,
-                                       .is_external = true})) {
-      return ReportError(diagnostics, {},
+  for (const auto& declaration : unit.external_types) {
+    DeclaredType type{.name = std::string{declaration.name},
+                      .namespace_segments = model.namespace_segments,
+                      .is_external = true};
+    for (const auto& parameters : declaration.constructors) {
+      std::vector<PrimitiveType> signature{};
+      for (const auto parameter : parameters) {
+        PrimitiveType primitive{};
+        if (!ResolvePrimitive(parameter, primitive)) {
+          return ReportError(diagnostics, declaration.span,
+                             "constructor parameters must be primitive types");
+        }
+        signature.push_back(primitive);
+      }
+      for (const auto& previous : type.constructors) {
+        if (previous == signature) {
+          return ReportError(diagnostics, declaration.span,
+                             "duplicate constructor signature");
+        }
+      }
+      type.constructors.push_back(std::move(signature));
+    }
+    if (!symbols.Register(type)) {
+      return ReportError(diagnostics, declaration.span,
                          "duplicate or reserved external type");
     }
-
-    model.external_types.push_back({
-        .name = std::string{name},
-        .namespace_segments = model.namespace_segments,
-        .is_external = true,
-    });
+    model.external_types.push_back(std::move(type));
   }
 
   return true;

@@ -17,6 +17,7 @@ struct DeclaredType {
   std::vector<std::string> namespace_segments{};
   std::string header_path{};
   bool is_external{false};
+  std::vector<std::vector<PrimitiveType>> constructors{};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;

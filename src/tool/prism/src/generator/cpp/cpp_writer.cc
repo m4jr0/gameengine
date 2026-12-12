@@ -90,7 +90,19 @@ void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
       [&output, &bindings](const auto& literal) {
         using T = std::remove_cvref_t<decltype(literal)>;
 
-        if constexpr (std::is_same_v<T, DeclaredConstant>) {
+        if constexpr (std::is_same_v<T, ConstructorDefault>) {
+          output << bindings.native_types.at(QualifiedName(literal.type)).type << '(';
+          for (std::size_t i{0}; i < literal.arguments.size(); ++i) {
+            if (i != 0) output << ", ";
+            output << "static_cast<" << bindings.types.at(literal.parameter_types[i])
+                   << ">(";
+            std::visit([&](const auto& argument) {
+              WriteDefault(DefaultValue{argument}, bindings, output);
+            }, literal.arguments[i]);
+            output << ')';
+          }
+          output << ')';
+        } else if constexpr (std::is_same_v<T, DeclaredConstant>) {
           output << bindings.native_constants.at(QualifiedName(DeclaredType{
               .name = literal.name,
               .namespace_segments = literal.namespace_segments})).type;

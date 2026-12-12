@@ -15,8 +15,17 @@
 #include "prism/semantic/symbol.h"
 
 namespace prism {
+using ConstructorArgument = std::variant<bool, std::int64_t, std::uint64_t,
+                                         float, double>;
+
+struct ConstructorDefault {
+  DeclaredType type{};
+  std::vector<PrimitiveType> parameter_types{};
+  std::vector<ConstructorArgument> arguments{};
+};
+
 using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
-                                  std::uint64_t, float, double, DeclaredConstant>;
+                                  std::uint64_t, float, double, DeclaredConstant, ConstructorDefault>;
 
 struct Property {
   std::string name{};

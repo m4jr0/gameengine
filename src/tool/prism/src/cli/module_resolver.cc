@@ -67,8 +67,8 @@ bool ModuleResolver::IndexModule(const std::filesystem::path& path, std::string 
     segments.back() = structure.name;
     declarations_[QualifiedName(segments)].push_back({path, false});
   }
-  for (const auto name : unit.external_types) {
-    segments.back() = name;
+  for (const auto& type : unit.external_types) {
+    segments.back() = type.name;
     declarations_[QualifiedName(segments)].push_back({path, true});
   }
   for (const auto& constant : unit.external_constants) {
@@ -123,6 +123,12 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
   for (const auto& constant : model.external_constants) {
     if (constant.name == segments.back()) {
       imported = constant;
+      return true;
+    }
+  }
+  for (const auto& external : model.external_types) {
+    if (external.name == segments.back()) {
+      imported = external;
       return true;
     }
   }

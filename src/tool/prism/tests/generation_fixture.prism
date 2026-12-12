@@ -1,5 +1,9 @@
 namespace prism_test.generated;
 
+import comet.math.Mat4;
+import comet.math.Vec3;
+import comet.math.Quat;
+
 struct All {
   property bool value0;
   property s8 value1;
@@ -32,4 +36,10 @@ struct Container {
 
 struct Nested {
   property u32 count = 42;
+}
+
+struct NativeDefaults {
+  property Mat4 local = Mat4(1.0);
+  property Vec3 position = Vec3(1.0, 2.0, 3.0);
+  property Quat rotation = Quat(1.0, 0.0, 0.0, 0.0);
 }
