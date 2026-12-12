@@ -64,3 +64,8 @@ vcpkg/
 /build/
 __pycache__/
 dependencies/
+
+# Prism
+*.generated.h
+*.generated.cc
+/build-prism/

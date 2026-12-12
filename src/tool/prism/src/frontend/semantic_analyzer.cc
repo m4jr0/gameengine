@@ -42,76 +42,90 @@ bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
 
   return false;
 }
+
+bool IsReservedName(std::string_view name) {
+  PrimitiveType type{};
+  return ResolvePrimitive(name, type);
+}
+
+template <typename Records>
+bool ContainsName(const Records& records, std::string_view name) {
+  for (const auto& record : records) {
+    if (record.name == name) return true;
+  }
+  return false;
+}
+
+bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
+                 const char* message) {
+  diagnostics.push_back({.span = span, .message = message});
+  return false;
+}
+
+bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
+                     std::vector<Diagnostic>& diagnostics) {
+  PrimitiveType type{};
+  if (!ResolvePrimitive(field.type, type))
+    return ReportError(diagnostics, field.span, "unknown primitive type");
+
+  if (IsReservedName(field.name))
+    return ReportError(diagnostics, field.span, "reserved primitive type name");
+
+  if (ContainsName(structure.properties, field.name))
+    return ReportError(diagnostics, field.span, "duplicate property");
+
+  structure.properties.push_back({.name = std::string{field.name}, .type = type});
+  return true;
+}
+
+bool AnalyzeStructure(const StructureDeclaration& declaration,
+                      SemanticModel& model,
+                      std::vector<Diagnostic>& diagnostics) {
+  if (IsReservedName(declaration.name))
+    return ReportError(diagnostics, declaration.span,
+                       "reserved primitive type name");
+
+  if (ContainsName(model.structures, declaration.name))
+    return ReportError(diagnostics, declaration.span, "duplicate structure");
+
+  Structure structure{};
+  structure.name = std::string{declaration.name};
+
+  for (const auto& field : declaration.properties) {
+    if (!AnalyzeProperty(field, structure, diagnostics)) return false;
+  }
+
+  model.structures.push_back(std::move(structure));
+  return true;
+}
+
+void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
+  for (const auto& segment : unit.namespace_segments) {
+    model.namespace_segments.emplace_back(segment);
+  }
+}
+
+bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
+                       std::vector<Diagnostic>& diagnostics) {
+  for (const auto& declaration : unit.structures) {
+    if (!AnalyzeStructure(declaration, model, diagnostics)) return false;
+  }
+  return true;
+}
 }  // namespace
 
 bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
                                SemanticModel& model,
                                std::vector<Diagnostic>& diagnostics) const {
-  for (const auto& segment : unit.namespace_segments) {
-    model.namespace_segments.emplace_back(segment);
+  SemanticModel analyzed{};
+  AnalyzeNamespace(unit, analyzed);
+
+  if (!AnalyzeStructures(unit, analyzed, diagnostics)) {
+    model = {};
+    return false;
   }
 
-  for (const auto& declaration : unit.structures) {
-    PrimitiveType reserved_type{};
-    if (ResolvePrimitive(declaration.name, reserved_type)) {
-      diagnostics.push_back({declaration.span, "reserved primitive type name"});
-      model = {};
-      return false;
-    }
-
-    for (const auto& previous : model.structures) {
-      if (previous.name == declaration.name) {
-        diagnostics.push_back({declaration.span, "duplicate structure"});
-        model = {};
-        return false;
-      }
-    }
-
-    Structure structure{};
-    structure.name = std::string{declaration.name};
-
-    for (const auto& field : declaration.properties) {
-      PrimitiveType type{};
-      if (!ResolvePrimitive(field.type, type)) {
-        diagnostics.push_back({
-            .span = field.span,
-            .message = "unknown primitive type",
-        });
-
-        model = {};
-        return false;
-      }
-
-      if (ResolvePrimitive(field.name, reserved_type)) {
-        diagnostics.push_back({
-            .span = field.span,
-            .message = "reserved primitive type name",
-        });
-
-        model = {};
-        return false;
-      }
-
-      for (const auto& previous : structure.properties) {
-        if (previous.name == field.name) {
-          diagnostics.push_back({
-              .span = field.span,
-              .message = "duplicate property",
-          });
-
-          model = {};
-          return false;
-        }
-      }
-
-      structure.properties.push_back({
-          .name = std::string{field.name},
-          .type = type,
-      });
-    }
-
-    model.structures.push_back(std::move(structure));
-  }
+  model = std::move(analyzed);
   return true;
 }
 }  // namespace prism
