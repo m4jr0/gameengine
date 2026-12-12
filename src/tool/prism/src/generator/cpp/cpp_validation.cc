@@ -122,6 +122,16 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
       }
     }
   }
+  for (const auto* constants : {&model.external_constants, &model.imported_constants}) {
+    for (const auto& constant : *constants) {
+      const auto name{QualifiedName(DeclaredType{.name = constant.name,
+          .namespace_segments = constant.namespace_segments})};
+      if (!bindings.native_constants.contains(name)) {
+        error = "Missing native C++ constant binding: " + name;
+        return false;
+      }
+    }
+  }
   for (const auto& structure : model.structures) {
     if (!ValidateStructure(structure, model, bindings, error)) return false;
   }

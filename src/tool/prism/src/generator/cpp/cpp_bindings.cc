@@ -21,13 +21,13 @@ namespace {
 constexpr std::string_view kNative{"native"};
 constexpr std::string_view kInclude{"include"};
 
-bool ParseNativeBinding(std::istream& row, CppBindings& bindings) {
+bool ParseNativeBinding(std::istream& row, std::map<std::string, CppNativeBinding>& bindings) {
   std::string name{}, type{}, header{}, extra{};
   if (!(row >> name >> type >> header) || (row >> extra) ||
       header.size() < 3 || header.front() != '"' || header.back() != '"') {
     return false;
   }
-  return bindings.native_types.emplace(name,
+  return bindings.emplace(name,
       CppNativeBinding{type, header.substr(1, header.size() - 2)}).second;
 }
 
@@ -51,7 +51,8 @@ bool ParseBindingLine(const std::string& line, CppBindings& bindings) {
   std::istringstream row{line};
   std::string key{}, value{}, extra{};
   if (!(row >> key) || key.starts_with('#')) return true;
-  if (key == kNative) return ParseNativeBinding(row, bindings);
+  if (key == kNative) return ParseNativeBinding(row, bindings.native_types);
+  if (key == "constant") return ParseNativeBinding(row, bindings.native_constants);
   if (!(row >> value) || (row >> extra)) return false;
   if (key == kInclude) return ParseIncludeBinding(value, bindings);
   return ParsePrimitiveBinding(key, value, bindings);

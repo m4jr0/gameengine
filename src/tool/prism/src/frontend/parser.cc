@@ -53,6 +53,28 @@ bool Parser::ParseImports(CompilationUnit& unit,
   return true;
 }
 
+bool Parser::ParseExternalConstant(CompilationUnit& unit,
+                                   std::vector<Diagnostic>& diagnostics) {
+  ExternalConstantDeclaration declaration{};
+  declaration.span = current_.span;
+  Advance();
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected constant type", diagnostics);
+  }
+  declaration.type = current_.lexeme;
+  Advance();
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected constant name", diagnostics);
+  }
+  declaration.name = current_.lexeme;
+  Advance();
+  if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
+    return false;
+  }
+  unit.external_constants.push_back(declaration);
+  return true;
+}
+
 bool Parser::ParseExternalType(CompilationUnit& unit,
                                std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
@@ -75,7 +97,11 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
                                std::vector<Diagnostic>& diagnostics) {
   while (!Check(TokenType::kEndOfFile)) {
     if (Match(TokenType::kExtern)) {
-      if (!ParseExternalType(unit, diagnostics)) return false;
+      if (Check(TokenType::kIdentifier) && current_.lexeme == "const") {
+        if (!ParseExternalConstant(unit, diagnostics)) return false;
+      } else if (!ParseExternalType(unit, diagnostics)) {
+        return false;
+      }
       continue;
     }
     StructureDeclaration structure{};
@@ -178,10 +204,11 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
 
   if (Match(TokenType::kEqual)) {
     if (!Check(TokenType::kNumber) && !Check(TokenType::kTrue) &&
-        !Check(TokenType::kFalse)) {
+        !Check(TokenType::kFalse) && !Check(TokenType::kIdentifier)) {
       return Error("expected default literal", diagnostics);
     }
 
+    property.default_is_identifier = Check(TokenType::kIdentifier);
     property.default_value = current_.lexeme;
     property.default_span = current_.span;
     Advance();

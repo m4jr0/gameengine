@@ -24,7 +24,7 @@ struct CompileResult {
 
 // Resolve a qualified import to a validated declaration.
 using ImportResolver = std::function<bool(
-    const std::vector<std::string_view>&, DeclaredType&)>;
+    const std::vector<std::string_view>&, Symbol&)>;
 
 class Compiler {
  public:

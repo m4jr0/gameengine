@@ -224,3 +224,17 @@ TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
   CHECK(symbols.FindType("InvalidId") == nullptr);
   CHECK(symbols.Find("Missing") == nullptr);
 }
+
+TEST_CASE("Prism validates external constant defaults", "[prism][compiler]") {
+  const auto valid{prism::Compiler{}.Compile(
+      "extern type Id; extern const Id Invalid; "
+      "struct Data { property Id id = Invalid; }")};
+  REQUIRE(valid.Succeeded());
+  CHECK(std::holds_alternative<prism::DeclaredConstant>(
+      valid.model.structures[0].properties[0].default_value));
+  CHECK_FALSE(prism::Compiler{}.Compile(
+      "extern type Id; extern const Id Invalid; "
+      "struct Data { property u64 id = Invalid; }").Succeeded());
+  CHECK_FALSE(prism::Compiler{}.Compile(
+      "extern const u32 Value; struct Data { property Value id; }").Succeeded());
+}

@@ -84,12 +84,17 @@ void WriteBoolDefault(bool value, std::ostream& output) {
   output << (value ? "true" : "false");
 }
 
-void WriteDefault(const DefaultValue& value, std::ostream& output) {
+void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
+                  std::ostream& output) {
   std::visit(
-      [&output](const auto& literal) {
+      [&output, &bindings](const auto& literal) {
         using T = std::remove_cvref_t<decltype(literal)>;
 
-        if constexpr (std::is_same_v<T, bool>) {
+        if constexpr (std::is_same_v<T, DeclaredConstant>) {
+          output << bindings.native_constants.at(QualifiedName(DeclaredType{
+              .name = literal.name,
+              .namespace_segments = literal.namespace_segments})).type;
+        } else if constexpr (std::is_same_v<T, bool>) {
           WriteBoolDefault(literal, output);
         } else if constexpr (std::is_same_v<T, std::int64_t>) {
           WriteSignedDefault(literal, output);
@@ -120,7 +125,7 @@ void WriteProperty(const Property& property, const CppBindings& bindings,
   }
 
   output << ' ' << property.name << '{';
-  WriteDefault(property.default_value, output);
+  WriteDefault(property.default_value, bindings, output);
   output << "};\n";
 }
 
@@ -160,6 +165,13 @@ void WriteDependencyIncludes(const SemanticModel& model,
     }
   }
 
+  for (const auto* constants : {&model.external_constants, &model.imported_constants}) {
+    for (const auto& constant : *constants) {
+      headers.insert(bindings.native_constants.at(QualifiedName(DeclaredType{
+          .name = constant.name,
+          .namespace_segments = constant.namespace_segments})).include);
+    }
+  }
   for (const auto& header : headers) {
     output << "#include \"" << header << "\"\n";
   }

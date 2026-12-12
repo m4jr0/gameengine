@@ -26,11 +26,11 @@ class ModuleResolver {
   };
   bool IndexRoot(const std::filesystem::path& root);
   bool IndexModule(const std::filesystem::path& path, std::string header);
-  bool Resolve(const std::vector<std::string_view>& segments, DeclaredType& imported);
+  bool Resolve(const std::vector<std::string_view>& segments, Symbol& imported);
   bool ValidateModule(const std::filesystem::path& path);
   std::map<std::filesystem::path, Module> modules_{};
   std::map<std::string, std::vector<Declaration>> declarations_{};
   std::set<std::filesystem::path> active_{};
-  std::set<std::filesystem::path> validated_{};
+  std::map<std::filesystem::path, SemanticModel> validated_{};
 };
 }

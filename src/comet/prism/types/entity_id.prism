@@ -1,3 +1,4 @@
 namespace comet.entity;
 
 extern type EntityId;
+extern const EntityId kInvalidEntityId;

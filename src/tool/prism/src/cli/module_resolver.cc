@@ -71,6 +71,10 @@ bool ModuleResolver::IndexModule(const std::filesystem::path& path, std::string 
     segments.back() = name;
     declarations_[QualifiedName(segments)].push_back({path, true});
   }
+  for (const auto& constant : unit.external_constants) {
+    segments.back() = constant.name;
+    declarations_[QualifiedName(segments)].push_back({path, true});
+  }
   modules_.emplace(path, std::move(module));
   return true;
 }
@@ -104,23 +108,32 @@ bool ModuleResolver::ValidateModule(const std::filesystem::path& path) {
     PrintDiagnostics(path.string().c_str(), result);
     return false;
   }
-  validated_.insert(path);
+  validated_.emplace(path, result.model);
   return true;
 }
 
 bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
-                             DeclaredType& imported) {
+                             Symbol& imported) {
   if (segments.empty()) return false;
   const auto it{declarations_.find(QualifiedName(segments))};
   if (it == declarations_.end() || it->second.size() != 1) return false;
   const auto& declaration{it->second.front()};
   if (!ValidateModule(declaration.path)) return false;
-  imported.name = segments.back();
-  imported.namespace_segments.assign(segments.begin(), segments.end() - 1);
-  imported.is_external = declaration.is_external;
-  if (!imported.is_external) {
-    imported.header_path = modules_.at(declaration.path).header;
+  const auto& model{validated_.at(declaration.path)};
+  for (const auto& constant : model.external_constants) {
+    if (constant.name == segments.back()) {
+      imported = constant;
+      return true;
+    }
   }
+  DeclaredType type{};
+  type.name = segments.back();
+  type.namespace_segments.assign(segments.begin(), segments.end() - 1);
+  type.is_external = declaration.is_external;
+  if (!type.is_external) {
+    type.header_path = modules_.at(declaration.path).header;
+  }
+  imported = std::move(type);
   return true;
 }
 }

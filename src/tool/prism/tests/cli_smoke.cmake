@@ -90,4 +90,18 @@ file(READ "${native_root}/use.generated.h" native_header)
 if(NOT native_header MATCHES "::std::uint64_t id" OR native_header MATCHES "native.generated.h")
   message(FATAL_ERROR "Incorrect native binding")
 endif()
+file(WRITE "${native_root}/native.prism"
+  "namespace test; extern type Id; extern const Id Invalid;")
+file(WRITE "${native_root}/use.prism"
+  "import test.Id; import test.Invalid; struct Value { property Id id = Invalid; }")
+run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.bindings")
+file(APPEND "${native_root}/cpp.bindings" "constant test.Invalid UINT64_MAX \"cstdint\"\n")
+run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.bindings")
+file(READ "${native_root}/use.generated.h" native_header)
+if(NOT native_header MATCHES "id[{]UINT64_MAX[}]")
+  message(FATAL_ERROR "Incorrect native constant binding")
+endif()
+file(WRITE "${native_root}/use.prism"
+  "import test.Invalid; struct Value { property u64 id = Invalid; }")
+run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}")
 file(REMOVE_RECURSE "${native_root}")

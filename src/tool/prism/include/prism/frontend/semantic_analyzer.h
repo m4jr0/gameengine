@@ -19,7 +19,7 @@ class SemanticAnalyzer {
  public:
   bool Analyze(const CompilationUnit& unit, SemanticModel& model,
                std::vector<Diagnostic>& diagnostics,
-               const std::vector<DeclaredType>& imports = {}) const;
+               const std::vector<Symbol>& imports = {}) const;
 };
 }  // namespace prism
 

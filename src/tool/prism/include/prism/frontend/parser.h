@@ -35,6 +35,7 @@ class Parser {
                           std::vector<Diagnostic>& diagnostics);
   bool ParseNamespace(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseImports(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseExternalConstant(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseExternalType(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseDeclarations(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,

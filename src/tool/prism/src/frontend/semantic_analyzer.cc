@@ -153,6 +153,17 @@ bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
   return false;
 }
 
+bool SameType(const Type& left, const Type& right) {
+  if (left.index() != right.index()) return false;
+  if (const auto* primitive{std::get_if<PrimitiveType>(&left)}) {
+    return *primitive == std::get<PrimitiveType>(right);
+  }
+  const auto& a{std::get<DeclaredType>(left)};
+  const auto& b{std::get<DeclaredType>(right)};
+  return a.name == b.name && a.namespace_segments == b.namespace_segments &&
+         a.is_external == b.is_external;
+}
+
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
@@ -170,7 +181,14 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
   }
 
   DefaultValue value{};
-  if (const auto* primitive = std::get_if<PrimitiveType>(&type)) {
+  if (field.default_is_identifier) {
+    const auto* constant{symbols.FindConstant(field.default_value)};
+    if (!constant || !SameType(type, constant->type)) {
+      return ReportError(diagnostics, field.default_span,
+                         "unknown constant or incompatible constant type");
+    }
+    value = *constant;
+  } else if (const auto* primitive = std::get_if<PrimitiveType>(&type)) {
     if (!AnalyzeDefault(field.default_value, *primitive, value)) {
       return ReportError(diagnostics, field.default_span,
                          "invalid or out-of-range default value");
@@ -290,6 +308,30 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
   return true;
 }
 
+bool AnalyzeExternalConstants(const CompilationUnit& unit, SemanticModel& model,
+                              SymbolTable& symbols,
+                              std::vector<Diagnostic>& diagnostics) {
+  for (const auto& declaration : unit.external_constants) {
+    Type type{};
+    if (!ResolveType(declaration.type, symbols, type)) {
+      return ReportError(diagnostics, declaration.span, "unknown constant type");
+    }
+    if (const auto* declared{std::get_if<DeclaredType>(&type)};
+        declared && !declared->is_external) {
+      return ReportError(diagnostics, declaration.span,
+                         "external constant requires a primitive or external type");
+    }
+    DeclaredConstant constant{.name = std::string{declaration.name},
+                              .namespace_segments = model.namespace_segments,
+                              .type = std::move(type)};
+    if (!symbols.Register(constant)) {
+      return ReportError(diagnostics, declaration.span, "duplicate constant");
+    }
+    model.external_constants.push_back(std::move(constant));
+  }
+  return true;
+}
+
 bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
                        SymbolTable& symbols,
                        std::vector<Diagnostic>& diagnostics) {
@@ -310,13 +352,17 @@ bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
 bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
                                SemanticModel& model,
                                std::vector<Diagnostic>& diagnostics,
-                               const std::vector<DeclaredType>& imports) const {
+                               const std::vector<Symbol>& imports) const {
   SemanticModel analyzed{};
-  analyzed.imports = imports;
   AnalyzeNamespace(unit, analyzed);
 
   SymbolTable symbols{};
   for (const auto& imported : imports) {
+    if (const auto* type{std::get_if<DeclaredType>(&imported)}) {
+      analyzed.imports.push_back(*type);
+    } else {
+      analyzed.imported_constants.push_back(std::get<DeclaredConstant>(imported));
+    }
     if (!symbols.Register(imported)) {
       model = {};
       return ReportError(diagnostics, {}, "duplicate or reserved import");
@@ -324,6 +370,7 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
   }
 
   if (!AnalyzeExternalTypes(unit, analyzed, symbols, diagnostics) ||
+      !AnalyzeExternalConstants(unit, analyzed, symbols, diagnostics) ||
       !AnalyzeStructures(unit, analyzed, symbols, diagnostics)) {
     model = {};
     return false;

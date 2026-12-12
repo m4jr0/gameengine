@@ -19,6 +19,7 @@ struct PropertyDeclaration {
   std::string_view default_value{};
   SourceSpan span{};
   SourceSpan default_span{};
+  bool default_is_identifier{false};
 };
 
 struct StructureDeclaration {
@@ -32,7 +33,14 @@ struct ImportDeclaration {
   SourceSpan span{};
 };
 
+struct ExternalConstantDeclaration {
+  std::string_view type{};
+  std::string_view name{};
+  SourceSpan span{};
+};
+
 struct CompilationUnit {
+  std::vector<ExternalConstantDeclaration> external_constants{};
   std::vector<std::string_view> external_types{};
   std::vector<ImportDeclaration> imports{};
   std::vector<std::string_view> namespace_segments{};

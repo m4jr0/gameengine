@@ -20,6 +20,7 @@ struct CppBindings {
   std::map<PrimitiveType, std::string> types{};
   std::vector<std::string> includes{};
   std::map<std::string, CppNativeBinding> native_types{};
+  std::map<std::string, CppNativeBinding> native_constants{};
   static CppBindings Standard();
   static bool Parse(std::string_view content, CppBindings& bindings);
 };

@@ -12,21 +12,18 @@
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
 #include "prism/frontend/semantic_analyzer.h"
+#include "prism/semantic/symbol_table.h"
 
 namespace prism {
 namespace {
 bool ResolveImports(const CompilationUnit& unit, const ImportResolver& resolver,
-                    std::vector<DeclaredType>& imports,
+                    std::vector<Symbol>& imports,
                     std::vector<Diagnostic>& diagnostics) {
+  SymbolTable symbols{};
   for (const auto& declaration : unit.imports) {
-    DeclaredType imported{};
-    PrimitiveType primitive{};
-    bool valid = resolver && resolver(declaration.segments, imported) &&
-                 !ResolvePrimitive(imported.name, primitive);
-
-    for (const auto& previous : imports) {
-      if (previous.name == imported.name) valid = false;
-    }
+    Symbol imported{};
+    const bool valid{resolver && resolver(declaration.segments, imported) &&
+                     symbols.Register(imported)};
 
     if (!valid) {
       diagnostics.push_back({
@@ -53,7 +50,7 @@ CompileResult Compiler::Compile(std::string_view source,
 
   if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
 
-  std::vector<DeclaredType> imports{};
+  std::vector<Symbol> imports{};
   if (!ResolveImports(unit, resolver, imports, result.diagnostics)) {
     return result;
   }

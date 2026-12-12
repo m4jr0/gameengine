@@ -16,7 +16,7 @@
 
 namespace prism {
 using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
-                                  std::uint64_t, float, double>;
+                                  std::uint64_t, float, double, DeclaredConstant>;
 
 struct Property {
   std::string name{};
@@ -32,6 +32,8 @@ struct Structure {
 struct SemanticModel {
   std::vector<DeclaredType> external_types{};
   std::vector<DeclaredType> imports{};
+  std::vector<DeclaredConstant> external_constants{};
+  std::vector<DeclaredConstant> imported_constants{};
   std::vector<std::string> namespace_segments{};
   std::vector<Structure> structures{};
 };
