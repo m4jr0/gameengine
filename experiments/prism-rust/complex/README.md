@@ -11,5 +11,5 @@ Use --vcpkg-root to override. Builds a separate PIC Release foundation build
 under the ignored experiment build directory. No production CMake edits.
 Tests EntityId, narrow TString (UTF-8 byte snapshots), and Array<f32>.
 FloatArray is an experimental alias, not generic Prism syntax.
-The C++ transfer adapters are handwritten; Rust FFI declarations and native
-struct are generated. Single-threaded only; allocation failure is not tested.
+The C++ transfer adapters are handwritten; Rust FFI declarations, owning safe wrappers and native
+struct are generated. The application contains no unsafe code. Single-threaded only; allocation failure is not tested.

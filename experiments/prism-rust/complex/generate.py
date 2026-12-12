@@ -35,4 +35,42 @@ for typ, name in re.findall(r"property (\w+) (\w+);", source):
                f'pub fn get_{name}(p: *mut c_void, dst: *mut {scalar}, n: usize) -> i32;',
                f'pub fn set_{name}(p: *mut c_void, src: *const {scalar}, n: usize) -> i32;']
 rs += ['}']
+# Keep the raw FFI private and generate the owning safe facade.
+rs = ['mod ffi {', *rs, '}',
+      'use std::{ffi::c_void, ptr::NonNull};',
+      '#[derive(Debug, Clone, Copy, PartialEq, Eq)]',
+      'pub struct EntityId(u64);',
+      'impl EntityId {',
+      '    pub const INVALID: Self = Self(u64::MAX);',
+      '    pub const fn new(value: u64) -> Self { Self(value) }',
+      '}',
+      'pub struct Data(NonNull<c_void>);',
+      'impl Drop for Data {',
+      '    fn drop(&mut self) { unsafe { ffi::complex_drop(self.0.as_ptr()) } }',
+      '}',
+      'impl Data {',
+      '    pub fn new() -> Self { Self(NonNull::new(unsafe { ffi::complex_new() }).expect("allocation failed")) }',
+      '    pub fn verify(&self) -> bool { unsafe { ffi::complex_verify(self.0.as_ptr()) != 0 } }']
+for typ, name in re.findall(r"property (\w+) (\w+);", source):
+    if typ == "EntityId":
+        rs += [
+            f'    pub fn {name}(&self) -> EntityId {{ EntityId(unsafe {{ ffi::get_{name}(self.0.as_ptr()) }}) }}',
+            f'    pub fn set_{name}(&mut self, value: EntityId) {{ unsafe {{ ffi::set_{name}(self.0.as_ptr(), value.0) }} }}']
+    else:
+        result, arg, zero, convert, src = {
+            "TString": ("String", "&str", "0u8", "String::from_utf8(v).expect(\"invalid UTF-8\")", "value.as_bytes()"),
+            "FloatArray": ("Vec<f32>", "&[f32]", "0.0f32", "v", "value"),
+        }[typ]
+        rs += [
+            f'    pub fn {name}(&self) -> {result} {{',
+            '        let p = self.0.as_ptr();',
+            f'        let mut v = vec![{zero}; unsafe {{ ffi::len_{name}(p) }}];',
+            f'        assert_eq!(unsafe {{ ffi::get_{name}(p, v.as_mut_ptr(), v.len()) }}, 1);',
+            f'        {convert}',
+            '    }',
+            f'    pub fn set_{name}(&mut self, value: {arg}) {{',
+            f'        let src = {src};',
+            f'        assert_eq!(unsafe {{ ffi::set_{name}(self.0.as_ptr(), src.as_ptr(), src.len()) }}, 1);',
+            '    }']
+rs += ['}']
 (out / "bindings.rs").write_text("\n".join(rs)+"\n")
