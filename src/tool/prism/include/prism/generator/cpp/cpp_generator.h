@@ -12,15 +12,16 @@
 
 namespace prism {
 struct CppNativeBinding {
-  std::string type;
-  std::string include;
+  std::string type{};
+  std::string include{};
 };
 
 struct CppBindings {
-  std::map<PrimitiveType, std::string> types;
-  std::vector<std::string> includes;
+  std::map<PrimitiveType, std::string> types{};
+  std::vector<std::string> includes{};
   std::map<std::string, CppNativeBinding> native_types{};
   static CppBindings Standard();
+  static bool Parse(std::string_view content, CppBindings& bindings);
 };
 
 class CppGenerator final : public Generator {
@@ -31,7 +32,7 @@ class CppGenerator final : public Generator {
                 std::string& error) const override;
 
  private:
-  CppBindings bindings_;
+  CppBindings bindings_{};
 };
 }  // namespace prism
 

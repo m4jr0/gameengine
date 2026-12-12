@@ -1,0 +1,17 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#pragma once
+#include "prism/generator/cpp/cpp_generator.h"
+namespace prism::cpp_detail {
+std::string QualifiedName(const DeclaredType& type);
+bool ValidateModel(const SemanticModel& model, const CppBindings& bindings, std::string& error);
+std::string MakeIncludeGuard(std::string_view path);
+void WriteHeader(std::string_view guard, const CppBindings& bindings, std::ostream& output);
+void WriteDependencyIncludes(const SemanticModel& model, const CppBindings& bindings, std::ostream& output);
+void WriteNamespaceOpening(const SemanticModel& model, std::ostream& output);
+void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output);
+void WriteStructures(const SemanticModel& model, const CppBindings& bindings, std::ostream& output);
+void WriteFooter(std::string_view guard, std::ostream& output);
+}

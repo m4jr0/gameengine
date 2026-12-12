@@ -20,16 +20,16 @@
 #include "prism/compiler.h"
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
-#include "prism/generator/cpp/cpp_generator.h"
+#include "prism/generator/generator_registry.h"
 
 namespace prism {
 namespace {
 void PrintUsage() {
   std::puts(
-      "Usage: prismc -i <file.prism> [--generator cpp --output <header>]");
+      "Usage: prismc -i <file.prism> [--generator <name> --output <header>]");
   std::puts("  --header-path <path>  Logical include path for the guard");
   std::puts("  -I <directory>  Import root (repeatable)");
-  std::puts("  --bindings <path>  C++ binding file");
+  std::puts("  --bindings <path>  Generator binding file");
   std::puts("  -h, --help    Show this help");
 }
 
@@ -42,7 +42,7 @@ struct Options {
   std::vector<std::filesystem::path> import_roots{};
 };
 
-bool ParseOptions(int argc, char** argv, Options& options) {
+bool ParseOptions(int argc, char** argv, Options& options, const GeneratorRegistry& registry) {
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
 
@@ -76,7 +76,7 @@ bool ParseOptions(int argc, char** argv, Options& options) {
   return !options.input.empty() &&
          ((options.generator.empty() && options.output.empty() &&
            options.header_path.empty() && options.bindings.empty()) ||
-          (options.generator == "cpp" && !options.output.empty()));
+          (registry.Contains(options.generator) && !options.output.empty()));
 }
 
 bool ReadSource(const char* path, std::string& content) {
@@ -137,75 +137,21 @@ bool WriteOutput(const char* path, const std::string& content) {
   return true;
 }
 
-bool ReadBindings(const Options& options, CppBindings& bindings) {
-  if (options.bindings.empty()) return true;
-
-  std::string content;
-  if (!ReadSource(options.bindings.data(), content)) return false;
-
-  std::istringstream input{content};
-  std::string line;
-  CppBindings parsed;
-
-  while (std::getline(input, line)) {
-    std::istringstream row{line};
-    std::string key, value, extra;
-
-    if (!(row >> key) || key.starts_with('#')) continue;
-
-    if (key == "native") {
-      std::string type, header;
-      if (!(row >> value >> type >> header) || (row >> extra) ||
-          header.size() < 3 || header.front() != '"' || header.back() != '"' ||
-          !parsed.native_types
-               .emplace(
-                   value,
-                   CppNativeBinding{type, header.substr(1, header.size() - 2)})
-               .second) {
-        return false;
-      }
-
-      continue;
-    }
-
-    if (!(row >> value) || (row >> extra)) return false;
-
-    if (key == "include") {
-      if (value.size() < 3 ||
-          !((value.front() == '<' && value.back() == '>') ||
-            (value.front() == '"' && value.back() == '"'))) {
-        return false;
-      }
-
-      parsed.includes.push_back(value);
-    } else {
-      PrimitiveType type{};
-      if (!ResolvePrimitive(key, type) ||
-          !parsed.types.emplace(type, value).second) {
-        return false;
-      }
-    }
-  }
-
-  if (parsed.types.size() != CppBindings::Standard().types.size()) return false;
-  bindings = std::move(parsed);
-  return true;
-}
-
-bool GenerateOutput(const Options& options, const SemanticModel& model) {
+bool GenerateOutput(const Options& options, const SemanticModel& model, const GeneratorRegistry& registry) {
   std::ostringstream generated;
   std::string error;
   const std::string header_path{
       options.header_path.empty()
           ? std::filesystem::path{options.output}.filename().generic_string()
           : std::string{options.header_path}};
-  CppBindings bindings = CppBindings::Standard();
-  if (!ReadBindings(options, bindings)) {
-    std::fputs("Invalid C++ bindings file\\n", stderr);
+  std::string bindings{};
+  if (!options.bindings.empty() &&
+      (!ReadSource(options.bindings.data(), bindings) || bindings.empty())) {
+    std::fputs("Cannot read bindings\n", stderr);
     return false;
   }
-  if (!CppGenerator{std::move(bindings)}.Generate(model, header_path, generated,
-                                                  error)) {
+  auto generator{registry.Create(options.generator, bindings, error)};
+  if (!generator || !generator->Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }
@@ -382,7 +328,7 @@ bool CompileFile(const Options& options) {
 
   if (!result.Succeeded()) return false;
 
-  return options.generator.empty() || GenerateOutput(options, result.model);
+  return options.generator.empty() || GenerateOutput(options, result.model, registry);
 }
 }  // namespace
 
@@ -393,12 +339,13 @@ int RunCommandLine(int argc, char** argv) {
     return EXIT_SUCCESS;
   }
 
+  const auto registry{GeneratorRegistry::Builtins()};
   Options options{};
-  if (!ParseOptions(argc, argv, options)) {
+  if (!ParseOptions(argc, argv, options, registry)) {
     PrintUsage();
     return EXIT_FAILURE;
   }
 
-  return CompileFile(options) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return CompileFile(options, registry) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 }  // namespace prism
