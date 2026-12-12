@@ -12,20 +12,11 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/semantic/type.h"
+#include "prism/semantic/symbol.h"
 
 namespace prism {
 using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
                                   std::uint64_t, float, double>;
-
-struct DeclaredType {
-  std::string name{};
-  std::vector<std::string> namespace_segments{};
-  std::string header_path{};
-  bool is_external{false};
-};
-
-using Type = std::variant<PrimitiveType, DeclaredType>;
 
 struct Property {
   std::string name{};

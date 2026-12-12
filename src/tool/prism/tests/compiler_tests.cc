@@ -8,6 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
+#include "prism/semantic/symbol_table.h"
 
 TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
   const auto valid{
@@ -208,4 +209,18 @@ TEST_CASE("Prism rejects invalid declared types", "[prism][compiler]") {
     CHECK_FALSE(result.Succeeded());
     CHECK(result.model.structures.empty());
   }
+}
+
+TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
+  prism::SymbolTable symbols{};
+  CHECK(symbols.Register(prism::DeclaredType{.name = "Id"}));
+  CHECK(symbols.Register(prism::DeclaredConstant{
+      .name = "InvalidId", .type = prism::DeclaredType{.name = "Id"}}));
+  CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "InvalidId"}));
+  CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "u32"}));
+  CHECK(symbols.FindType("Id") != nullptr);
+  CHECK(symbols.FindConstant("Id") == nullptr);
+  CHECK(symbols.FindConstant("InvalidId") != nullptr);
+  CHECK(symbols.FindType("InvalidId") == nullptr);
+  CHECK(symbols.Find("Missing") == nullptr);
 }

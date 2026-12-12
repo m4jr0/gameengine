@@ -19,6 +19,7 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/lexer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/parser.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_analyzer.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/symbol_table.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
 )
 
@@ -26,6 +27,8 @@ set(PRISM_COMPILER_HEADERS
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_detail.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol_table.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/model.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/type.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator.h"

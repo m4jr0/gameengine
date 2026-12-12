@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/frontend/semantic_analyzer.h"
+#include "prism/semantic/symbol_table.h"
 
 namespace prism {
 namespace {
@@ -136,7 +137,7 @@ bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
   return false;
 }
 
-bool ResolveType(std::string_view spelling, const SemanticModel& model,
+bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
                  Type& type) {
   PrimitiveType primitive{};
   if (ResolvePrimitive(spelling, primitive)) {
@@ -144,34 +145,19 @@ bool ResolveType(std::string_view spelling, const SemanticModel& model,
     return true;
   }
 
-  if (ContainsName(model.structures, spelling)) {
-    type = DeclaredType{.name = std::string{spelling},
-                        .namespace_segments = model.namespace_segments};
+  if (const auto* declared{symbols.FindType(spelling)}) {
+    type = *declared;
     return true;
-  }
-
-  for (const auto& external : model.external_types) {
-    if (external.name == spelling) {
-      type = external;
-      return true;
-    }
-  }
-
-  for (const auto& imported : model.imports) {
-    if (imported.name == spelling) {
-      type = imported;
-      return true;
-    }
   }
 
   return false;
 }
 
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
-                     const SemanticModel& model,
+                     const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
   Type type{};
-  if (!ResolveType(field.type, model, type)) {
+  if (!ResolveType(field.type, symbols, type)) {
     return ReportError(diagnostics, field.span, "unknown property type");
   }
 
@@ -204,6 +190,7 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
 }
 
 bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
+                       SymbolTable& symbols,
                        std::vector<Diagnostic>& diagnostics) {
   for (const auto& declaration : unit.structures) {
     if (IsReservedName(declaration.name)) {
@@ -211,9 +198,8 @@ bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
                          "reserved primitive type name");
     }
 
-    if (ContainsName(model.structures, declaration.name) ||
-        ContainsName(model.imports, declaration.name) ||
-        ContainsName(model.external_types, declaration.name)) {
+    if (!symbols.Register(DeclaredType{.name = std::string{declaration.name},
+                                       .namespace_segments = model.namespace_segments})) {
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
@@ -284,10 +270,12 @@ void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
 }
 
 bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
+                          SymbolTable& symbols,
                           std::vector<Diagnostic>& diagnostics) {
   for (const auto name : unit.external_types) {
-    if (IsReservedName(name) || ContainsName(model.imports, name) ||
-        ContainsName(model.external_types, name)) {
+    if (!symbols.Register(DeclaredType{.name = std::string{name},
+                                       .namespace_segments = model.namespace_segments,
+                                       .is_external = true})) {
       return ReportError(diagnostics, {},
                          "duplicate or reserved external type");
     }
@@ -303,12 +291,13 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
 }
 
 bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
+                       SymbolTable& symbols,
                        std::vector<Diagnostic>& diagnostics) {
-  if (!DeclareStructures(unit, model, diagnostics)) return false;
+  if (!DeclareStructures(unit, model, symbols, diagnostics)) return false;
 
   for (std::size_t i{0}; i < unit.structures.size(); ++i) {
     for (const auto& field : unit.structures[i].properties) {
-      if (!AnalyzeProperty(field, model.structures[i], model, diagnostics)) {
+      if (!AnalyzeProperty(field, model.structures[i], symbols, diagnostics)) {
         return false;
       }
     }
@@ -326,8 +315,16 @@ bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
   analyzed.imports = imports;
   AnalyzeNamespace(unit, analyzed);
 
-  if (!AnalyzeExternalTypes(unit, analyzed, diagnostics) ||
-      !AnalyzeStructures(unit, analyzed, diagnostics)) {
+  SymbolTable symbols{};
+  for (const auto& imported : imports) {
+    if (!symbols.Register(imported)) {
+      model = {};
+      return ReportError(diagnostics, {}, "duplicate or reserved import");
+    }
+  }
+
+  if (!AnalyzeExternalTypes(unit, analyzed, symbols, diagnostics) ||
+      !AnalyzeStructures(unit, analyzed, symbols, diagnostics)) {
     model = {};
     return false;
   }
