@@ -17,6 +17,24 @@ fn main() {
             d.set_weights(v);
             assert_eq!(d.weights(), v);
         }
+        {
+            let mut a = d.weights_mut();
+            a.clear();
+            assert!(a.is_empty());
+            assert_eq!(a.pop(), None);
+            assert_eq!(a.get(0), None);
+            assert!(!a.set(0, 42.0));
+            for i in 0..8192 {
+                a.push(i as f32);
+            }
+            assert_eq!(a.len(), 8192);
+            assert_eq!(a.get(8191), Some(8191.0));
+            assert!(a.set(8191, 42.0));
+            assert_eq!(a.pop(), Some(42.0));
+            a.clear();
+            for v in [1.0, 2.0, 3.0] { a.push(v); }
+        }
+        assert_eq!(d.weights(), vec![1.0, 2.0, 3.0]);
         assert!(d.verify());
     }
     println!("Complex Comet interoperability passed");

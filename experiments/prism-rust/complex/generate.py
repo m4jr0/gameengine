@@ -34,6 +34,11 @@ for typ, name in re.findall(r"property (\w+) (\w+);", source):
         rs += [f'pub fn len_{name}(p: *mut c_void) -> usize;',
                f'pub fn get_{name}(p: *mut c_void, dst: *mut {scalar}, n: usize) -> i32;',
                f'pub fn set_{name}(p: *mut c_void, src: *const {scalar}, n: usize) -> i32;']
+    if typ == "FloatArray":
+        rs += [f'pub fn at_{name}(p: *mut c_void, i: usize, dst: *mut f32) -> i32;',
+               f'pub fn put_{name}(p: *mut c_void, i: usize, v: f32) -> i32;',
+               f'pub fn push_{name}(p: *mut c_void, v: f32) -> i32;',
+               f'pub fn pop_{name}(p: *mut c_void, dst: *mut f32) -> i32;']
 rs += ['}']
 # Keep the raw FFI private and generate the owning safe facade.
 rs = ['mod ffi {', *rs, '}',
@@ -72,5 +77,43 @@ for typ, name in re.findall(r"property (\w+) (\w+);", source):
             f'        let src = {src};',
             f'        assert_eq!(unsafe {{ ffi::set_{name}(self.0.as_ptr(), src.as_ptr(), src.len()) }}, 1);',
             '    }']
+    if typ == "FloatArray":
+        rs += [f'    pub fn {name}_mut(&mut self) -> Array<\'_, f32> {{',
+               f'        Array {{ owner: self, len: ffi::len_{name}, get: ffi::at_{name}, set: ffi::put_{name}, push: ffi::push_{name}, pop: ffi::pop_{name} }}',
+               '    }']
 rs += ['}']
+rs += ["""
+// Borrow the owner, never the native element storage.
+pub struct Array<'a, T> {
+    owner: &'a mut Data,
+    len: unsafe extern "C" fn(*mut c_void) -> usize,
+    get: unsafe extern "C" fn(*mut c_void, usize, *mut T) -> i32,
+    set: unsafe extern "C" fn(*mut c_void, usize, T) -> i32,
+    push: unsafe extern "C" fn(*mut c_void, T) -> i32,
+    pop: unsafe extern "C" fn(*mut c_void, *mut T) -> i32,
+}
+impl<T: Copy + Default> Array<'_, T> {
+    pub fn len(&self) -> usize {
+        unsafe { (self.len)(self.owner.0.as_ptr()) }
+    }
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+    pub fn get(&self, index: usize) -> Option<T> {
+        let mut value = T::default();
+        (unsafe { (self.get)(self.owner.0.as_ptr(), index, &mut value) } == 1).then_some(value)
+    }
+    pub fn set(&mut self, index: usize, value: T) -> bool {
+        unsafe { (self.set)(self.owner.0.as_ptr(), index, value) == 1 }
+    }
+    pub fn push(&mut self, value: T) {
+        assert_eq!(unsafe { (self.push)(self.owner.0.as_ptr(), value) }, 1);
+    }
+    pub fn pop(&mut self) -> Option<T> {
+        let mut value = T::default();
+        (unsafe { (self.pop)(self.owner.0.as_ptr(), &mut value) } == 1).then_some(value)
+    }
+    pub fn clear(&mut self) {
+        while self.pop().is_some() {}
+    }
+}
+"""]
 (out / "bindings.rs").write_text("\n".join(rs)+"\n")

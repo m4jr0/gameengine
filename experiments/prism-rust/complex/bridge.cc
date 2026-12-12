@@ -50,6 +50,30 @@ int set_weights(void* p, const float* src, comet::usize n) {
   for (comet::usize i=0; i<n; ++i) data(p).weights[i] = src[i];
   return 1;
 }
+int at_weights(void* p, comet::usize i, float* dst) {
+  auto& a = data(p).weights;
+  if (i >= a.GetSize()) return 0;
+  *dst = a[i];
+  return 1;
+}
+int put_weights(void* p, comet::usize i, float v) {
+  auto& a = data(p).weights;
+  if (i >= a.GetSize()) return 0;
+  a[i] = v;
+  return 1;
+}
+int push_weights(void* p, float v) {
+  auto& a = data(p).weights;
+  if (a.GetSize() >= limit) return 0;
+  a.PushLast(v);
+  return 1;
+}
+int pop_weights(void* p, float* dst) {
+  auto& a = data(p).weights;
+  if (a.IsEmpty()) return 0;
+  *dst = a.TakeLast();
+  return 1;
+}
 int complex_verify(void* p) {
   auto& d = data(p);
   return d.entity == 42 && d.name == "final native name longer than SSO" &&
