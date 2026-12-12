@@ -13,3 +13,13 @@ struct All {
   property f64 value10;
 }
 struct Empty {}
+
+struct Defaults {
+  property bool enabled = true;
+  property s8 small = -128;
+  property s64 low = -9223372036854775808;
+  property u64 high = 18446744073709551615;
+  property u32 count = 012;
+  property f32 speed = 1.0;
+  property f64 offset = -2.5e-2;
+}

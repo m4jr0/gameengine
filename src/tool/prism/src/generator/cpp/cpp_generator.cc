@@ -3,8 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <charconv>
+#include <limits>
 #include <ostream>
 #include <string_view>
+#include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/generator/cpp/cpp_generator.h"
@@ -174,19 +177,65 @@ void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output) {
   }
 }
 
+template <typename T>
+void WriteFloatingDefault(T value, std::ostream& output) {
+  char buffer[128]{};
+  const auto result{std::to_chars(buffer, buffer + sizeof(buffer), value)};
+
+  if (result.ec != std::errc{}) {
+    output.setstate(std::ios::failbit);
+    return;
+  }
+
+  const std::string_view spelling{
+      buffer, static_cast<std::size_t>(result.ptr - buffer)};
+
+  output << spelling;
+  if (spelling.find_first_of(".eE") == std::string_view::npos) output << ".0";
+  if constexpr (std::is_same_v<T, float>) output << 'f';
+}
+
+void WriteDefault(const DefaultValue& value, std::ostream& output) {
+  std::visit(
+      [&output](const auto& literal) {
+        using T = std::decay_t<decltype(literal)>;
+
+        if constexpr (std::is_same_v<T, bool>) {
+          output << (literal ? "true" : "false");
+        } else if constexpr (std::is_same_v<T, std::int64_t>) {
+          if (literal == std::numeric_limits<T>::min()) {
+            output << "(-9223372036854775807LL - 1LL)";
+          } else {
+            output << literal << "LL";
+          }
+        } else if constexpr (std::is_same_v<T, std::uint64_t>) {
+          output << literal << "ULL";
+        } else if constexpr (std::is_floating_point_v<T>) {
+          WriteFloatingDefault(literal, output);
+        }
+      },
+      value);
+}
+
 void WriteProperty(const Property& property, bool in_comet,
                    std::ostream& output) {
   output << "  ";
+
   if (!in_comet && property.type != PrimitiveType::kBool) output << "::comet::";
-  output << GetCppType(property.type) << ' ' << property.name << "{};\n";
+
+  output << GetCppType(property.type) << ' ' << property.name << '{';
+  WriteDefault(property.default_value, output);
+  output << "};\n";
 }
 
 void WriteStructure(const Structure& structure, bool in_comet,
                     std::ostream& output) {
   output << "struct " << structure.name << " {\n";
+
   for (const auto& property : structure.properties) {
     WriteProperty(property, in_comet, output);
   }
+
   output << "};\n";
 }
 
@@ -209,8 +258,8 @@ bool CheckOutput(std::ostream& output, std::string& error) {
 }
 }  // namespace
 
-bool CppGenerator::Generate(const SemanticModel& model, std::string_view header_path,
-                            std::ostream& output,
+bool CppGenerator::Generate(const SemanticModel& model,
+                            std::string_view header_path, std::ostream& output,
                             std::string& error) const {
   error.clear();
   if (!ValidateModel(model, error)) return false;

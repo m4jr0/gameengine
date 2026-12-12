@@ -16,7 +16,9 @@ namespace prism {
 struct PropertyDeclaration {
   std::string_view type{};
   std::string_view name{};
+  std::string_view default_value{};
   SourceSpan span{};
+  SourceSpan default_span{};
 };
 
 struct StructureDeclaration {

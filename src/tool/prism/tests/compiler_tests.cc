@@ -97,3 +97,52 @@ TEST_CASE("Prism rejects invalid source", "[prism][compiler]") {
     CHECK(invalid.model.structures.empty());
   }
 }
+
+TEST_CASE("Prism validates primitive defaults", "[prism][compiler]") {
+  const auto result{prism::Compiler{}.Compile(
+      "struct Defaults { property bool enabled = true; "
+      "property s8 low = -128; property u64 high = 18446744073709551615; "
+      "property f32 speed = 1.25e1; property f64 offset = -.5; "
+      "property u32 empty; }")};
+
+  REQUIRE(result.Succeeded());
+  REQUIRE(result.model.structures.size() == 1);
+
+  const auto& properties{result.model.structures[0].properties};
+  REQUIRE(properties.size() == 6);
+  CHECK(std::get<bool>(properties[0].default_value));
+  CHECK(std::get<std::int64_t>(properties[1].default_value) == -128);
+  CHECK(std::get<std::uint64_t>(properties[2].default_value) ==
+        18446744073709551615ULL);
+  CHECK(std::get<float>(properties[3].default_value) == 12.5f);
+  CHECK(std::get<double>(properties[4].default_value) == -0.5);
+  CHECK(std::holds_alternative<std::monostate>(properties[5].default_value));
+}
+
+TEST_CASE("Prism rejects invalid defaults", "[prism][compiler]") {
+  const char* sources[]{
+      "struct X { property u8 x = 256; }",
+      "struct X { property s8 x = -129; }",
+      "struct X { property s16 x = 32768; }",
+      "struct X { property s32 x = 2147483648; }",
+      "struct X { property s64 x = -9223372036854775809; }",
+      "struct X { property u16 x = 65536; }",
+      "struct X { property u32 x = 4294967296; }",
+      "struct X { property u64 x = 18446744073709551616; }",
+      "struct X { property u32 x = -1; }",
+      "struct X { property bool x = 42; }",
+      "struct X { property s32 x = 1.5; }",
+      "struct X { property f32 x = 1e100; }",
+      "struct X { property f64 x = 1e400; }",
+      "struct X { property f32 x = 1e; }",
+      "struct X { property f32 x = true; }",
+      "struct X { property u8 x = ; }",
+  };
+
+  for (const char* source : sources) {
+    CAPTURE(source);
+    const auto result{prism::Compiler{}.Compile(source)};
+    CHECK_FALSE(result.Succeeded());
+    CHECK(result.model.structures.empty());
+  }
+}

@@ -6,7 +6,9 @@
 #define PRISM_SEMANTIC_MODEL_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -25,9 +27,13 @@ enum class PrimitiveType {
   kF64
 };
 
+using DefaultValue = std::variant<std::monostate, bool, std::int64_t,
+                                  std::uint64_t, float, double>;
+
 struct Property {
   std::string name{};
   PrimitiveType type{};
+  DefaultValue default_value{};
 };
 
 struct Structure {

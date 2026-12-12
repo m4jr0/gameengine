@@ -131,6 +131,17 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
   property.name = current_.lexeme;
   Advance();
 
+  if (Match(TokenType::kEqual)) {
+    if (!Check(TokenType::kNumber) && !Check(TokenType::kTrue) &&
+        !Check(TokenType::kFalse)) {
+      return Error("expected default literal", diagnostics);
+    }
+
+    property.default_value = current_.lexeme;
+    property.default_span = current_.span;
+    Advance();
+  }
+
   if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
     return false;
   }

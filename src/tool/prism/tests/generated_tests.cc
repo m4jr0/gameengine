@@ -26,3 +26,15 @@ TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   static_assert(std::is_trivially_copyable_v<T>);
   CHECK_FALSE(T{}.value0);
 }
+
+TEST_CASE("Prism generated defaults preserve values", "[prism][generated]") {
+  constexpr prism_test::generated::Defaults defaults{};
+  static_assert(defaults.enabled);
+  static_assert(defaults.small == -128);
+  static_assert(defaults.low == (-9223372036854775807LL - 1LL));
+  static_assert(defaults.high == 18446744073709551615ULL);
+  static_assert(defaults.count == 12);
+  static_assert(defaults.speed == 1.0f);
+  static_assert(defaults.offset == -0.025);
+  CHECK(defaults.enabled);
+}

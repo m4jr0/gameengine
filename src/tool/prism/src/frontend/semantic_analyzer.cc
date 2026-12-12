@@ -3,7 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <charconv>
+#include <cstdint>
+#include <limits>
 #include <string>
+#include <system_error>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -63,6 +67,79 @@ bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
   return false;
 }
 
+template <typename T>
+bool ParseNumber(std::string_view spelling, DefaultValue& value) {
+  T parsed{};
+  const auto end{spelling.data() + spelling.size()};
+  const auto result{std::from_chars(spelling.data(), end, parsed)};
+
+  if (result.ec != std::errc{} || result.ptr != end) return false;
+
+  value = parsed;
+  return true;
+}
+
+template <typename T>
+bool ParseSigned(std::string_view spelling, DefaultValue& value) {
+  std::int64_t parsed{};
+  const auto end{spelling.data() + spelling.size()};
+  const auto result{std::from_chars(spelling.data(), end, parsed)};
+
+  if (result.ec != std::errc{} || result.ptr != end ||
+      parsed < std::numeric_limits<T>::min() ||
+      parsed > std::numeric_limits<T>::max()) return false;
+
+  value = parsed;
+  return true;
+}
+
+template <typename T>
+bool ParseUnsigned(std::string_view spelling, DefaultValue& value) {
+  std::uint64_t parsed{};
+  const auto end{spelling.data() + spelling.size()};
+  const auto result{std::from_chars(spelling.data(), end, parsed)};
+
+  if (result.ec != std::errc{} || result.ptr != end ||
+      parsed > std::numeric_limits<T>::max()) return false;
+
+  value = parsed;
+  return true;
+}
+
+bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
+                    DefaultValue& value) {
+  if (spelling.empty()) return true;
+
+  switch (type) {
+    case PrimitiveType::kBool:
+      if (spelling != "true" && spelling != "false") return false;
+      value = spelling == "true";
+      return true;
+    case PrimitiveType::kS8:
+      return ParseSigned<std::int8_t>(spelling, value);
+    case PrimitiveType::kS16:
+      return ParseSigned<std::int16_t>(spelling, value);
+    case PrimitiveType::kS32:
+      return ParseSigned<std::int32_t>(spelling, value);
+    case PrimitiveType::kS64:
+      return ParseSigned<std::int64_t>(spelling, value);
+    case PrimitiveType::kU8:
+      return ParseUnsigned<std::uint8_t>(spelling, value);
+    case PrimitiveType::kU16:
+      return ParseUnsigned<std::uint16_t>(spelling, value);
+    case PrimitiveType::kU32:
+      return ParseUnsigned<std::uint32_t>(spelling, value);
+    case PrimitiveType::kU64:
+      return ParseUnsigned<std::uint64_t>(spelling, value);
+    case PrimitiveType::kF32:
+      return ParseNumber<float>(spelling, value);
+    case PrimitiveType::kF64:
+      return ParseNumber<double>(spelling, value);
+  }
+
+  return false;
+}
+
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      std::vector<Diagnostic>& diagnostics) {
   PrimitiveType type{};
@@ -78,8 +155,14 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
     return ReportError(diagnostics, field.span, "duplicate property");
   }
 
+  DefaultValue value{};
+  if (!AnalyzeDefault(field.default_value, type, value)) {
+    return ReportError(diagnostics, field.default_span,
+                       "invalid or out-of-range default value");
+  }
+
   structure.properties.push_back(
-      {.name = std::string{field.name}, .type = type});
+      {.name = std::string{field.name}, .type = type, .default_value = value});
   return true;
 }
 

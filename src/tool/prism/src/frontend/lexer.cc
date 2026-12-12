@@ -10,6 +10,8 @@
 
 namespace prism {
 namespace {
+bool IsDigit(char value) { return value >= '0' && value <= '9'; }
+
 bool IsIdentifierStart(char value) {
   return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
          value == '_';
@@ -51,7 +53,16 @@ Token Lexer::NextToken() {
     return MakeToken(TokenType::kEndOfFile, start);
   }
 
+  if (IsDigit(value) || value == '-' ||
+      (value == '.' && IsDigit(PeekNext()))) {
+    return ScanNumber(start);
+  }
+
   switch (value) {
+    case '=':
+      Advance();
+      return MakeToken(TokenType::kEqual, start);
+
     case '.':
       Advance();
       return MakeToken(TokenType::kDot, start);
@@ -84,6 +95,35 @@ Token Lexer::NextToken() {
 
   Advance();
   return MakeToken(TokenType::kInvalid, start);
+}
+
+Token Lexer::ScanNumber(SourceLocation start) {
+  if (Peek() == '-') Advance();
+
+  bool has_digits{false};
+  while (IsDigit(Peek())) {
+    has_digits = true;
+    Advance();
+  }
+
+  if (Peek() == '.') {
+    Advance();
+    while (IsDigit(Peek())) {
+      has_digits = true;
+      Advance();
+    }
+  }
+
+  if (!has_digits) return MakeToken(TokenType::kInvalid, start);
+
+  if (Peek() == 'e' || Peek() == 'E') {
+    Advance();
+    if (Peek() == '+' || Peek() == '-') Advance();
+    if (!IsDigit(Peek())) return MakeToken(TokenType::kInvalid, start);
+    while (IsDigit(Peek())) Advance();
+  }
+
+  return MakeToken(TokenType::kNumber, start);
 }
 
 char Lexer::Advance() {
@@ -143,6 +183,8 @@ Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
 }
 
 TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
+  if (lexeme == "true") return TokenType::kTrue;
+  if (lexeme == "false") return TokenType::kFalse;
   if (lexeme == "namespace") return TokenType::kNamespace;
   if (lexeme == "struct") return TokenType::kStruct;
   if (lexeme == "property") return TokenType::kProperty;
