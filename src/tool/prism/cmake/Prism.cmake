@@ -1,0 +1,61 @@
+# Copyright 2026 m4jr0. All Rights Reserved.
+# Use of this source code is governed by the MIT
+# license that can be found in the LICENSE file.
+
+# Discover definitions within a single target's source root.
+function(comet_generate_prism)
+  cmake_parse_arguments(PARSE_ARGV 0 PRISM "" "TARGET;SOURCE_DIR" "")
+
+  if(PRISM_UNPARSED_ARGUMENTS OR NOT PRISM_TARGET OR NOT PRISM_SOURCE_DIR)
+    message(FATAL_ERROR "comet_generate_prism requires TARGET and SOURCE_DIR")
+  endif()
+
+  if(NOT TARGET "${PRISM_TARGET}" OR NOT TARGET prismc)
+    message(FATAL_ERROR "Prism generation requires an existing target and prismc")
+  endif()
+
+  get_filename_component(source_dir "${PRISM_SOURCE_DIR}" ABSOLUTE)
+
+  file(GLOB_RECURSE definitions CONFIGURE_DEPENDS "${source_dir}/*.prism")
+  if(NOT definitions)
+    return()
+  endif()
+
+  set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/prism/${PRISM_TARGET}/$<CONFIG>")
+  set(headers "")
+  set(guards "")
+
+  foreach(definition IN LISTS definitions)
+    file(RELATIVE_PATH relative "${source_dir}" "${definition}")
+
+    string(REGEX REPLACE "\\.prism$" ".generated.h" header_path "${relative}")
+    string(TOUPPER "${header_path}" guard)
+    string(REGEX REPLACE "[^A-Z0-9]+" "_" guard "${guard}")
+    string(REGEX REPLACE "^_+" "" guard "${guard}")
+
+    if(guard IN_LIST guards)
+      message(FATAL_ERROR "Prism include guard collision: ${header_path}")
+    endif()
+
+    list(APPEND guards "${guard}")
+    set(header "${generated_dir}/${header_path}")
+    get_filename_component(header_dir "${header}" DIRECTORY)
+
+    add_custom_command(OUTPUT "${header}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
+      COMMAND $<TARGET_FILE:prismc> --input "${definition}"
+        --generator cpp --output "${header}" --header-path "${header_path}"
+      DEPENDS prismc "${definition}"
+      VERBATIM)
+
+    list(APPEND headers "${header}")
+  endforeach()
+
+  add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS ${headers})
+  add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_prism_generated)
+
+  target_sources(${PRISM_TARGET} PRIVATE ${definitions} ${headers})
+  set_source_files_properties(${definitions} PROPERTIES HEADER_FILE_ONLY TRUE)
+  target_include_directories(${PRISM_TARGET} PUBLIC
+    "$<BUILD_INTERFACE:${generated_dir}>")
+endfunction()

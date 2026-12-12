@@ -41,9 +41,11 @@ run_prism(TRUE -i "${valid}" --generator cpp --output "${generated}"
   --header-path "test/generated.h")
 
 file(READ "${generated}" generated_text)
+
 if(NOT generated_text MATCHES "#ifndef TEST_GENERATED_H_")
   message(FATAL_ERROR "Missing path-based include guard")
 endif()
+
 if(NOT generated_text MATCHES "comet::f32 value")
   message(FATAL_ERROR "Missing generated property")
 endif()

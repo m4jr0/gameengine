@@ -32,15 +32,19 @@ set(PRISM_COMPILER_HEADERS
 )
 
 add_library(prism_compiler STATIC ${PRISM_COMPILER_SOURCES} ${PRISM_COMPILER_HEADERS})
+
 target_include_directories(prism_compiler PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
 target_compile_features(prism_compiler PUBLIC cxx_std_20)
+
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 
 add_executable(prismc
   "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h")
+
 target_link_libraries(prismc PRIVATE prism_compiler)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -58,7 +62,9 @@ if(PRISM_TESTS_ENABLED)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/generator_tests.cc")
+
   target_link_libraries(prism_tests PRIVATE prism_compiler Catch2::Catch2WithMain)
+
   add_test(NAME prism_compiler COMMAND prism_tests)
   add_test(NAME prism_cli COMMAND "${CMAKE_COMMAND}"
     "-DPRISMC=$<TARGET_FILE:prismc>"
@@ -66,22 +72,18 @@ if(PRISM_TESTS_ENABLED)
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_smoke.cmake")
 endif()
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Prism.cmake")
+
 # Compile generated code against the real Comet headers in embedded builds.
 if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
-  set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
-  set(generated_header "${generated_dir}/generated.h")
-  add_custom_command(OUTPUT "${generated_header}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${generated_dir}"
-    COMMAND $<TARGET_FILE:prismc>
-      --input "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated.prism"
-      --generator cpp --output "${generated_header}"
-    DEPENDS prismc "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated.prism"
-    VERBATIM)
   add_executable(prism_generated_tests
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_tests.cc"
-    "${generated_header}")
-  target_include_directories(prism_generated_tests PRIVATE "${generated_dir}")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_tests.cc")
+
+  comet_generate_prism(TARGET prism_generated_tests
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+
   target_link_libraries(prism_generated_tests PRIVATE ${COMET_CORE_TARGET} Catch2::Catch2WithMain)
   comet_configure_target(prism_generated_tests)
+
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
 endif()

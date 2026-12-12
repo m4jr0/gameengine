@@ -7,7 +7,8 @@
 #include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "generated.h"
+#include "generated.generated.h"
+#include "generated.generated.h"
 
 TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   using T = prism_test::generated::All;

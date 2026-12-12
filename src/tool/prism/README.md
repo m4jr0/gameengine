@@ -1,6 +1,6 @@
 # Prism
 
-Prism is a standalone interface-definition compiler written in C++20. It validates `.prism` files and generates C++ declarations compatible with Comet. Although its generated code uses Comet types, the compiler itself has no dependency on Comet.
+Prism is a standalone interface-definition compiler written in C++20. It validates `.prism` files and generates C++ declarations compatible with Comet. Since Prism generates code for Comet, it has no dependency from it.
 
 ## Build
 

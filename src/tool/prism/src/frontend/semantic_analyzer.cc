@@ -53,6 +53,7 @@ bool ContainsName(const Records& records, std::string_view name) {
   for (const auto& record : records) {
     if (record.name == name) return true;
   }
+
   return false;
 }
 
@@ -65,28 +66,34 @@ bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      std::vector<Diagnostic>& diagnostics) {
   PrimitiveType type{};
-  if (!ResolvePrimitive(field.type, type))
+  if (!ResolvePrimitive(field.type, type)) {
     return ReportError(diagnostics, field.span, "unknown primitive type");
+  }
 
-  if (IsReservedName(field.name))
+  if (IsReservedName(field.name)) {
     return ReportError(diagnostics, field.span, "reserved primitive type name");
+  }
 
-  if (ContainsName(structure.properties, field.name))
+  if (ContainsName(structure.properties, field.name)) {
     return ReportError(diagnostics, field.span, "duplicate property");
+  }
 
-  structure.properties.push_back({.name = std::string{field.name}, .type = type});
+  structure.properties.push_back(
+      {.name = std::string{field.name}, .type = type});
   return true;
 }
 
 bool AnalyzeStructure(const StructureDeclaration& declaration,
                       SemanticModel& model,
                       std::vector<Diagnostic>& diagnostics) {
-  if (IsReservedName(declaration.name))
+  if (IsReservedName(declaration.name)) {
     return ReportError(diagnostics, declaration.span,
                        "reserved primitive type name");
+  }
 
-  if (ContainsName(model.structures, declaration.name))
+  if (ContainsName(model.structures, declaration.name)) {
     return ReportError(diagnostics, declaration.span, "duplicate structure");
+  }
 
   Structure structure{};
   structure.name = std::string{declaration.name};
@@ -110,6 +117,7 @@ bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
   for (const auto& declaration : unit.structures) {
     if (!AnalyzeStructure(declaration, model, diagnostics)) return false;
   }
+
   return true;
 }
 }  // namespace
