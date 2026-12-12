@@ -1,0 +1,12 @@
+namespace probe;
+import comet.math.Vec3;
+import comet.math.Mat4;
+struct Settings {
+  property f32 speed = 1.0;
+  property u32 count = 7;
+}
+struct Transform {
+  property Settings settings;
+  property Vec3 position;
+  property Mat4 local;
+}

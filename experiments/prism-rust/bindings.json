@@ -1,0 +1,12 @@
+{
+  "comet.math.Vec3": {
+    "cpp": "::comet::math::Vec3",
+    "header": "comet/core/math/vector.h",
+    "size": 3
+  },
+  "comet.math.Mat4": {
+    "cpp": "::comet::math::Mat4",
+    "header": "comet/core/math/matrix.h",
+    "size": 16
+  }
+}
