@@ -4,11 +4,13 @@
 
 #include "module_resolver.h"
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <thread>
 #include <utility>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "file_io.h"
 #include "prism/frontend/lexer.h"

@@ -3,12 +3,14 @@
 // license that can be found in the LICENSE file.
 
 #pragma once
+// External. ///////////////////////////////////////////////////////////////////
 #include <filesystem>
 #include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
 namespace prism {
@@ -32,8 +34,8 @@ class ModuleResolver {
  private:
   struct Declaration {
     const std::filesystem::path* path{};
-    bool is_external{false};
     const std::filesystem::path* conflicting_path{};
+    bool is_external{false};
   };
 
   struct Module {

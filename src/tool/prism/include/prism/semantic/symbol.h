@@ -5,11 +5,13 @@
 #ifndef PRISM_SEMANTIC_SYMBOL_H_
 #define PRISM_SEMANTIC_SYMBOL_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <variant>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/type.h"
 
@@ -25,10 +27,10 @@ struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
   std::string header_path{};
-  bool is_external{false};
   std::vector<std::vector<PrimitiveType>> constructors{};
   std::vector<GenericParameter> type_parameters{};
   std::vector<TypeArgument> type_arguments{};
+  bool is_external{false};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;

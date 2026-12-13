@@ -35,10 +35,10 @@ struct PropertyDeclaration {
   SourceSpan span{};
   SourceSpan default_span{};
 
+  std::vector<std::string_view> constructor_arguments{};
+
   bool default_is_identifier{false};
   bool default_is_constructor{false};
-
-  std::vector<std::string_view> constructor_arguments{};
 };
 
 struct StructureDeclaration {
