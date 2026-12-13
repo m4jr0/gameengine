@@ -30,6 +30,7 @@ void PrintUsage() {
   std::puts("  --header-path <path>  Logical include path for the guard");
   std::puts("  -I, --import-dir <directory>  Import root (repeatable)");
   std::puts("  -j, --jobs <count>  Module indexing workers (default: 1)");
+  std::puts("  --public-headers  Use ordinary headers for generated imports");
   std::puts("  --bindings <path>  Generator binding file");
   std::puts("  -h, --help    Show this help");
 }
@@ -42,6 +43,7 @@ struct Options {
   std::string_view header_path{};
   std::string_view bindings{};
   std::vector<std::filesystem::path> import_roots{};
+  bool public_headers{false};
 };
 
 bool ParseOptions(int argc, char** argv, Options& options,
@@ -50,6 +52,12 @@ bool ParseOptions(int argc, char** argv, Options& options,
 
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
+
+    if (option == "--public-headers") {
+      if (options.public_headers) return false;
+      options.public_headers = true;
+      continue;
+    }
 
     if (option == "-j" || option == "--jobs") {
       if (jobs_set || ++i == argc) return false;
@@ -139,7 +147,7 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
   if (!ReadSource(options.input.data(), content)) return false;
 
   ModuleResolver resolver{};
-  if (!resolver.Index(options.import_roots, options.jobs)) {
+  if (!resolver.Index(options.import_roots, options.jobs, options.public_headers)) {
     std::fputs("invalid import roots\n", stderr);
     return false;
   }

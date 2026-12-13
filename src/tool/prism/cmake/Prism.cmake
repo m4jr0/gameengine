@@ -58,6 +58,10 @@ function(comet_generate_prism)
       --generator cpp --bindings "${bindings}" --output "${header}"
       --header-path "${header_path}")
 
+    if(PRISM_PUBLIC_HEADERS)
+      list(APPEND prism_arguments --public-headers)
+    endif()
+
     # Reuse the arguments in an IDE-launchable executable.
     string(APPEND debug_source "  {\n    const char* args[] = {\"prismc\",\n")
 

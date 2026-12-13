@@ -48,14 +48,14 @@ std::filesystem::path ResolveFilePath(
 }  // namespace
 
 bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
-                           std::size_t jobs) {
+                           std::size_t jobs, bool public_headers) {
   declarations_.clear();
   modules_.clear();
   active_.clear();
   validated_.clear();
 
   for (const auto& root : roots) {
-    if (!IndexRoot(root)) return false;
+    if (!IndexRoot(root, public_headers)) return false;
   }
 
   std::vector<IndexedModule> indexed{};
@@ -152,7 +152,8 @@ bool ModuleResolver::ConsolidateDeclarations(
   return true;
 }
 
-bool ModuleResolver::IndexRoot(const std::filesystem::path& root) {
+bool ModuleResolver::IndexRoot(const std::filesystem::path& root,
+                               bool public_headers) {
   std::error_code error{};
   const auto canonical_root{std::filesystem::canonical(root, error)};
   if (error) return false;
@@ -170,7 +171,7 @@ bool ModuleResolver::IndexRoot(const std::filesystem::path& root) {
     if (error) return false;
 
     auto header{it->path().lexically_relative(canonical_root)};
-    header.replace_extension(".generated.h");
+    header.replace_extension(public_headers ? ".h" : ".generated.h");
 
     if (!IndexModule(path, header.generic_string())) return false;
   }

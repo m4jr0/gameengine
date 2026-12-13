@@ -23,7 +23,7 @@ class ModuleResolver {
   ModuleResolver& operator=(ModuleResolver&&) = delete;
 
   bool Index(const std::vector<std::filesystem::path>& roots,
-             std::size_t jobs = 1);
+             std::size_t jobs = 1, bool public_headers = false);
 
   CompileResult Compile(const std::filesystem::path& path,
                         std::string_view source);
@@ -57,7 +57,7 @@ class ModuleResolver {
 
   bool ConsolidateDeclarations(std::vector<IndexedModule>& indexed);
 
-  bool IndexRoot(const std::filesystem::path& root);
+  bool IndexRoot(const std::filesystem::path& root, bool public_headers);
   bool IndexModule(const std::filesystem::path& path, std::string header);
 
   bool Resolve(const std::vector<std::string_view>& segments, Symbol& imported);
