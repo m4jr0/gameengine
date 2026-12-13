@@ -6,6 +6,6 @@
 #define COMET_RUNTIME_TRANSFORM_COMPONENT_TRANSFORM_COMPONENT_H_
 
 #include "comet/runtime/transform/component/transform_component.generated.h"
-#include "comet/runtime/transform/component/transform_root_component.generated.h"
+#include "comet/runtime/transform/component/transform_root_component.h"
 
 #endif  // COMET_RUNTIME_TRANSFORM_COMPONENT_TRANSFORM_COMPONENT_H_
