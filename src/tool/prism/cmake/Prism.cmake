@@ -4,7 +4,7 @@
 
 # Discover definitions within a single target's source root.
 function(comet_generate_prism)
-  cmake_parse_arguments(PARSE_ARGV 0 PRISM "" "TARGET;SOURCE_DIR" "")
+  cmake_parse_arguments(PARSE_ARGV 0 PRISM "PUBLIC_HEADERS" "TARGET;SOURCE_DIR" "")
 
   if(PRISM_UNPARSED_ARGUMENTS OR NOT PRISM_TARGET OR NOT PRISM_SOURCE_DIR)
     message(FATAL_ERROR "comet_generate_prism requires TARGET and SOURCE_DIR")
@@ -30,6 +30,13 @@ function(comet_generate_prism)
   set(debug_source "")
 
   foreach(definition IN LISTS definitions)
+    if(PRISM_PUBLIC_HEADERS)
+      string(REGEX REPLACE "\\.prism$" ".h" public_header "${definition}")
+      if(NOT EXISTS "${public_header}" OR IS_DIRECTORY "${public_header}")
+        message(FATAL_ERROR "missing Prism public header: ${public_header}")
+      endif()
+    endif()
+
     file(RELATIVE_PATH relative "${source_dir}" "${definition}")
 
     string(REGEX REPLACE "\\.prism$" ".generated.h" header_path "${relative}")

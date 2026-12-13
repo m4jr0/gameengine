@@ -119,6 +119,7 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/shared_instance_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/time/time_manager.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/transform/component/transform_component.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/transform/component/transform_root_component.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/transform/transform.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/src/animation/animation_manager.cc"
@@ -218,5 +219,6 @@ target_link_libraries(${COMET_RUNTIME_TARGET}
 # Generate public declarations before compiling Runtime or its consumers.
 comet_generate_prism(
   TARGET ${COMET_RUNTIME_TARGET}
+  PUBLIC_HEADERS
   SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
