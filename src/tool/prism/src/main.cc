@@ -4,6 +4,4 @@
 
 #include "cli/driver.h"
 
-int main(int argc, char** argv) {
-  return prism::RunCommandLine(argc, argv);
-}
+int main(int argc, char** argv) { return prism::RunCommandLine(argc, argv); }

@@ -10,8 +10,8 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <utility>
 #include <type_traits>
+#include <utility>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -101,8 +101,10 @@ bool ParseInteger(std::string_view spelling, PrimitiveType type,
                   DefaultValue& value) {
   const bool negative{spelling.front() == '-'};
   if (negative) spelling.remove_prefix(1);
+
   std::uint64_t magnitude{};
   if (!ParseNumber(spelling, magnitude)) return false;
+
   return ConvertInteger(magnitude, negative, type, value);
 }
 
@@ -156,11 +158,14 @@ bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
 
 bool SameType(const Type& left, const Type& right) {
   if (left.index() != right.index()) return false;
+
   if (const auto* primitive{std::get_if<PrimitiveType>(&left)}) {
     return *primitive == std::get<PrimitiveType>(right);
   }
+
   const auto& a{std::get<DeclaredType>(left)};
   const auto& b{std::get<DeclaredType>(right)};
+
   return a.name == b.name && a.namespace_segments == b.namespace_segments &&
          a.is_external == b.is_external;
 }
@@ -168,32 +173,47 @@ bool SameType(const Type& left, const Type& right) {
 bool AnalyzeConstructor(const PropertyDeclaration& field, const Type& type,
                         const SymbolTable& symbols, DefaultValue& value) {
   const auto* declared{symbols.FindType(field.default_value)};
+
   if (!declared || !declared->is_external || !SameType(type, Type{*declared})) {
     return false;
   }
+
   bool matched{false};
+
   for (const auto& signature : declared->constructors) {
     if (signature.size() != field.constructor_arguments.size()) continue;
-    ConstructorDefault candidate{.type = *declared, .parameter_types = signature};
+
+    ConstructorDefault candidate{.type = *declared,
+                                 .parameter_types = signature};
+
     bool valid{true};
+
     for (std::size_t i{0}; i < signature.size(); ++i) {
       DefaultValue argument{};
-      if (!AnalyzeDefault(field.constructor_arguments[i], signature[i], argument)) {
+
+      if (!AnalyzeDefault(field.constructor_arguments[i], signature[i],
+                          argument)) {
         valid = false;
         break;
       }
-      std::visit([&candidate](const auto& literal) {
-        using T = std::remove_cvref_t<decltype(literal)>;
-        if constexpr (std::is_constructible_v<ConstructorArgument, T>) {
-          candidate.arguments.emplace_back(literal);
-        }
-      }, argument);
+
+      std::visit(
+          [&candidate](const auto& literal) {
+            using T = std::remove_cvref_t<decltype(literal)>;
+            if constexpr (std::is_constructible_v<ConstructorArgument, T>) {
+              candidate.arguments.emplace_back(literal);
+            }
+          },
+          argument);
     }
+
     if (!valid) continue;
     if (matched) return false;
+
     value = std::move(candidate);
     matched = true;
   }
+
   return matched;
 }
 
@@ -248,14 +268,17 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
 bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
                        SymbolTable& symbols,
                        std::vector<Diagnostic>& diagnostics) {
+  model.structures.reserve(unit.structures.size());
+
   for (const auto& declaration : unit.structures) {
     if (IsReservedName(declaration.name)) {
       return ReportError(diagnostics, declaration.span,
                          "reserved primitive type name");
     }
 
-    if (!symbols.Register(DeclaredType{.name = std::string{declaration.name},
-                                       .namespace_segments = model.namespace_segments})) {
+    if (!symbols.Register(
+            DeclaredType{.name = std::string{declaration.name},
+                         .namespace_segments = model.namespace_segments})) {
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
@@ -320,40 +343,66 @@ bool OrderStructures(const CompilationUnit& unit, SemanticModel& model,
 }
 
 void AnalyzeNamespace(const CompilationUnit& unit, SemanticModel& model) {
+  model.namespace_segments.reserve(unit.namespace_segments.size());
+
   for (const auto& segment : unit.namespace_segments) {
     model.namespace_segments.emplace_back(segment);
   }
 }
 
+bool AnalyzeConstructorSignatures(const ExternalTypeDeclaration& declaration,
+                                  DeclaredType& type,
+                                  std::vector<Diagnostic>& diagnostics) {
+  type.constructors.reserve(declaration.constructors.size());
+
+  for (const auto& parameters : declaration.constructors) {
+    std::vector<PrimitiveType> signature{};
+    signature.reserve(parameters.size());
+
+    for (const auto parameter : parameters) {
+      PrimitiveType primitive{};
+      if (!ResolvePrimitive(parameter, primitive)) {
+        return ReportError(diagnostics, declaration.span,
+                           "constructor parameters must be primitive types");
+      }
+
+      signature.push_back(primitive);
+    }
+
+    for (const auto& previous : type.constructors) {
+      if (previous == signature) {
+        return ReportError(diagnostics, declaration.span,
+                           "duplicate constructor signature");
+      }
+    }
+
+    type.constructors.push_back(std::move(signature));
+  }
+
+  return true;
+}
+
 bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
                           SymbolTable& symbols,
                           std::vector<Diagnostic>& diagnostics) {
+  model.external_types.reserve(unit.external_types.size());
+
   for (const auto& declaration : unit.external_types) {
-    DeclaredType type{.name = std::string{declaration.name},
-                      .namespace_segments = model.namespace_segments,
-                      .is_external = true};
-    for (const auto& parameters : declaration.constructors) {
-      std::vector<PrimitiveType> signature{};
-      for (const auto parameter : parameters) {
-        PrimitiveType primitive{};
-        if (!ResolvePrimitive(parameter, primitive)) {
-          return ReportError(diagnostics, declaration.span,
-                             "constructor parameters must be primitive types");
-        }
-        signature.push_back(primitive);
-      }
-      for (const auto& previous : type.constructors) {
-        if (previous == signature) {
-          return ReportError(diagnostics, declaration.span,
-                             "duplicate constructor signature");
-        }
-      }
-      type.constructors.push_back(std::move(signature));
+    DeclaredType type{
+        .name = std::string{declaration.name},
+        .namespace_segments = model.namespace_segments,
+        .is_external = true,
+    };
+
+    if (!AnalyzeConstructorSignatures(declaration, type, diagnostics)) {
+      return false;
     }
+
     if (!symbols.Register(type)) {
       return ReportError(diagnostics, declaration.span,
                          "duplicate or reserved external type");
     }
+
     model.external_types.push_back(std::move(type));
   }
 
@@ -363,24 +412,44 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
 bool AnalyzeExternalConstants(const CompilationUnit& unit, SemanticModel& model,
                               SymbolTable& symbols,
                               std::vector<Diagnostic>& diagnostics) {
+  model.external_constants.reserve(unit.external_constants.size());
+
   for (const auto& declaration : unit.external_constants) {
     Type type{};
     if (!ResolveType(declaration.type, symbols, type)) {
-      return ReportError(diagnostics, declaration.span, "unknown constant type");
+      return ReportError(diagnostics, declaration.span,
+                         "unknown constant type");
     }
+
     if (const auto* declared{std::get_if<DeclaredType>(&type)};
         declared && !declared->is_external) {
-      return ReportError(diagnostics, declaration.span,
-                         "external constant requires a primitive or external type");
+      return ReportError(
+          diagnostics, declaration.span,
+          "external constant requires a primitive or external type");
     }
+
     DeclaredConstant constant{.name = std::string{declaration.name},
                               .namespace_segments = model.namespace_segments,
                               .type = std::move(type)};
     if (!symbols.Register(constant)) {
       return ReportError(diagnostics, declaration.span, "duplicate constant");
     }
+
     model.external_constants.push_back(std::move(constant));
   }
+
+  return true;
+}
+
+bool AnalyzeStructure(const StructureDeclaration& declaration,
+                      Structure& structure, const SymbolTable& symbols,
+                      std::vector<Diagnostic>& diagnostics) {
+  structure.properties.reserve(declaration.properties.size());
+
+  for (const auto& field : declaration.properties) {
+    if (!AnalyzeProperty(field, structure, symbols, diagnostics)) return false;
+  }
+
   return true;
 }
 
@@ -390,10 +459,9 @@ bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
   if (!DeclareStructures(unit, model, symbols, diagnostics)) return false;
 
   for (std::size_t i{0}; i < unit.structures.size(); ++i) {
-    for (const auto& field : unit.structures[i].properties) {
-      if (!AnalyzeProperty(field, model.structures[i], symbols, diagnostics)) {
-        return false;
-      }
+    if (!AnalyzeStructure(unit.structures[i], model.structures[i], symbols,
+                          diagnostics)) {
+      return false;
     }
   }
 
@@ -401,20 +469,22 @@ bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,
 }
 }  // namespace
 
-bool SemanticAnalyzer::Analyze(const CompilationUnit& unit,
-                               SemanticModel& model,
-                               std::vector<Diagnostic>& diagnostics,
-                               const std::vector<Symbol>& imports) const {
+bool Analyze(const CompilationUnit& unit, SemanticModel& model,
+             std::vector<Diagnostic>& diagnostics,
+             const std::vector<Symbol>& imports) {
   SemanticModel analyzed{};
   AnalyzeNamespace(unit, analyzed);
 
   SymbolTable symbols{};
+
   for (const auto& imported : imports) {
     if (const auto* type{std::get_if<DeclaredType>(&imported)}) {
       analyzed.imports.push_back(*type);
     } else {
-      analyzed.imported_constants.push_back(std::get<DeclaredConstant>(imported));
+      analyzed.imported_constants.push_back(
+          std::get<DeclaredConstant>(imported));
     }
+
     if (!symbols.Register(imported)) {
       model = {};
       return ReportError(diagnostics, {}, "duplicate or reserved import");

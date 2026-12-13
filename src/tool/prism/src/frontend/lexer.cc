@@ -53,8 +53,7 @@ Token Lexer::NextToken() {
     return MakeToken(TokenType::kEndOfFile, start);
   }
 
-  if (IsDigit(value) || value == '-' ||
-      (value == '.' && IsDigit(PeekNext()))) {
+  if (IsDigit(value) || value == '-' || (value == '.' && IsDigit(PeekNext()))) {
     return ScanNumber(start);
   }
 

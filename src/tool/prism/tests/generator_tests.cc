@@ -12,7 +12,7 @@
 #include "prism/generator/cpp/cpp_generator.h"
 
 TEST_CASE("Prism generates deterministic C++", "[prism][generator]") {
-  const auto result{prism::Compiler{}.Compile(
+  const auto result{prism::Compile(
       "namespace game.logic; struct Health { property f32 value; }")};
   std::ostringstream output;
   std::string error;
@@ -34,70 +34,82 @@ TEST_CASE("Prism generates deterministic C++", "[prism][generator]") {
   CHECK(output.str() == expected);
 
   std::ostringstream again;
+
   REQUIRE(generator.Generate(result.model, "game/health.generated.h", again,
                              error));
+
   CHECK(again.str() == expected);
 }
 
 TEST_CASE("Prism reports output stream failure", "[prism][generator]") {
-  const auto result{prism::Compiler{}.Compile("struct Empty {}")};
+  const auto result{prism::Compile("struct Empty {}")};
   REQUIRE(result.Succeeded());
 
   std::string error{};
   std::ostringstream failed{};
   failed.setstate(std::ios::badbit);
+
   CHECK_FALSE(prism::CppGenerator{}.Generate(
       result.model, "game/health.generated.h", failed, error));
+
   CHECK_FALSE(error.empty());
 }
 
 TEST_CASE("Prism rejects unsupported C++ identifiers", "[prism][generator]") {
-  const auto invalid{prism::Compiler{}.Compile("struct class {}")};
+  const auto invalid{prism::Compile("struct class {}")};
   REQUIRE(invalid.Succeeded());
 
   std::string error{};
   std::ostringstream rejected{};
+
   CHECK_FALSE(prism::CppGenerator{}.Generate(
       invalid.model, "game/health.generated.h", rejected, error));
+
   CHECK_FALSE(error.empty());
   CHECK(rejected.str().empty());
 }
 
 TEST_CASE("Prism uses standard mappings inside any namespace",
           "[prism][generator]") {
-  const auto nested{prism::Compiler{}.Compile(
+  const auto nested{prism::Compile(
       "namespace comet.animation; struct Animation { property f32 speed; }")};
   REQUIRE(nested.Succeeded());
 
   std::string error{};
   std::ostringstream output{};
+
   REQUIRE(prism::CppGenerator{}.Generate(
       nested.model, "game/health.generated.h", output, error));
+
   CHECK(output.str().find("  float speed{};\n") != std::string::npos);
   CHECK(output.str().find("::comet::") == std::string::npos);
 }
 
 TEST_CASE("Prism supports global declarations", "[prism][generator]") {
-  const auto global{prism::Compiler{}.Compile("struct Empty {}")};
+  const auto global{prism::Compile("struct Empty {}")};
   REQUIRE(global.Succeeded());
 
   std::string error{};
   std::ostringstream output{};
+
   REQUIRE(prism::CppGenerator{}.Generate(
       global.model, "game/health.generated.h", output, error));
+
   CHECK(output.str().find("namespace comet") == std::string::npos);
 }
 
 TEST_CASE("Prism generates declared types in dependency order",
           "[prism][generator]") {
-  const auto result{prism::Compiler{}.Compile(
+  const auto result{prism::Compile(
       "namespace game; struct Transform { property Position position; } "
       "struct Position { property f32 x; }")};
   REQUIRE(result.Succeeded());
   std::ostringstream output{};
   std::string error{};
+
   REQUIRE(prism::CppGenerator{}.Generate(result.model, "game/types.generated.h",
                                          output, error));
+
   const auto code{output.str()};
   CHECK(code.find("struct Position") < code.find("struct Transform"));
   CHECK(code.find("::game::Position position{};") != std::string::npos);

@@ -21,6 +21,7 @@ struct CppBindings {
   std::vector<std::string> includes{};
   std::map<std::string, CppNativeBinding> native_types{};
   std::map<std::string, CppNativeBinding> native_constants{};
+
   static CppBindings Standard();
   static bool Parse(std::string_view content, CppBindings& bindings);
 };
@@ -28,9 +29,9 @@ struct CppBindings {
 class CppGenerator final : public Generator {
  public:
   explicit CppGenerator(CppBindings bindings = CppBindings::Standard());
+
   bool Generate(const SemanticModel& model, std::string_view header_path,
-                std::ostream& output,
-                std::string& error) const override;
+                std::ostream& output, std::string& error) const override;
 
  private:
   CppBindings bindings_{};

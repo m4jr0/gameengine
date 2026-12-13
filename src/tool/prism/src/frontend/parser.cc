@@ -14,8 +14,7 @@ Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
-  return ParseNamespace(unit, diagnostics) &&
-         ParseImports(unit, diagnostics) &&
+  return ParseNamespace(unit, diagnostics) && ParseImports(unit, diagnostics) &&
          ParseDeclarations(unit, diagnostics);
 }
 
@@ -27,6 +26,7 @@ bool Parser::ParseQualifiedName(std::vector<std::string_view>& segments,
     segments.push_back(current_.lexeme);
     Advance();
   } while (Match(TokenType::kDot));
+
   return Expect(TokenType::kSemicolon, "expected ';'", diagnostics);
 }
 
@@ -42,14 +42,17 @@ bool Parser::ParseImports(CompilationUnit& unit,
   while (Match(TokenType::kImport)) {
     ImportDeclaration import{};
     import.span.start = previous_.span.start;
+
     if (!ParseQualifiedName(import.segments, "expected import identifier",
                             diagnostics)) {
       return false;
     }
+
     import.span.length = previous_.span.start.offset + previous_.span.length -
                          import.span.start.offset;
     unit.imports.push_back(std::move(import));
   }
+
   return true;
 }
 
@@ -57,20 +60,26 @@ bool Parser::ParseExternalConstant(CompilationUnit& unit,
                                    std::vector<Diagnostic>& diagnostics) {
   ExternalConstantDeclaration declaration{};
   declaration.span = current_.span;
+
   Advance();
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected constant type", diagnostics);
   }
+
   declaration.type = current_.lexeme;
+
   Advance();
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected constant name", diagnostics);
   }
+
   declaration.name = current_.lexeme;
+
   Advance();
   if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
     return false;
   }
+
   unit.external_constants.push_back(declaration);
   return true;
 }
@@ -79,31 +88,37 @@ bool Parser::ParseConstructorParameters(
     std::vector<std::string_view>& parameters,
     std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kLeftParen, "expected '('", diagnostics)) return false;
+
   if (!Check(TokenType::kRightParen)) {
     do {
       if (!Check(TokenType::kIdentifier)) {
         return Error("expected constructor parameter type", diagnostics);
       }
+
       parameters.push_back(current_.lexeme);
       Advance();
     } while (Match(TokenType::kComma));
   }
+
   return Expect(TokenType::kRightParen, "expected ')'", diagnostics);
 }
 
 bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
                                        std::vector<Diagnostic>& diagnostics) {
   property.default_is_constructor = true;
+
   if (!Check(TokenType::kRightParen)) {
     do {
       if (!Check(TokenType::kNumber) && !Check(TokenType::kTrue) &&
           !Check(TokenType::kFalse)) {
         return Error("expected constructor argument literal", diagnostics);
       }
+
       property.constructor_arguments.push_back(current_.lexeme);
       Advance();
     } while (Match(TokenType::kComma));
   }
+
   return Expect(TokenType::kRightParen, "expected ')'", diagnostics);
 }
 
@@ -112,52 +127,69 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
   if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
     return Error("expected 'type'", diagnostics);
   }
+
   Advance();
+
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected external type name", diagnostics);
   }
+
   ExternalTypeDeclaration declaration{.name = current_.lexeme,
                                       .span = current_.span};
+
   Advance();
+
   if (Match(TokenType::kLeftBrace)) {
     while (!Check(TokenType::kRightBrace)) {
       if (!Check(TokenType::kIdentifier) || current_.lexeme != "constructor") {
         return Error("expected constructor declaration", diagnostics);
       }
+
       Advance();
       std::vector<std::string_view> parameters{};
+
       if (!ParseConstructorParameters(parameters, diagnostics) ||
           !Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
         return false;
       }
+
       declaration.constructors.push_back(std::move(parameters));
     }
+
     Advance();
   } else if (!Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
     return false;
   }
+
   unit.external_types.push_back(std::move(declaration));
   return true;
 }
 
 bool Parser::ParseDeclarations(CompilationUnit& unit,
                                std::vector<Diagnostic>& diagnostics) {
+  const auto parse_external{[&]() -> bool {
+    if (Check(TokenType::kIdentifier) && current_.lexeme == "const") {
+      return ParseExternalConstant(unit, diagnostics);
+    }
+
+    return ParseExternalType(unit, diagnostics);
+  }};
+
   while (!Check(TokenType::kEndOfFile)) {
     if (Match(TokenType::kExtern)) {
-      if (Check(TokenType::kIdentifier) && current_.lexeme == "const") {
-        if (!ParseExternalConstant(unit, diagnostics)) return false;
-      } else if (!ParseExternalType(unit, diagnostics)) {
-        return false;
-      }
+      if (!parse_external()) return false;
       continue;
     }
+
     StructureDeclaration structure{};
     if (!ParseStructure(structure, diagnostics)) {
       unit.structures.clear();
       return false;
     }
+
     unit.structures.push_back(std::move(structure));
   }
+
   return true;
 }
 
@@ -259,6 +291,7 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
     property.default_value = current_.lexeme;
     property.default_span = current_.span;
     Advance();
+
     if (property.default_is_identifier && Match(TokenType::kLeftParen)) {
       if (!ParseConstructorArguments(property, diagnostics)) return false;
     }

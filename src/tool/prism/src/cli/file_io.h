@@ -5,10 +5,11 @@
 #pragma once
 #include <filesystem>
 #include <string>
+
 #include "prism/compiler.h"
 namespace prism {
 bool ReadSource(const char* path, std::string& content);
 void PrintDiagnostics(const char* path, const CompileResult& result);
 bool WriteOutput(const char* path, const std::string& content);
 bool IsSameFile(const std::filesystem::path& a, const std::filesystem::path& b);
-}
+}  // namespace prism

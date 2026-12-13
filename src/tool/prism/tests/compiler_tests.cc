@@ -12,8 +12,8 @@
 
 TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
   const auto valid{
-      prism::Compiler{}.Compile("// Foobar. \nstruct Foo { property f32 bar; "
-                                "property bool foo; } struct Empty {}")};
+      prism::Compile("// Foobar. \nstruct Foo { property f32 bar; "
+                     "property bool foo; } struct Empty {}")};
 
   REQUIRE(valid.Succeeded());
   REQUIRE(valid.model.structures.size() == 2);
@@ -21,19 +21,22 @@ TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
 
   REQUIRE(valid.model.structures[0].properties.size() == 2);
   CHECK(valid.model.structures[0].properties[0].name == "bar");
+
   CHECK(std::get<prism::PrimitiveType>(
             valid.model.structures[0].properties[0].type) ==
         prism::PrimitiveType::kF32);
+
   CHECK(std::get<prism::PrimitiveType>(
             valid.model.structures[0].properties[1].type) ==
         prism::PrimitiveType::kBool);
+
   CHECK(valid.model.structures[1].properties.empty());
 }
 
 TEST_CASE("Prism semantic model owns names", "[prism][compiler]") {
   const auto owned{[] {
     char source[]{"namespace comet.game; struct Owned { property u32 value; }"};
-    return prism::Compiler{}.Compile(source);
+    return prism::Compile(source);
   }()};
 
   REQUIRE(owned.Succeeded());
@@ -48,7 +51,7 @@ TEST_CASE("Prism semantic model owns names", "[prism][compiler]") {
 }
 
 TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
-  const auto primitives{prism::Compiler{}.Compile(
+  const auto primitives{prism::Compile(
       "struct All { property bool a; property s8 b; property s16 c; "
       "property s32 d; property s64 e; property u8 f; property u16 g; "
       "property u32 h; property u64 i; property f32 j; property f64 k; }")};
@@ -74,7 +77,7 @@ TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
 }
 
 TEST_CASE("Prism accepts empty source", "[prism][compiler]") {
-  CHECK(prism::Compiler{}.Compile("").Succeeded());
+  CHECK(prism::Compile("").Succeeded());
 }
 
 TEST_CASE("Prism rejects invalid source", "[prism][compiler]") {
@@ -97,14 +100,14 @@ TEST_CASE("Prism rejects invalid source", "[prism][compiler]") {
 
   for (const char* source : invalid_sources) {
     CAPTURE(source);
-    const auto invalid{prism::Compiler{}.Compile(source)};
+    const auto invalid{prism::Compile(source)};
     CHECK_FALSE(invalid.Succeeded());
     CHECK(invalid.model.structures.empty());
   }
 }
 
 TEST_CASE("Prism validates primitive defaults", "[prism][compiler]") {
-  const auto result{prism::Compiler{}.Compile(
+  const auto result{prism::Compile(
       "struct Defaults { property bool enabled = true; "
       "property s8 low = -128; property u64 high = 18446744073709551615; "
       "property f32 speed = 1.25e1; property f64 offset = -.5; "
@@ -146,7 +149,7 @@ TEST_CASE("Prism rejects invalid defaults", "[prism][compiler]") {
 
   for (const char* source : sources) {
     CAPTURE(source);
-    const auto result{prism::Compiler{}.Compile(source)};
+    const auto result{prism::Compile(source)};
     CHECK_FALSE(result.Succeeded());
     CHECK(result.model.structures.empty());
   }
@@ -164,30 +167,29 @@ TEST_CASE("Prism checks numeric conversions", "[prism][compiler]") {
   CHECK_FALSE(prism::CanRepresentInteger(T::kF32, 16777217));
   CHECK(prism::CanRepresentInteger(T::kF32, 16777218));
   CHECK(prism::CanRepresentNegativeInteger(T::kS64, 9223372036854775808ULL));
-  CHECK(prism::Compiler{}
-            .Compile("struct X { property f32 x = 42; }")
-            .Succeeded());
-  CHECK_FALSE(prism::Compiler{}
-                  .Compile("struct X { property f32 x = 16777217; }")
+
+  CHECK(prism::Compile("struct X { property f32 x = 42; }").Succeeded());
+
+  CHECK_FALSE(
+      prism::Compile("struct X { property f32 x = 16777217; }").Succeeded());
+
+  CHECK_FALSE(prism::Compile("struct X { property f64 x = 9007199254740993; }")
                   .Succeeded());
-  CHECK_FALSE(prism::Compiler{}
-                  .Compile("struct X { property f64 x = 9007199254740993; }")
-                  .Succeeded());
-  CHECK(prism::Compiler{}
-            .Compile("struct X { property f32 x = 0.1; }")
-            .Succeeded());
+
+  CHECK(prism::Compile("struct X { property f32 x = 0.1; }").Succeeded());
 }
 
 TEST_CASE("Prism resolves declared types", "[prism][compiler]") {
-  const auto result{prism::Compiler{}.Compile(
-      "struct Transform { property Position position; } "
-      "struct Position { property f32 x; }")};
+  const auto result{
+      prism::Compile("struct Transform { property Position position; } "
+                     "struct Position { property f32 x; }")};
   REQUIRE(result.Succeeded());
 
   REQUIRE(result.model.structures.size() == 2);
   CHECK(result.model.structures[0].name == "Position");
   CHECK(result.model.structures[1].name == "Transform");
   REQUIRE(result.model.structures[1].properties.size() == 1);
+
   CHECK(std::get<prism::DeclaredType>(
             result.model.structures[1].properties[0].type)
             .name == "Position");
@@ -205,7 +207,7 @@ TEST_CASE("Prism rejects invalid declared types", "[prism][compiler]") {
 
   for (const auto* source : sources) {
     CAPTURE(source);
-    const auto result{prism::Compiler{}.Compile(source)};
+    const auto result{prism::Compile(source)};
     CHECK_FALSE(result.Succeeded());
     CHECK(result.model.structures.empty());
   }
@@ -214,8 +216,10 @@ TEST_CASE("Prism rejects invalid declared types", "[prism][compiler]") {
 TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
   prism::SymbolTable symbols{};
   CHECK(symbols.Register(prism::DeclaredType{.name = "Id"}));
+
   CHECK(symbols.Register(prism::DeclaredConstant{
       .name = "InvalidId", .type = prism::DeclaredType{.name = "Id"}}));
+
   CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "InvalidId"}));
   CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "u32"}));
   CHECK(symbols.FindType("Id") != nullptr);
@@ -226,34 +230,45 @@ TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
 }
 
 TEST_CASE("Prism validates external constant defaults", "[prism][compiler]") {
-  const auto valid{prism::Compiler{}.Compile(
-      "extern type Id; extern const Id Invalid; "
-      "struct Data { property Id id = Invalid; }")};
+  const auto valid{
+      prism::Compile("extern type Id; extern const Id Invalid; "
+                     "struct Data { property Id id = Invalid; }")};
   REQUIRE(valid.Succeeded());
+
   CHECK(std::holds_alternative<prism::DeclaredConstant>(
       valid.model.structures[0].properties[0].default_value));
-  CHECK_FALSE(prism::Compiler{}.Compile(
-      "extern type Id; extern const Id Invalid; "
-      "struct Data { property u64 id = Invalid; }").Succeeded());
-  CHECK_FALSE(prism::Compiler{}.Compile(
-      "extern const u32 Value; struct Data { property Value id; }").Succeeded());
+
+  CHECK_FALSE(prism::Compile("extern type Id; extern const Id Invalid; "
+                             "struct Data { property u64 id = Invalid; }")
+                  .Succeeded());
+  CHECK_FALSE(prism::Compile(
+                  "extern const u32 Value; struct Data { property Value id; }")
+                  .Succeeded());
 }
 
 TEST_CASE("Prism validates typed native constructors", "[prism][compiler]") {
-  const auto valid{prism::Compiler{}.Compile(
-      "extern type Mat { constructor(f32); } "
-      "struct Data { property Mat local = Mat(1.0); }")};
+  const auto valid{
+      prism::Compile("extern type Mat { constructor(f32); } "
+                     "struct Data { property Mat local = Mat(1.0); }")};
+
   REQUIRE(valid.Succeeded());
+
   const auto& value{std::get<prism::ConstructorDefault>(
       valid.model.structures[0].properties[0].default_value)};
+
   REQUIRE(value.arguments.size() == 1);
   CHECK(std::get<float>(value.arguments[0]) == 1.0f);
-  CHECK_FALSE(prism::Compiler{}.Compile(
-      "extern type Mat { constructor(f32); } "
-      "struct Data { property Mat local = Mat(true); }").Succeeded());
-  CHECK_FALSE(prism::Compiler{}.Compile(
-      "extern type Mat { constructor(f32); constructor(f64); } "
-      "struct Data { property Mat local = Mat(1.0); }").Succeeded());
-  CHECK_FALSE(prism::Compiler{}.Compile(
-      "extern type Mat { constructor(f32); constructor(f32); }").Succeeded());
+
+  CHECK_FALSE(prism::Compile("extern type Mat { constructor(f32); } "
+                             "struct Data { property Mat local = Mat(true); }")
+                  .Succeeded());
+
+  CHECK_FALSE(
+      prism::Compile("extern type Mat { constructor(f32); constructor(f64); } "
+                     "struct Data { property Mat local = Mat(1.0); }")
+          .Succeeded());
+
+  CHECK_FALSE(
+      prism::Compile("extern type Mat { constructor(f32); constructor(f32); }")
+          .Succeeded());
 }

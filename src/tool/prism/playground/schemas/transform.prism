@@ -1,0 +1,5 @@
+namespace playground;
+import playground.math.Position;
+struct Transform {
+  property Position position;
+}

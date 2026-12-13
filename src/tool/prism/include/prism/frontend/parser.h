@@ -33,15 +33,20 @@ class Parser {
   bool ParseQualifiedName(std::vector<std::string_view>& segments,
                           const char* message,
                           std::vector<Diagnostic>& diagnostics);
-  bool ParseNamespace(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
-  bool ParseImports(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
-  bool ParseExternalConstant(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseNamespace(CompilationUnit& unit,
+                      std::vector<Diagnostic>& diagnostics);
+  bool ParseImports(CompilationUnit& unit,
+                    std::vector<Diagnostic>& diagnostics);
+  bool ParseExternalConstant(CompilationUnit& unit,
+                             std::vector<Diagnostic>& diagnostics);
   bool ParseConstructorParameters(std::vector<std::string_view>& parameters,
                                   std::vector<Diagnostic>& diagnostics);
   bool ParseConstructorArguments(PropertyDeclaration& property,
                                  std::vector<Diagnostic>& diagnostics);
-  bool ParseExternalType(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
-  bool ParseDeclarations(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseExternalType(CompilationUnit& unit,
+                         std::vector<Diagnostic>& diagnostics);
+  bool ParseDeclarations(CompilationUnit& unit,
+                         std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(PropertyDeclaration& property,

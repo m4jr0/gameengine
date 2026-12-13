@@ -13,25 +13,37 @@ namespace prism {
 namespace {
 int GetPrecision(PrimitiveType type) {
   switch (type) {
-    case PrimitiveType::kS8: return 7;
-    case PrimitiveType::kS16: return 15;
-    case PrimitiveType::kS32: return 31;
-    case PrimitiveType::kS64: return 63;
-    case PrimitiveType::kU8: return 8;
-    case PrimitiveType::kU16: return 16;
-    case PrimitiveType::kU32: return 32;
-    case PrimitiveType::kU64: return 64;
-    case PrimitiveType::kF32: return std::numeric_limits<float>::digits;
-    case PrimitiveType::kF64: return std::numeric_limits<double>::digits;
-    case PrimitiveType::kBool: return 0;
+    case PrimitiveType::kS8:
+      return 7;
+    case PrimitiveType::kS16:
+      return 15;
+    case PrimitiveType::kS32:
+      return 31;
+    case PrimitiveType::kS64:
+      return 63;
+    case PrimitiveType::kU8:
+      return 8;
+    case PrimitiveType::kU16:
+      return 16;
+    case PrimitiveType::kU32:
+      return 32;
+    case PrimitiveType::kU64:
+      return 64;
+    case PrimitiveType::kF32:
+      return std::numeric_limits<float>::digits;
+    case PrimitiveType::kF64:
+      return std::numeric_limits<double>::digits;
+    case PrimitiveType::kBool:
+      return 0;
   }
+
   return 0;
 }
 
 bool IsExactlyRepresentable(PrimitiveType type, std::uint64_t value) {
   if (value == 0) return true;
-  return static_cast<int>(std::bit_width(value)) - std::countr_zero(value)
-      <= GetPrecision(type);
+  return static_cast<int>(std::bit_width(value)) - std::countr_zero(value) <=
+         GetPrecision(type);
 }
 }  // namespace
 

@@ -4,13 +4,14 @@
 
 #include <ostream>
 #include <utility>
+
 #include "cpp_detail.h"
 namespace prism {
 namespace {
 using namespace cpp_detail;
 bool CheckOutput(std::ostream& output, std::string& error) {
   if (output) return true;
-  error = "Cannot write generated C++ code";
+  error = "cannot write generated C++ code";
   return false;
 }
 }  // namespace

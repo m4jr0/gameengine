@@ -15,12 +15,9 @@
 #include "prism/semantic/model.h"
 
 namespace prism {
-class SemanticAnalyzer {
- public:
-  bool Analyze(const CompilationUnit& unit, SemanticModel& model,
-               std::vector<Diagnostic>& diagnostics,
-               const std::vector<Symbol>& imports = {}) const;
-};
+bool Analyze(const CompilationUnit& unit, SemanticModel& model,
+             std::vector<Diagnostic>& diagnostics,
+             const std::vector<Symbol>& imports = {});
 }  // namespace prism
 
 #endif  // PRISM_FRONTEND_SEMANTIC_ANALYZER_H_

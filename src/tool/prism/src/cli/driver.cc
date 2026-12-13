@@ -23,8 +23,11 @@ namespace {
 void PrintUsage() {
   std::puts(
       "Usage: prismc -i <file.prism> [--generator <name> --output <header>]");
+  std::puts("  -i, --input <file>  Input source");
+  std::puts("  -g, --generator <name>  Output generator");
+  std::puts("  -o, --output <path>  Output file");
   std::puts("  --header-path <path>  Logical include path for the guard");
-  std::puts("  -I <directory>  Import root (repeatable)");
+  std::puts("  -I, --import-dir <directory>  Import root (repeatable)");
   std::puts("  --bindings <path>  Generator binding file");
   std::puts("  -h, --help    Show this help");
 }
@@ -38,7 +41,8 @@ struct Options {
   std::vector<std::filesystem::path> import_roots{};
 };
 
-bool ParseOptions(int argc, char** argv, Options& options, const GeneratorRegistry& registry) {
+bool ParseOptions(int argc, char** argv, Options& options,
+                  const GeneratorRegistry& registry) {
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
 
@@ -75,21 +79,26 @@ bool ParseOptions(int argc, char** argv, Options& options, const GeneratorRegist
           (registry.Contains(options.generator) && !options.output.empty()));
 }
 
-bool GenerateOutput(const Options& options, const SemanticModel& model, const GeneratorRegistry& registry) {
+bool GenerateOutput(const Options& options, const SemanticModel& model,
+                    const GeneratorRegistry& registry) {
   std::ostringstream generated;
   std::string error;
+
   const std::string header_path{
       options.header_path.empty()
           ? std::filesystem::path{options.output}.filename().generic_string()
           : std::string{options.header_path}};
+
   std::string bindings{};
   if (!options.bindings.empty() &&
       (!ReadSource(options.bindings.data(), bindings) || bindings.empty())) {
-    std::fputs("Cannot read bindings\n", stderr);
+    std::fputs("cannot read bindings\n", stderr);
     return false;
   }
+
   auto generator{registry.Create(options.generator, bindings, error)};
-  if (!generator || !generator->Generate(model, header_path, generated, error)) {
+  if (!generator ||
+      !generator->Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }
@@ -97,31 +106,42 @@ bool GenerateOutput(const Options& options, const SemanticModel& model, const Ge
   return WriteOutput(options.output.data(), generated.str());
 }
 
+bool ValidateFilePaths(const Options& options) {
+  if (options.output.empty()) return true;
+  if (IsSameFile(options.input, options.output)) return false;
+  return options.bindings.empty() ||
+         !IsSameFile(options.bindings, options.output);
+}
+
 bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
   std::string content{};
   if (!ReadSource(options.input.data(), content)) return false;
 
   ModuleResolver resolver{};
-  if (!resolver.Index(options.import_roots) ||
-      !resolver.ValidateOutputPath(options.output) ||
-      (!options.output.empty() &&
-       (IsSameFile(options.input, options.output) ||
-        (!options.bindings.empty() && IsSameFile(options.bindings, options.output))))) {
-    std::fputs("Invalid import roots or output path\n", stderr);
+  if (!resolver.Index(options.import_roots)) {
+    std::fputs("invalid import roots\n", stderr);
+    return false;
+  }
+
+  if (!resolver.ValidateOutputPath(options.output) ||
+      !ValidateFilePaths(options)) {
+    std::fputs("invalid output path\n", stderr);
     return false;
   }
 
   std::error_code error;
   const auto path = std::filesystem::canonical(options.input.data(), error);
-
-  if (error) return false;
+  if (error) {
+    std::fputs("invalid input path\n", stderr);
+    return false;
+  }
 
   const auto result{resolver.Compile(path, content)};
   PrintDiagnostics(options.input.data(), result);
-
   if (!result.Succeeded()) return false;
 
-  return options.generator.empty() || GenerateOutput(options, result.model, registry);
+  return options.generator.empty() ||
+         GenerateOutput(options, result.model, registry);
 }
 }  // namespace
 

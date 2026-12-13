@@ -41,8 +41,7 @@ bool ResolveImports(const CompilationUnit& unit, const ImportResolver& resolver,
 }
 }  // namespace
 
-CompileResult Compiler::Compile(std::string_view source,
-                                const ImportResolver& resolver) const {
+CompileResult Compile(std::string_view source, const ImportResolver& resolver) {
   CompileResult result{};
   Lexer lexer{source};
   Parser parser{lexer};
@@ -51,12 +50,12 @@ CompileResult Compiler::Compile(std::string_view source,
   if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
 
   std::vector<Symbol> imports{};
+  imports.reserve(unit.imports.size());
   if (!ResolveImports(unit, resolver, imports, result.diagnostics)) {
     return result;
   }
 
-  constexpr SemanticAnalyzer analyzer{};
-  analyzer.Analyze(unit, result.model, result.diagnostics, imports);
+  Analyze(unit, result.model, result.diagnostics, imports);
   return result;
 }
 }  // namespace prism

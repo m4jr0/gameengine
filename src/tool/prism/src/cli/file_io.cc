@@ -2,25 +2,27 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+#include "file_io.h"
+
 #include <cstdio>
 #include <fstream>
-#include "file_io.h"
 namespace prism {
 bool ReadSource(const char* path, std::string& content) {
   std::ifstream file{path, std::ios::binary};
   if (!file) {
-    std::fprintf(stderr, "Cannot open %s\n", path);
+    std::fprintf(stderr, "cannot open %s\n", path);
     return false;
   }
 
-  char buffer[4096];
+  constexpr std::size_t kReadBufferSize{4096};
+  char buffer[kReadBufferSize];
   while (file.read(buffer, sizeof(buffer))) {
     content.append(buffer, sizeof(buffer));
   }
 
   content.append(buffer, static_cast<std::size_t>(file.gcount()));
   if (file.bad() || !file.eof()) {
-    std::fprintf(stderr, "Cannot read %s\n", path);
+    std::fprintf(stderr, "cannot read %s\n", path);
     return false;
   }
 
@@ -40,15 +42,16 @@ bool WriteOutput(const char* path, const std::string& content) {
   output.close();
 
   if (!output) {
-    std::fputs("Cannot write output file\n", stderr);
+    std::fputs("cannot write output file\n", stderr);
     return false;
   }
 
   return true;
 }
 
-bool IsSameFile(const std::filesystem::path& a, const std::filesystem::path& b) {
+bool IsSameFile(const std::filesystem::path& a,
+                const std::filesystem::path& b) {
   std::error_code error{};
   return a == b || std::filesystem::equivalent(a, b, error);
 }
-}
+}  // namespace prism

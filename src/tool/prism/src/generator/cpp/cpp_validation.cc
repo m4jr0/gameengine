@@ -62,7 +62,7 @@ bool IsCppIdentifier(std::string_view name) {
 
 bool ValidateIdentifier(const std::string& name, std::string& error) {
   if (IsCppIdentifier(name)) return true;
-  error = "Unsupported C++ identifier: " + name;
+  error = "unsupported C++ identifier: " + name;
   return false;
 }
 
@@ -70,36 +70,42 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
                        const CppBindings& bindings, std::string& error) {
   if (!ValidateIdentifier(structure.name, error)) return false;
 
-  for (const auto& property : structure.properties) {
-    if (!ValidateIdentifier(property.name, error)) return false;
+  const auto validate_type{[&](const Type& type) {
+    if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
+      return bindings.types.contains(*primitive);
+    }
 
-    bool valid_type{false};
-    if (const auto* primitive = std::get_if<PrimitiveType>(&property.type)) {
-      valid_type = bindings.types.contains(*primitive);
-    } else if (const auto* declared =
-                   std::get_if<DeclaredType>(&property.type)) {
-      if (declared->is_external) {
-        valid_type = bindings.native_types.contains(QualifiedName(*declared));
-      } else {
-        for (const auto& imported : model.imports) {
-          if (imported.name == declared->name &&
-              imported.namespace_segments == declared->namespace_segments &&
-              imported.header_path == declared->header_path &&
-              !imported.header_path.empty())
-            valid_type = true;
-        }
-        // By-value dependencies must precede their users.
-        for (const auto& dependency : model.structures) {
-          if (&dependency == &structure) break;
-          if (dependency.name == declared->name &&
-              declared->header_path.empty())
-            valid_type = true;
-        }
+    const auto* declared{std::get_if<DeclaredType>(&type)};
+    if (!declared) return false;
+    if (declared->is_external) {
+      return bindings.native_types.contains(QualifiedName(*declared));
+    }
+
+    for (const auto& imported : model.imports) {
+      if (imported.name == declared->name &&
+          imported.namespace_segments == declared->namespace_segments &&
+          imported.header_path == declared->header_path &&
+          !imported.header_path.empty()) {
+        return true;
       }
     }
 
-    if (property.name == structure.name || !valid_type) {
-      error = "Invalid C++ property: " + property.name;
+    // By-value dependencies must precede their users.
+    for (const auto& dependency : model.structures) {
+      if (&dependency == &structure) break;
+      if (dependency.name == declared->name && declared->header_path.empty()) {
+        return true;
+      }
+    }
+
+    return false;
+  }};
+
+  for (const auto& property : structure.properties) {
+    if (!ValidateIdentifier(property.name, error)) return false;
+
+    if (property.name == structure.name || !validate_type(property.type)) {
+      error = "invalid C++ property: " + property.name;
       return false;
     }
   }
@@ -113,25 +119,40 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
     if (!ValidateIdentifier(segment, error)) return false;
   }
 
-  for (const auto* types : {&model.imports, &model.external_types}) {
-    for (const auto& type : *types) {
-      if (type.is_external &&
-          !bindings.native_types.contains(QualifiedName(type))) {
-        error = "Missing native C++ binding: " + QualifiedName(type);
+  const auto validate_types{[&](const auto& types) {
+    for (const auto& type : types) {
+      if (!type.is_external) continue;
+      const auto name{QualifiedName(type)};
+      if (!bindings.native_types.contains(name)) {
+        error = "missing native C++ binding: " + name;
         return false;
       }
     }
-  }
-  for (const auto* constants : {&model.external_constants, &model.imported_constants}) {
-    for (const auto& constant : *constants) {
-      const auto name{QualifiedName(DeclaredType{.name = constant.name,
-          .namespace_segments = constant.namespace_segments})};
+
+    return true;
+  }};
+
+  const auto validate_constants{[&](const auto& constants) {
+    for (const auto& constant : constants) {
+      const auto name{QualifiedName(DeclaredType{
+          .name = constant.name,
+          .namespace_segments = constant.namespace_segments,
+      })};
       if (!bindings.native_constants.contains(name)) {
-        error = "Missing native C++ constant binding: " + name;
+        error = "missing native C++ constant binding: " + name;
         return false;
       }
     }
+
+    return true;
+  }};
+
+  if (!validate_types(model.imports) || !validate_types(model.external_types) ||
+      !validate_constants(model.external_constants) ||
+      !validate_constants(model.imported_constants)) {
+    return false;
   }
+
   for (const auto& structure : model.structures) {
     if (!ValidateStructure(structure, model, bindings, error)) return false;
   }
@@ -139,4 +160,4 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
   return true;
 }
 
-}
+}  // namespace prism::cpp_detail

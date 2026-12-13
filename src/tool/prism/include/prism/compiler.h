@@ -6,8 +6,8 @@
 #define PRISM_COMPILER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <string_view>
 #include <functional>
+#include <string_view>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,14 +23,11 @@ struct CompileResult {
 };
 
 // Resolve a qualified import to a validated declaration.
-using ImportResolver = std::function<bool(
-    const std::vector<std::string_view>&, Symbol&)>;
+using ImportResolver =
+    std::function<bool(const std::vector<std::string_view>&, Symbol&)>;
 
-class Compiler {
- public:
-  [[nodiscard]] CompileResult Compile(std::string_view source,
-                                      const ImportResolver& resolver = {}) const;
-};
+[[nodiscard]] CompileResult Compile(std::string_view source,
+                                    const ImportResolver& resolver = {});
 }  // namespace prism
 
 #endif  // PRISM_COMPILER_H_
