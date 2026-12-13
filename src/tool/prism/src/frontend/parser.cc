@@ -10,9 +10,7 @@
 #include "prism/frontend/parser.h"
 
 namespace prism {
-Parser::Parser(Lexer& lexer) : lexer_{lexer} {
-  Advance();
-}
+Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
@@ -28,13 +26,16 @@ bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
 
   index.namespace_segments = std::move(unit.namespace_segments);
   index.declarations.clear();
-  index.declarations.reserve(unit.structures.size() + unit.external_types.size() +
+  index.declarations.reserve(unit.structures.size() +
+                             unit.external_types.size() +
                              unit.external_constants.size());
 
   const auto collect{[&](const auto& declarations, bool is_external) {
     for (const auto& declaration : declarations) {
-      index.declarations.push_back({.name = declaration.name,
-                                    .is_external = is_external});
+      index.declarations.push_back({
+          .name = declaration.name,
+          .is_external = is_external,
+      });
     }
   }};
 
@@ -337,6 +338,7 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
   if (Match(TokenType::kLeftAngle)) {
     do {
       TypeExpression argument{};
+
       if (Check(TokenType::kNumber)) {
         argument.name = current_.lexeme;
         argument.span = current_.span;
@@ -345,6 +347,7 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
       } else if (!ParseTypeExpression(argument, diagnostics)) {
         return false;
       }
+
       if (mode_ == Mode::kFull) {
         type.arguments.push_back(std::move(argument));
       }

@@ -1,4 +1,5 @@
 namespace playground.math;
+
 struct Position {
   property f32 x = 1.0;
   property f32 y = 2.0;

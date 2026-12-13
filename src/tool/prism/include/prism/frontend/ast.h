@@ -28,12 +28,16 @@ struct GenericParameterDeclaration {
 
 struct PropertyDeclaration {
   TypeExpression type{};
+
   std::string_view name{};
   std::string_view default_value{};
+
   SourceSpan span{};
   SourceSpan default_span{};
+
   bool default_is_identifier{false};
   bool default_is_constructor{false};
+
   std::vector<std::string_view> constructor_arguments{};
 };
 

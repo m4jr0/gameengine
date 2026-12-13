@@ -57,7 +57,7 @@ class ModuleResolver {
 
   bool IndexRoot(const std::filesystem::path& root);
   bool IndexModule(const std::filesystem::path& path, std::string header);
-  
+
   bool Resolve(const std::vector<std::string_view>& segments, Symbol& imported);
 
   bool ValidateModule(const std::filesystem::path& path);

@@ -125,11 +125,11 @@ TEST_CASE("Prism generates native generic C++ types", "[prism][generator]") {
 
   auto bindings{prism::CppBindings::Standard()};
   bindings.native_types.emplace(
-      "game.Array", prism::CppNativeBinding{.type = "::std::vector",
-                                            .include = "vector"});
+      "game.Array",
+      prism::CppNativeBinding{.type = "::std::vector", .include = "vector"});
   bindings.native_types.emplace(
-      "game.Map", prism::CppNativeBinding{.type = "::std::map",
-                                          .include = "map"});
+      "game.Map",
+      prism::CppNativeBinding{.type = "::std::map", .include = "map"});
 
   std::ostringstream output{};
   std::string error{};
@@ -141,8 +141,9 @@ TEST_CASE("Prism generates native generic C++ types", "[prism][generator]") {
   CHECK(code.find("#include \"map\"") != std::string::npos);
   CHECK(code.find("::std::vector<::std::uint32_t> ids{};") !=
         std::string::npos);
-  CHECK(code.find("::std::map<::std::uint32_t, ::std::vector<::game::Position>> "
-                  "positions{};") != std::string::npos);
+  CHECK(
+      code.find("::std::map<::std::uint32_t, ::std::vector<::game::Position>> "
+                "positions{};") != std::string::npos);
   CHECK(code.find("struct Position") < code.find("struct Data"));
 
   std::ostringstream again{};
@@ -157,16 +158,17 @@ TEST_CASE("Prism generates native generic C++ types", "[prism][generator]") {
   CHECK(rejected.str().empty());
 }
 
-TEST_CASE("Prism validates nested generic C++ arguments", "[prism][generator]") {
-  const auto result{prism::Compile(
-      "extern type Array<T>; "
-      "struct Data { property Array<Array<f32>> values; }")};
+TEST_CASE("Prism validates nested generic C++ arguments",
+          "[prism][generator]") {
+  const auto result{
+      prism::Compile("extern type Array<T>; "
+                     "struct Data { property Array<Array<f32>> values; }")};
   REQUIRE(result.Succeeded());
 
   auto bindings{prism::CppBindings::Standard()};
   bindings.native_types.emplace(
-      "Array", prism::CppNativeBinding{.type = "::std::vector",
-                                       .include = "vector"});
+      "Array",
+      prism::CppNativeBinding{.type = "::std::vector", .include = "vector"});
   bindings.types.erase(prism::PrimitiveType::kF32);
 
   std::ostringstream output{};

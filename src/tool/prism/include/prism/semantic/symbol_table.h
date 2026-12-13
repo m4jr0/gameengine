@@ -14,9 +14,11 @@ namespace prism {
 class SymbolTable {
  public:
   bool Register(Symbol symbol);
+
   [[nodiscard]] const Symbol* Find(std::string_view name) const;
   [[nodiscard]] const DeclaredType* FindType(std::string_view name) const;
-  [[nodiscard]] const DeclaredConstant* FindConstant(std::string_view name) const;
+  [[nodiscard]] const DeclaredConstant* FindConstant(
+      std::string_view name) const;
 
  private:
   std::map<std::string, Symbol, std::less<>> symbols_{};

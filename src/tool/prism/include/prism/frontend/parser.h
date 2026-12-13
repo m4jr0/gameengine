@@ -28,8 +28,7 @@ class Parser {
  private:
   enum class Mode { kFull, kDeclarations };
 
-  bool ParseUnit(CompilationUnit& unit,
-                 std::vector<Diagnostic>& diagnostics);
+  bool ParseUnit(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
 
   void Advance();
 

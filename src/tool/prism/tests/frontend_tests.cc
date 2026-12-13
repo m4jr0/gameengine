@@ -80,23 +80,25 @@ TEST_CASE("Prism parser accepts nested type expressions", "[prism][parser]") {
   REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
   REQUIRE(unit.structures.size() == 1);
   REQUIRE(unit.structures[0].properties.size() == 1);
+
   const auto& type{unit.structures[0].properties[0].type};
   CHECK(type.name == "Map");
   REQUIRE(type.arguments.size() == 2);
   CHECK(type.arguments[0].name == "u32");
   CHECK(type.arguments[1].name == "Array");
   REQUIRE(type.arguments[1].arguments.size() == 1);
+
   const auto& nested{type.arguments[1].arguments[0]};
   CHECK(nested.name == "Array");
   REQUIRE(nested.arguments.size() == 1);
   CHECK(nested.arguments[0].name == "f32");
 }
 
-TEST_CASE("Prism parser rejects malformed type expressions", "[prism][parser]") {
-  for (const auto* source : {
-           "struct Foo { property Array<> values; }",
-           "struct Foo { property Array<u32,> values; }",
-           "struct Foo { property Array<u32 values; }"}) {
+TEST_CASE("Prism parser rejects malformed type expressions",
+          "[prism][parser]") {
+  for (const auto* source : {"struct Foo { property Array<> values; }",
+                             "struct Foo { property Array<u32,> values; }",
+                             "struct Foo { property Array<u32 values; }"}) {
     prism::Lexer lexer{source};
     prism::Parser parser{lexer};
     prism::CompilationUnit unit{};

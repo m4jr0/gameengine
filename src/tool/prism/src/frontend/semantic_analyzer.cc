@@ -200,6 +200,7 @@ bool ResolveType(const TypeExpression& expression, const SymbolTable& symbols,
       }
 
       value.type = *parameter.value_type;
+
       if (const auto* integer{std::get_if<std::int64_t>(&literal)}) {
         value.value = *integer;
       } else {
@@ -207,9 +208,12 @@ bool ResolveType(const TypeExpression& expression, const SymbolTable& symbols,
       }
     } else {
       if (argument.is_value) {
-        return ReportError(diagnostics, argument.span, "expected type argument");
+        return ReportError(diagnostics, argument.span,
+                           "expected type argument");
       }
-      if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
+
+      if (!ResolveType(argument, symbols, value.type, diagnostics))
+        return false;
     }
 
     resolved.type_arguments.push_back(std::move(value));
@@ -501,6 +505,7 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
       }
 
       GenericParameter resolved{.name = std::string{parameter.name}};
+
       if (!parameter.value_type.empty()) {
         PrimitiveType primitive{};
         if (!ResolvePrimitive(parameter.value_type, primitive) ||
@@ -508,6 +513,7 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
           return ReportError(diagnostics, parameter.span,
                              "value parameter must have integer type");
         }
+
         resolved.value_type = primitive;
       }
 

@@ -12,6 +12,7 @@
 
 TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   using T = prism_test::generated::All;
+
   static_assert(std::is_same_v<decltype(T::value0), bool>);
   static_assert(std::is_same_v<decltype(T::value1), comet::s8>);
   static_assert(std::is_same_v<decltype(T::value2), comet::s16>);
@@ -24,11 +25,13 @@ TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   static_assert(std::is_same_v<decltype(T::value9), comet::f32>);
   static_assert(std::is_same_v<decltype(T::value10), comet::f64>);
   static_assert(std::is_trivially_copyable_v<T>);
+
   CHECK_FALSE(T{}.value0);
 }
 
 TEST_CASE("Prism generated defaults preserve values", "[prism][generated]") {
   constexpr prism_test::generated::Defaults defaults{};
+
   static_assert(defaults.enabled);
   static_assert(defaults.small == -128);
   static_assert(defaults.low == (-9223372036854775807LL - 1LL));
@@ -36,18 +39,22 @@ TEST_CASE("Prism generated defaults preserve values", "[prism][generated]") {
   static_assert(defaults.count == 12);
   static_assert(defaults.speed == 1.0f);
   static_assert(defaults.offset == -0.025);
+
   CHECK(defaults.enabled);
 }
 
 TEST_CASE("Prism initializes nested declared types", "[prism][generated]") {
   constexpr prism_test::generated::Container container{};
+
   static_assert(container.nested.count == 42);
   static_assert(std::is_trivially_copyable_v<decltype(container)>);
+
   CHECK(container.nested.count == 42);
 }
 
 TEST_CASE("Prism preserves native constructor defaults", "[prism][generated]") {
   const prism_test::generated::NativeDefaults defaults{};
+
   CHECK(defaults.local == comet::math::Mat4{1.0f});
   CHECK((defaults.position == comet::math::Vec3{1.0f, 2.0f, 3.0f}));
   CHECK((defaults.rotation == comet::math::Quat{1.0f, 0.0f, 0.0f, 0.0f}));
@@ -56,12 +63,13 @@ TEST_CASE("Prism preserves native constructor defaults", "[prism][generated]") {
 TEST_CASE("Prism generates native Comet arrays", "[prism][generated]") {
   using T = prism_test::generated::GenericFixture;
   using Item = prism_test::generic::Item;
+
   static_assert(std::is_same_v<decltype(T::ids), comet::Array<comet::u32>>);
   static_assert(std::is_same_v<decltype(T::items), comet::Array<Item>>);
-  static_assert(std::is_same_v<decltype(T::nested),
-                               comet::Array<comet::Array<Item>>>);
-  static_assert(std::is_same_v<decltype(T::positions),
-                               comet::Array<comet::math::Vec3>>);
+  static_assert(
+      std::is_same_v<decltype(T::nested), comet::Array<comet::Array<Item>>>);
+  static_assert(
+      std::is_same_v<decltype(T::positions), comet::Array<comet::math::Vec3>>);
 
   const T value{};
   CHECK(value.ids.IsEmpty());
@@ -74,14 +82,15 @@ TEST_CASE("Prism generates native Comet arrays", "[prism][generated]") {
 TEST_CASE("Prism generates native Comet containers", "[prism][generated]") {
   using T = prism_test::generated::NativeContainers;
   using Item = prism_test::generic::Item;
+
   static_assert(std::is_same_v<decltype(T::items),
                                comet::Map<comet::u32, comet::Array<Item>>>);
-  static_assert(std::is_same_v<decltype(T::pair),
-                               comet::Pair<comet::u32, comet::f32>>);
-  static_assert(std::is_same_v<decltype(T::identifiers),
-                               comet::HashSet<comet::u32>>);
-  static_assert(std::is_same_v<decltype(T::ordered),
-                               comet::OrderedSet<comet::u32>>);
+  static_assert(
+      std::is_same_v<decltype(T::pair), comet::Pair<comet::u32, comet::f32>>);
+  static_assert(
+      std::is_same_v<decltype(T::identifiers), comet::HashSet<comet::u32>>);
+  static_assert(
+      std::is_same_v<decltype(T::ordered), comet::OrderedSet<comet::u32>>);
   static_assert(std::is_same_v<decltype(T::queue), comet::RingQueue<Item>>);
   static_assert(std::is_same_v<decltype(T::flags), comet::Bitset>);
 
@@ -96,14 +105,17 @@ TEST_CASE("Prism generates native Comet containers", "[prism][generated]") {
 TEST_CASE("Prism generates fixed-size Comet arrays", "[prism][generated]") {
   using T = prism_test::generated::FixedContainers;
   using Item = prism_test::generic::Item;
-  static_assert(std::is_same_v<decltype(T::indices),
-                               comet::StaticArray<comet::u32, 3>>);
-  static_assert(std::is_same_v<decltype(T::matrix),
-                               comet::StaticArray<comet::StaticArray<comet::f32, 4>, 4>>);
+
+  static_assert(
+      std::is_same_v<decltype(T::indices), comet::StaticArray<comet::u32, 3>>);
+  static_assert(
+      std::is_same_v<decltype(T::matrix),
+                     comet::StaticArray<comet::StaticArray<comet::f32, 4>, 4>>);
   static_assert(std::is_same_v<decltype(T::items),
                                comet::Array<comet::StaticArray<Item, 2>>>);
-  static_assert(std::is_same_v<decltype(T::empty),
-                               comet::StaticArray<comet::u32, 0>>);
+  static_assert(
+      std::is_same_v<decltype(T::empty), comet::StaticArray<comet::u32, 0>>);
+
   const T value{};
   CHECK(value.indices.GetSize() == 3);
   CHECK(value.matrix.GetSize() == 4);

@@ -95,18 +95,21 @@ bool ParseBindingLine(const std::string& line, CppBindings& bindings) {
 CppBindings CppBindings::Standard() {
   using T = PrimitiveType;
 
-  return {{{T::kBool, "bool"},
-           {T::kS8, "::std::int8_t"},
-           {T::kS16, "::std::int16_t"},
-           {T::kS32, "::std::int32_t"},
-           {T::kS64, "::std::int64_t"},
-           {T::kU8, "::std::uint8_t"},
-           {T::kU16, "::std::uint16_t"},
-           {T::kU32, "::std::uint32_t"},
-           {T::kU64, "::std::uint64_t"},
-           {T::kF32, "float"},
-           {T::kF64, "double"}},
-          {"<cstdint>"}};
+  return {
+      .types = {{T::kBool, "bool"},
+                {T::kS8, "::std::int8_t"},
+                {T::kS16, "::std::int16_t"},
+                {T::kS32, "::std::int32_t"},
+                {T::kS64, "::std::int64_t"},
+                {T::kU8, "::std::uint8_t"},
+                {T::kU16, "::std::uint16_t"},
+                {T::kU32, "::std::uint32_t"},
+                {T::kU64, "::std::uint64_t"},
+                {T::kF32, "float"},
+                {T::kF64, "double"}},
+
+      .includes = {"<cstdint>"},
+  };
 }
 
 bool CppBindings::Parse(std::string_view content, CppBindings& bindings) {

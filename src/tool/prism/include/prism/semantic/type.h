@@ -26,10 +26,12 @@ enum class PrimitiveType {
 };
 
 bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type);
+
 bool IsSignedInteger(PrimitiveType type);
 bool IsUnsignedInteger(PrimitiveType type);
 bool IsFloatingPoint(PrimitiveType type);
 bool IsNumericType(PrimitiveType type);
+
 bool CanImplicitlyConvert(PrimitiveType from, PrimitiveType to);
 bool CanRepresentInteger(PrimitiveType type, std::uint64_t value);
 bool CanRepresentNegativeInteger(PrimitiveType type, std::uint64_t magnitude);

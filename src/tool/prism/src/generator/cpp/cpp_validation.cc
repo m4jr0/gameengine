@@ -91,19 +91,26 @@ bool ValidateType(const Type& type, const Structure& structure,
     if (argument.value) {
       const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
       if (!primitive || *primitive != *parameter.value_type) return false;
-      const bool valid{std::visit([&](const auto integer) {
-        using T = decltype(integer);
-        if constexpr (std::is_signed_v<T>) {
-          if (!IsSignedInteger(*primitive)) return false;
-          return integer < 0
-              ? CanRepresentNegativeInteger(*primitive,
-                    std::uint64_t{0} - static_cast<std::uint64_t>(integer))
-              : CanRepresentInteger(*primitive, static_cast<std::uint64_t>(integer));
-        } else {
-          return IsUnsignedInteger(*primitive) &&
-                 CanRepresentInteger(*primitive, integer);
-        }
-      }, *argument.value)};
+
+      const bool valid{std::visit(
+          [&](const auto integer) {
+            using T = decltype(integer);
+            if constexpr (std::is_signed_v<T>) {
+              if (!IsSignedInteger(*primitive)) return false;
+              return integer < 0
+                         ? CanRepresentNegativeInteger(
+                               *primitive,
+                               std::uint64_t{0} -
+                                   static_cast<std::uint64_t>(integer))
+                         : CanRepresentInteger(
+                               *primitive, static_cast<std::uint64_t>(integer));
+            } else {
+              return IsUnsignedInteger(*primitive) &&
+                     CanRepresentInteger(*primitive, integer);
+            }
+          },
+          *argument.value)};
+
       if (!valid) return false;
     } else if (!ValidateType(argument.type, structure, model, bindings)) {
       return false;
@@ -144,7 +151,8 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
   for (const auto& property : structure.properties) {
     if (!ValidateIdentifier(property.name, error)) return false;
 
-    if (property.name == structure.name || !ValidateType(property.type, structure, model, bindings)) {
+    if (property.name == structure.name ||
+        !ValidateType(property.type, structure, model, bindings)) {
       error = "invalid C++ property: " + property.name;
       return false;
     }

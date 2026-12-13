@@ -278,22 +278,22 @@ TEST_CASE("Prism declares native generic types", "[prism][compiler]") {
       "namespace game; extern type Array<T>; extern type Map<K, V>;")};
   REQUIRE(result.Succeeded());
   REQUIRE(result.model.external_types.size() == 2);
+
   const auto& array{result.model.external_types[0]};
   REQUIRE(array.type_parameters.size() == 1);
   CHECK(array.type_parameters[0].name == "T");
+
   const auto& map{result.model.external_types[1]};
   REQUIRE(map.type_parameters.size() == 2);
   CHECK(map.type_parameters[0].name == "K");
   CHECK(map.type_parameters[1].name == "V");
 
-  for (const auto* source : {
-           "extern type Array<>;",
-           "extern type Array<T,>;",
-           "extern type Map<T, T>;",
-           "extern type Array<u32>;",
-           "extern type Array<T>; struct Foo { property Array values; }",
-           "extern type Array<T>; extern const Array Empty;",
-           "extern type Array<T> { constructor(u32); }"}) {
+  for (const auto* source :
+       {"extern type Array<>;", "extern type Array<T,>;",
+        "extern type Map<T, T>;", "extern type Array<u32>;",
+        "extern type Array<T>; struct Foo { property Array values; }",
+        "extern type Array<T>; extern const Array Empty;",
+        "extern type Array<T> { constructor(u32); }"}) {
     CAPTURE(source);
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
@@ -307,12 +307,14 @@ TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
   REQUIRE(result.Succeeded());
   REQUIRE(result.model.structures.size() == 2);
   CHECK(result.model.structures[0].name == "Position");
+
   const auto& map{std::get<prism::DeclaredType>(
       result.model.structures[1].properties[0].type)};
   CHECK(map.name == "Map");
   REQUIRE(map.type_arguments.size() == 2);
   CHECK(std::get<prism::PrimitiveType>(map.type_arguments[0].type) ==
         prism::PrimitiveType::kU32);
+
   const auto& array{std::get<prism::DeclaredType>(map.type_arguments[1].type)};
   CHECK(array.name == "Array");
   REQUIRE(array.type_arguments.size() == 1);
@@ -321,15 +323,15 @@ TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
 }
 
 TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
-  for (const auto* source : {
-           "extern type Array<T>; struct X { property Array value; }",
-           "extern type Array<T>; struct X { property Array<u32, f32> value; }",
-           "extern type Array<T>; struct X { property Array<Missing> value; }",
-           "extern type Array<T>; struct X { property Array<Array> value; }",
-           "struct X { property u32<f32> value; }",
-           "struct Y {} struct X { property Y<u32> value; }",
-           "extern type Array<T>; struct X { property Array<X> value; }",
-           "extern type Array<T>; struct X { property Array<u32> value = 1; }"}) {
+  for (const auto* source :
+       {"extern type Array<T>; struct X { property Array value; }",
+        "extern type Array<T>; struct X { property Array<u32, f32> value; }",
+        "extern type Array<T>; struct X { property Array<Missing> value; }",
+        "extern type Array<T>; struct X { property Array<Array> value; }",
+        "struct X { property u32<f32> value; }",
+        "struct Y {} struct X { property Y<u32> value; }",
+        "extern type Array<T>; struct X { property Array<X> value; }",
+        "extern type Array<T>; struct X { property Array<u32> value = 1; }"}) {
     CAPTURE(source);
     const auto result{prism::Compile(source)};
     CHECK_FALSE(result.Succeeded());
@@ -338,29 +340,30 @@ TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
 }
 
 TEST_CASE("Prism resolves integer generic arguments", "[prism][compiler]") {
-  const auto result{prism::Compile(
-      "extern type Fixed<T, u8 N>; extern type Signed<s8 N>; "
-      "struct X { property Fixed<Fixed<u32, 0>, 255> values; "
-      "property Signed<-128> negative; }")};
+  const auto result{
+      prism::Compile("extern type Fixed<T, u8 N>; extern type Signed<s8 N>; "
+                     "struct X { property Fixed<Fixed<u32, 0>, 255> values; "
+                     "property Signed<-128> negative; }")};
   REQUIRE(result.Succeeded());
+
   const auto& fixed{std::get<prism::DeclaredType>(
       result.model.structures[0].properties[0].type)};
   REQUIRE(fixed.type_arguments[1].value.has_value());
   CHECK(std::get<std::uint64_t>(*fixed.type_arguments[1].value) == 255);
+
   const auto& negative{std::get<prism::DeclaredType>(
       result.model.structures[0].properties[1].type)};
   REQUIRE(negative.type_arguments[0].value.has_value());
   CHECK(std::get<std::int64_t>(*negative.type_arguments[0].value) == -128);
 
-  for (const auto* source : {
-           "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, 256> x; }",
-           "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, -1> x; }",
-           "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, 1.5> x; }",
-           "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, u32> x; }",
-           "extern type Fixed<T, u8 N>; struct X { property Fixed<1, 2> x; }",
-           "extern type Fixed<T, f32 N>;",
-           "extern type Fixed<T, u8 T>;",
-           "extern type Fixed<s8 N>; struct X { property Fixed<-129> x; }"}) {
+  for (const auto* source :
+       {"extern type Fixed<T, u8 N>; struct X { property Fixed<u32, 256> x; }",
+        "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, -1> x; }",
+        "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, 1.5> x; }",
+        "extern type Fixed<T, u8 N>; struct X { property Fixed<u32, u32> x; }",
+        "extern type Fixed<T, u8 N>; struct X { property Fixed<1, 2> x; }",
+        "extern type Fixed<T, f32 N>;", "extern type Fixed<T, u8 T>;",
+        "extern type Fixed<s8 N>; struct X { property Fixed<-129> x; }"}) {
     CAPTURE(source);
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
