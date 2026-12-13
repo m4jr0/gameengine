@@ -15,7 +15,6 @@
 
 #include "driver.h"
 #include "file_io.h"
-#include "experiment_profile.h"
 #include "module_resolver.h"
 #include "prism/compiler.h"
 #include "prism/generator/generator_registry.h"
@@ -139,7 +138,6 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
     return false;
   }
 
-  auto profile_start{ProfileClock::now()};
   if (!resolver.ValidateOutputPath(options.output) ||
       !ValidateFilePaths(options)) {
     std::fputs("invalid output path\n", stderr);
@@ -153,18 +151,12 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
     return false;
   }
 
-  PrintProfile("path_validation", profile_start);
-  profile_start = ProfileClock::now();
   const auto result{resolver.Compile(path, content)};
-  PrintProfile("compile", profile_start);
   PrintDiagnostics(options.input.data(), result);
   if (!result.Succeeded()) return false;
 
-  profile_start = ProfileClock::now();
-  const auto succeeded{options.generator.empty() ||
-                       GenerateOutput(options, result.model, registry)};
-  PrintProfile("generation", profile_start);
-  return succeeded;
+  return options.generator.empty() ||
+         GenerateOutput(options, result.model, registry);
 }
 }  // namespace
 

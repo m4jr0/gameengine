@@ -11,7 +11,6 @@
 #include <utility>
 
 #include "file_io.h"
-#include "experiment_profile.h"
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
 namespace prism {
@@ -39,13 +38,9 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
   active_.clear();
   validated_.clear();
 
-  auto profile_start{ProfileClock::now()};
   for (const auto& root : roots) {
     if (!IndexRoot(root)) return false;
   }
-
-  PrintProfile("discovery", profile_start);
-  profile_start = ProfileClock::now();
 
   // Parse independent modules without modifying the resolver index.
   struct IndexedModule {
@@ -105,9 +100,6 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
     worker();
   }
 
-  PrintProfile("parse_index", profile_start);
-  profile_start = ProfileClock::now();
-
   // Reserve space for the declaration index before consolidating results.
   std::size_t declaration_count{};
   for (const auto& entry : indexed) declaration_count += entry.declarations.size();
@@ -128,7 +120,6 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
     }
   }
 
-  PrintProfile("consolidation", profile_start);
   return true;
 }
 
