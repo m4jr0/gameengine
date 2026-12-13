@@ -57,7 +57,7 @@ class Parser {
   bool Error(const char* message, std::vector<Diagnostic>& diagnostics);
 
   Lexer& lexer_;
-  Mode mode_;
+  Mode mode_{Mode::kFull};
   Token current_{};
   Token previous_{};
 };

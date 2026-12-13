@@ -29,6 +29,19 @@ std::string QualifiedName(const std::vector<std::string_view>& segments) {
 
   return name;
 }
+bool IsPrismFile(const std::filesystem::directory_entry& entry,
+                 std::error_code& error) {
+  return entry.path().extension() == ".prism" && entry.is_regular_file(error);
+}
+
+std::filesystem::path ResolveFilePath(
+    const std::filesystem::directory_entry& entry, std::error_code& error) {
+  if (entry.is_symlink(error)) {
+    return std::filesystem::canonical(entry.path(), error);
+  }
+
+  return entry.path();
+}
 }  // namespace
 
 bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
@@ -42,50 +55,48 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
     if (!IndexRoot(root)) return false;
   }
 
-  struct IndexedModule {
-    const std::filesystem::path* path{};
-    Module* module{};
-    std::vector<std::pair<std::string, bool>> declarations{};
-    CompileResult result{};
-    bool succeeded{false};
-  };
-
   std::vector<IndexedModule> indexed{};
   indexed.reserve(modules_.size());
   for (auto& [path, module] : modules_) {
     indexed.push_back({.path = &path, .module = &module});
   }
 
-  const auto parse{[](IndexedModule& entry) {
-    auto& source{entry.module->source};
-    if (!ReadSource(entry.path->string().c_str(), source)) return;
+  ParseModules(indexed, jobs);
+  return ConsolidateDeclarations(indexed);
+}
 
-    Lexer lexer{source};
-    Parser parser{lexer, Parser::Mode::kDeclarations};
-    CompilationUnit unit{};
-    if (!parser.ParseCompilationUnit(unit, entry.result.diagnostics)) return;
+void ModuleResolver::ParseModule(IndexedModule& entry) {
+  auto& source{entry.module->source};
+  if (!ReadSource(entry.path->string().c_str(), source)) return;
 
-    auto segments{unit.namespace_segments};
-    segments.emplace_back();
+  Lexer lexer{source};
+  Parser parser{lexer, Parser::Mode::kDeclarations};
+  CompilationUnit unit{};
+  if (!parser.ParseCompilationUnit(unit, entry.result.diagnostics)) return;
 
-    const auto collect{[&](const auto& declarations, bool is_external) {
-      for (const auto& declaration : declarations) {
-        segments.back() = declaration.name;
-        entry.declarations.emplace_back(QualifiedName(segments), is_external);
-      }
-    }};
+  auto segments{unit.namespace_segments};
+  segments.emplace_back();
 
-    collect(unit.structures, false);
-    collect(unit.external_types, true);
-    collect(unit.external_constants, true);
-    entry.succeeded = true;
+  const auto collect{[&](const auto& declarations, bool is_external) {
+    for (const auto& declaration : declarations) {
+      segments.back() = declaration.name;
+      entry.declarations.emplace_back(QualifiedName(segments), is_external);
+    }
   }};
 
+  collect(unit.structures, false);
+  collect(unit.external_types, true);
+  collect(unit.external_constants, true);
+  entry.succeeded = true;
+}
+
+void ModuleResolver::ParseModules(std::vector<IndexedModule>& indexed,
+                                  std::size_t jobs) {
   const auto worker_count{std::min(jobs, indexed.size())};
 
   if (worker_count <= 1) {
     for (auto& entry : indexed) {
-      parse(entry);
+      ParseModule(entry);
     }
   } else {
     std::atomic_size_t next{};
@@ -94,11 +105,12 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
       for (;;) {
         const auto i{next.fetch_add(1, std::memory_order_relaxed)};
         if (i >= indexed.size()) return;
-        parse(indexed[i]);
+        ParseModule(indexed[i]);
       }
     }};
 
     std::vector<std::jthread> workers{};
+    // Subtract current thread.
     workers.reserve(worker_count - 1);
 
     for (std::size_t i{1}; i < worker_count; ++i) {
@@ -107,7 +119,10 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
 
     worker();
   }
+}
 
+bool ModuleResolver::ConsolidateDeclarations(
+    std::vector<IndexedModule>& indexed) {
   // Reserve space for the declaration index before consolidating results.
   std::size_t declaration_count{};
   for (const auto& entry : indexed) {
@@ -145,16 +160,11 @@ bool ModuleResolver::IndexRoot(const std::filesystem::path& root) {
 
   for (DirectoryIterator it{canonical_root, error}; !error && it != end;
        it.increment(error)) {
-    if (it->path().extension() != ".prism" || !it->is_regular_file(error)) {
-      continue;
-    }
+    const auto is_prism{IsPrismFile(*it, error)};
+    if (error) return false;
+    if (!is_prism) continue;
 
-    // Resolve file symlinks individually; directory symlinks are not followed.
-    auto path{it->path()};
-    if (it->is_symlink(error)) {
-      path = std::filesystem::canonical(path, error);
-    }
-
+    const auto path{ResolveFilePath(*it, error)};
     if (error) return false;
 
     auto header{it->path().lexically_relative(canonical_root)};

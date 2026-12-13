@@ -41,9 +41,23 @@ class ModuleResolver {
     std::string source{};
   };
 
+  struct IndexedModule {
+    const std::filesystem::path* path{};
+    Module* module{};
+    std::vector<std::pair<std::string, bool>> declarations{};
+    CompileResult result{};
+    bool succeeded{false};
+  };
+
+  static void ParseModule(IndexedModule& entry);
+  static void ParseModules(std::vector<IndexedModule>& indexed,
+                           std::size_t jobs);
+
+  bool ConsolidateDeclarations(std::vector<IndexedModule>& indexed);
+
   bool IndexRoot(const std::filesystem::path& root);
   bool IndexModule(const std::filesystem::path& path, std::string header);
-
+  
   bool Resolve(const std::vector<std::string_view>& segments, Symbol& imported);
 
   bool ValidateModule(const std::filesystem::path& path);

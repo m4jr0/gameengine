@@ -140,7 +140,7 @@ foreach(jobs IN ITEMS 1 4 16)
   endif()
 endforeach()
 
-# Validate only reachable modules, even when retaining their parsed units.
+# Validate only reachable modules, during full semantic analysis.
 file(WRITE "${import_root}/unused.prism"
   "struct Unused { property unknown value; }")
 
