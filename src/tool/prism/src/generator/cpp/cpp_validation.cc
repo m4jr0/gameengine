@@ -3,7 +3,9 @@
 // license that can be found in the LICENSE file.
 
 #include "cpp_detail.h"
-namespace prism::cpp_detail {
+namespace prism {
+namespace cpp_detail {
+namespace {
 bool IsCppIdentifier(std::string_view name) {
   if (name.empty() || name.front() == '_' ||
       name.find("__") != std::string_view::npos)
@@ -113,6 +115,8 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
   return true;
 }
 
+}  // namespace
+
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
                    std::string& error) {
   for (const auto& segment : model.namespace_segments) {
@@ -160,4 +164,5 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
   return true;
 }
 
-}  // namespace prism::cpp_detail
+}  // namespace cpp_detail
+}  // namespace prism
