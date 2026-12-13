@@ -1,0 +1,17 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.transform;
+
+import comet.entity.EntityId;
+import comet.entity.kInvalidEntityId;
+import comet.math.Mat4;
+
+struct TransformComponent {
+  property bool is_dirty = false;
+  property EntityId root_entity_id = kInvalidEntityId;
+  property EntityId parent_entity_id = kInvalidEntityId;
+  property Mat4 local = Mat4(1.0);
+  property Mat4 global = Mat4(1.0);
+}

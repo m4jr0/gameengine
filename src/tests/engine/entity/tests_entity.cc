@@ -25,6 +25,7 @@
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
 #include "comet/runtime/frame/frame_container.h"
+#include "comet/runtime/transform/component/transform_component.h"
 
 namespace comet {
 namespace comettests {
@@ -844,4 +845,17 @@ TEST_CASE("Entity pending writes are safe while committed reads stay stable",
     REQUIRE(em.IsEntity(e));
     REQUIRE(Has<DummyTransformComponent>(e));
   }
+}
+
+TEST_CASE("Generated transform component preserves defaults and reflection",
+          "[comet::entity]") {
+  using T = comet::transform::TransformComponent;
+  static_assert(comet::reflection::Reflected<T>);
+
+  const T component{};
+  REQUIRE_FALSE(component.is_dirty);
+  REQUIRE(component.root_entity_id == comet::entity::kInvalidEntityId);
+  REQUIRE(component.parent_entity_id == comet::entity::kInvalidEntityId);
+  REQUIRE(component.local == comet::math::Mat4{1.0f});
+  REQUIRE(component.global == comet::math::Mat4{1.0f});
 }
