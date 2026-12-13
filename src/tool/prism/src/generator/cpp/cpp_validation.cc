@@ -71,6 +71,49 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
 }
 
 bool ValidateType(const Type& type, const Structure& structure,
+                  const SemanticModel& model, const CppBindings& bindings);
+
+bool ValidateTypeArgument(const TypeArgument& argument,
+                          const GenericParameter& parameter,
+                          const Structure& structure,
+                          const SemanticModel& model,
+                          const CppBindings& bindings) {
+  if (argument.value.has_value() != parameter.value_type.has_value()) {
+    return false;
+  }
+
+  if (argument.value) {
+    const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
+    if (!primitive || *primitive != *parameter.value_type) return false;
+
+    const bool valid{std::visit(
+        [&](const auto integer) {
+          using T = decltype(integer);
+          if constexpr (std::is_signed_v<T>) {
+            if (!IsSignedInteger(*primitive)) return false;
+            return integer < 0
+                       ? CanRepresentNegativeInteger(
+                             *primitive,
+                             std::uint64_t{0} -
+                                 static_cast<std::uint64_t>(integer))
+                       : CanRepresentInteger(
+                             *primitive, static_cast<std::uint64_t>(integer));
+          } else {
+            return IsUnsignedInteger(*primitive) &&
+                   CanRepresentInteger(*primitive, integer);
+          }
+        },
+        *argument.value)};
+
+    if (!valid) return false;
+  } else if (!ValidateType(argument.type, structure, model, bindings)) {
+    return false;
+  }
+
+  return true;
+}
+
+bool ValidateType(const Type& type, const Structure& structure,
                   const SemanticModel& model, const CppBindings& bindings) {
   if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
     return bindings.types.contains(*primitive);
@@ -84,35 +127,8 @@ bool ValidateType(const Type& type, const Structure& structure,
   for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
     const auto& argument{declared.type_arguments[i]};
     const auto& parameter{declared.type_parameters[i]};
-    if (argument.value.has_value() != parameter.value_type.has_value()) {
-      return false;
-    }
-
-    if (argument.value) {
-      const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
-      if (!primitive || *primitive != *parameter.value_type) return false;
-
-      const bool valid{std::visit(
-          [&](const auto integer) {
-            using T = decltype(integer);
-            if constexpr (std::is_signed_v<T>) {
-              if (!IsSignedInteger(*primitive)) return false;
-              return integer < 0
-                         ? CanRepresentNegativeInteger(
-                               *primitive,
-                               std::uint64_t{0} -
-                                   static_cast<std::uint64_t>(integer))
-                         : CanRepresentInteger(
-                               *primitive, static_cast<std::uint64_t>(integer));
-            } else {
-              return IsUnsignedInteger(*primitive) &&
-                     CanRepresentInteger(*primitive, integer);
-            }
-          },
-          *argument.value)};
-
-      if (!valid) return false;
-    } else if (!ValidateType(argument.type, structure, model, bindings)) {
+    if (!ValidateTypeArgument(argument, parameter, structure, model,
+                              bindings)) {
       return false;
     }
   }

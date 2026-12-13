@@ -159,23 +159,8 @@ bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
   return Expect(TokenType::kRightParen, "expected ')'", diagnostics);
 }
 
-bool Parser::ParseExternalType(CompilationUnit& unit,
-                               std::vector<Diagnostic>& diagnostics) {
-  if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
-    return Error("expected 'type'", diagnostics);
-  }
-
-  Advance();
-
-  if (!Check(TokenType::kIdentifier)) {
-    return Error("expected external type name", diagnostics);
-  }
-
-  ExternalTypeDeclaration declaration{.name = current_.lexeme,
-                                      .span = current_.span};
-
-  Advance();
-
+bool Parser::ParseGenericParameters(ExternalTypeDeclaration& declaration,
+                                    std::vector<Diagnostic>& diagnostics) {
   if (Match(TokenType::kLeftAngle)) {
     do {
       if (!Check(TokenType::kIdentifier)) {
@@ -201,6 +186,28 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
       return false;
     }
   }
+
+  return true;
+}
+
+bool Parser::ParseExternalType(CompilationUnit& unit,
+                               std::vector<Diagnostic>& diagnostics) {
+  if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
+    return Error("expected 'type'", diagnostics);
+  }
+
+  Advance();
+
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected external type name", diagnostics);
+  }
+
+  ExternalTypeDeclaration declaration{.name = current_.lexeme,
+                                      .span = current_.span};
+
+  Advance();
+
+  if (!ParseGenericParameters(declaration, diagnostics)) return false;
 
   if (Match(TokenType::kLeftBrace)) {
     while (!Check(TokenType::kRightBrace)) {

@@ -50,6 +50,8 @@ class Parser {
                                   std::vector<Diagnostic>& diagnostics);
   bool ParseConstructorArguments(PropertyDeclaration& property,
                                  std::vector<Diagnostic>& diagnostics);
+  bool ParseGenericParameters(ExternalTypeDeclaration& declaration,
+                              std::vector<Diagnostic>& diagnostics);
   bool ParseExternalType(CompilationUnit& unit,
                          std::vector<Diagnostic>& diagnostics);
   bool ParseDeclarations(CompilationUnit& unit,

@@ -4,14 +4,17 @@ Prism is a declarative interface definition language (IDL) with a standalone com
 
 ## Build
 
-From this directory:
+From the Comet repository root:
 
 ```sh
-cmake -S . -B build -DBUILD_TESTING=OFF
-cmake --build build
+cmake --preset linux-debug
+cmake --build --preset linux-debug --parallel
+ctest --test-dir build/linux-debug -R '^prism_' --output-on-failure
 ```
 
-Enable `BUILD_TESTING` to build the tests (requires Catch2 3). Comet builds discover `.prism` files automatically and generate headers in the build directory.
+CMake discovers definitions at configuration time and generates headers at build time.
+Select the consumer's `<target>_prism_debug` executable in your IDE to run generation
+directly with the same arguments, without building the consumer.
 
 ## Usage
 
@@ -32,3 +35,54 @@ Options:
 - `-h, --help`: show usage.
 
 Without a generator, Prism only validates the source and its imports.
+
+## Language
+
+Prism supports namespaces, imports, structures, primitive properties, literal defaults,
+native constants, native constructor signatures, and native generics.
+
+```cpp
+namespace game;
+
+import comet.Array;
+import comet.StaticArray;
+
+struct Item {
+  property u32 id;
+  property f32 weight = 1.0;
+}
+
+struct Inventory {
+  property Array<Item> items;
+  property StaticArray<u32, 4> slots;
+}
+```
+
+Native declarations describe types implemented outside Prism:
+
+```cpp
+namespace comet;
+
+extern type Array<T>;
+extern type StaticArray<T, u64 N>;
+```
+
+Type arguments can be nested. Value parameters accept signed or unsigned integer
+literals within the declared primitive range. Generic constructors, generic
+user-defined structures and constant expressions are not supported.
+
+## C++ bindings
+
+Bindings map Prism primitive and qualified native names to C++ spellings.
+For example:
+
+```text
+include <cstdint>
+
+u32 ::std::uint32_t
+
+native comet.Array ::comet::Array "comet/core/container/array.h"
+native comet.StaticArray ::comet::StaticArray "comet/core/container/array.h"
+```
+
+Comet's complete binding file is at `src/comet/prism/cpp.bindings`.

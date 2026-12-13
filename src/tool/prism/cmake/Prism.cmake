@@ -26,6 +26,9 @@ function(comet_generate_prism)
   set(bindings "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/cpp.bindings")
   set(native_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/types")
   file(GLOB_RECURSE native_definitions CONFIGURE_DEPENDS "${native_root}/*.prism")
+
+  set(debug_source "")
+
   foreach(definition IN LISTS definitions)
     file(RELATIVE_PATH relative "${source_dir}" "${definition}")
 
@@ -47,9 +50,15 @@ function(comet_generate_prism)
       --import-dir "${source_dir}" --import-dir "${native_root}"
       --generator cpp --bindings "${bindings}" --output "${header}"
       --header-path "${header_path}")
-    string(REPLACE ";" "\" \"" debug_arguments "${prism_arguments}")
-    file(GENERATE OUTPUT "${generated_dir}/${header_path}.args"
-      CONTENT "\"${debug_arguments}\"\n")
+
+    # Reuse the arguments in an IDE-launchable executable.
+    string(APPEND debug_source "  {\n    const char* args[] = {\"prismc\",\n")
+
+    foreach(argument IN LISTS prism_arguments)
+      string(APPEND debug_source "      R\"prism(${argument})prism\",\n")
+    endforeach()
+
+    string(APPEND debug_source "    };\n    if (Run(args)) return 1;\n  }\n")
 
     add_custom_command(OUTPUT "${header}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
@@ -84,6 +93,13 @@ function(comet_generate_prism)
   if(NOT definitions)
     return()
   endif()
+
+  set(debug_target "${PRISM_TARGET}_prism_debug")
+  set(debug_main "${CMAKE_CURRENT_BINARY_DIR}/${debug_target}-$<CONFIG>.cc")
+  file(GENERATE OUTPUT "${debug_main}" CONTENT
+    "#include \"cli/debug_driver.h\"\nint main() {\n${debug_source}  return 0;\n}\n")
+  add_executable(${debug_target} EXCLUDE_FROM_ALL "${debug_main}")
+  target_link_libraries(${debug_target} PRIVATE prism_cli_driver)
 
   add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS ${headers})
   add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_prism_generated)
