@@ -21,6 +21,7 @@ void WriteNamespaceOpening(const SemanticModel& model, std::ostream& output);
 void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output);
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output);
+void WriteReflection(const SemanticModel& model, std::ostream& output);
 void WriteFooter(std::string_view guard, std::ostream& output);
 }  // namespace cpp_detail
 }  // namespace prism

@@ -181,3 +181,16 @@ TEST_CASE("Prism validates nested generic C++ arguments",
   CHECK_FALSE(error.empty());
   CHECK(output.str().empty());
 }
+
+TEST_CASE("Prism optionally generates reflection traits", "[prism][generator]") {
+  const auto result{prism::Compile("namespace game; struct Empty {} struct Item { property u32 id; }")};
+  REQUIRE(result.Succeeded());
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.comet_reflection = true;
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(prism::CppGenerator{bindings}.Generate(result.model, "item.generated.h", output, error));
+  CHECK(output.str().find("ReflectionTraits<::game::Empty>") != std::string::npos);
+  CHECK(output.str().find("MakeProperties();") != std::string::npos);
+  CHECK(output.str().find("MakeProperty(\"id\", &::game::Item::id)") != std::string::npos);
+}

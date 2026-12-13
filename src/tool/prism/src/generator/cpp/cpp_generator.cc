@@ -34,6 +34,7 @@ bool CppGenerator::Generate(const SemanticModel& model,
   WriteNamespaceOpening(model, output);
   WriteStructures(model, bindings_, output);
   WriteNamespaceClosing(model, output);
+  if (bindings_.comet_reflection) WriteReflection(model, output);
   WriteFooter(guard, output);
 
   return CheckOutput(output, error);

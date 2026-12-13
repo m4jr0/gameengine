@@ -86,3 +86,7 @@ native comet.StaticArray ::comet::StaticArray "comet/core/container/array.h"
 ```
 
 Comet's complete binding file is at `src/comet/prism/cpp.bindings`.
+
+## Reflection
+
+Add `reflection comet` to a C++ binding file to generate Comet `ReflectionTraits` specializations for every generated structure. Standard bindings leave reflection disabled. Properties retain declaration order; native types are not given new reflection specializations.

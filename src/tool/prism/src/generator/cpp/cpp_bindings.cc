@@ -86,6 +86,12 @@ bool ParseBindingLine(const std::string& line, CppBindings& bindings) {
     return false;
   }
 
+  if (key == "reflection") {
+    if (value != "comet" || bindings.comet_reflection) return false;
+    bindings.comet_reflection = true;
+    return true;
+  }
+
   if (key == kInclude) {
     return ParseIncludeBinding(value, bindings);
   }

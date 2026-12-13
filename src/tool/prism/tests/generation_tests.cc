@@ -8,6 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string_view>
+#include <tuple>
 #include <type_traits>
 
 #include "catch2/catch_test_macros.hpp"
@@ -124,4 +126,16 @@ TEST_CASE("Prism generates fixed-size Comet arrays", "[prism][generated]") {
   CHECK(value.matrix.GetSize() == 4);
   CHECK(value.items.IsEmpty());
   CHECK(value.empty.GetSize() == 0);
+}
+
+TEST_CASE("Prism generates Comet reflection traits", "[prism][generated]") {
+  using T = prism_test::generated::FixedContainers;
+  static_assert(comet::reflection::Reflected<T>);
+  constexpr auto properties{comet::reflection::ReflectionTraits<T>::GetProperties()};
+  static_assert(std::tuple_size_v<decltype(properties)> == 4);
+  static_assert(std::get<0>(properties).member == &T::indices);
+  static_assert(std::get<1>(properties).member == &T::matrix);
+  static_assert(std::get<2>(properties).member == &T::items);
+  static_assert(std::get<3>(properties).member == &T::empty);
+  CHECK(std::string_view{std::get<0>(properties).name} == "indices");
 }

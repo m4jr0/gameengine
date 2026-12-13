@@ -44,7 +44,11 @@ void WriteHeader(std::string_view guard, const CppBindings& bindings,
     output << "#include " << include << '\n';
   }
 
-  if (!bindings.includes.empty()) output << '\n';
+  if (bindings.comet_reflection) {
+    output << "#include \"comet/core/reflection/reflection_traits.h\"\n";
+  }
+
+  if (!bindings.includes.empty() || bindings.comet_reflection) output << '\n';
 }
 
 void WriteNamespaceOpening(const SemanticModel& model, std::ostream& output) {
@@ -261,6 +265,36 @@ void WriteDependencyIncludes(const SemanticModel& model,
   }
 
   if (!headers.empty()) output << '\n';
+}
+
+void WriteReflection(const SemanticModel& model, std::ostream& output) {
+  if (model.structures.empty()) return;
+
+  output << "\nnamespace comet {\nnamespace reflection {\n";
+
+  for (const auto& structure : model.structures) {
+    std::string name{"::"};
+    for (const auto& segment : model.namespace_segments) {
+      name += segment;
+      name += "::";
+    }
+    name += structure.name;
+
+    output << "template <>\nstruct ReflectionTraits<" << name
+           << "> {\n  static constexpr auto GetProperties() {\n"
+           << "    return MakeProperties(";
+
+    for (std::size_t i{0}; i < structure.properties.size(); ++i) {
+      const auto& property{structure.properties[i]};
+      if (i != 0) output << ',';
+      output << "\n        MakeProperty(\"" << property.name << "\", &"
+             << name << "::" << property.name << ')';
+    }
+
+    output << ");\n  }\n};\n\n";
+  }
+
+  output << "}  // namespace reflection\n}  // namespace comet\n";
 }
 
 void WriteFooter(std::string_view guard, std::ostream& output) {
