@@ -135,6 +135,20 @@ foreach(jobs IN ITEMS 1 4)
 endforeach()
 file(REMOVE "${import_root}/unused.prism")
 
+# Reject syntax errors in unused modules in declaration-only mode.
+foreach(invalid_source IN ITEMS
+    "struct Unused { property f32 value }"
+    "struct Unused { property f32 value = Vec(1,)\; }"
+    "extern type Unused { constructor(f32,)\; }"
+    "import game.\; struct Unused {}")
+  file(WRITE "${import_root}/unused.prism" "${invalid_source}")
+  foreach(jobs IN ITEMS 1 4)
+    run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
+      -j "${jobs}")
+  endforeach()
+endforeach()
+file(REMOVE "${import_root}/unused.prism")
+
 # Reject ambiguous declarations regardless of worker count.
 file(WRITE "${import_root}/duplicate.prism"
   "namespace game.math; struct Position { property f32 x; }")

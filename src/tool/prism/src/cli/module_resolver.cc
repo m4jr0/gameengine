@@ -67,8 +67,8 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
     if (!ReadSource(entry.path->string().c_str(), source)) return;
 
     Lexer lexer{source};
-    Parser parser{lexer};
-    auto& unit{entry.module->unit};
+    Parser parser{lexer, Parser::Mode::kDeclarations};
+    CompilationUnit unit{};
     if (!parser.ParseCompilationUnit(unit, entry.result.diagnostics)) return;
 
     auto segments{unit.namespace_segments};
@@ -179,11 +179,7 @@ CompileResult ModuleResolver::Compile(const std::filesystem::path& path,
   const auto resolve{[this](const auto& segments, auto& imported) {
     return Resolve(segments, imported);
   }};
-  const auto it{modules_.find(path)};
-  // Reuse the indexed AST only when it represents the requested source.
-  auto result{it != modules_.end() && source == it->second.source
-                  ? prism::CompileUnit(it->second.unit, resolve)
-                  : prism::Compile(source, resolve)};
+  auto result{prism::Compile(source, resolve)};
 
   active_.erase(path);
   return result;

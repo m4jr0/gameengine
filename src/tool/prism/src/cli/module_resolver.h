@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "prism/compiler.h"
-#include "prism/frontend/ast.h"
 namespace prism {
 class ModuleResolver {
  public:
@@ -40,7 +39,6 @@ class ModuleResolver {
   struct Module {
     std::string header{};
     std::string source{};
-    CompilationUnit unit{};
   };
 
   bool IndexRoot(const std::filesystem::path& root);

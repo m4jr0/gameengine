@@ -10,7 +10,9 @@
 #include "prism/frontend/parser.h"
 
 namespace prism {
-Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
+Parser::Parser(Lexer& lexer, Mode mode) : lexer_{lexer}, mode_{mode} {
+  Advance();
+}
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
@@ -50,7 +52,7 @@ bool Parser::ParseImports(CompilationUnit& unit,
 
     import.span.length = previous_.span.start.offset + previous_.span.length -
                          import.span.start.offset;
-    unit.imports.push_back(std::move(import));
+    if (mode_ == Mode::kFull) unit.imports.push_back(std::move(import));
   }
 
   return true;
@@ -95,7 +97,7 @@ bool Parser::ParseConstructorParameters(
         return Error("expected constructor parameter type", diagnostics);
       }
 
-      parameters.push_back(current_.lexeme);
+      if (mode_ == Mode::kFull) parameters.push_back(current_.lexeme);
       Advance();
     } while (Match(TokenType::kComma));
   }
@@ -114,7 +116,9 @@ bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
         return Error("expected constructor argument literal", diagnostics);
       }
 
-      property.constructor_arguments.push_back(current_.lexeme);
+      if (mode_ == Mode::kFull) {
+        property.constructor_arguments.push_back(current_.lexeme);
+      }
       Advance();
     } while (Match(TokenType::kComma));
   }
@@ -153,7 +157,9 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
         return false;
       }
 
-      declaration.constructors.push_back(std::move(parameters));
+      if (mode_ == Mode::kFull) {
+        declaration.constructors.push_back(std::move(parameters));
+      }
     }
 
     Advance();
@@ -247,7 +253,9 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
     PropertyDeclaration property{};
     if (!ParseProperty(property, diagnostics)) return false;
 
-    structure.properties.push_back(property);
+    if (mode_ == Mode::kFull) {
+      structure.properties.push_back(std::move(property));
+    }
   }
 
   Advance();

@@ -17,7 +17,9 @@
 namespace prism {
 class Parser {
  public:
-  explicit Parser(Lexer& lexer);
+  enum class Mode { kFull, kDeclarations };
+
+  explicit Parser(Lexer& lexer, Mode mode = Mode::kFull);
 
   bool ParseCompilationUnit(CompilationUnit& unit,
                             std::vector<Diagnostic>& diagnostics);
@@ -55,6 +57,7 @@ class Parser {
   bool Error(const char* message, std::vector<Diagnostic>& diagnostics);
 
   Lexer& lexer_;
+  Mode mode_;
   Token current_{};
   Token previous_{};
 };
