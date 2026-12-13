@@ -4,7 +4,10 @@
 
 #include "module_resolver.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cstdio>
+#include <thread>
 #include <utility>
 
 #include "file_io.h"
@@ -28,7 +31,8 @@ std::string QualifiedName(const std::vector<std::string_view>& segments) {
 }
 }  // namespace
 
-bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots) {
+bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
+                           std::size_t jobs) {
   modules_.clear();
   declarations_.clear();
   active_.clear();
@@ -36,6 +40,79 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots) {
 
   for (const auto& root : roots) {
     if (!IndexRoot(root)) return false;
+  }
+
+  // Parse independent modules without modifying the resolver index.
+  struct IndexedModule {
+    const std::filesystem::path* path{};
+    Module* module{};
+    std::vector<std::pair<std::string, bool>> declarations{};
+    CompileResult result{};
+    bool succeeded{false};
+  };
+
+  std::vector<IndexedModule> indexed{};
+  indexed.reserve(modules_.size());
+  for (auto& [path, module] : modules_) {
+    indexed.push_back({.path = &path, .module = &module});
+  }
+
+  const auto parse{[](IndexedModule& entry) {
+    auto& source{entry.module->source};
+    if (!ReadSource(entry.path->string().c_str(), source)) return;
+
+    Lexer lexer{source};
+    Parser parser{lexer};
+    CompilationUnit unit{};
+    if (!parser.ParseCompilationUnit(unit, entry.result.diagnostics)) return;
+
+    auto segments{unit.namespace_segments};
+    segments.emplace_back();
+    const auto collect{[&](const auto& declarations, bool is_external) {
+      for (const auto& declaration : declarations) {
+        segments.back() = declaration.name;
+        entry.declarations.emplace_back(QualifiedName(segments), is_external);
+      }
+    }};
+    collect(unit.structures, false);
+    collect(unit.external_types, true);
+    collect(unit.external_constants, true);
+    entry.succeeded = true;
+  }};
+
+  const auto worker_count{std::min(jobs, indexed.size())};
+  if (worker_count <= 1) {
+    for (auto& entry : indexed) parse(entry);
+  } else {
+    std::atomic_size_t next{};
+    const auto worker{[&] {
+      for (;;) {
+        const auto i{next.fetch_add(1, std::memory_order_relaxed)};
+        if (i >= indexed.size()) return;
+        parse(indexed[i]);
+      }
+    }};
+    std::vector<std::jthread> workers{};
+    workers.reserve(worker_count - 1);
+    for (std::size_t i{1}; i < worker_count; ++i) {
+      workers.emplace_back(worker);
+    }
+    worker();
+  }
+
+  // Register declarations in canonical path order after joining workers.
+  for (const auto& entry : indexed) {
+    if (!entry.succeeded) {
+      PrintDiagnostics(entry.path->string().c_str(), entry.result);
+      return false;
+    }
+
+    for (const auto& [name, is_external] : entry.declarations) {
+      declarations_[name].push_back({
+          .path = *entry.path,
+          .is_external = is_external,
+      });
+    }
   }
 
   return true;
@@ -70,38 +147,7 @@ bool ModuleResolver::IndexModule(const std::filesystem::path& path,
     return it->second.header == header;
   }
 
-  Module module{.header = std::move(header)};
-  if (!ReadSource(path.string().c_str(), module.source)) return false;
-
-  Lexer lexer{module.source};
-  Parser parser{lexer};
-
-  CompilationUnit unit{};
-  CompileResult result{};
-  if (!parser.ParseCompilationUnit(unit, result.diagnostics)) {
-    PrintDiagnostics(path.string().c_str(), result);
-    return false;
-  }
-
-  auto segments{unit.namespace_segments};
-  segments.emplace_back();
-
-  const auto register_declarations{
-      [&](const auto& declarations, bool is_external) {
-        for (const auto& declaration : declarations) {
-          segments.back() = declaration.name;
-          declarations_[QualifiedName(segments)].push_back({
-              .path = path,
-              .is_external = is_external,
-          });
-        }
-      }};
-
-  register_declarations(unit.structures, false);
-  register_declarations(unit.external_types, true);
-  register_declarations(unit.external_constants, true);
-
-  modules_.emplace(path, std::move(module));
+  modules_.emplace(path, Module{.header = std::move(header)});
   return true;
 }
 

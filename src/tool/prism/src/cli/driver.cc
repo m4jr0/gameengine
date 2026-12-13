@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -28,11 +29,13 @@ void PrintUsage() {
   std::puts("  -o, --output <path>  Output file");
   std::puts("  --header-path <path>  Logical include path for the guard");
   std::puts("  -I, --import-dir <directory>  Import root (repeatable)");
+  std::puts("  -j, --jobs <count>  Module indexing workers (default: 1)");
   std::puts("  --bindings <path>  Generator binding file");
   std::puts("  -h, --help    Show this help");
 }
 
 struct Options {
+  std::size_t jobs{1};
   std::string_view input{};
   std::string_view generator{};
   std::string_view output{};
@@ -43,8 +46,20 @@ struct Options {
 
 bool ParseOptions(int argc, char** argv, Options& options,
                   const GeneratorRegistry& registry) {
+  bool jobs_set{false};
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
+
+    if (option == "-j" || option == "--jobs") {
+      if (jobs_set || ++i == argc) return false;
+      const std::string_view value{argv[i]};
+      const auto result{std::from_chars(value.data(), value.data() + value.size(),
+                                        options.jobs)};
+      if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+          options.jobs == 0) return false;
+      jobs_set = true;
+      continue;
+    }
 
     if (option == "-I" || option == "--import-dir") {
       if (++i == argc || !*argv[i] || argv[i][0] == '-') return false;
@@ -118,7 +133,7 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
   if (!ReadSource(options.input.data(), content)) return false;
 
   ModuleResolver resolver{};
-  if (!resolver.Index(options.import_roots)) {
+  if (!resolver.Index(options.import_roots, options.jobs)) {
     std::fputs("invalid import roots\n", stderr);
     return false;
   }

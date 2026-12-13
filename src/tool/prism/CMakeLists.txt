@@ -60,7 +60,8 @@ add_executable(prismc
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.cc")
 
-target_link_libraries(prismc PRIVATE prism_compiler)
+find_package(Threads REQUIRED)
+target_link_libraries(prismc PRIVATE prism_compiler Threads::Threads)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(PRISM_TESTS_ENABLED ${BUILD_TESTING})

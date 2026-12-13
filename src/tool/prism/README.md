@@ -27,6 +27,7 @@ Options:
 - `-o, --output <path>`: generated file (required with a generator).
 - `--header-path <path>`: logical include path for the include guard.
 - `-I, --import-dir <directory>`: recursively index `.prism` files (repeatable).
+- `-j, --jobs <count>`: module indexing workers (default: 1).
 - `--bindings <path>`: generator binding file.
 - `-h, --help`: show usage.
 

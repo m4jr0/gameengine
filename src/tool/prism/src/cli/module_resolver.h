@@ -13,7 +13,8 @@
 namespace prism {
 class ModuleResolver {
  public:
-  bool Index(const std::vector<std::filesystem::path>& roots);
+  bool Index(const std::vector<std::filesystem::path>& roots,
+             std::size_t jobs = 1);
 
   CompileResult Compile(const std::filesystem::path& path,
                         std::string_view source);
