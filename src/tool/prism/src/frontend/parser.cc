@@ -175,6 +175,24 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
 
   Advance();
 
+  if (Match(TokenType::kLeftAngle)) {
+    do {
+      if (!Check(TokenType::kIdentifier)) {
+        return Error("expected type parameter name", diagnostics);
+      }
+
+      if (mode_ == Mode::kFull) {
+        declaration.type_parameters.push_back(current_.lexeme);
+      }
+
+      Advance();
+    } while (Match(TokenType::kComma));
+
+    if (!Expect(TokenType::kRightAngle, "expected '>'", diagnostics)) {
+      return false;
+    }
+  }
+
   if (Match(TokenType::kLeftBrace)) {
     while (!Check(TokenType::kRightBrace)) {
       if (!Check(TokenType::kIdentifier) || current_.lexeme != "constructor") {

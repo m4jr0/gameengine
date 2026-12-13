@@ -374,9 +374,6 @@ if(COMET_BUILD_TESTS)
 endif()
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/tool")
 
-if(COMET_BUILD_PRISM)
-  add_subdirectory("${PROJECT_SOURCE_DIR}/experiment/prism" EXCLUDE_FROM_ALL)
-endif()
 
 # Validate the internal CMake dependency graph after all targets exist.
 function(comet_validate_dependencies target_name)

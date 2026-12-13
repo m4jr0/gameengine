@@ -42,10 +42,18 @@ function(comet_generate_prism)
     set(header "${generated_dir}/${header_path}")
     get_filename_component(header_dir "${header}" DIRECTORY)
 
+    # Reuse the generation arguments for manual debugging.
+    set(prism_arguments --input "${definition}"
+      --import-dir "${source_dir}" --import-dir "${native_root}"
+      --generator cpp --bindings "${bindings}" --output "${header}"
+      --header-path "${header_path}")
+    string(REPLACE ";" "\" \"" debug_arguments "${prism_arguments}")
+    file(GENERATE OUTPUT "${generated_dir}/${header_path}.args"
+      CONTENT "\"${debug_arguments}\"\n")
+
     add_custom_command(OUTPUT "${header}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
-      COMMAND $<TARGET_FILE:prismc> --input "${definition}"
-        --import-dir "${source_dir}" --import-dir "${native_root}" --generator cpp --bindings "${bindings}" --output "${header}" --header-path "${header_path}"
+      COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
       DEPENDS prismc ${definitions} ${native_definitions} "${bindings}"
       VERBATIM)
 

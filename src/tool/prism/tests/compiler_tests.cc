@@ -272,3 +272,29 @@ TEST_CASE("Prism validates typed native constructors", "[prism][compiler]") {
       prism::Compile("extern type Mat { constructor(f32); constructor(f32); }")
           .Succeeded());
 }
+
+TEST_CASE("Prism declares native generic types", "[prism][compiler]") {
+  const auto result{prism::Compile(
+      "namespace game; extern type Array<T>; extern type Map<K, V>;")};
+  REQUIRE(result.Succeeded());
+  REQUIRE(result.model.external_types.size() == 2);
+  const auto& array{result.model.external_types[0]};
+  REQUIRE(array.type_parameters.size() == 1);
+  CHECK(array.type_parameters[0] == "T");
+  const auto& map{result.model.external_types[1]};
+  REQUIRE(map.type_parameters.size() == 2);
+  CHECK(map.type_parameters[0] == "K");
+  CHECK(map.type_parameters[1] == "V");
+
+  for (const auto* source : {
+           "extern type Array<>;",
+           "extern type Array<T,>;",
+           "extern type Map<T, T>;",
+           "extern type Array<u32>;",
+           "extern type Array<T>; struct Foo { property Array values; }",
+           "extern type Array<T>; extern const Array Empty;",
+           "extern type Array<T> { constructor(u32); }"}) {
+    CAPTURE(source);
+    CHECK_FALSE(prism::Compile(source).Succeeded());
+  }
+}

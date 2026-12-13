@@ -149,6 +149,7 @@ bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
   }
 
   if (const auto* declared{symbols.FindType(spelling)}) {
+    if (!declared->type_parameters.empty()) return false;
     type = *declared;
     return true;
   }
@@ -398,6 +399,27 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
         .namespace_segments = model.namespace_segments,
         .is_external = true,
     };
+
+    for (const auto parameter : declaration.type_parameters) {
+      if (IsReservedName(parameter)) {
+        return ReportError(diagnostics, declaration.span,
+                           "reserved type parameter name");
+      }
+
+      for (const auto& previous : type.type_parameters) {
+        if (previous == parameter) {
+          return ReportError(diagnostics, declaration.span,
+                             "duplicate type parameter");
+        }
+      }
+
+      type.type_parameters.emplace_back(parameter);
+    }
+
+    if (!type.type_parameters.empty() && !declaration.constructors.empty()) {
+      return ReportError(diagnostics, declaration.span,
+                         "generic constructors are not yet supported");
+    }
 
     if (!AnalyzeConstructorSignatures(declaration, type, diagnostics)) {
       return false;

@@ -51,6 +51,7 @@ struct ExternalTypeDeclaration {
   std::string_view name{};
   SourceSpan span{};
   std::vector<std::vector<std::string_view>> constructors{};
+  std::vector<std::string_view> type_parameters{};
 };
 
 struct IndexedDeclaration {
