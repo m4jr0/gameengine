@@ -68,45 +68,56 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
   return false;
 }
 
+bool ValidateType(const Type& type, const Structure& structure,
+                  const SemanticModel& model, const CppBindings& bindings) {
+  if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
+    return bindings.types.contains(*primitive);
+  }
+
+  const auto& declared{std::get<DeclaredType>(type)};
+  if (declared.type_arguments.size() != declared.type_parameters.size()) {
+    return false;
+  }
+
+  for (const auto& argument : declared.type_arguments) {
+    if (!ValidateType(argument.type, structure, model, bindings)) return false;
+  }
+
+  if (declared.is_external) {
+    return bindings.native_types.contains(QualifiedName(declared));
+  }
+
+  if (!declared.type_arguments.empty()) return false;
+
+  for (const auto& imported : model.imports) {
+    if (imported.name == declared.name &&
+        imported.namespace_segments == declared.namespace_segments &&
+        imported.header_path == declared.header_path &&
+        !imported.header_path.empty()) {
+      return true;
+    }
+  }
+
+  // By-value dependencies must precede their users.
+  for (const auto& dependency : model.structures) {
+    if (&dependency == &structure) break;
+    if (dependency.name == declared.name && declared.header_path.empty() &&
+        declared.namespace_segments == model.namespace_segments) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 bool ValidateStructure(const Structure& structure, const SemanticModel& model,
                        const CppBindings& bindings, std::string& error) {
   if (!ValidateIdentifier(structure.name, error)) return false;
 
-  const auto validate_type{[&](const Type& type) {
-    if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
-      return bindings.types.contains(*primitive);
-    }
-
-    const auto* declared{std::get_if<DeclaredType>(&type)};
-    if (!declared || !declared->type_arguments.empty()) return false;
-    if (declared->is_external) {
-      return bindings.native_types.contains(QualifiedName(*declared));
-    }
-
-    for (const auto& imported : model.imports) {
-      if (imported.name == declared->name &&
-          imported.namespace_segments == declared->namespace_segments &&
-          imported.header_path == declared->header_path &&
-          !imported.header_path.empty()) {
-        return true;
-      }
-    }
-
-    // By-value dependencies must precede their users.
-    for (const auto& dependency : model.structures) {
-      if (&dependency == &structure) break;
-      if (dependency.name == declared->name && declared->header_path.empty()) {
-        return true;
-      }
-    }
-
-    return false;
-  }};
-
   for (const auto& property : structure.properties) {
     if (!ValidateIdentifier(property.name, error)) return false;
 
-    if (property.name == structure.name || !validate_type(property.type)) {
+    if (property.name == structure.name || !ValidateType(property.type, structure, model, bindings)) {
       error = "invalid C++ property: " + property.name;
       return false;
     }

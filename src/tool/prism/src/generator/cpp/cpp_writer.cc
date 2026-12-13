@@ -153,26 +153,42 @@ void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
       value);
 }
 
-void WriteProperty(const Property& property, const CppBindings& bindings,
-                   std::ostream& output) {
-  output << "  ";
-
-  if (const auto* primitive = std::get_if<PrimitiveType>(&property.type)) {
+void WriteType(const Type& type, const CppBindings& bindings,
+               std::ostream& output) {
+  if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
     output << bindings.types.at(*primitive);
-  } else if (const auto& declared = std::get<DeclaredType>(property.type);
-             declared.is_external) {
+    return;
+  }
+
+  const auto& declared{std::get<DeclaredType>(type)};
+  if (declared.is_external) {
     output << bindings.native_types.at(QualifiedName(declared)).type;
   } else {
     output << "::";
 
-    for (const auto& segment :
-         std::get<DeclaredType>(property.type).namespace_segments) {
+    for (const auto& segment : declared.namespace_segments) {
       output << segment << "::";
     }
 
-    output << std::get<DeclaredType>(property.type).name;
+    output << declared.name;
   }
 
+  if (!declared.type_arguments.empty()) {
+    output << '<';
+
+    for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
+      if (i != 0) output << ", ";
+      WriteType(declared.type_arguments[i].type, bindings, output);
+    }
+
+    output << '>';
+  }
+}
+
+void WriteProperty(const Property& property, const CppBindings& bindings,
+                   std::ostream& output) {
+  output << "  ";
+  WriteType(property.type, bindings, output);
   output << ' ' << property.name << '{';
   WriteDefault(property.default_value, bindings, output);
   output << "};\n";

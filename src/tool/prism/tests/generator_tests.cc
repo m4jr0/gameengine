@@ -114,3 +114,65 @@ TEST_CASE("Prism generates declared types in dependency order",
   CHECK(code.find("struct Position") < code.find("struct Transform"));
   CHECK(code.find("::game::Position position{};") != std::string::npos);
 }
+
+TEST_CASE("Prism generates native generic C++ types", "[prism][generator]") {
+  const auto result{prism::Compile(
+      "namespace game; extern type Array<T>; extern type Map<K, V>; "
+      "struct Data { property Array<u32> ids; "
+      "property Map<u32, Array<Position>> positions; } "
+      "struct Position { property f32 x; }")};
+  REQUIRE(result.Succeeded());
+
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.native_types.emplace(
+      "game.Array", prism::CppNativeBinding{.type = "::std::vector",
+                                            .include = "vector"});
+  bindings.native_types.emplace(
+      "game.Map", prism::CppNativeBinding{.type = "::std::map",
+                                          .include = "map"});
+
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(prism::CppGenerator{bindings}.Generate(
+      result.model, "game/data.generated.h", output, error));
+
+  const auto code{output.str()};
+  CHECK(code.find("#include \"vector\"") != std::string::npos);
+  CHECK(code.find("#include \"map\"") != std::string::npos);
+  CHECK(code.find("::std::vector<::std::uint32_t> ids{};") !=
+        std::string::npos);
+  CHECK(code.find("::std::map<::std::uint32_t, ::std::vector<::game::Position>> "
+                  "positions{};") != std::string::npos);
+  CHECK(code.find("struct Position") < code.find("struct Data"));
+
+  std::ostringstream again{};
+  REQUIRE(prism::CppGenerator{bindings}.Generate(
+      result.model, "game/data.generated.h", again, error));
+  CHECK(again.str() == code);
+
+  bindings.types.erase(prism::PrimitiveType::kU32);
+  std::ostringstream rejected{};
+  CHECK_FALSE(prism::CppGenerator{bindings}.Generate(
+      result.model, "game/data.generated.h", rejected, error));
+  CHECK(rejected.str().empty());
+}
+
+TEST_CASE("Prism validates nested generic C++ arguments", "[prism][generator]") {
+  const auto result{prism::Compile(
+      "extern type Array<T>; "
+      "struct Data { property Array<Array<f32>> values; }")};
+  REQUIRE(result.Succeeded());
+
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.native_types.emplace(
+      "Array", prism::CppNativeBinding{.type = "::std::vector",
+                                       .include = "vector"});
+  bindings.types.erase(prism::PrimitiveType::kF32);
+
+  std::ostringstream output{};
+  std::string error{};
+  CHECK_FALSE(prism::CppGenerator{bindings}.Generate(
+      result.model, "data.generated.h", output, error));
+  CHECK_FALSE(error.empty());
+  CHECK(output.str().empty());
+}
