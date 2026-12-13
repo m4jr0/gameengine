@@ -49,3 +49,23 @@ TEST_CASE("Prism parser rejects unterminated comments", "[prism][parser]") {
   CHECK_FALSE(errors.empty());
   CHECK(invalid_unit.structures.empty());
 }
+
+TEST_CASE("Prism declaration index retains names only", "[prism][parser]") {
+  prism::Lexer lexer{
+      "namespace game; struct Foo { property u32 id; } "
+      "extern type Id; extern const Id Invalid;"};
+  prism::Parser parser{lexer};
+  prism::DeclarationIndex index{};
+  std::vector<prism::Diagnostic> diagnostics{};
+
+  REQUIRE(parser.ParseDeclarationIndex(index, diagnostics));
+  REQUIRE(index.namespace_segments.size() == 1);
+  CHECK(index.namespace_segments[0] == "game");
+  REQUIRE(index.declarations.size() == 3);
+  CHECK(index.declarations[0].name == "Foo");
+  CHECK_FALSE(index.declarations[0].is_external);
+  CHECK(index.declarations[1].name == "Id");
+  CHECK(index.declarations[1].is_external);
+  CHECK(index.declarations[2].name == "Invalid");
+  CHECK(index.declarations[2].is_external);
+}

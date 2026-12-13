@@ -33,7 +33,7 @@ class ModuleResolver {
   struct Declaration {
     const std::filesystem::path* path{};
     bool is_external{false};
-    bool is_ambiguous{false};
+    const std::filesystem::path* conflicting_path{};
   };
 
   struct Module {

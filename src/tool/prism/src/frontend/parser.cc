@@ -10,12 +10,42 @@
 #include "prism/frontend/parser.h"
 
 namespace prism {
-Parser::Parser(Lexer& lexer, Mode mode) : lexer_{lexer}, mode_{mode} {
+Parser::Parser(Lexer& lexer) : lexer_{lexer} {
   Advance();
 }
 
 bool Parser::ParseCompilationUnit(CompilationUnit& unit,
                                   std::vector<Diagnostic>& diagnostics) {
+  mode_ = Mode::kFull;
+  return ParseUnit(unit, diagnostics);
+}
+
+bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
+                                   std::vector<Diagnostic>& diagnostics) {
+  mode_ = Mode::kDeclarations;
+  CompilationUnit unit{};
+  if (!ParseUnit(unit, diagnostics)) return false;
+
+  index.namespace_segments = std::move(unit.namespace_segments);
+  index.declarations.clear();
+  index.declarations.reserve(unit.structures.size() + unit.external_types.size() +
+                             unit.external_constants.size());
+
+  const auto collect{[&](const auto& declarations, bool is_external) {
+    for (const auto& declaration : declarations) {
+      index.declarations.push_back({.name = declaration.name,
+                                    .is_external = is_external});
+    }
+  }};
+
+  collect(unit.structures, false);
+  collect(unit.external_types, true);
+  collect(unit.external_constants, true);
+  return true;
+}
+
+bool Parser::ParseUnit(CompilationUnit& unit,
+                       std::vector<Diagnostic>& diagnostics) {
   return ParseNamespace(unit, diagnostics) && ParseImports(unit, diagnostics) &&
          ParseDeclarations(unit, diagnostics);
 }

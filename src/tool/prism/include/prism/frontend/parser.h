@@ -17,14 +17,20 @@
 namespace prism {
 class Parser {
  public:
-  enum class Mode { kFull, kDeclarations };
-
-  explicit Parser(Lexer& lexer, Mode mode = Mode::kFull);
+  explicit Parser(Lexer& lexer);
 
   bool ParseCompilationUnit(CompilationUnit& unit,
                             std::vector<Diagnostic>& diagnostics);
 
+  bool ParseDeclarationIndex(DeclarationIndex& index,
+                             std::vector<Diagnostic>& diagnostics);
+
  private:
+  enum class Mode { kFull, kDeclarations };
+
+  bool ParseUnit(CompilationUnit& unit,
+                 std::vector<Diagnostic>& diagnostics);
+
   void Advance();
 
   [[nodiscard]] bool Check(TokenType type) const;

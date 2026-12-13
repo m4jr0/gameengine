@@ -70,23 +70,20 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
   if (!ReadSource(entry.path->string().c_str(), source)) return;
 
   Lexer lexer{source};
-  Parser parser{lexer, Parser::Mode::kDeclarations};
-  CompilationUnit unit{};
-  if (!parser.ParseCompilationUnit(unit, entry.result.diagnostics)) return;
+  Parser parser{lexer};
+  DeclarationIndex index{};
+  if (!parser.ParseDeclarationIndex(index, entry.result.diagnostics)) return;
 
-  auto segments{unit.namespace_segments};
+  auto segments{std::move(index.namespace_segments)};
   segments.emplace_back();
+  entry.declarations.reserve(index.declarations.size());
 
-  const auto collect{[&](const auto& declarations, bool is_external) {
-    for (const auto& declaration : declarations) {
-      segments.back() = declaration.name;
-      entry.declarations.emplace_back(QualifiedName(segments), is_external);
-    }
-  }};
+  for (const auto& declaration : index.declarations) {
+    segments.back() = declaration.name;
+    entry.declarations.emplace_back(QualifiedName(segments),
+                                    declaration.is_external);
+  }
 
-  collect(unit.structures, false);
-  collect(unit.external_types, true);
-  collect(unit.external_constants, true);
   entry.succeeded = true;
 }
 
@@ -143,7 +140,9 @@ bool ModuleResolver::ConsolidateDeclarations(
           std::move(name),
           Declaration{.path = entry.path, .is_external = is_external})};
 
-      if (!inserted) it->second.is_ambiguous = true;
+      if (!inserted && !it->second.conflicting_path) {
+        it->second.conflicting_path = entry.path;
+      }
     }
   }
 
@@ -249,8 +248,19 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
                              Symbol& imported) {
   if (segments.empty()) return false;
 
-  const auto it{declarations_.find(QualifiedName(segments))};
-  if (it == declarations_.end() || it->second.is_ambiguous) return false;
+  const auto name{QualifiedName(segments)};
+  const auto it{declarations_.find(name)};
+  if (it == declarations_.end()) {
+    std::fprintf(stderr, "unresolved import '%s'\n", name.c_str());
+    return false;
+  }
+
+  if (it->second.conflicting_path) {
+    std::fprintf(stderr, "ambiguous import '%s': %s and %s\n", name.c_str(),
+                 it->second.path->string().c_str(),
+                 it->second.conflicting_path->string().c_str());
+    return false;
+  }
 
   const auto& declaration{it->second};
   const auto& path{*declaration.path};

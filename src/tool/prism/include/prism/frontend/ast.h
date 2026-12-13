@@ -47,6 +47,16 @@ struct ExternalTypeDeclaration {
   std::vector<std::vector<std::string_view>> constructors{};
 };
 
+struct IndexedDeclaration {
+  std::string_view name{};
+  bool is_external{false};
+};
+
+struct DeclarationIndex {
+  std::vector<std::string_view> namespace_segments{};
+  std::vector<IndexedDeclaration> declarations{};
+};
+
 struct CompilationUnit {
   std::vector<ExternalConstantDeclaration> external_constants{};
   std::vector<ExternalTypeDeclaration> external_types{};
