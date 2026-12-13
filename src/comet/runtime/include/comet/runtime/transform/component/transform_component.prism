@@ -8,6 +8,10 @@ import comet.entity.EntityId;
 import comet.entity.kInvalidEntityId;
 import comet.math.Mat4;
 
+struct TransformRootComponent {
+  property bool is_child_dirty = false;
+}
+
 struct TransformComponent {
   property bool is_dirty = false;
   property EntityId root_entity_id = kInvalidEntityId;

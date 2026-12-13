@@ -118,7 +118,6 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_manager.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/shared_instance_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/time/time_manager.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/transform/component/transform_component.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/transform/transform.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/src/animation/animation_manager.cc"
