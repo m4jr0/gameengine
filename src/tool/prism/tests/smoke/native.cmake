@@ -49,12 +49,14 @@ file(WRITE "${native_root}/use.prism"
 
 run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml")
 
-file(APPEND "${native_root}/cpp.toml" [=[
+file(WRITE "${native_root}/game.toml" [=[
 [native."test".constants]
-Invalid = "UINT64_MAX"
+Invalid = { name = "UINT64_MAX", include = "cstdint" }
 ]=])
 
-run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml")
+run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml" --bindings "${native_root}/game.toml")
+run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml" --bindings "${native_root}/game.toml" --bindings "${native_root}/game.toml")
+require_diagnostic("invalid C++ binding extension")
 
 file(READ "${native_root}/use.generated.h" native_header)
 

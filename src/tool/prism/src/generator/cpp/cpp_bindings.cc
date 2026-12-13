@@ -130,11 +130,20 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
   return true;
 }
 
-bool ParseTable(const toml::table& table, CppBindings& bindings) {
-  if (!HasOnlyKeys(table, {"target", "primitives", "native", "reflection"}) ||
-      table["target"].value<std::string>().value_or("") != "cpp") return false;
-  const auto* primitives{table["primitives"].as_table()};
-  if (!primitives || !ParsePrimitives(*primitives, bindings)) return false;
+bool ParseTable(const toml::table& table, CppBindings& bindings,
+                bool extension = false) {
+  if (extension) {
+    if (!HasOnlyKeys(table, {"target", "native"}) ||
+        (table.contains("target") &&
+         table["target"].value<std::string>().value_or("") != "cpp"))
+      return false;
+  } else {
+    if (!HasOnlyKeys(table, {"target", "primitives", "native", "reflection"}) ||
+        table["target"].value<std::string>().value_or("") != "cpp")
+      return false;
+    const auto* primitives{table["primitives"].as_table()};
+    if (!primitives || !ParsePrimitives(*primitives, bindings)) return false;
+  }
   if (table.contains("native")) {
     const auto* native{table["native"].as_table()};
     if (!native || !ParseNative(*native, bindings)) return false;
@@ -171,6 +180,17 @@ CppBindings CppBindings::Standard() {
 
       .includes = {"<cstdint>"},
   };
+}
+
+bool CppBindings::Extend(std::string_view content, CppBindings& bindings) {
+  auto parsed{bindings};
+  try {
+    if (!ParseTable(toml::parse(content), parsed, true)) return false;
+  } catch (const toml::parse_error&) {
+    return false;
+  }
+  bindings = std::move(parsed);
+  return true;
 }
 
 bool CppBindings::Parse(std::string_view content, CppBindings& bindings) {

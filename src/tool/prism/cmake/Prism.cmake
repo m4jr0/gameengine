@@ -4,7 +4,7 @@
 
 # Discover definitions within a single target's source root.
 function(comet_generate_prism)
-  cmake_parse_arguments(PARSE_ARGV 0 PRISM "PUBLIC_HEADERS" "TARGET;SOURCE_DIR" "")
+  cmake_parse_arguments(PARSE_ARGV 0 PRISM "PUBLIC_HEADERS" "TARGET;SOURCE_DIR" "BINDINGS;IMPORT_DIRS")
 
   if(PRISM_UNPARSED_ARGUMENTS OR NOT PRISM_TARGET OR NOT PRISM_SOURCE_DIR)
     message(FATAL_ERROR "comet_generate_prism requires TARGET and SOURCE_DIR")
@@ -32,6 +32,19 @@ function(comet_generate_prism)
   set(native_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/types")
   file(GLOB_RECURSE native_definitions CONFIGURE_DEPENDS "${native_root}/*.prism")
 
+  set(binding_files "${bindings}")
+  set(import_roots "${source_dir}" "${native_root}")
+  foreach(path IN LISTS PRISM_BINDINGS)
+    get_filename_component(path "${path}" ABSOLUTE)
+    list(APPEND binding_files "${path}")
+  endforeach()
+  foreach(path IN LISTS PRISM_IMPORT_DIRS)
+    get_filename_component(path "${path}" ABSOLUTE)
+    list(APPEND import_roots "${path}")
+    file(GLOB_RECURSE extra_definitions CONFIGURE_DEPENDS "${path}/*.prism")
+    list(APPEND native_definitions ${extra_definitions})
+  endforeach()
+
   set(debug_source "")
 
   foreach(definition IN LISTS definitions)
@@ -52,9 +65,15 @@ function(comet_generate_prism)
 
     # Reuse the generation arguments for manual debugging.
     set(prism_arguments --input "${definition}"
-      --import-dir "${source_dir}" --import-dir "${native_root}"
-      --generator cpp --bindings "${bindings}" --output "${header}"
+      --generator cpp --output "${header}"
       --header-path "${header_path}")
+
+    foreach(path IN LISTS import_roots)
+      list(APPEND prism_arguments --import-dir "${path}")
+    endforeach()
+    foreach(path IN LISTS binding_files)
+      list(APPEND prism_arguments --bindings "${path}")
+    endforeach()
 
     if(PRISM_PUBLIC_HEADERS)
       list(APPEND prism_arguments --public-headers)
@@ -72,7 +91,7 @@ function(comet_generate_prism)
     add_custom_command(OUTPUT "${header}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
       COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
-      DEPENDS prismc ${definitions} ${native_definitions} "${bindings}"
+      DEPENDS prismc ${definitions} ${native_definitions} ${binding_files}
       VERBATIM)
 
     if(PRISM_PUBLIC_HEADERS)

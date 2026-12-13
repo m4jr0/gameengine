@@ -31,7 +31,7 @@ void PrintUsage() {
   std::puts("  -I, --import-dir <directory>  Import root (repeatable)");
   std::puts("  -j, --jobs <count>  Module indexing workers (default: 1)");
   std::puts("  --public-headers  Use ordinary headers for generated imports");
-  std::puts("  --bindings <path>  Generator binding file");
+  std::puts("  --bindings <path>  Generator binding file (repeatable)");
   std::puts("  -h, --help    Show this help");
 }
 
@@ -41,7 +41,7 @@ struct Options {
   std::string_view generator{};
   std::string_view output{};
   std::string_view header_path{};
-  std::string_view bindings{};
+  std::vector<std::string_view> bindings{};
   std::vector<std::filesystem::path> import_roots{};
   bool public_headers{false};
 };
@@ -81,15 +81,19 @@ bool ParseOptions(int argc, char** argv, Options& options,
       continue;
     }
 
+    if (option == "--bindings") {
+      if (++i == argc || !*argv[i] || argv[i][0] == '-') return false;
+      options.bindings.emplace_back(argv[i]);
+      continue;
+    }
+
     std::string_view* target{nullptr};
 
     if (option == "-i" || option == "--input") {
       target = &options.input;
     } else if (option == "-g" || option == "--generator")
       target = &options.generator;
-    else if (option == "--bindings") {
-      target = &options.bindings;
-    } else if (option == "--header-path")
+    else if (option == "--header-path")
       target = &options.header_path;
     else if (option == "-o" || option == "--output") {
       target = &options.output;
@@ -138,11 +142,15 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
           ? std::filesystem::path{options.output}.filename().generic_string()
           : std::string{options.header_path}};
 
-  std::string bindings{};
-  if (!options.bindings.empty() &&
-      (!ReadSource(options.bindings.data(), bindings) || bindings.empty())) {
-    std::fputs("cannot read bindings\n", stderr);
-    return false;
+  std::vector<std::string> bindings{};
+  bindings.reserve(options.bindings.size());
+  for (const auto path : options.bindings) {
+    std::string content{};
+    if (!ReadSource(path.data(), content) || content.empty()) {
+      std::fprintf(stderr, "cannot read bindings: %s\n", path.data());
+      return false;
+    }
+    bindings.push_back(std::move(content));
   }
 
   auto generator{registry.Create(options.generator, bindings, error)};
@@ -160,8 +168,10 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
 bool ValidateFilePaths(const Options& options) {
   if (options.output.empty()) return true;
   if (IsSameFile(options.input, options.output)) return false;
-  return options.bindings.empty() ||
-         !IsSameFile(options.bindings, options.output);
+  for (const auto path : options.bindings) {
+    if (IsSameFile(path, options.output)) return false;
+  }
+  return true;
 }
 
 bool CompileFile(const Options& options, const GeneratorRegistry& registry) {

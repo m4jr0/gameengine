@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <span>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/generator/generator.h"
@@ -17,14 +18,14 @@ namespace prism {
 class GeneratorRegistry {
  public:
   using Factory =
-      std::function<std::unique_ptr<Generator>(std::string_view, std::string&)>;
+      std::function<std::unique_ptr<Generator>(std::span<const std::string>, std::string&)>;
 
   bool Register(std::string name, Factory factory);
 
   [[nodiscard]] bool Contains(std::string_view name) const;
 
   [[nodiscard]] std::unique_ptr<Generator> Create(std::string_view name,
-                                                  std::string_view bindings,
+                                                  std::span<const std::string> bindings,
                                                   std::string& error) const;
 
   static GeneratorRegistry Builtins();
