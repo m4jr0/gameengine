@@ -15,6 +15,8 @@
 #include "prism/semantic/model.h"
 
 namespace prism {
+struct CompilationUnit;
+
 struct CompileResult {
   SemanticModel model{};
   std::vector<Diagnostic> diagnostics{};
@@ -28,6 +30,9 @@ using ImportResolver =
 
 [[nodiscard]] CompileResult Compile(std::string_view source,
                                     const ImportResolver& resolver = {});
+// Compile a parsed unit while its source remains alive.
+[[nodiscard]] CompileResult CompileUnit(const CompilationUnit& unit,
+                                        const ImportResolver& resolver = {});
 }  // namespace prism
 
 #endif  // PRISM_COMPILER_H_

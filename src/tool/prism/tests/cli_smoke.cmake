@@ -124,6 +124,17 @@ foreach(jobs IN ITEMS 1 4 16)
   endif()
 endforeach()
 
+# Validate only reachable modules, even when retaining their parsed units.
+file(WRITE "${import_root}/unused.prism"
+  "struct Unused { property unknown value; }")
+foreach(jobs IN ITEMS 1 4)
+  run_prism(TRUE -i "${import_root}/transform.prism" -I "${import_root}"
+    -j "${jobs}")
+  run_prism(FALSE -i "${import_root}/unused.prism" -I "${import_root}"
+    -j "${jobs}")
+endforeach()
+file(REMOVE "${import_root}/unused.prism")
+
 # Reject ambiguous declarations regardless of worker count.
 file(WRITE "${import_root}/duplicate.prism"
   "namespace game.math; struct Position { property f32 x; }")

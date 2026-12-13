@@ -49,6 +49,12 @@ CompileResult Compile(std::string_view source, const ImportResolver& resolver) {
 
   if (!parser.ParseCompilationUnit(unit, result.diagnostics)) return result;
 
+  return CompileUnit(unit, resolver);
+}
+
+CompileResult CompileUnit(const CompilationUnit& unit,
+                          const ImportResolver& resolver) {
+  CompileResult result{};
   std::vector<Symbol> imports{};
   imports.reserve(unit.imports.size());
   if (!ResolveImports(unit, resolver, imports, result.diagnostics)) {
