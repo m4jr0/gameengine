@@ -86,6 +86,30 @@ if(NOT imported_header MATCHES "::game::math::Position position" OR
    imported_header MATCHES "struct Position")
   message(FATAL_ERROR "Incorrect imported declaration generation")
 endif()
+# Protect imported sources from direct and aliased output paths.
+file(READ "${import_root}/position.prism" original_position)
+run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
+  -g cpp -o "${import_root}/position.prism")
+run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}/."
+  -g cpp -o "${import_root}/./position.prism")
+foreach(link_type IN ITEMS HARD SYMBOLIC)
+  set(alias "${import_root}/alias.generated.h")
+  if(link_type STREQUAL "SYMBOLIC")
+    file(CREATE_LINK "${import_root}/position.prism" "${alias}" SYMBOLIC RESULT link_status)
+  else()
+    file(CREATE_LINK "${import_root}/position.prism" "${alias}" RESULT link_status)
+  endif()
+  if(link_status STREQUAL "0")
+    run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
+      -g cpp -o "${alias}")
+  endif()
+  file(REMOVE "${alias}")
+endforeach()
+file(READ "${import_root}/position.prism" current_position)
+if(NOT original_position STREQUAL current_position)
+  message(FATAL_ERROR "Imported source was overwritten")
+endif()
+
 # Compare generated output across worker counts using the same include guard.
 foreach(jobs IN ITEMS 1 4 16)
   set(parallel_header "${import_root}/parallel.generated.h")

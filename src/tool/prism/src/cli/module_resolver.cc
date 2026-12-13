@@ -129,19 +129,26 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
 
 bool ModuleResolver::IndexRoot(const std::filesystem::path& root) {
   std::error_code error{};
+  const auto canonical_root{std::filesystem::canonical(root, error)};
+  if (error) return false;
+
   using DirectoryIterator = std::filesystem::recursive_directory_iterator;
   const DirectoryIterator end{};
 
-  for (DirectoryIterator it{root, error}; !error && it != end;
+  for (DirectoryIterator it{canonical_root, error}; !error && it != end;
        it.increment(error)) {
     if (it->path().extension() != ".prism" || !it->is_regular_file(error)) {
       continue;
     }
 
-    const auto path{std::filesystem::canonical(it->path(), error)};
+    // Resolve file symlinks individually; directory symlinks are not followed.
+    auto path{it->path()};
+    if (it->is_symlink(error)) {
+      path = std::filesystem::canonical(path, error);
+    }
     if (error) return false;
 
-    auto header{it->path().lexically_relative(root)};
+    auto header{it->path().lexically_relative(canonical_root)};
     header.replace_extension(".generated.h");
 
     if (!IndexModule(path, header.generic_string())) return false;
@@ -177,8 +184,22 @@ bool ModuleResolver::ValidateOutputPath(
     const std::filesystem::path& output) const {
   if (output.empty()) return true;
 
+  std::error_code error{};
+  const auto status{std::filesystem::status(output, error)};
+  // A missing destination cannot alias an existing indexed source.
+  if (status.type() == std::filesystem::file_type::not_found &&
+      (!error || error == std::errc::no_such_file_or_directory)) {
+    return true;
+  }
+  if (error) return false;
+
+  const auto path{std::filesystem::canonical(output, error)};
+  if (error) return false;
+  if (modules_.contains(path)) return false;
+
+  // Preserve hard-link protection for existing destinations.
   for (const auto& entry : modules_) {
-    if (IsSameFile(entry.first, output)) return false;
+    if (IsSameFile(entry.first, path)) return false;
   }
 
   return true;
