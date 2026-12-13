@@ -3,11 +3,13 @@
 // license that can be found in the LICENSE file.
 
 #pragma once
+// External. ///////////////////////////////////////////////////////////////////
 #include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/generator/generator.h"
 
