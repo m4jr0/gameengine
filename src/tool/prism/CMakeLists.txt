@@ -51,6 +51,9 @@ target_compile_features(prism_compiler PUBLIC cxx_std_20)
 
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 
+target_precompile_headers(prism_compiler PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/prism_pch.h")
+
 add_library(prism_cli_driver STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h"
@@ -60,6 +63,7 @@ add_library(prism_cli_driver STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.cc")
 
 find_package(Threads REQUIRED)
+target_precompile_headers(prism_cli_driver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/prism_pch.h")
 target_link_libraries(prism_cli_driver PUBLIC prism_compiler Threads::Threads)
 target_include_directories(prism_cli_driver PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_executable(prismc "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc")
