@@ -52,6 +52,7 @@ bool Parser::ParseImports(CompilationUnit& unit,
 
     import.span.length = previous_.span.start.offset + previous_.span.length -
                          import.span.start.offset;
+
     if (mode_ == Mode::kFull) unit.imports.push_back(std::move(import));
   }
 
@@ -119,6 +120,7 @@ bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
       if (mode_ == Mode::kFull) {
         property.constructor_arguments.push_back(current_.lexeme);
       }
+
       Advance();
     } while (Match(TokenType::kComma));
   }

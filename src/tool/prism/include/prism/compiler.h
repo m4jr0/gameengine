@@ -30,6 +30,7 @@ using ImportResolver =
 
 [[nodiscard]] CompileResult Compile(std::string_view source,
                                     const ImportResolver& resolver = {});
+
 // Compile a parsed unit while its source remains alive.
 [[nodiscard]] CompileResult CompileUnit(const CompilationUnit& unit,
                                         const ImportResolver& resolver = {});

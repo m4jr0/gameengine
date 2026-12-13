@@ -47,16 +47,22 @@ struct Options {
 bool ParseOptions(int argc, char** argv, Options& options,
                   const GeneratorRegistry& registry) {
   bool jobs_set{false};
+
   for (int i = 1; i < argc; ++i) {
     const std::string_view option{argv[i]};
 
     if (option == "-j" || option == "--jobs") {
       if (jobs_set || ++i == argc) return false;
+
       const std::string_view value{argv[i]};
-      const auto result{std::from_chars(value.data(), value.data() + value.size(),
-                                        options.jobs)};
-      if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
-          options.jobs == 0) return false;
+      const auto result{std::from_chars(
+          value.data(), value.data() + value.size(), options.jobs)};
+
+      if (result.ec != std::errc{} ||
+          result.ptr != value.data() + value.size() || options.jobs == 0) {
+        return false;
+      }
+
       jobs_set = true;
       continue;
     }

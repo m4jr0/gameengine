@@ -42,7 +42,6 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
     if (!IndexRoot(root)) return false;
   }
 
-  // Parse independent modules without modifying the resolver index.
   struct IndexedModule {
     const std::filesystem::path* path{};
     Module* module{};
@@ -68,12 +67,14 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
 
     auto segments{unit.namespace_segments};
     segments.emplace_back();
+
     const auto collect{[&](const auto& declarations, bool is_external) {
       for (const auto& declaration : declarations) {
         segments.back() = declaration.name;
         entry.declarations.emplace_back(QualifiedName(segments), is_external);
       }
     }};
+
     collect(unit.structures, false);
     collect(unit.external_types, true);
     collect(unit.external_constants, true);
@@ -81,10 +82,14 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
   }};
 
   const auto worker_count{std::min(jobs, indexed.size())};
+
   if (worker_count <= 1) {
-    for (auto& entry : indexed) parse(entry);
+    for (auto& entry : indexed) {
+      parse(entry);
+    }
   } else {
     std::atomic_size_t next{};
+
     const auto worker{[&] {
       for (;;) {
         const auto i{next.fetch_add(1, std::memory_order_relaxed)};
@@ -92,17 +97,23 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
         parse(indexed[i]);
       }
     }};
+
     std::vector<std::jthread> workers{};
     workers.reserve(worker_count - 1);
+
     for (std::size_t i{1}; i < worker_count; ++i) {
       workers.emplace_back(worker);
     }
+
     worker();
   }
 
   // Reserve space for the declaration index before consolidating results.
   std::size_t declaration_count{};
-  for (const auto& entry : indexed) declaration_count += entry.declarations.size();
+  for (const auto& entry : indexed) {
+    declaration_count += entry.declarations.size();
+  }
+
   declarations_.reserve(declaration_count);
 
   // Register declarations in canonical path order after joining workers.
@@ -114,8 +125,9 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
 
     for (auto& [name, is_external] : entry.declarations) {
       const auto [it, inserted]{declarations_.try_emplace(
-          std::move(name), Declaration{.path = entry.path,
-                                       .is_external = is_external})};
+          std::move(name),
+          Declaration{.path = entry.path, .is_external = is_external})};
+
       if (!inserted) it->second.is_ambiguous = true;
     }
   }
@@ -142,6 +154,7 @@ bool ModuleResolver::IndexRoot(const std::filesystem::path& root) {
     if (it->is_symlink(error)) {
       path = std::filesystem::canonical(path, error);
     }
+
     if (error) return false;
 
     auto header{it->path().lexically_relative(canonical_root)};
@@ -170,6 +183,7 @@ CompileResult ModuleResolver::Compile(const std::filesystem::path& path,
   const auto resolve{[this](const auto& segments, auto& imported) {
     return Resolve(segments, imported);
   }};
+
   auto result{prism::Compile(source, resolve)};
 
   active_.erase(path);
@@ -182,11 +196,13 @@ bool ModuleResolver::ValidateOutputPath(
 
   std::error_code error{};
   const auto status{std::filesystem::status(output, error)};
+
   // A missing destination cannot alias an existing indexed source.
   if (status.type() == std::filesystem::file_type::not_found &&
       (!error || error == std::errc::no_such_file_or_directory)) {
     return true;
   }
+
   if (error) return false;
 
   const auto path{std::filesystem::canonical(output, error)};
