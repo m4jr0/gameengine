@@ -9,7 +9,8 @@
 #include <type_traits>
 
 #include "cpp_detail.h"
-namespace prism::cpp_detail {
+namespace prism {
+namespace cpp_detail {
 std::string MakeIncludeGuard(std::string_view path) {
   std::string guard{};
   guard.reserve(path.size() + 7);
@@ -57,6 +58,7 @@ void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output) {
   }
 }
 
+namespace {
 template <typename T>
 void WriteFloatingDefault(T value, std::ostream& output) {
   constexpr std::size_t kFloatingBufferSize{128};
@@ -186,6 +188,7 @@ void WriteStructure(const Structure& structure, const CppBindings& bindings,
 
   output << "};\n";
 }
+}  // namespace
 
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output) {
@@ -235,4 +238,5 @@ void WriteDependencyIncludes(const SemanticModel& model,
 void WriteFooter(std::string_view guard, std::ostream& output) {
   output << "\n#endif  // " << guard << '\n';
 }
-}  // namespace prism::cpp_detail
+}  // namespace cpp_detail
+}  // namespace prism

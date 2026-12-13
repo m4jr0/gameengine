@@ -114,7 +114,6 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
 
   return true;
 }
-
 }  // namespace
 
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
