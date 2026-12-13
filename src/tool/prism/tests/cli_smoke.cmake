@@ -13,7 +13,12 @@ file(WRITE "${invalid}" "struct Invalid { property unknown value; }")
 
 function(run_prism expect_success)
   execute_process(COMMAND "${PRISMC}" ${ARGN}
-    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors)
+    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors
+    TIMEOUT 30)
+
+  if(NOT status MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "prismc did not exit normally: ${status}\n${errors}")
+  endif()
 
   if(expect_success AND NOT status STREQUAL "0")
     message(FATAL_ERROR "prismc failed: ${status}\n${output}\n${errors}")
@@ -34,6 +39,14 @@ run_prism(FALSE -i "${invalid}")
 run_prism(FALSE --unknown)
 run_prism(FALSE -i)
 run_prism(FALSE -i "${TEST_ROOT}/missing.prism")
+run_prism(TRUE -i "${valid}" -j 1)
+run_prism(TRUE -i "${valid}" --jobs 4)
+run_prism(FALSE -i "${valid}" -j 0)
+run_prism(FALSE -i "${valid}" -j -1)
+run_prism(FALSE -i "${valid}" -j abc)
+run_prism(FALSE -i "${valid}" -j 2x)
+run_prism(FALSE -i "${valid}" -j)
+run_prism(FALSE -i "${valid}" -j 1 --jobs 2)
 
 set(generated "${TEST_ROOT}/generated.h")
 
@@ -73,10 +86,36 @@ if(NOT imported_header MATCHES "::game::math::Position position" OR
    imported_header MATCHES "struct Position")
   message(FATAL_ERROR "Incorrect imported declaration generation")
 endif()
+# Compare generated output across worker counts using the same include guard.
+foreach(jobs IN ITEMS 1 4 16)
+  set(parallel_header "${import_root}/parallel.generated.h")
+  run_prism(TRUE -i "${import_root}/transform.prism" -I "${import_root}"
+    -j "${jobs}" -g cpp -o "${parallel_header}"
+    --header-path "transform.generated.h")
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
+    "${import_root}/transform.generated.h" "${parallel_header}"
+    RESULT_VARIABLE status)
+  if(NOT status STREQUAL "0")
+    message(FATAL_ERROR "Generated output differs with ${jobs} workers")
+  endif()
+endforeach()
+
+# Reject ambiguous declarations regardless of worker count.
+file(WRITE "${import_root}/duplicate.prism"
+  "namespace game.math; struct Position { property f32 x; }")
+foreach(jobs IN ITEMS 1 4)
+  run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
+    -j "${jobs}")
+endforeach()
+file(REMOVE "${import_root}/duplicate.prism")
+
 run_prism(FALSE -i "${import_root}/transform.prism")
 file(WRITE "${import_root}/position.prism"
   "namespace game.math; import game.Transform; struct Position { property Transform transform; }")
-run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}")
+foreach(jobs IN ITEMS 1 4)
+  run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
+    -j "${jobs}")
+endforeach()
 file(REMOVE_RECURSE "${import_root}")
 
 set(native_root "${CMAKE_CURRENT_BINARY_DIR}/prism-native-test")
