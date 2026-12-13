@@ -4,7 +4,8 @@
 
 #pragma once
 #include "prism/generator/cpp/cpp_generator.h"
-namespace prism::cpp_detail {
+namespace prism {
+namespace cpp_detail {
 std::string QualifiedName(const DeclaredType& type);
 
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
@@ -21,4 +22,5 @@ void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output);
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output);
 void WriteFooter(std::string_view guard, std::ostream& output);
-}  // namespace prism::cpp_detail
+}  // namespace cpp_detail
+}  // namespace prism
