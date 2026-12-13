@@ -93,7 +93,7 @@ Add `reflection comet` to a C++ binding file to generate Comet `ReflectionTraits
 
 ## Public headers and generated file ownership
 
-Comet targets opt into `PUBLIC_HEADERS` in `comet_generate_prism`. Each generated module must have a sibling handwritten `.h` file that includes its `.generated.h` counterpart. Consumers include the handwritten header; generated imports use ordinary headers with `--public-headers`. Native bindings retain their explicit include paths. Standalone generation defaults to generated dependency headers.
+Comet targets opt into `PUBLIC_HEADERS` in `comet_generate_prism`. Each generated module receives a public `.h` wrapper in the build directory unless a sibling handwritten `.h` exists in the source tree. Handwritten overrides must include their `.generated.h` counterpart. Consumers always include the ordinary public header; generated imports use ordinary headers with `--public-headers`. Native bindings retain their explicit include paths. Standalone generation defaults to generated dependency headers.
 
 Keep handwritten declarations, implementations and future callback bodies in source-controlled headers and source files. Never edit generated output. CMake writes generated headers into its dedicated build directory. The CLI refuses to replace existing output without the Prism generation marker, and rejects existing symbolic links and multiply linked output files. This is a guard against accidental overwrites, not a security sandbox; use a dedicated build directory. Do not store handwritten files in generated directories, which may be removed by build cleanup.
 
