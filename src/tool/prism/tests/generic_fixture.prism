@@ -1,0 +1,12 @@
+namespace prism_test.generated;
+
+import comet.Array;
+import comet.math.Vec3;
+import prism_test.generic.Item;
+
+struct GenericFixture {
+  property Array<u32> ids;
+  property Array<Item> items;
+  property Array<Array<Item>> nested;
+  property Array<Vec3> positions;
+}

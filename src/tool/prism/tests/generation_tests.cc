@@ -8,6 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "generation_fixture.generated.h"
+#include "generic_fixture.generated.h"
 
 TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
   using T = prism_test::generated::All;
@@ -50,4 +51,22 @@ TEST_CASE("Prism preserves native constructor defaults", "[prism][generated]") {
   CHECK(defaults.local == comet::math::Mat4{1.0f});
   CHECK((defaults.position == comet::math::Vec3{1.0f, 2.0f, 3.0f}));
   CHECK((defaults.rotation == comet::math::Quat{1.0f, 0.0f, 0.0f, 0.0f}));
+}
+
+TEST_CASE("Prism generates native Comet arrays", "[prism][generated]") {
+  using T = prism_test::generated::GenericFixture;
+  using Item = prism_test::generic::Item;
+  static_assert(std::is_same_v<decltype(T::ids), comet::Array<comet::u32>>);
+  static_assert(std::is_same_v<decltype(T::items), comet::Array<Item>>);
+  static_assert(std::is_same_v<decltype(T::nested),
+                               comet::Array<comet::Array<Item>>>);
+  static_assert(std::is_same_v<decltype(T::positions),
+                               comet::Array<comet::math::Vec3>>);
+
+  const T value{};
+  CHECK(value.ids.IsEmpty());
+  CHECK(value.items.IsEmpty());
+  CHECK(value.nested.IsEmpty());
+  CHECK(value.positions.IsEmpty());
+  CHECK(value.ids.GetAllocator() == nullptr);
 }

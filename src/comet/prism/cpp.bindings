@@ -38,3 +38,5 @@ native comet.math.Quat ::comet::math::Quat "comet/core/math/quaternion.h"
 native comet.TString ::comet::TString "comet/core/string/tstring.h"
 
 constant comet.entity.kInvalidEntityId ::comet::entity::kInvalidEntityId "comet/runtime/entity/entity_id.h"
+
+native comet.Array ::comet::Array "comet/core/container/array.h"

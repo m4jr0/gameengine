@@ -1,0 +1,5 @@
+namespace prism_test.generic;
+
+struct Item {
+  property u32 id;
+}
