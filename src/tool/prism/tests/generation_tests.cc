@@ -92,3 +92,21 @@ TEST_CASE("Prism generates native Comet containers", "[prism][generated]") {
   CHECK(value.queue.IsEmpty());
   CHECK(value.flags.GetSize() == 0);
 }
+
+TEST_CASE("Prism generates fixed-size Comet arrays", "[prism][generated]") {
+  using T = prism_test::generated::FixedContainers;
+  using Item = prism_test::generic::Item;
+  static_assert(std::is_same_v<decltype(T::indices),
+                               comet::StaticArray<comet::u32, 3>>);
+  static_assert(std::is_same_v<decltype(T::matrix),
+                               comet::StaticArray<comet::StaticArray<comet::f32, 4>, 4>>);
+  static_assert(std::is_same_v<decltype(T::items),
+                               comet::Array<comet::StaticArray<Item, 2>>>);
+  static_assert(std::is_same_v<decltype(T::empty),
+                               comet::StaticArray<comet::u32, 0>>);
+  const T value{};
+  CHECK(value.indices.GetSize() == 3);
+  CHECK(value.matrix.GetSize() == 4);
+  CHECK(value.items.IsEmpty());
+  CHECK(value.empty.GetSize() == 0);
+}

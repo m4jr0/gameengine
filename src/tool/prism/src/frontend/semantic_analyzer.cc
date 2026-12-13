@@ -185,9 +185,33 @@ bool ResolveType(const TypeExpression& expression, const SymbolTable& symbols,
   auto resolved{*declared};
   resolved.type_arguments.reserve(expression.arguments.size());
 
-  for (const auto& argument : expression.arguments) {
+  for (std::size_t i{0}; i < expression.arguments.size(); ++i) {
+    const auto& argument{expression.arguments[i]};
+    const auto& parameter{declared->type_parameters[i]};
     TypeArgument value{};
-    if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
+
+    if (parameter.value_type) {
+      DefaultValue literal{};
+      if (!argument.is_value ||
+          GetLiteralKind(argument.name) != LiteralKind::kInteger ||
+          !ParseInteger(argument.name, *parameter.value_type, literal)) {
+        return ReportError(diagnostics, argument.span,
+                           "invalid or out-of-range integer type argument");
+      }
+
+      value.type = *parameter.value_type;
+      if (const auto* integer{std::get_if<std::int64_t>(&literal)}) {
+        value.value = *integer;
+      } else {
+        value.value = std::get<std::uint64_t>(literal);
+      }
+    } else {
+      if (argument.is_value) {
+        return ReportError(diagnostics, argument.span, "expected type argument");
+      }
+      if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
+    }
+
     resolved.type_arguments.push_back(std::move(value));
   }
 
@@ -212,7 +236,8 @@ bool SameType(const Type& left, const Type& right) {
   }
 
   for (std::size_t i{0}; i < a.type_arguments.size(); ++i) {
-    if (!SameType(a.type_arguments[i].type, b.type_arguments[i].type)) {
+    if (a.type_arguments[i].value != b.type_arguments[i].value ||
+        !SameType(a.type_arguments[i].type, b.type_arguments[i].type)) {
       return false;
     }
   }
@@ -464,20 +489,29 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
         .is_external = true,
     };
 
-    for (const auto parameter : declaration.type_parameters) {
-      if (IsReservedName(parameter)) {
-        return ReportError(diagnostics, declaration.span,
+    for (const auto& parameter : declaration.type_parameters) {
+      if (IsReservedName(parameter.name)) {
+        return ReportError(diagnostics, parameter.span,
                            "reserved type parameter name");
       }
 
-      for (const auto& previous : type.type_parameters) {
-        if (previous == parameter) {
-          return ReportError(diagnostics, declaration.span,
-                             "duplicate type parameter");
-        }
+      if (ContainsName(type.type_parameters, parameter.name)) {
+        return ReportError(diagnostics, parameter.span,
+                           "duplicate type parameter");
       }
 
-      type.type_parameters.emplace_back(parameter);
+      GenericParameter resolved{.name = std::string{parameter.name}};
+      if (!parameter.value_type.empty()) {
+        PrimitiveType primitive{};
+        if (!ResolvePrimitive(parameter.value_type, primitive) ||
+            (!IsSignedInteger(primitive) && !IsUnsignedInteger(primitive))) {
+          return ReportError(diagnostics, parameter.span,
+                             "value parameter must have integer type");
+        }
+        resolved.value_type = primitive;
+      }
+
+      type.type_parameters.push_back(std::move(resolved));
     }
 
     if (!type.type_parameters.empty() && !declaration.constructors.empty()) {

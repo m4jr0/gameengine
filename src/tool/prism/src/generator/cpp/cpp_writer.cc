@@ -178,7 +178,14 @@ void WriteType(const Type& type, const CppBindings& bindings,
 
     for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
       if (i != 0) output << ", ";
-      WriteType(declared.type_arguments[i].type, bindings, output);
+      const auto& argument{declared.type_arguments[i]};
+      if (argument.value) {
+        std::visit([&](const auto integer) {
+          WriteDefault(DefaultValue{integer}, bindings, output);
+        }, *argument.value);
+      } else {
+        WriteType(argument.type, bindings, output);
+      }
     }
 
     output << '>';

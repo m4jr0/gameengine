@@ -181,11 +181,19 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
         return Error("expected type parameter name", diagnostics);
       }
 
-      if (mode_ == Mode::kFull) {
-        declaration.type_parameters.push_back(current_.lexeme);
+      GenericParameterDeclaration parameter{.name = current_.lexeme,
+                                            .span = current_.span};
+      Advance();
+
+      if (Check(TokenType::kIdentifier)) {
+        parameter.value_type = parameter.name;
+        parameter.name = current_.lexeme;
+        Advance();
       }
 
-      Advance();
+      if (mode_ == Mode::kFull) {
+        declaration.type_parameters.push_back(parameter);
+      }
     } while (Match(TokenType::kComma));
 
     if (!Expect(TokenType::kRightAngle, "expected '>'", diagnostics)) {
@@ -329,7 +337,14 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
   if (Match(TokenType::kLeftAngle)) {
     do {
       TypeExpression argument{};
-      if (!ParseTypeExpression(argument, diagnostics)) return false;
+      if (Check(TokenType::kNumber)) {
+        argument.name = current_.lexeme;
+        argument.span = current_.span;
+        argument.is_value = true;
+        Advance();
+      } else if (!ParseTypeExpression(argument, diagnostics)) {
+        return false;
+      }
       if (mode_ == Mode::kFull) {
         type.arguments.push_back(std::move(argument));
       }

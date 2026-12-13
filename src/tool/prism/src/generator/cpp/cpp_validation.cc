@@ -2,6 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+#include <type_traits>
+
 #include "cpp_detail.h"
 namespace prism {
 namespace cpp_detail {
@@ -79,8 +81,33 @@ bool ValidateType(const Type& type, const Structure& structure,
     return false;
   }
 
-  for (const auto& argument : declared.type_arguments) {
-    if (!ValidateType(argument.type, structure, model, bindings)) return false;
+  for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
+    const auto& argument{declared.type_arguments[i]};
+    const auto& parameter{declared.type_parameters[i]};
+    if (argument.value.has_value() != parameter.value_type.has_value()) {
+      return false;
+    }
+
+    if (argument.value) {
+      const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
+      if (!primitive || *primitive != *parameter.value_type) return false;
+      const bool valid{std::visit([&](const auto integer) {
+        using T = decltype(integer);
+        if constexpr (std::is_signed_v<T>) {
+          if (!IsSignedInteger(*primitive)) return false;
+          return integer < 0
+              ? CanRepresentNegativeInteger(*primitive,
+                    std::uint64_t{0} - static_cast<std::uint64_t>(integer))
+              : CanRepresentInteger(*primitive, static_cast<std::uint64_t>(integer));
+        } else {
+          return IsUnsignedInteger(*primitive) &&
+                 CanRepresentInteger(*primitive, integer);
+        }
+      }, *argument.value)};
+      if (!valid) return false;
+    } else if (!ValidateType(argument.type, structure, model, bindings)) {
+      return false;
+    }
   }
 
   if (declared.is_external) {

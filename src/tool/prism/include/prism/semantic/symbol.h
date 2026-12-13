@@ -5,6 +5,8 @@
 #ifndef PRISM_SEMANTIC_SYMBOL_H_
 #define PRISM_SEMANTIC_SYMBOL_H_
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -14,13 +16,18 @@
 namespace prism {
 struct TypeArgument;
 
+struct GenericParameter {
+  std::string name{};
+  std::optional<PrimitiveType> value_type{};
+};
+
 struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
   std::string header_path{};
   bool is_external{false};
   std::vector<std::vector<PrimitiveType>> constructors{};
-  std::vector<std::string> type_parameters{};
+  std::vector<GenericParameter> type_parameters{};
   std::vector<TypeArgument> type_arguments{};
 };
 
@@ -28,6 +35,7 @@ using Type = std::variant<PrimitiveType, DeclaredType>;
 
 struct TypeArgument {
   Type type{};
+  std::optional<std::variant<std::int64_t, std::uint64_t>> value{};
 };
 
 struct DeclaredConstant {

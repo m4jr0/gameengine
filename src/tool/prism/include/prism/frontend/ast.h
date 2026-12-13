@@ -17,6 +17,13 @@ struct TypeExpression {
   std::string_view name{};
   std::vector<TypeExpression> arguments{};
   SourceSpan span{};
+  bool is_value{false};
+};
+
+struct GenericParameterDeclaration {
+  std::string_view name{};
+  std::string_view value_type{};
+  SourceSpan span{};
 };
 
 struct PropertyDeclaration {
@@ -51,7 +58,7 @@ struct ExternalTypeDeclaration {
   std::string_view name{};
   SourceSpan span{};
   std::vector<std::vector<std::string_view>> constructors{};
-  std::vector<std::string_view> type_parameters{};
+  std::vector<GenericParameterDeclaration> type_parameters{};
 };
 
 struct IndexedDeclaration {

@@ -1,6 +1,7 @@
 namespace prism_test.generated;
 
 import comet.Array;
+import comet.StaticArray;
 import comet.Map;
 import comet.Pair;
 import comet.HashSet;
@@ -24,4 +25,11 @@ struct NativeContainers {
   property OrderedSet<u32> ordered;
   property RingQueue<Item> queue;
   property Bitset flags;
+}
+
+struct FixedContainers {
+  property StaticArray<u32, 3> indices;
+  property StaticArray<StaticArray<f32, 4>, 4> matrix;
+  property Array<StaticArray<Item, 2>> items;
+  property StaticArray<u32, 0> empty;
 }
