@@ -27,8 +27,10 @@ struct CppBindings {
   bool comet_reflection{false};
 
   static CppBindings Standard();
-  static bool Extend(std::string_view content, CppBindings& bindings);
-  static bool Parse(std::string_view content, CppBindings& bindings);
+  static bool Extend(std::string_view content, CppBindings& bindings,
+                     std::string* error = nullptr);
+  static bool Parse(std::string_view content, CppBindings& bindings,
+                     std::string* error = nullptr);
 };
 
 class CppGenerator final : public Generator {

@@ -102,8 +102,9 @@ backend = "comet"
 
 This is an abbreviated schema example, not a complete binding file. A native
 binding may inherit its namespace header or specify its own. Headers in the
-native catalogue are not unconditional includes. The generator collects and
-deduplicates dependencies from the semantic model. Reflection is optional.
+native catalogue are not unconditional includes. The generator collects and deduplicates dependencies from property types,
+recursive generic arguments and constant defaults. Unused native declarations
+and imports do not introduce headers. Primitive support headers remain global. Reflection is optional.
 The TOML loader remains private to Prism; no Comet library is required to
 build the compiler. 
 

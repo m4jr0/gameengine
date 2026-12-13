@@ -236,3 +236,42 @@ backend = "comet"
   CHECK_FALSE(prism::CppBindings::Parse("target = \"cpp\"", bindings));
   CHECK(bindings.comet_reflection);
 }
+
+TEST_CASE("Prism includes only used native types", "[prism][generator]") {
+  const auto result{prism::Compile(
+      "extern type Array<T>; extern type Unused; "
+      "extern type Item; struct Data { property Array<Array<Item>> items; }")};
+  REQUIRE(result.Succeeded());
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.native_types.emplace(
+      "Array", prism::CppNativeBinding{.type = "::std::vector", .include = "vector"});
+  bindings.native_types.emplace(
+      "Item", prism::CppNativeBinding{.type = "::game::Item", .include = "item.h"});
+  bindings.native_types.emplace(
+      "Unused", prism::CppNativeBinding{.type = "::game::Unused", .include = "unused.h"});
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(prism::CppGenerator{bindings}.Generate(
+      result.model, "data.generated.h", output, error));
+  CHECK(output.str().find("#include \"vector\"") != std::string::npos);
+  CHECK(output.str().find("#include \"item.h\"") != std::string::npos);
+  CHECK(output.str().find("unused.h") == std::string::npos);
+}
+
+TEST_CASE("Prism extends bindings transactionally", "[prism][generator]") {
+  auto bindings{prism::CppBindings::Standard()};
+  std::string error{};
+  REQUIRE(prism::CppBindings::Extend(
+      "[native.game.types]\nItem = { name = '::game::Item', include = 'item.h' }",
+      bindings, &error));
+  CHECK_FALSE(prism::CppBindings::Extend(
+      "[native.game.types]\nItem = { name = 'Other', include = 'other.h' }",
+      bindings, &error));
+  CHECK_FALSE(error.empty());
+  CHECK(bindings.native_types.at("game.Item").type == "::game::Item");
+  CHECK_FALSE(prism::CppBindings::Extend(
+      "[reflection]\nbackend = 'comet'", bindings, &error));
+  CHECK_FALSE(bindings.comet_reflection);
+  CHECK_FALSE(prism::CppBindings::Extend("[broken", bindings, &error));
+  CHECK(error.starts_with("1:"));
+}

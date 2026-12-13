@@ -14,14 +14,14 @@ namespace {
 std::unique_ptr<Generator> CreateCppGenerator(std::span<const std::string> content,
                                               std::string& error) {
   auto bindings{CppBindings::Standard()};
-  if (!content.empty() && !CppBindings::Parse(content.front(), bindings)) {
-    error = "invalid C++ bindings file";
+  if (!content.empty() && !CppBindings::Parse(content.front(), bindings, &error)) {
+    error = "invalid C++ bindings file 1: " + error;
     return nullptr;
   }
 
   for (std::size_t i{1}; i < content.size(); ++i) {
-    if (!CppBindings::Extend(content[i], bindings)) {
-      error = "invalid C++ binding extension: file " + std::to_string(i + 1);
+    if (!CppBindings::Extend(content[i], bindings, &error)) {
+      error = "invalid C++ binding extension: file " + std::to_string(i + 1) + ": " + error;
       return nullptr;
     }
   }

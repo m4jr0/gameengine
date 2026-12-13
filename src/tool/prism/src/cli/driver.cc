@@ -154,8 +154,16 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
   }
 
   auto generator{registry.Create(options.generator, bindings, error)};
-  if (!generator ||
-      !generator->Generate(model, header_path, generated, error)) {
+  if (!generator) {
+    for (std::size_t i{0}; i < options.bindings.size(); ++i) {
+      std::fprintf(stderr, "binding file %zu: %s\n", i + 1,
+                   options.bindings[i].data());
+    }
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return false;
+  }
+
+  if (!generator->Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }

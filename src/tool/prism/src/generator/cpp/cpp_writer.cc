@@ -238,25 +238,30 @@ void WriteDependencyIncludes(const SemanticModel& model,
                              std::ostream& output) {
   std::set<std::string> headers;
 
-  for (const auto* types : {&model.imports, &model.external_types}) {
-    for (const auto& type : *types) {
-      if (type.is_external) {
-        headers.insert(bindings.native_types.at(QualifiedName(type)).include);
-      } else {
-        headers.insert(type.header_path);
-      }
+  const auto collect_type = [&](const auto& self, const Type& type) -> void {
+    const auto* declared{std::get_if<DeclaredType>(&type)};
+    if (!declared) return;
+    if (declared->is_external) {
+      headers.insert(bindings.native_types.at(QualifiedName(*declared)).include);
+    } else if (!declared->header_path.empty()) {
+      headers.insert(declared->header_path);
     }
-  }
+    for (const auto& argument : declared->type_arguments) {
+      self(self, argument.type);
+    }
+  };
 
-  for (const auto* constants :
-       {&model.external_constants, &model.imported_constants}) {
-    for (const auto& constant : *constants) {
-      headers.insert(
-          bindings.native_constants
-              .at(QualifiedName(DeclaredType{
-                  .name = constant.name,
-                  .namespace_segments = constant.namespace_segments}))
-              .include);
+  for (const auto& structure : model.structures) {
+    for (const auto& property : structure.properties) {
+      collect_type(collect_type, property.type);
+      if (const auto* constant{
+              std::get_if<DeclaredConstant>(&property.default_value)}) {
+        headers.insert(bindings.native_constants
+                           .at(QualifiedName(DeclaredType{
+                               .name = constant->name,
+                               .namespace_segments = constant->namespace_segments}))
+                           .include);
+      }
     }
   }
 

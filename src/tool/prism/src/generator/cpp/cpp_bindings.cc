@@ -182,25 +182,47 @@ CppBindings CppBindings::Standard() {
   };
 }
 
-bool CppBindings::Extend(std::string_view content, CppBindings& bindings) {
+bool CppBindings::Extend(std::string_view content, CppBindings& bindings,
+                         std::string* error) {
   auto parsed{bindings};
   try {
-    if (!ParseTable(toml::parse(content), parsed, true)) return false;
-  } catch (const toml::parse_error&) {
+    if (!ParseTable(toml::parse(content), parsed, true)) {
+      if (error) *error = "invalid extension schema or conflicting native binding";
+      return false;
+    }
+  } catch (const toml::parse_error& exception) {
+    if (error) {
+      const auto position{exception.source().begin};
+      *error = std::to_string(position.line) + ":" +
+               std::to_string(position.column) + ": " +
+               std::string{exception.description()};
+    }
     return false;
   }
   bindings = std::move(parsed);
+  if (error) error->clear();
   return true;
 }
 
-bool CppBindings::Parse(std::string_view content, CppBindings& bindings) {
+bool CppBindings::Parse(std::string_view content, CppBindings& bindings,
+                        std::string* error) {
   CppBindings parsed{};
   try {
-    if (!ParseTable(toml::parse(content), parsed)) return false;
-  } catch (const toml::parse_error&) {
+    if (!ParseTable(toml::parse(content), parsed)) {
+      if (error) *error = "invalid base schema or incomplete primitive mappings";
+      return false;
+    }
+  } catch (const toml::parse_error& exception) {
+    if (error) {
+      const auto position{exception.source().begin};
+      *error = std::to_string(position.line) + ":" +
+               std::to_string(position.column) + ": " +
+               std::string{exception.description()};
+    }
     return false;
   }
   bindings = std::move(parsed);
+  if (error) error->clear();
   return true;
 }
 }  // namespace prism
