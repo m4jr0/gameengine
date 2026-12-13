@@ -4,8 +4,10 @@
 
 #include "file_io.h"
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cstdio>
 #include <fstream>
+////////////////////////////////////////////////////////////////////////////////
 namespace prism {
 bool ReadSource(const char* path, std::string& content) {
   std::ifstream file{path, std::ios::binary};
