@@ -298,3 +298,41 @@ TEST_CASE("Prism declares native generic types", "[prism][compiler]") {
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
 }
+
+TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
+  const auto result{prism::Compile(
+      "extern type Array<T>; extern type Map<K, V>; "
+      "struct Data { property Map<u32, Array<Position>> values; } "
+      "struct Position { property f32 x; }")};
+  REQUIRE(result.Succeeded());
+  REQUIRE(result.model.structures.size() == 2);
+  CHECK(result.model.structures[0].name == "Position");
+  const auto& map{std::get<prism::DeclaredType>(
+      result.model.structures[1].properties[0].type)};
+  CHECK(map.name == "Map");
+  REQUIRE(map.type_arguments.size() == 2);
+  CHECK(std::get<prism::PrimitiveType>(map.type_arguments[0].type) ==
+        prism::PrimitiveType::kU32);
+  const auto& array{std::get<prism::DeclaredType>(map.type_arguments[1].type)};
+  CHECK(array.name == "Array");
+  REQUIRE(array.type_arguments.size() == 1);
+  CHECK(std::get<prism::DeclaredType>(array.type_arguments[0].type).name ==
+        "Position");
+}
+
+TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
+  for (const auto* source : {
+           "extern type Array<T>; struct X { property Array value; }",
+           "extern type Array<T>; struct X { property Array<u32, f32> value; }",
+           "extern type Array<T>; struct X { property Array<Missing> value; }",
+           "extern type Array<T>; struct X { property Array<Array> value; }",
+           "struct X { property u32<f32> value; }",
+           "struct Y {} struct X { property Y<u32> value; }",
+           "extern type Array<T>; struct X { property Array<X> value; }",
+           "extern type Array<T>; struct X { property Array<u32> value = 1; }"}) {
+    CAPTURE(source);
+    const auto result{prism::Compile(source)};
+    CHECK_FALSE(result.Succeeded());
+    CHECK_FALSE(result.diagnostics.empty());
+  }
+}

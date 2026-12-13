@@ -78,7 +78,7 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
     }
 
     const auto* declared{std::get_if<DeclaredType>(&type)};
-    if (!declared) return false;
+    if (!declared || !declared->type_arguments.empty()) return false;
     if (declared->is_external) {
       return bindings.native_types.contains(QualifiedName(*declared));
     }

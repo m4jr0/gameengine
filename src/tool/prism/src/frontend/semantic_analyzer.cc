@@ -157,6 +157,44 @@ bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
   return false;
 }
 
+bool ResolveType(const TypeExpression& expression, const SymbolTable& symbols,
+                 Type& type, std::vector<Diagnostic>& diagnostics) {
+  PrimitiveType primitive{};
+  if (ResolvePrimitive(expression.name, primitive)) {
+    if (!expression.arguments.empty()) {
+      return ReportError(diagnostics, expression.span,
+                         "non-generic type cannot have type arguments");
+    }
+
+    type = primitive;
+    return true;
+  }
+
+  const auto* declared{symbols.FindType(expression.name)};
+  if (!declared) {
+    return ReportError(diagnostics, expression.span, "unknown type");
+  }
+
+  if (expression.arguments.size() != declared->type_parameters.size()) {
+    return ReportError(diagnostics, expression.span,
+                       declared->type_parameters.empty()
+                           ? "non-generic type cannot have type arguments"
+                           : "incorrect number of type arguments");
+  }
+
+  auto resolved{*declared};
+  resolved.type_arguments.reserve(expression.arguments.size());
+
+  for (const auto& argument : expression.arguments) {
+    TypeArgument value{};
+    if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
+    resolved.type_arguments.push_back(std::move(value));
+  }
+
+  type = std::move(resolved);
+  return true;
+}
+
 bool SameType(const Type& left, const Type& right) {
   if (left.index() != right.index()) return false;
 
@@ -167,8 +205,19 @@ bool SameType(const Type& left, const Type& right) {
   const auto& a{std::get<DeclaredType>(left)};
   const auto& b{std::get<DeclaredType>(right)};
 
-  return a.name == b.name && a.namespace_segments == b.namespace_segments &&
-         a.is_external == b.is_external;
+  if (a.name != b.name || a.namespace_segments != b.namespace_segments ||
+      a.is_external != b.is_external ||
+      a.type_arguments.size() != b.type_arguments.size()) {
+    return false;
+  }
+
+  for (std::size_t i{0}; i < a.type_arguments.size(); ++i) {
+    if (!SameType(a.type_arguments[i].type, b.type_arguments[i].type)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 bool AnalyzeConstructor(const PropertyDeclaration& field, const Type& type,
@@ -222,14 +271,7 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
   Type type{};
-  if (!field.type.arguments.empty()) {
-    return ReportError(diagnostics, field.type.span,
-                       "generic types are not yet supported");
-  }
-
-  if (!ResolveType(field.type.name, symbols, type)) {
-    return ReportError(diagnostics, field.span, "unknown property type");
-  }
+  if (!ResolveType(field.type, symbols, type, diagnostics)) return false;
 
   if (IsReservedName(field.name)) {
     return ReportError(diagnostics, field.span, "reserved primitive type name");
@@ -299,6 +341,36 @@ enum class VisitState { kUnvisited, kVisiting, kVisited };
 bool VisitStructure(std::size_t index, const CompilationUnit& unit,
                     const SemanticModel& model, std::vector<VisitState>& states,
                     std::vector<std::size_t>& order,
+                    std::vector<Diagnostic>& diagnostics);
+
+bool VisitType(const Type& type, const CompilationUnit& unit,
+               const SemanticModel& model, std::vector<VisitState>& states,
+               std::vector<std::size_t>& order,
+               std::vector<Diagnostic>& diagnostics) {
+  const auto* declared{std::get_if<DeclaredType>(&type)};
+  if (!declared) return true;
+
+  // Conservatively require complete types for native generic arguments.
+  for (const auto& argument : declared->type_arguments) {
+    if (!VisitType(argument.type, unit, model, states, order, diagnostics)) {
+      return false;
+    }
+  }
+
+  if (declared->is_external || !declared->header_path.empty()) return true;
+
+  for (std::size_t i{0}; i < model.structures.size(); ++i) {
+    if (model.structures[i].name == declared->name) {
+      return VisitStructure(i, unit, model, states, order, diagnostics);
+    }
+  }
+
+  return true;
+}
+
+bool VisitStructure(std::size_t index, const CompilationUnit& unit,
+                    const SemanticModel& model, std::vector<VisitState>& states,
+                    std::vector<std::size_t>& order,
                     std::vector<Diagnostic>& diagnostics) {
   if (states[index] == VisitState::kVisited) return true;
 
@@ -309,16 +381,8 @@ bool VisitStructure(std::size_t index, const CompilationUnit& unit,
 
   states[index] = VisitState::kVisiting;
   for (const auto& property : model.structures[index].properties) {
-    const auto* declared = std::get_if<DeclaredType>(&property.type);
-
-    if (!declared || declared->is_external || !declared->header_path.empty())
-      continue;
-
-    for (std::size_t i{0}; i < model.structures.size(); ++i) {
-      if (model.structures[i].name == declared->name &&
-          !VisitStructure(i, unit, model, states, order, diagnostics)) {
-        return false;
-      }
+    if (!VisitType(property.type, unit, model, states, order, diagnostics)) {
+      return false;
     }
   }
 

@@ -12,6 +12,8 @@
 #include "prism/semantic/type.h"
 
 namespace prism {
+struct TypeArgument;
+
 struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
@@ -19,9 +21,14 @@ struct DeclaredType {
   bool is_external{false};
   std::vector<std::vector<PrimitiveType>> constructors{};
   std::vector<std::string> type_parameters{};
+  std::vector<TypeArgument> type_arguments{};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;
+
+struct TypeArgument {
+  Type type{};
+};
 
 struct DeclaredConstant {
   std::string name{};
