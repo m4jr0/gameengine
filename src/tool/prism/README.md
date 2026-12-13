@@ -87,6 +87,41 @@ native comet.StaticArray ::comet::StaticArray "comet/core/container/array.h"
 
 Comet's complete binding file is at `src/comet/prism/cpp.bindings`.
 
+### Planned TOML binding format
+
+The TOML migration will retain the built-in Comet reflection backend. The base
+binding file declares the target and all primitive mappings. Additional game
+binding files may add native types and constants without repeating the base
+configuration. Conflicting declarations and unknown keys will be rejected.
+
+```toml
+target = "cpp"
+
+[primitives]
+include = "comet/core/essentials.h"
+
+[primitives.types]
+u32 = "::comet::u32"
+
+[native."comet.math"]
+include = "comet/core/math/vector.h"
+
+[native."comet.math".types]
+Vec3 = "::comet::math::Vec3"
+Mat4 = { name = "::comet::math::Mat4", include = "comet/core/math/matrix.h" }
+
+[reflection]
+backend = "comet"
+```
+
+This is an abbreviated schema example, not a complete binding file. A native
+binding may inherit its namespace header or specify its own. Headers in the
+native catalogue are not unconditional includes. The generator collects and
+deduplicates dependencies from the semantic model. Reflection is optional.
+The TOML loader will remain private to Prism; no Comet library is required to
+build the compiler. Until the migration is complete, use the existing format
+above.
+
 ## Reflection
 
 Add `reflection comet` to a C++ binding file to generate Comet `ReflectionTraits` specializations for every generated structure. Standard bindings leave reflection disabled. Properties retain declaration order; native types are not given new reflection specializations.

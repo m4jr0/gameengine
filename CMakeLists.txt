@@ -55,12 +55,15 @@ option(COMET_BUILD_PRISM "Build the Prism interface compiler" ON)
 # Vcpkg setup ##################################################################
 # Select manifest features before project() loads the toolchain.
 set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON)
-list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES engine tests)
+list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES engine tests prism)
 if(NOT COMET_BUILD_FOUNDATION_ONLY)
   list(APPEND VCPKG_MANIFEST_FEATURES engine)
 endif()
 if(COMET_BUILD_TESTS)
   list(APPEND VCPKG_MANIFEST_FEATURES tests)
+endif()
+if(COMET_BUILD_PRISM)
+  list(APPEND VCPKG_MANIFEST_FEATURES prism)
 endif()
 list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
 

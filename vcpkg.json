@@ -84,6 +84,14 @@
         }
       ]
     },
+    "prism": {
+      "description": "Prism binding configuration dependencies",
+      "dependencies": [
+        {
+          "name": "tomlplusplus"
+        }
+      ]
+    },
     "tests": {
       "description": "Comet test dependencies",
       "dependencies": [
@@ -95,6 +103,7 @@
   },
   "default-features": [
     "engine",
-    "tests"
+    "tests",
+    "prism"
   ]
 }

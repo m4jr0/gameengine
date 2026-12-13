@@ -49,6 +49,9 @@ target_include_directories(prism_compiler PUBLIC
 
 target_compile_features(prism_compiler PUBLIC cxx_std_20)
 
+find_package(tomlplusplus CONFIG REQUIRED)
+target_link_libraries(prism_compiler PRIVATE tomlplusplus::tomlplusplus)
+
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 
 target_precompile_headers(prism_compiler PRIVATE
