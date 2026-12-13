@@ -194,3 +194,45 @@ TEST_CASE("Prism optionally generates reflection traits", "[prism][generator]") 
   CHECK(output.str().find("MakeProperties();") != std::string::npos);
   CHECK(output.str().find("MakeProperty(\"id\", &::game::Item::id)") != std::string::npos);
 }
+
+TEST_CASE("Prism validates TOML bindings", "[prism][generator]") {
+  const std::string source{R"toml(target = "cpp"
+
+[primitives]
+include = "<cstdint>"
+
+[primitives.types]
+bool = "bool"
+s8 = "::std::int8_t"
+s16 = "::std::int16_t"
+s32 = "::std::int32_t"
+s64 = "::std::int64_t"
+u8 = "::std::uint8_t"
+u16 = "::std::uint16_t"
+u32 = "::std::uint32_t"
+u64 = "::std::uint64_t"
+f32 = "float"
+f64 = "double"
+
+[native."game"]
+include = "vector"
+
+[native."game".types]
+Array = "::std::vector"
+Map = { name = "::std::map", include = "map" }
+
+[reflection]
+backend = "comet"
+
+)toml"};
+  prism::CppBindings bindings{};
+  REQUIRE(prism::CppBindings::Parse(source, bindings));
+  CHECK(bindings.comet_reflection);
+  CHECK(bindings.native_types.at("game.Array").include == "vector");
+  CHECK(bindings.native_types.at("game.Map").include == "map");
+  CHECK(bindings.types == prism::CppBindings::Standard().types);
+  CHECK_FALSE(prism::CppBindings::Parse(source + "\nunknown = true\n", bindings));
+  CHECK_FALSE(prism::CppBindings::Parse(source + "\n[broken\n", bindings));
+  CHECK_FALSE(prism::CppBindings::Parse("target = \"cpp\"", bindings));
+  CHECK(bindings.comet_reflection);
+}

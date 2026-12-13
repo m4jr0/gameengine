@@ -74,24 +74,11 @@ user-defined structures and constant expressions are not supported.
 ## C++ bindings
 
 Bindings map Prism primitive and qualified native names to C++ spellings.
-For example:
+Comet's complete binding file is at `src/comet/prism/cpp.toml`.
 
-```text
-include <cstdint>
-
-u32 ::std::uint32_t
-
-native comet.Array ::comet::Array "comet/core/container/array.h"
-native comet.StaticArray ::comet::StaticArray "comet/core/container/array.h"
-```
-
-Comet's complete binding file is at `src/comet/prism/cpp.bindings`.
-
-### Planned TOML binding format
-
-The TOML migration will retain the built-in Comet reflection backend. The base
-binding file declares the target and all primitive mappings. Additional game
-binding files may add native types and constants without repeating the base
+The TOML format retains the built-in Comet reflection backend. The base
+binding file declares the target and all primitive mappings. A future extension will allow additional game
+binding files to add native types and constants without repeating the base
 configuration. Conflicting declarations and unknown keys will be rejected.
 
 ```toml
@@ -118,13 +105,12 @@ This is an abbreviated schema example, not a complete binding file. A native
 binding may inherit its namespace header or specify its own. Headers in the
 native catalogue are not unconditional includes. The generator collects and
 deduplicates dependencies from the semantic model. Reflection is optional.
-The TOML loader will remain private to Prism; no Comet library is required to
-build the compiler. Until the migration is complete, use the existing format
-above.
+The TOML loader remains private to Prism; no Comet library is required to
+build the compiler. 
 
 ## Reflection
 
-Add `reflection comet` to a C++ binding file to generate Comet `ReflectionTraits` specializations for every generated structure. Standard bindings leave reflection disabled. Properties retain declaration order; native types are not given new reflection specializations.
+Add `[reflection]` with `backend = "comet"` to a C++ binding file to generate Comet `ReflectionTraits` specializations for every generated structure. Standard bindings leave reflection disabled. Properties retain declaration order; native types are not given new reflection specializations.
 
 ## Public headers and generated file ownership
 

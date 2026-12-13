@@ -3,7 +3,8 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <sstream>
+#include <initializer_list>
+#include <toml++/toml.hpp>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,75 +29,127 @@ std::string QualifiedName(const DeclaredType& type) {
 }  // namespace cpp_detail
 
 namespace {
-constexpr std::string_view kNative{"native"};
-constexpr std::string_view kInclude{"include"};
-
-bool ParseNativeBinding(std::istream& row,
-                        std::map<std::string, CppNativeBinding>& bindings) {
-  std::string name{}, type{}, header{}, extra{};
-
-  if (!(row >> name >> type >> header) || row >> extra || header.size() < 3 ||
-      header.front() != '"' || header.back() != '"') {
-    return false;
+bool HasOnlyKeys(const toml::table& table,
+                 std::initializer_list<std::string_view> keys) {
+  for (const auto& [key, node] : table) {
+    bool found{false};
+    for (const auto allowed : keys) {
+      if (key.str() == allowed) found = true;
+    }
+    if (!found) return false;
   }
-
-  return bindings
-      .emplace(name,
-               CppNativeBinding{
-                   .type = type,
-                   .include = header.substr(1, header.size() - 2),
-               })
-      .second;
-}
-
-bool ParseIncludeBinding(std::string_view value, CppBindings& bindings) {
-  if (value.size() < 3 || !((value.front() == '<' && value.back() == '>') ||
-                            (value.front() == '"' && value.back() == '"'))) {
-    return false;
-  }
-
-  bindings.includes.emplace_back(value);
   return true;
 }
 
-bool ParsePrimitiveBinding(std::string_view key, const std::string& value,
-                           CppBindings& bindings) {
-  PrimitiveType type{};
-  return ResolvePrimitive(key, type) &&
-         bindings.types.emplace(type, value).second;
+bool IsText(std::string_view value) {
+  return !value.empty() && value.find_first_of("\r\n\0", 0, 3) ==
+                               std::string_view::npos;
 }
 
-bool ParseBindingLine(const std::string& line, CppBindings& bindings) {
-  std::istringstream row{line};
-  std::string key{}, value{}, extra{};
+bool IsHeader(std::string_view value) {
+  return IsText(value) && value.find_first_of("\"<>") == std::string_view::npos;
+}
 
-  if (!(row >> key) || key.starts_with('#')) {
-    return true;
+bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
+  if (!HasOnlyKeys(table, {"include", "types"})) return false;
+  if (table.contains("include")) {
+    const auto header{table["include"].value<std::string>()};
+    if (!header || !IsText(*header)) return false;
+    if (header->starts_with('<') && header->ends_with('>')) {
+      if (!IsHeader(std::string_view{*header}.substr(1, header->size() - 2)))
+        return false;
+      bindings.includes.push_back(*header);
+    } else {
+      if (!IsHeader(*header)) return false;
+      bindings.includes.push_back("\"" + *header + "\"");
+    }
   }
 
-  if (key == kNative) {
-    return ParseNativeBinding(row, bindings.native_types);
+  const auto* types{table["types"].as_table()};
+  if (!types) return false;
+  for (const auto& [key, node] : *types) {
+    PrimitiveType type{};
+    const auto value{node.value<std::string>()};
+    if (!ResolvePrimitive(key.str(), type) || !value || !IsText(*value) ||
+        !bindings.types.emplace(type, *value).second) return false;
   }
+  return bindings.types.size() == CppBindings::Standard().types.size();
+}
 
-  if (key == "constant") {
-    return ParseNativeBinding(row, bindings.native_constants);
+bool ParseNativeEntries(const toml::table& table, std::string_view scope,
+                        std::string_view inherited,
+                        std::map<std::string, CppNativeBinding>& bindings) {
+  for (const auto& [key, node] : table) {
+    std::string header{inherited};
+    auto name{node.value<std::string>()};
+    if (const auto* entry{node.as_table()}) {
+      if (!HasOnlyKeys(*entry, {"name", "include"})) return false;
+      name = (*entry)["name"].value<std::string>();
+      if (entry->contains("include")) {
+        const auto value{(*entry)["include"].value<std::string>()};
+        if (!value) return false;
+        header = *value;
+      }
+    }
+    if (!name || !IsText(*name) || !IsHeader(header) ||
+        key.str().empty() || key.str().find('.') != std::string_view::npos)
+      return false;
+    std::string qualified{scope};
+    if (!qualified.empty()) qualified += '.';
+    qualified += key.str();
+    if (!bindings.emplace(std::move(qualified),
+                          CppNativeBinding{.type = *name, .include = header})
+             .second) return false;
   }
+  return true;
+}
 
-  if (!(row >> value) || row >> extra) {
-    return false;
+bool ParseNative(const toml::table& table, CppBindings& bindings) {
+  for (const auto& [scope, node] : table) {
+    const auto* group{node.as_table()};
+    if (!group || !HasOnlyKeys(*group, {"include", "types", "constants"}))
+      return false;
+    std::string header{};
+    if (group->contains("include")) {
+      const auto value{(*group)["include"].value<std::string>()};
+      if (!value || !IsHeader(*value)) return false;
+      header = *value;
+    }
+    if (group->contains("types")) {
+      const auto* types{(*group)["types"].as_table()};
+      if (!types || !ParseNativeEntries(*types, scope.str(), header,
+                                        bindings.native_types)) return false;
+    }
+    if (group->contains("constants")) {
+      const auto* constants{(*group)["constants"].as_table()};
+      if (!constants || !ParseNativeEntries(*constants, scope.str(), header,
+                                            bindings.native_constants))
+        return false;
+    }
   }
+  return true;
+}
 
-  if (key == "reflection") {
-    if (value != "comet" || bindings.comet_reflection) return false;
+bool ParseTable(const toml::table& table, CppBindings& bindings) {
+  if (!HasOnlyKeys(table, {"target", "primitives", "native", "reflection"}) ||
+      table["target"].value<std::string>().value_or("") != "cpp") return false;
+  const auto* primitives{table["primitives"].as_table()};
+  if (!primitives || !ParsePrimitives(*primitives, bindings)) return false;
+  if (table.contains("native")) {
+    const auto* native{table["native"].as_table()};
+    if (!native || !ParseNative(*native, bindings)) return false;
+  }
+  if (table.contains("reflection")) {
+    const auto* reflection{table["reflection"].as_table()};
+    if (!reflection || !HasOnlyKeys(*reflection, {"backend"}) ||
+        (*reflection)["backend"].value<std::string>().value_or("") != "comet")
+      return false;
     bindings.comet_reflection = true;
-    return true;
   }
-
-  if (key == kInclude) {
-    return ParseIncludeBinding(value, bindings);
+  for (const auto& [name, binding] : bindings.native_types) {
+    if (bindings.native_constants.contains(name)) return false;
   }
-
-  return ParsePrimitiveBinding(key, value, bindings);
+  return true;
 }
 }  // namespace
 
@@ -121,15 +174,12 @@ CppBindings CppBindings::Standard() {
 }
 
 bool CppBindings::Parse(std::string_view content, CppBindings& bindings) {
-  std::istringstream input{std::string{content}};
-  std::string line{};
   CppBindings parsed{};
-
-  while (std::getline(input, line)) {
-    if (!ParseBindingLine(line, parsed)) return false;
+  try {
+    if (!ParseTable(toml::parse(content), parsed)) return false;
+  } catch (const toml::parse_error&) {
+    return false;
   }
-
-  if (parsed.types.size() != Standard().types.size()) return false;
   bindings = std::move(parsed);
   return true;
 }

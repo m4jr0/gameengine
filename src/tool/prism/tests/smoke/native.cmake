@@ -7,10 +7,34 @@ file(MAKE_DIRECTORY "${native_root}")
 
 file(WRITE "${native_root}/native.prism" "namespace test; extern type Id;")
 file(WRITE "${native_root}/use.prism" "import test.Id; struct Value { property Id id; }")
-file(WRITE "${native_root}/cpp.bindings" "include <cstdint>\nbool bool\ns8 ::std::int8_t\ns16 ::std::int16_t\ns32 ::std::int32_t\ns64 ::std::int64_t\nu8 ::std::uint8_t\nu16 ::std::uint16_t\nu32 ::std::uint32_t\nu64 ::std::uint64_t\nf32 float\nf64 double\nnative test.Id ::std::uint64_t \"cstdint\"\n")
+file(WRITE "${native_root}/cpp.toml" [=[
+target = "cpp"
+
+[primitives]
+include = "<cstdint>"
+
+[primitives.types]
+bool = "bool"
+s8 = "::std::int8_t"
+s16 = "::std::int16_t"
+s32 = "::std::int32_t"
+s64 = "::std::int64_t"
+u8 = "::std::uint8_t"
+u16 = "::std::uint16_t"
+u32 = "::std::uint32_t"
+u64 = "::std::uint64_t"
+f32 = "float"
+f64 = "double"
+
+[native."test"]
+include = "cstdint"
+
+[native."test".types]
+Id = "::std::uint64_t"
+]=])
 
 run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h")
-run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.bindings")
+run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml")
 
 file(READ "${native_root}/use.generated.h" native_header)
 
@@ -23,11 +47,14 @@ file(WRITE "${native_root}/native.prism"
 file(WRITE "${native_root}/use.prism"
   "import test.Id; import test.Invalid; struct Value { property Id id = Invalid; }")
 
-run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.bindings")
+run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml")
 
-file(APPEND "${native_root}/cpp.bindings" "constant test.Invalid UINT64_MAX \"cstdint\"\n")
+file(APPEND "${native_root}/cpp.toml" [=[
+[native."test".constants]
+Invalid = "UINT64_MAX"
+]=])
 
-run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.bindings")
+run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${native_root}/use.generated.h" --bindings "${native_root}/cpp.toml")
 
 file(READ "${native_root}/use.generated.h" native_header)
 

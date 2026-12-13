@@ -28,7 +28,7 @@ function(comet_generate_prism)
   set(headers "")
   set(guards "")
 
-  set(bindings "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/cpp.bindings")
+  set(bindings "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/cpp.toml")
   set(native_root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../comet/prism/types")
   file(GLOB_RECURSE native_definitions CONFIGURE_DEPENDS "${native_root}/*.prism")
 
