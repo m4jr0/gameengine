@@ -133,6 +133,17 @@ foreach(jobs IN ITEMS 1 4)
 endforeach()
 file(REMOVE "${import_root}/duplicate.prism")
 
+# Reject duplicate names within a single indexed module as well.
+file(WRITE "${import_root}/duplicate.prism"
+  "namespace game.math; struct Other { property f32 x; } struct Other { property f32 y; }")
+file(WRITE "${import_root}/use_duplicate.prism"
+  "import game.math.Other; struct UseDuplicate { property Other value; }")
+foreach(jobs IN ITEMS 1 4)
+  run_prism(FALSE -i "${import_root}/use_duplicate.prism" -I "${import_root}"
+    -j "${jobs}")
+endforeach()
+file(REMOVE "${import_root}/duplicate.prism" "${import_root}/use_duplicate.prism")
+
 run_prism(FALSE -i "${import_root}/transform.prism")
 file(WRITE "${import_root}/position.prism"
   "namespace game.math; import game.Transform; struct Position { property Transform transform; }")

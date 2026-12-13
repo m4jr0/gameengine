@@ -7,12 +7,19 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "prism/compiler.h"
 namespace prism {
 class ModuleResolver {
  public:
+  ModuleResolver() = default;
+  ModuleResolver(const ModuleResolver&) = delete;
+  ModuleResolver& operator=(const ModuleResolver&) = delete;
+  ModuleResolver(ModuleResolver&&) = delete;
+  ModuleResolver& operator=(ModuleResolver&&) = delete;
+
   bool Index(const std::vector<std::filesystem::path>& roots,
              std::size_t jobs = 1);
 
@@ -24,8 +31,9 @@ class ModuleResolver {
 
  private:
   struct Declaration {
-    std::filesystem::path path{};
+    const std::filesystem::path* path{};
     bool is_external{false};
+    bool is_ambiguous{false};
   };
 
   struct Module {
@@ -41,7 +49,7 @@ class ModuleResolver {
   bool ValidateModule(const std::filesystem::path& path);
 
   std::map<std::filesystem::path, Module> modules_{};
-  std::map<std::string, std::vector<Declaration>> declarations_{};
+  std::unordered_map<std::string, Declaration> declarations_{};
   std::set<std::filesystem::path> active_{};
   std::map<std::filesystem::path, SemanticModel> validated_{};
 };

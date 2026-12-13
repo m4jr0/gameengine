@@ -34,8 +34,8 @@ std::string QualifiedName(const std::vector<std::string_view>& segments) {
 
 bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
                            std::size_t jobs) {
-  modules_.clear();
   declarations_.clear();
+  modules_.clear();
   active_.clear();
   validated_.clear();
 
@@ -108,18 +108,23 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
   PrintProfile("parse_index", profile_start);
   profile_start = ProfileClock::now();
 
+  // Reserve space for the declaration index before consolidating results.
+  std::size_t declaration_count{};
+  for (const auto& entry : indexed) declaration_count += entry.declarations.size();
+  declarations_.reserve(declaration_count);
+
   // Register declarations in canonical path order after joining workers.
-  for (const auto& entry : indexed) {
+  for (auto& entry : indexed) {
     if (!entry.succeeded) {
       PrintDiagnostics(entry.path->string().c_str(), entry.result);
       return false;
     }
 
-    for (const auto& [name, is_external] : entry.declarations) {
-      declarations_[name].push_back({
-          .path = *entry.path,
-          .is_external = is_external,
-      });
+    for (auto& [name, is_external] : entry.declarations) {
+      const auto [it, inserted]{declarations_.try_emplace(
+          std::move(name), Declaration{.path = entry.path,
+                                       .is_external = is_external})};
+      if (!inserted) it->second.is_ambiguous = true;
     }
   }
 
@@ -228,12 +233,13 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
   if (segments.empty()) return false;
 
   const auto it{declarations_.find(QualifiedName(segments))};
-  if (it == declarations_.end() || it->second.size() != 1) return false;
+  if (it == declarations_.end() || it->second.is_ambiguous) return false;
 
-  const auto& declaration{it->second.front()};
-  if (!ValidateModule(declaration.path)) return false;
+  const auto& declaration{it->second};
+  const auto& path{*declaration.path};
+  if (!ValidateModule(path)) return false;
 
-  const auto& model{validated_.at(declaration.path)};
+  const auto& model{validated_.at(path)};
 
   const auto find_declaration{[&](const auto& declarations) {
     for (const auto& candidate : declarations) {
@@ -258,7 +264,7 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
   };
 
   if (!type.is_external) {
-    type.header_path = modules_.at(declaration.path).header;
+    type.header_path = modules_.at(path).header;
   }
 
   imported = std::move(type);
