@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import statistics
+import sys
 import subprocess
 import tempfile
 import time
@@ -53,6 +54,7 @@ def benchmark(compiler, root, count, jobs, repeats, profile, structures, propert
     samples = {j: [] for j in jobs}
     expected = None
     stages = {j: {} for j in jobs}
+    memory = {j: [] for j in jobs}
 
     # Warm up each configuration, then rotate execution order.
     for iteration in range(repeats + 1):
@@ -78,10 +80,30 @@ def benchmark(compiler, root, count, jobs, repeats, profile, structures, propert
                         _, name, value = line.split()
                         stages[j].setdefault(name, []).append(float(value))
 
+    # Measure RSS separately to avoid including the time wrapper in timings.
+    if sys.platform.startswith("linux") and Path("/usr/bin/time").is_file():
+        rss_file = root / "peak-rss.txt"
+        for j in jobs:
+            command = [
+                str(compiler), "-i", str(source), "-I", str(schemas),
+                "-j", str(j), "-g", "cpp", "-o", str(output),
+                "--header-path", "main.generated.h",
+            ]
+            for _ in range(repeats):
+                subprocess.run(
+                    ["/usr/bin/time", "-f", "%M", "-o", str(rss_file), *command],
+                    check=True, capture_output=True, timeout=120,
+                )
+                memory[j].append(int(rss_file.read_text().strip()))
+                if hashlib.sha256(output.read_bytes()).digest() != expected:
+                    raise RuntimeError(f"output differs during RSS measurement: {j} workers")
+
     baseline = statistics.median(samples[1])
     for j in jobs:
         median = statistics.median(samples[j])
         print(f"{profile:>10} {count + 1:8d} {j:7d} {median * 1000:12.3f} {baseline / median:9.2f}x")
+        if memory[j]:
+            print(f"  peak_rss={statistics.median(memory[j]) / 1024:.3f}MiB")
         if stages[j]:
             print("  " + "  ".join(f"{name}={statistics.median(values):.3f}ms" for name, values in stages[j].items()))
 
@@ -101,6 +123,8 @@ def main():
     compiler = args.compiler.resolve()
     if not compiler.is_file():
         parser.error(f"compiler not found: {compiler}")
+    if not sys.platform.startswith("linux") or not Path("/usr/bin/time").is_file():
+        print("peak RSS unavailable: GNU time on Linux required", file=sys.stderr)
     jobs = sorted(set(args.jobs + [1]))
     print(f"{'profile':>10} {'modules':>8} {'workers':>7} {'median (ms)':>12} {'speedup':>10}")
     with tempfile.TemporaryDirectory(prefix="prism-benchmark-") as directory:
