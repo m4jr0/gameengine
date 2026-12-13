@@ -20,7 +20,7 @@ struct Position {
   const auto result{prism::Compile(source)};
 
   for (const auto& diagnostic : result.diagnostics) {
-    std::fprintf(stderr, "%s\n", diagnostic.message.c_str());
+    std::fprintf(stderr, "%s\n", diagnostic.message);
   }
 
   return result.Succeeded() ? 0 : 1;

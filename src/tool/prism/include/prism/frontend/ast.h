@@ -13,8 +13,14 @@
 #include "prism/frontend/source_location.h"
 
 namespace prism {
+struct TypeExpression {
+  std::string_view name{};
+  std::vector<TypeExpression> arguments{};
+  SourceSpan span{};
+};
+
 struct PropertyDeclaration {
-  std::string_view type{};
+  TypeExpression type{};
   std::string_view name{};
   std::string_view default_value{};
   SourceSpan span{};

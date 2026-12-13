@@ -57,6 +57,8 @@ class Parser {
                          std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
+  bool ParseTypeExpression(TypeExpression& type,
+                           std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(PropertyDeclaration& property,
                      std::vector<Diagnostic>& diagnostics);
 

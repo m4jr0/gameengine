@@ -29,6 +29,7 @@ std::string QualifiedName(const std::vector<std::string_view>& segments) {
 
   return name;
 }
+
 bool IsPrismFile(const std::filesystem::directory_entry& entry,
                  std::error_code& error) {
   return entry.path().extension() == ".prism" && entry.is_regular_file(error);

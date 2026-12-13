@@ -221,7 +221,12 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
   Type type{};
-  if (!ResolveType(field.type, symbols, type)) {
+  if (!field.type.arguments.empty()) {
+    return ReportError(diagnostics, field.type.span,
+                       "generic types are not yet supported");
+  }
+
+  if (!ResolveType(field.type.name, symbols, type)) {
     return ReportError(diagnostics, field.span, "unknown property type");
   }
 

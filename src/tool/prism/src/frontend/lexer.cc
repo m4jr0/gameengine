@@ -74,6 +74,14 @@ Token Lexer::NextToken() {
       Advance();
       return MakeToken(TokenType::kRightParen, start);
 
+    case '<':
+      Advance();
+      return MakeToken(TokenType::kLeftAngle, start);
+
+    case '>':
+      Advance();
+      return MakeToken(TokenType::kRightAngle, start);
+
     case ',':
       Advance();
       return MakeToken(TokenType::kComma, start);

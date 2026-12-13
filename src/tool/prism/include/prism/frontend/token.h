@@ -27,6 +27,8 @@ enum class TokenType {
   kLeftParen,
   kRightParen,
   kComma,
+  kLeftAngle,
+  kRightAngle,
   kLeftBrace,
   kRightBrace,
   kSemicolon,

@@ -298,6 +298,35 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
   return true;
 }
 
+bool Parser::ParseTypeExpression(TypeExpression& type,
+                                 std::vector<Diagnostic>& diagnostics) {
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected type identifier", diagnostics);
+  }
+
+  type.name = current_.lexeme;
+  type.span.start = current_.span.start;
+  Advance();
+
+  if (Match(TokenType::kLeftAngle)) {
+    do {
+      TypeExpression argument{};
+      if (!ParseTypeExpression(argument, diagnostics)) return false;
+      if (mode_ == Mode::kFull) {
+        type.arguments.push_back(std::move(argument));
+      }
+    } while (Match(TokenType::kComma));
+
+    if (!Expect(TokenType::kRightAngle, "expected '>'", diagnostics)) {
+      return false;
+    }
+  }
+
+  type.span.length = previous_.span.start.offset + previous_.span.length -
+                     type.span.start.offset;
+  return true;
+}
+
 bool Parser::ParseProperty(PropertyDeclaration& property,
                            std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kProperty, "expected 'property' or '}'",
@@ -307,12 +336,7 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
 
   property.span.start = previous_.span.start;
 
-  if (!Check(TokenType::kIdentifier)) {
-    return Error("expected property type", diagnostics);
-  }
-
-  property.type = current_.lexeme;
-  Advance();
+  if (!ParseTypeExpression(property.type, diagnostics)) return false;
 
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected property name", diagnostics);
