@@ -1,0 +1,4 @@
+namespace comet;
+
+extern type Map<K, V>;
+extern type Pair<K, V>;

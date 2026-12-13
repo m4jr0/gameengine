@@ -70,3 +70,25 @@ TEST_CASE("Prism generates native Comet arrays", "[prism][generated]") {
   CHECK(value.positions.IsEmpty());
   CHECK(value.ids.GetAllocator() == nullptr);
 }
+
+TEST_CASE("Prism generates native Comet containers", "[prism][generated]") {
+  using T = prism_test::generated::NativeContainers;
+  using Item = prism_test::generic::Item;
+  static_assert(std::is_same_v<decltype(T::items),
+                               comet::Map<comet::u32, comet::Array<Item>>>);
+  static_assert(std::is_same_v<decltype(T::pair),
+                               comet::Pair<comet::u32, comet::f32>>);
+  static_assert(std::is_same_v<decltype(T::identifiers),
+                               comet::HashSet<comet::u32>>);
+  static_assert(std::is_same_v<decltype(T::ordered),
+                               comet::OrderedSet<comet::u32>>);
+  static_assert(std::is_same_v<decltype(T::queue), comet::RingQueue<Item>>);
+  static_assert(std::is_same_v<decltype(T::flags), comet::Bitset>);
+
+  const T value{};
+  CHECK(value.items.IsEmpty());
+  CHECK(value.identifiers.IsEmpty());
+  CHECK(value.ordered.IsEmpty());
+  CHECK(value.queue.IsEmpty());
+  CHECK(value.flags.GetSize() == 0);
+}

@@ -1,6 +1,12 @@
 namespace prism_test.generated;
 
 import comet.Array;
+import comet.Map;
+import comet.Pair;
+import comet.HashSet;
+import comet.OrderedSet;
+import comet.RingQueue;
+import comet.Bitset;
 import comet.math.Vec3;
 import prism_test.generic.Item;
 
@@ -9,4 +15,13 @@ struct GenericFixture {
   property Array<Item> items;
   property Array<Array<Item>> nested;
   property Array<Vec3> positions;
+}
+
+struct NativeContainers {
+  property Map<u32, Array<Item>> items;
+  property Pair<u32, f32> pair;
+  property HashSet<u32> identifiers;
+  property OrderedSet<u32> ordered;
+  property RingQueue<Item> queue;
+  property Bitset flags;
 }
