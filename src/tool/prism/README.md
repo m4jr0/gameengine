@@ -31,8 +31,3 @@ Options:
 - `-h, --help`: show usage.
 
 Without a generator, Prism only validates the source and its imports.
-Import roots discover qualified declarations, not native C++ bindings. For
-example, `math/position.prism` under `schemas/` may declare
-`namespace game.math; struct Position { property f32 x; }`. Another file can
-use `import game.math.Position;` when compiled with `-I schemas`.
-External declarations are resolved the same way; `--bindings` maps them to C++.
