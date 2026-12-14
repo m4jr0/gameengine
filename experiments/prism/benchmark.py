@@ -34,15 +34,32 @@ def prepare(root: Path, count: int, shared: bool) -> list[Path]:
 
 
 def measure(
-    compiler: Path, root: Path, modules: list[Path], jobs: int
+    compiler: Path, root: Path, modules: list[Path], jobs: int, batch: bool
 ) -> tuple[float, int]:
     outputs = [path.with_suffix(".generated.h") for path in modules]
     before = {
         path: path.stat().st_mtime_ns for path in outputs if path.exists()
     }
+    manifest = root / "batch.tsv"
+    if batch:
+        manifest.write_text(
+            "".join(
+                f"{source}\t{output}\t{output.name}\n"
+                for source, output in zip(modules, outputs)
+            ),
+            encoding="utf-8",
+        )
+
     start = time.perf_counter()
 
-    for source, output in zip(modules, outputs):
+    if batch:
+        subprocess.run(
+            [str(compiler), "--batch", str(manifest), "-I", str(root),
+             "-j", str(jobs), "-g", "cpp"],
+            check=True,
+        )
+
+    for source, output in ([] if batch else zip(modules, outputs)):
         subprocess.run(
             [
                 str(compiler),
@@ -68,6 +85,7 @@ def main() -> None:
     parser.add_argument("--modules", type=int, default=100)
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--batch", action="store_true")
     args = parser.parse_args()
 
     if min(args.modules, args.jobs, args.repeats) < 1:
@@ -86,10 +104,10 @@ def main() -> None:
                     modules = prepare(root, args.modules, shared)
 
                     if scenario == "unchanged":
-                        measure(compiler, root, modules, args.jobs)
+                        measure(compiler, root, modules, args.jobs, args.batch)
 
                     elapsed, rewritten = measure(
-                        compiler, root, modules, args.jobs
+                        compiler, root, modules, args.jobs, args.batch
                     )
                     timings.append(elapsed)
                     rewrites.append(rewritten)

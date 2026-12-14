@@ -26,8 +26,7 @@ class ModuleResolver {
   bool Index(const std::vector<std::filesystem::path>& roots,
              std::size_t jobs = 1, bool public_headers = false);
 
-  CompileResult Compile(const std::filesystem::path& path,
-                        std::string_view source);
+  const CompileResult* Compile(const std::filesystem::path& path);
 
   [[nodiscard]] bool ValidateOutputPath(
       const std::filesystem::path& output) const;

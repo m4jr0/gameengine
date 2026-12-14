@@ -201,20 +201,23 @@ bool ModuleResolver::IndexModule(const std::filesystem::path& path,
   return true;
 }
 
-CompileResult ModuleResolver::Compile(const std::filesystem::path& path,
-                                      std::string_view source) {
+const CompileResult* ModuleResolver::Compile(
+    const std::filesystem::path& path) {
   // Inputs outside import roots still need an owned source and parsed unit.
   const auto [it, inserted]{modules_.try_emplace(path)};
   auto& module{it->second};
 
   if (inserted) {
-    module.source = source;
+    if (!ReadSource(path.string().c_str(), module.source)) {
+      module.state = ModuleState::kFailed;
+      return nullptr;
+    }
     Lexer lexer{module.source};
     Parser parser{lexer};
 
     if (!parser.ParseCompilationUnit(module.unit, module.result.diagnostics)) {
       module.state = ModuleState::kFailed;
-      return module.result;
+      return &module.result;
     }
 
     module.state = ModuleState::kParsed;

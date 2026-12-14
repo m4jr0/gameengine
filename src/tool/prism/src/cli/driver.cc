@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@ namespace {
 void PrintUsage() {
   std::puts(
       "Usage: prismc -i <file.prism> [--generator <name> --output <header>]");
+  std::puts("  --batch <manifest>  Tab-separated input, output, header path rows");
   std::puts("  -i, --input <file>  Input source");
   std::puts("  -g, --generator <name>  Output generator");
   std::puts("  -o, --output <path>  Output file");
@@ -37,6 +39,7 @@ void PrintUsage() {
 
 struct Options {
   std::size_t jobs{1};
+  std::string_view batch{};
   std::string_view input{};
   std::string_view generator{};
   std::string_view output{};
@@ -89,7 +92,9 @@ bool ParseOptions(int argc, char** argv, Options& options,
 
     std::string_view* target{nullptr};
 
-    if (option == "-i" || option == "--input") {
+    if (option == "--batch") {
+      target = &options.batch;
+    } else if (option == "-i" || option == "--input") {
       target = &options.input;
     } else if (option == "-g" || option == "--generator")
       target = &options.generator;
@@ -104,6 +109,11 @@ bool ParseOptions(int argc, char** argv, Options& options,
     if (!target->empty() || ++i == argc) return false;
     *target = argv[i];
     if (target->empty() || target->starts_with('-')) return false;
+  }
+
+  if (!options.batch.empty()) {
+    return options.input.empty() && options.output.empty() &&
+           options.header_path.empty() && registry.Contains(options.generator);
   }
 
   return !options.input.empty() &&
@@ -132,23 +142,16 @@ bool ValidateOutputOwnership(std::string_view output) {
   return true;
 }
 
-bool GenerateOutput(const Options& options, const SemanticModel& model,
-                    const GeneratorRegistry& registry) {
-  std::ostringstream generated;
-  std::string error;
-
-  const std::string header_path{
-      options.header_path.empty()
-          ? std::filesystem::path{options.output}.filename().generic_string()
-          : std::string{options.header_path}};
-
+std::unique_ptr<Generator> CreateGenerator(
+    const Options& options, const GeneratorRegistry& registry) {
+  std::string error{};
   std::vector<std::string> bindings{};
   bindings.reserve(options.bindings.size());
   for (const auto path : options.bindings) {
     std::string content{};
     if (!ReadSource(path.data(), content) || content.empty()) {
       std::fprintf(stderr, "cannot read bindings: %s\n", path.data());
-      return false;
+      return nullptr;
     }
     bindings.push_back(std::move(content));
   }
@@ -160,10 +163,22 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
                    options.bindings[i].data());
     }
     std::fprintf(stderr, "%s\n", error.c_str());
-    return false;
+    return nullptr;
   }
 
-  if (!generator->Generate(model, header_path, generated, error)) {
+  return generator;
+}
+
+bool GenerateOutput(const Options& options, const SemanticModel& model,
+                    Generator& generator) {
+  std::ostringstream generated{};
+  std::string error{};
+  const std::string header_path{
+      options.header_path.empty()
+          ? std::filesystem::path{options.output}.filename().generic_string()
+          : std::string{options.header_path}};
+
+  if (!generator.Generate(model, header_path, generated, error)) {
     std::fprintf(stderr, "%s\n", error.c_str());
     return false;
   }
@@ -173,18 +188,48 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
   return WriteOutput(options.output.data(), generated.str());
 }
 
-bool ValidateFilePaths(const Options& options) {
-  if (options.output.empty()) return true;
-  if (IsSameFile(options.input, options.output)) return false;
-  for (const auto path : options.bindings) {
-    if (IsSameFile(path, options.output)) return false;
+struct Request {
+  std::filesystem::path input{};
+  std::string output{};
+  std::string header{};
+};
+
+bool LoadRequests(const Options& options, std::vector<Request>& requests) {
+  if (options.batch.empty()) {
+    requests.push_back({std::filesystem::path{options.input},
+                        std::string{options.output},
+                        std::string{options.header_path}});
+  } else {
+    std::string content{};
+    if (!ReadSource(options.batch.data(), content)) return false;
+    std::istringstream stream{content};
+    std::string line{};
+
+    while (std::getline(stream, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      const auto first{line.find('\t')};
+      if (first == std::string::npos) return false;
+      const auto second{line.find('\t', first + 1)};
+      if (second == std::string::npos ||
+          line.find('\t', second + 1) != std::string::npos) return false;
+      if (first == 0 || second == first + 1 || second + 1 == line.size() ||
+          line.find('\0') != std::string::npos) return false;
+
+      requests.push_back({line.substr(0, first),
+                          line.substr(first + 1, second - first - 1),
+                          line.substr(second + 1)});
+    }
   }
-  return true;
+
+  return !requests.empty();
 }
 
 bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
-  std::string content{};
-  if (!ReadSource(options.input.data(), content)) return false;
+  std::vector<Request> requests{};
+  if (!LoadRequests(options, requests)) {
+    std::fputs("invalid batch manifest\n", stderr);
+    return false;
+  }
 
   ModuleResolver resolver{};
   if (!resolver.Index(options.import_roots, options.jobs,
@@ -193,25 +238,66 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
     return false;
   }
 
-  if (!resolver.ValidateOutputPath(options.output) ||
-      !ValidateFilePaths(options)) {
-    std::fputs("invalid output path\n", stderr);
-    return false;
+  std::set<std::filesystem::path> outputs{};
+  for (auto& request : requests) {
+    std::error_code error{};
+    request.input = std::filesystem::canonical(request.input, error);
+    if (error) {
+      std::fputs("invalid input path\n", stderr);
+      return false;
+    }
+
+    if (request.output.empty()) continue;
+    const auto output{std::filesystem::weakly_canonical(request.output, error)};
+    if (error || !outputs.insert(output).second ||
+        !resolver.ValidateOutputPath(request.output) ||
+        !ValidateOutputOwnership(request.output)) {
+      std::fputs("invalid output path\n", stderr);
+      return false;
+    }
+
+    if (!options.batch.empty() && IsSameFile(options.batch, request.output)) {
+      return false;
+    }
+
+    for (const auto& other : requests) {
+      if (IsSameFile(other.input, request.output)) return false;
+    }
+
+    for (const auto binding : options.bindings) {
+      if (IsSameFile(binding, request.output)) return false;
+    }
   }
 
-  std::error_code error;
-  const auto path = std::filesystem::canonical(options.input.data(), error);
-  if (error) {
-    std::fputs("invalid input path\n", stderr);
-    return false;
+  std::unique_ptr<Generator> generator{};
+  if (!options.generator.empty()) {
+    generator = CreateGenerator(options, registry);
+    if (!generator) return false;
   }
 
-  const auto result{resolver.Compile(path, content)};
-  PrintDiagnostics(options.input.data(), result);
-  if (!result.Succeeded()) return false;
+  // Validate all requested modules before writing any output.
+  std::vector<const CompileResult*> results{};
+  results.reserve(requests.size());
+  for (const auto& request : requests) {
+    const auto* result{resolver.Compile(request.input)};
+    if (!result) return false;
+    PrintDiagnostics(request.input.string().c_str(), *result);
+    if (!result->Succeeded()) return false;
+    results.push_back(result);
+  }
 
-  return options.generator.empty() ||
-         GenerateOutput(options, result.model, registry);
+  if (!generator) return true;
+
+  for (std::size_t i{}; i < requests.size(); ++i) {
+    auto output_options{options};
+    output_options.output = requests[i].output;
+    output_options.header_path = requests[i].header;
+    if (!GenerateOutput(output_options, results[i]->model, *generator)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 }  // namespace
 
