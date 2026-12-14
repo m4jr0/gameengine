@@ -60,3 +60,20 @@ before timing starts.
 
 Relative to P1, the measured speedups range from 4.53x to 9.61x.
 Internal operation counts and peak memory have not yet been measured.
+
+## Timestamp preservation and build integration (P4, d2fb746)
+
+Same batch benchmark configuration as P3. Clean runs rewrote 100 headers;
+unchanged runs rewrote zero headers in all repetitions.
+
+| Scenario | 1 worker (ms) | 8 workers (ms) |
+| --- | ---: | ---: |
+| Independent / clean | 48.209 | 45.914 |
+| Independent / unchanged | 78.801 | 75.597 |
+| Shared / clean | 46.417 | 45.861 |
+| Shared / unchanged | 83.580 | 80.293 |
+
+Integrated Linux Debug build and all six CTest tests passed. A subsequent
+build scheduled 148 steps, but the following Ninja build reported no work
+to do. The cause of the transient rebuild was not established. Missing
+output recovery and dependency invalidation remain to be verified.
