@@ -46,6 +46,20 @@ function(comet_generate_prism)
   endforeach()
 
   set(debug_source "")
+  set(manifest "${generated_root}/batch-$<CONFIG>.tsv")
+  set(manifest_content "")
+  set(generated_headers "")
+  set(header_dirs "")
+  set(prism_arguments --batch "${manifest}" --generator cpp)
+  foreach(path IN LISTS import_roots)
+    list(APPEND prism_arguments --import-dir "${path}")
+  endforeach()
+  foreach(path IN LISTS binding_files)
+    list(APPEND prism_arguments --bindings "${path}")
+  endforeach()
+  if(PRISM_PUBLIC_HEADERS)
+    list(APPEND prism_arguments --public-headers)
+  endif()
 
   foreach(definition IN LISTS definitions)
     file(RELATIVE_PATH relative "${source_dir}" "${definition}")
@@ -63,36 +77,14 @@ function(comet_generate_prism)
     set(header "${generated_dir}/${header_path}")
     get_filename_component(header_dir "${header}" DIRECTORY)
 
-    # Reuse the generation arguments for manual debugging.
-    set(prism_arguments --input "${definition}"
-      --generator cpp --output "${header}"
-      --header-path "${header_path}")
-
-    foreach(path IN LISTS import_roots)
-      list(APPEND prism_arguments --import-dir "${path}")
+    foreach(field IN ITEMS "${definition}" "${header}" "${header_path}")
+      if(field MATCHES "[\t\r\n]")
+        message(FATAL_ERROR "invalid Prism manifest path: ${field}")
+      endif()
     endforeach()
-    foreach(path IN LISTS binding_files)
-      list(APPEND prism_arguments --bindings "${path}")
-    endforeach()
-
-    if(PRISM_PUBLIC_HEADERS)
-      list(APPEND prism_arguments --public-headers)
-    endif()
-
-    # Reuse the arguments in an IDE-launchable executable.
-    string(APPEND debug_source "  {\n    const char* args[] = {\"prismc\",\n")
-
-    foreach(argument IN LISTS prism_arguments)
-      string(APPEND debug_source "      R\"prism(${argument})prism\",\n")
-    endforeach()
-
-    string(APPEND debug_source "    };\n    if (Run(args)) return 1;\n  }\n")
-
-    add_custom_command(OUTPUT "${header}"
-      COMMAND "${CMAKE_COMMAND}" -E make_directory "${header_dir}"
-      COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
-      DEPENDS prismc ${definitions} ${native_definitions} ${binding_files}
-      VERBATIM)
+    string(APPEND manifest_content "${definition}\t${header}\t${header_path}\n")
+    list(APPEND generated_headers "${header}")
+    list(APPEND header_dirs "${header_dir}")
 
     if(PRISM_PUBLIC_HEADERS)
       string(REGEX REPLACE "\\.prism$" ".h" wrapper_path "${relative}")
@@ -151,6 +143,35 @@ function(comet_generate_prism)
     return()
   endif()
 
+  file(GENERATE OUTPUT "${manifest}" CONTENT "${manifest_content}")
+  list(REMOVE_DUPLICATES header_dirs)
+  set(stamp "${generated_dir}/generation.stamp")
+
+  # Ninja tracks missing byproducts and preserves downstream timestamps.
+  # Other generators use an explicit output list and refresh the stamp only.
+  if(CMAKE_GENERATOR MATCHES "Ninja")
+    add_custom_command(OUTPUT "${stamp}"
+      BYPRODUCTS ${generated_headers}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
+      COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
+      COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+      DEPENDS prismc "${manifest}" ${definitions} ${native_definitions} ${binding_files}
+      VERBATIM)
+  else()
+    add_custom_command(OUTPUT "${stamp}" ${generated_headers}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
+      COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
+      COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+      DEPENDS prismc "${manifest}" ${definitions} ${native_definitions} ${binding_files}
+      VERBATIM)
+  endif()
+
+  string(APPEND debug_source "  {\n    const char* args[] = {\"prismc\",\n")
+  foreach(argument IN LISTS prism_arguments)
+    string(APPEND debug_source "      R\"prism(${argument})prism\",\n")
+  endforeach()
+  string(APPEND debug_source "    };\n    if (Run(args)) return 1;\n  }\n")
+
   set(debug_target "${PRISM_TARGET}_prism_debug")
   set(debug_main "${CMAKE_CURRENT_BINARY_DIR}/${debug_target}-$<CONFIG>.cc")
   file(GENERATE OUTPUT "${debug_main}" CONTENT
@@ -158,7 +179,7 @@ function(comet_generate_prism)
   add_executable(${debug_target} EXCLUDE_FROM_ALL "${debug_main}")
   target_link_libraries(${debug_target} PRIVATE prism_cli_driver)
 
-  add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS ${headers})
+  add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS "${stamp}" ${headers})
   add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_prism_generated)
 
   target_sources(${PRISM_TARGET} PRIVATE ${definitions} ${headers})

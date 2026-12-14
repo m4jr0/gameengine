@@ -122,7 +122,8 @@ bool ParseOptions(int argc, char** argv, Options& options,
           (registry.Contains(options.generator) && !options.output.empty()));
 }
 
-bool ValidateOutputOwnership(std::string_view output) {
+bool ValidateOutputOwnership(std::string_view output,
+                             std::string* existing = nullptr) {
   std::error_code status_error{};
   const auto status{std::filesystem::symlink_status(output, status_error)};
   if (status.type() == std::filesystem::file_type::not_found &&
@@ -139,6 +140,7 @@ bool ValidateOutputOwnership(std::string_view output) {
     return false;
   }
 
+  if (existing) *existing = std::move(previous);
   return true;
 }
 
@@ -183,9 +185,12 @@ bool GenerateOutput(const Options& options, const SemanticModel& model,
     return false;
   }
 
-  if (!ValidateOutputOwnership(options.output)) return false;
+  std::string previous{};
+  if (!ValidateOutputOwnership(options.output, &previous)) return false;
 
-  return WriteOutput(options.output.data(), generated.str());
+  const auto content{generated.str()};
+  if (previous == content) return true;
+  return WriteOutput(options.output.data(), content);
 }
 
 struct Request {
