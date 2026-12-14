@@ -15,11 +15,11 @@ Archives retain the first error; subsequent operations fail. A failed
 byte transfer does not advance the cursor. Invalid bool consumes one byte.
 A failed composite read or write may leave a partially updated object or
 buffer; callers must discard partial results. The caller owns the byte
-range and must keep it valid. No string,
-version envelope or resource migration is implemented yet. Planned
-collection counts are u64 and strings will use UTF-8 bytes.
+range and must keep it valid. No version envelope or resource migration is implemented yet.
 
-Enums with fixed underlying types use the underlying scalar encoding.
+Scoped enums use the underlying scalar encoding. Unscoped enums require
+explicit read traits because C++20 cannot distinguish fixed underlying
+types from nonfixed ones generically.
 Generic decoding does not validate membership in the named enumerators;
 use explicit traits for domain-specific validation. Include
 math_serialization.h for GLM-backed Comet math traits. Vectors encode
@@ -49,7 +49,6 @@ during traversal. A temporary array owns partially decoded elements and
 replaces the destination only on success. Allocator failure follows the
 existing Comet allocator contract. The reader allocator must outlive
 decoded arrays. Budgets are not refunded on failure.
-Associative containers are not supported yet.
 
 Include string_serialization.h for TString. The wire format is a u64
 UTF-8 byte count followed by validated UTF-8 bytes, without a terminator.
@@ -90,3 +89,23 @@ serialization for 1 Mi elements of u32, verifies identical bytes and
 decoded values, and reports mean milliseconds per operation. Read timings
 include allocation and comparison. This is a microbenchmark, not a
 resource-loading benchmark; optimized builds may eliminate size traversal.
+
+DeserializeExact(reader, value) is an opt-in complete-object operation
+for default-constructible, nonthrowing move-assignable types. It decodes
+a temporary and rejects trailing bytes before publishing the result.
+The reader cursor and budgets are not rolled back. Ordinary Deserialize
+remains an in-place operation. Custom traits must return success and leave
+the archive valid; false without an error becomes InvalidValue.
+Composite nesting is bounded by the reader's depth limit (default 128).
+Scalar and enum traversal does not consume depth. Allocator exhaustion
+still follows Comet's allocator contract; budgets are not hard heap limits.
+Custom traits must respect budgets and use normal traversal for recursion.
+
+Measured on Linux GCC, 1,048,576 u32 elements, 20 repetitions:
+| Operation | Debug scalar | Debug bulk | Release scalar | Release bulk |
+| --- | ---: | ---: | ---: | ---: |
+| Size (ms) | 34.564 | <0.001 | 0.750 | <0.001 |
+| Write (ms) | 36.307 | 0.370 | 1.348 | 0.258 |
+| Read (ms) | 43.549 | 1.575 | 1.787 | 1.334 |
+
+These measurements precede S5 changes and are not whole-resource timings.

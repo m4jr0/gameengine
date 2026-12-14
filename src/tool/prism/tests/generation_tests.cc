@@ -567,3 +567,55 @@ TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
   BinaryReader empty_reader{bytes, sizeof(bytes)};
   REQUIRE(Deserialize(empty_reader, empty));
 }
+
+TEST_CASE("Exact deserialization publishes only complete values",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  StaticArray<u32, 2> output{7, 9};
+  const u8 bytes[]{1, 0, 0, 0, 2, 0, 0, 0, 0xff};
+  BinaryReader truncated{bytes, 7};
+  CHECK_FALSE(DeserializeExact(truncated, output));
+  CHECK(output[0] == 7);
+  CHECK(output[1] == 9);
+  BinaryReader trailing{bytes, sizeof(bytes)};
+  CHECK_FALSE(DeserializeExact(trailing, output));
+  CHECK(trailing.GetError() == ArchiveError::TrailingBytes);
+  CHECK(output[0] == 7);
+  CHECK(output[1] == 9);
+  BinaryReader exact{bytes, 8};
+  REQUIRE(DeserializeExact(exact, output));
+  CHECK(output[0] == 1);
+  CHECK(output[1] == 2);
+
+  StaticArray<StaticArray<u32, 2>, 1> nested{};
+  BinaryReader shallow{bytes, 8, nullptr, 0, 0, 1};
+  CHECK_FALSE(Deserialize(shallow, nested));
+  CHECK(shallow.GetError() == ArchiveError::LimitExceeded);
+  CHECK(shallow.GetOffset() == 0);
+  BinaryReader deep{bytes, 8, nullptr, 0, 0, 2};
+  REQUIRE(DeserializeExact(deep, nested));
+  CHECK(nested[0][1] == 2);
+}
+
+TEST_CASE("Exact array decoding rejects every truncated prefix",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  Array<u32> input{allocator};
+  input.PushLast(u32{42});
+  input.PushLast(u32{99});
+  u8 bytes[16]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  for (usize size{0}; size < sizeof(bytes); ++size) {
+    Array<u32> output{allocator};
+    output.PushLast(u32{7});
+    BinaryReader reader{bytes, size, allocator, 128, 16};
+    CHECK_FALSE(Deserialize(reader, output));
+    CHECK_FALSE(reader.IsValid());
+    REQUIRE(output.GetSize() == 1);
+    CHECK(output[0] == 7);
+  }
+}

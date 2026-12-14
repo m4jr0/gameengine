@@ -23,7 +23,8 @@ enum class ArchiveError {
   Overflow,
   InvalidValue,
   MissingAllocator,
-  LimitExceeded
+  LimitExceeded,
+  TrailingBytes
 };
 
 class Archive {
@@ -35,7 +36,9 @@ class Archive {
   [[nodiscard]] usize GetOffset() const noexcept { return offset_; }
 
   bool Fail(ArchiveError error) noexcept {
-    if (IsValid()) error_ = error;
+    if (IsValid()) {
+      error_ = error == ArchiveError::None ? ArchiveError::InvalidValue : error;
+    }
     return false;
   }
 
@@ -77,9 +80,11 @@ class BinaryReader : public Archive {
   BinaryReader(const u8* data, usize size,
                memory::Allocator* allocator = nullptr,
                usize allocation_budget = 0,
-               usize element_budget = 0) noexcept
+               usize element_budget = 0,
+               usize depth_limit = 128) noexcept
       : data_{data}, size_{size}, allocator_{allocator},
-        allocation_budget_{allocation_budget}, element_budget_{element_budget} {
+        allocation_budget_{allocation_budget}, element_budget_{element_budget},
+        depth_limit_{depth_limit} {
     if (data == nullptr && size != 0) Fail(ArchiveError::InvalidBuffer);
   }
 
@@ -88,6 +93,15 @@ class BinaryReader : public Archive {
   }
 
   memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+
+  bool EnterValue() noexcept {
+    if (!IsValid()) return false;
+    if (depth_ >= depth_limit_) return Fail(ArchiveError::LimitExceeded);
+    ++depth_;
+    return true;
+  }
+
+  void LeaveValue() noexcept { --depth_; }
 
   bool ClaimCollection(usize count, usize element_size) noexcept {
     if (!IsValid()) return false;
@@ -133,6 +147,8 @@ class BinaryReader : public Archive {
   memory::Allocator* allocator_{nullptr};
   usize allocation_budget_{0};
   usize element_budget_{0};
+  usize depth_limit_{128};
+  usize depth_{0};
 };
 
 class SizeArchive : public Archive {

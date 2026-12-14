@@ -8,6 +8,7 @@
 #include <bit>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 #include "comet/core/reflection/reflection.h"
 #include "comet/core/serialization/archive.h"
@@ -28,7 +29,10 @@ bool Serialize(A& archive, const T& value) {
   if (!archive.IsValid()) return false;
 
   if constexpr (requires { SerializationTraits<T>::Write(archive, value); }) {
-    return SerializationTraits<T>::Write(archive, value);
+    if (!SerializationTraits<T>::Write(archive, value)) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+    return archive.IsValid();
   } else if constexpr (std::is_same_v<T, bool>) {
     const u8 byte{static_cast<u8>(value)};
     return archive.WriteBytes(&byte, 1);
@@ -63,8 +67,22 @@ template <typename T>
 bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
+  // Bound recursive composite traversal without charging scalar fast paths.
+  if constexpr (!Scalar<T> && !std::is_enum_v<T>) {
+    if (!archive.EnterValue()) return false;
+  }
+  struct DepthGuard {
+    BinaryReader& archive;
+    ~DepthGuard() {
+      if constexpr (!Scalar<T> && !std::is_enum_v<T>) archive.LeaveValue();
+    }
+  } guard{archive};
+
   if constexpr (requires { SerializationTraits<T>::Read(archive, value); }) {
-    return SerializationTraits<T>::Read(archive, value);
+    if (!SerializationTraits<T>::Read(archive, value)) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+    return archive.IsValid();
   } else if constexpr (std::is_same_v<T, bool>) {
     u8 byte{0};
     if (!archive.ReadBytes(&byte, 1)) return false;
@@ -94,6 +112,8 @@ bool Deserialize(BinaryReader& archive, T& value) {
     value = std::bit_cast<T>(bits);
     return true;
   } else if constexpr (std::is_enum_v<T>) {
+    static_assert(!std::is_convertible_v<T, std::underlying_type_t<T>>,
+                  "unscoped enums require explicit serialization traits");
     std::underlying_type_t<T> encoded{};
     if (!Deserialize(archive, encoded)) return false;
     value = static_cast<T>(encoded);
@@ -156,6 +176,22 @@ bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
     }
     return archive.IsValid();
   }
+}
+
+// Decode a complete object before publishing it. The reader is not rolled
+// back on failure. Use a nonthrowing move assignment for the commit.
+template <typename T>
+  requires (std::is_default_constructible_v<T> &&
+            std::is_nothrow_move_assignable_v<T>)
+bool DeserializeExact(BinaryReader& archive, T& value) {
+  if (!archive.IsValid()) return false;
+  T decoded{};
+  if (!Deserialize(archive, decoded)) return false;
+  if (archive.GetRemainingSize() != 0) {
+    return archive.Fail(ArchiveError::TrailingBytes);
+  }
+  value = std::move(decoded);
+  return true;
 }
 
 template <typename T>
