@@ -44,3 +44,19 @@ in each repetition. Batch generation is not yet enabled.
 | Independent / unchanged | 454.234 | 435.678 |
 | Shared / clean | 444.505 | 390.693 |
 | Shared / unchanged | 490.895 | 432.249 |
+
+## Batch generation (P3, 35523a7)
+
+Same configuration as the baseline, with `--batch` enabled. All runs
+still rewrote 100 headers per repetition. The batch manifest is prepared
+before timing starts.
+
+| Scenario | 1 worker (ms) | 8 workers (ms) |
+| --- | ---: | ---: |
+| Independent / clean | 44.584 | 47.083 |
+| Independent / unchanged | 88.938 | 79.682 |
+| Shared / clean | 48.034 | 48.172 |
+| Shared / unchanged | 88.988 | 92.639 |
+
+Relative to P1, the measured speedups range from 4.53x to 9.61x.
+Internal operation counts and peak memory have not yet been measured.
