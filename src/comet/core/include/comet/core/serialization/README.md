@@ -15,6 +15,14 @@ Archives retain the first error; subsequent operations fail. A failed
 byte transfer does not advance the cursor. Invalid bool consumes one byte.
 A failed composite read or write may leave a partially updated object or
 buffer; callers must discard partial results. The caller owns the byte
-range and must keep it valid. No allocation, enum, container, string,
+range and must keep it valid. No allocation, container, string,
 version envelope or resource migration is implemented yet. Planned
 collection counts are u64 and strings will use UTF-8 bytes.
+
+Enums with fixed underlying types use the underlying scalar encoding.
+Generic decoding does not validate membership in the named enumerators;
+use explicit traits for domain-specific validation. Include
+math_serialization.h for GLM-backed Comet math traits. Vectors encode
+components in index order, matrices encode columns in index order,
+and quaternions encode x, y, z, w. Math decoding assigns the destination
+only after all components have been read successfully.

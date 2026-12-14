@@ -5,6 +5,7 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "generation_fixture.h"
 #include "generic_fixture.h"
+#include "comet/core/serialization/math_serialization.h"
 #include "comet/core/serialization/serialization.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -228,4 +229,54 @@ TEST_CASE("Prism serializes all primitive properties", "[prism][serialization]")
         CHECK(output.*property.member == input.*property.member);
       });
   CHECK(reader.GetRemainingSize() == 0);
+}
+
+TEST_CASE("Prism serializes native math properties", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  prism_test::generated::NativeDefaults input{};
+  input.local[2][1] = 7.0f;
+  input.rotation = math::Quat{4.0f, 1.0f, 2.0f, 3.0f};
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+  REQUIRE(size == 92);
+  u8 bytes[92]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  CHECK(writer.GetOffset() == size);
+  // Check a non-diagonal matrix component and quaternion x/w ordering.
+  CHECK(bytes[38] == 0xe0);
+  CHECK(bytes[39] == 0x40);
+  CHECK(bytes[78] == 0x80);
+  CHECK(bytes[79] == 0x3f);
+  CHECK(bytes[90] == 0x80);
+  CHECK(bytes[91] == 0x40);
+  prism_test::generated::NativeDefaults output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output.local == input.local);
+  CHECK(output.position == input.position);
+  CHECK(output.rotation == input.rotation);
+  CHECK(reader.GetRemainingSize() == 0);
+
+  math::Vec3 vector{9.0f};
+  BinaryReader truncated{bytes, 8};
+  CHECK_FALSE(Deserialize(truncated, vector));
+  CHECK(vector == math::Vec3{9.0f});
+}
+
+TEST_CASE("Binary serialization encodes enum underlying values",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  enum class Mode : u16 { Active = 0x1234 };
+  u8 bytes[2]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, Mode::Active));
+  CHECK(bytes[0] == 0x34);
+  CHECK(bytes[1] == 0x12);
+  Mode output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output == Mode::Active);
 }

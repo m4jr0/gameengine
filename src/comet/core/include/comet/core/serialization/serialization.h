@@ -46,6 +46,8 @@ bool Serialize(A& archive, const T& value) {
       bytes[i] = static_cast<u8>(bits >> (i * 8));
     }
     return archive.WriteBytes(bytes, sizeof(T));
+  } else if constexpr (std::is_enum_v<T>) {
+    return Serialize(archive, static_cast<std::underlying_type_t<T>>(value));
   } else if constexpr (reflection::Reflected<T>) {
     bool success{true};
     reflection::ForEachProperty<T>([&](const auto& property) {
@@ -90,6 +92,11 @@ bool Deserialize(BinaryReader& archive, T& value) {
       bits = static_cast<U>(bits | (static_cast<u64>(bytes[i]) << (i * 8)));
     }
     value = std::bit_cast<T>(bits);
+    return true;
+  } else if constexpr (std::is_enum_v<T>) {
+    std::underlying_type_t<T> encoded{};
+    if (!Deserialize(archive, encoded)) return false;
+    value = static_cast<T>(encoded);
     return true;
   } else if constexpr (reflection::Reflected<T>) {
     bool success{true};
