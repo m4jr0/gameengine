@@ -327,9 +327,11 @@ if(EXISTS "${COMET_VMA_INCLUDE_DIR}/vma/vk_mem_alloc.h")
 elseif(EXISTS "${COMET_VMA_INCLUDE_DIR}/vk_mem_alloc.h")
   file(MAKE_DIRECTORY "${COMET_GENERATED_INCLUDE_DIR}/vma")
 
-  file(WRITE
-    "${COMET_GENERATED_INCLUDE_DIR}/vma/vk_mem_alloc.h"
-    "#pragma once\n#include <vk_mem_alloc.h>\n"
+  # Preserve the compatibility header timestamp when its content is unchanged.
+  file(CONFIGURE
+    OUTPUT "${COMET_GENERATED_INCLUDE_DIR}/vma/vk_mem_alloc.h"
+    CONTENT "#pragma once\n#include <vk_mem_alloc.h>\n"
+    @ONLY
   )
 
   target_include_directories(${COMET_RENDER_TARGET}
