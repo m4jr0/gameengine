@@ -4,8 +4,9 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <initializer_list>
-#include <toml++/toml.hpp>
 #include <utility>
+
+#include "toml++/toml.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp_detail.h"
@@ -29,31 +30,56 @@ std::string QualifiedName(const DeclaredType& type) {
 }  // namespace cpp_detail
 
 namespace {
+constexpr std::string_view kInclude{"include"};
+constexpr std::string_view kTypes{"types"};
+constexpr std::string_view kConstants{"constants"};
+constexpr std::string_view kName{"name"};
+constexpr std::string_view kTarget{"target"};
+constexpr std::string_view kPrimitives{"primitives"};
+constexpr std::string_view kNative{"native"};
+constexpr std::string_view kReflection{"reflection"};
+constexpr std::string_view kBackend{"backend"};
+constexpr std::string_view kCpp{"cpp"};
+constexpr std::string_view kComet{"comet"};
+
 bool HasOnlyKeys(const toml::table& table,
                  std::initializer_list<std::string_view> keys) {
   for (const auto& [key, node] : table) {
     bool found{false};
+
     for (const auto allowed : keys) {
-      if (key.str() == allowed) found = true;
+      if (key.str() == allowed) {
+        found = true;
+        break;
+      }
     }
+
     if (!found) return false;
   }
+
   return true;
 }
 
 bool IsText(std::string_view value) {
-  return !value.empty() && value.find_first_of("\r\n\0", 0, 3) ==
-                               std::string_view::npos;
+  return !value.empty() &&
+         value.find('\r') == std::string_view::npos &&
+         value.find('\n') == std::string_view::npos &&
+         value.find('\0') == std::string_view::npos;
 }
 
 bool IsHeader(std::string_view value) {
   return IsText(value) && value.find_first_of("\"<>") == std::string_view::npos;
 }
 
+// Parse [primitives] and [primitives.types], e.g. u32 = "::comet::u32".
 bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
-  if (!HasOnlyKeys(table, {"include", "types"})) return false;
-  if (table.contains("include")) {
-    const auto header{table["include"].value<std::string>()};
+  if (!HasOnlyKeys(table, {kInclude, kTypes})) return false;
+
+  const auto* types{table[kTypes].as_table()};
+  if (!types) return false;
+
+  if (table.contains(kInclude)) {
+    const auto header{table[kInclude].value<std::string>()};
     if (!header || !IsText(*header)) return false;
     if (header->starts_with('<') && header->ends_with('>')) {
       if (!IsHeader(std::string_view{*header}.substr(1, header->size() - 2)))
@@ -65,17 +91,18 @@ bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
     }
   }
 
-  const auto* types{table["types"].as_table()};
-  if (!types) return false;
   for (const auto& [key, node] : *types) {
     PrimitiveType type{};
     const auto value{node.value<std::string>()};
     if (!ResolvePrimitive(key.str(), type) || !value || !IsText(*value) ||
-        !bindings.types.emplace(type, *value).second) return false;
+        !bindings.types.emplace(type, *value).second) {
+      return false;
+    }
   }
   return bindings.types.size() == CppBindings::Standard().types.size();
 }
 
+// Parse native entries, e.g. Vec3 = "::comet::math::Vec3".
 bool ParseNativeEntries(const toml::table& table, std::string_view scope,
                         std::string_view inherited,
                         std::map<std::string, CppNativeBinding>& bindings) {
@@ -83,10 +110,10 @@ bool ParseNativeEntries(const toml::table& table, std::string_view scope,
     std::string header{inherited};
     auto name{node.value<std::string>()};
     if (const auto* entry{node.as_table()}) {
-      if (!HasOnlyKeys(*entry, {"name", "include"})) return false;
-      name = (*entry)["name"].value<std::string>();
-      if (entry->contains("include")) {
-        const auto value{(*entry)["include"].value<std::string>()};
+      if (!HasOnlyKeys(*entry, {kName, kInclude})) return false;
+      name = (*entry)[kName].value<std::string>();
+      if (entry->contains(kInclude)) {
+        const auto value{(*entry)[kInclude].value<std::string>()};
         if (!value) return false;
         header = *value;
       }
@@ -104,24 +131,25 @@ bool ParseNativeEntries(const toml::table& table, std::string_view scope,
   return true;
 }
 
+// Parse namespace groups such as [native."comet.math"].
 bool ParseNative(const toml::table& table, CppBindings& bindings) {
   for (const auto& [scope, node] : table) {
     const auto* group{node.as_table()};
-    if (!group || !HasOnlyKeys(*group, {"include", "types", "constants"}))
+    if (!group || !HasOnlyKeys(*group, {kInclude, kTypes, kConstants}))
       return false;
     std::string header{};
-    if (group->contains("include")) {
-      const auto value{(*group)["include"].value<std::string>()};
+    if (group->contains(kInclude)) {
+      const auto value{(*group)[kInclude].value<std::string>()};
       if (!value || !IsHeader(*value)) return false;
       header = *value;
     }
-    if (group->contains("types")) {
-      const auto* types{(*group)["types"].as_table()};
+    if (group->contains(kTypes)) {
+      const auto* types{(*group)[kTypes].as_table()};
       if (!types || !ParseNativeEntries(*types, scope.str(), header,
                                         bindings.native_types)) return false;
     }
-    if (group->contains("constants")) {
-      const auto* constants{(*group)["constants"].as_table()};
+    if (group->contains(kConstants)) {
+      const auto* constants{(*group)[kConstants].as_table()};
       if (!constants || !ParseNativeEntries(*constants, scope.str(), header,
                                             bindings.native_constants))
         return false;
@@ -130,28 +158,29 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
   return true;
 }
 
+// Parse a base configuration or an additive native-only extension.
 bool ParseTable(const toml::table& table, CppBindings& bindings,
                 bool extension = false) {
   if (extension) {
-    if (!HasOnlyKeys(table, {"target", "native"}) ||
-        (table.contains("target") &&
-         table["target"].value<std::string>().value_or("") != "cpp"))
+    if (!HasOnlyKeys(table, {kTarget, kNative}) ||
+        (table.contains(kTarget) &&
+         table[kTarget].value<std::string>().value_or("") != kCpp))
       return false;
   } else {
-    if (!HasOnlyKeys(table, {"target", "primitives", "native", "reflection"}) ||
-        table["target"].value<std::string>().value_or("") != "cpp")
+    if (!HasOnlyKeys(table, {kTarget, kPrimitives, kNative, kReflection}) ||
+        table[kTarget].value<std::string>().value_or("") != kCpp)
       return false;
-    const auto* primitives{table["primitives"].as_table()};
+    const auto* primitives{table[kPrimitives].as_table()};
     if (!primitives || !ParsePrimitives(*primitives, bindings)) return false;
   }
-  if (table.contains("native")) {
-    const auto* native{table["native"].as_table()};
+  if (table.contains(kNative)) {
+    const auto* native{table[kNative].as_table()};
     if (!native || !ParseNative(*native, bindings)) return false;
   }
-  if (table.contains("reflection")) {
-    const auto* reflection{table["reflection"].as_table()};
-    if (!reflection || !HasOnlyKeys(*reflection, {"backend"}) ||
-        (*reflection)["backend"].value<std::string>().value_or("") != "comet")
+  if (table.contains(kReflection)) {
+    const auto* reflection{table[kReflection].as_table()};
+    if (!reflection || !HasOnlyKeys(*reflection, {kBackend}) ||
+        (*reflection)[kBackend].value<std::string>().value_or("") != kComet)
       return false;
     bindings.comet_reflection = true;
   }

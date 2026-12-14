@@ -5,7 +5,6 @@
 #ifndef PRISM_SRC_PRISM_PCH_H_
 #define PRISM_SRC_PRISM_PCH_H_
 
-// External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +17,5 @@
 #include <utility>
 #include <variant>
 #include <vector>
-////////////////////////////////////////////////////////////////////////////////
 
 #endif  // PRISM_SRC_PRISM_PCH_H_

@@ -78,6 +78,7 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
   if (!parser.ParseDeclarationIndex(index, entry.result.diagnostics)) return;
 
   auto segments{std::move(index.namespace_segments)};
+  // Reuse the final segment for each declaration name.
   segments.emplace_back();
   entry.declarations.reserve(index.declarations.size());
 

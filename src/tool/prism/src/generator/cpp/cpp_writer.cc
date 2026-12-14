@@ -233,35 +233,76 @@ void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
   }
 }
 
+namespace {
+void CollectTypeHeaders(const Type& type, const CppBindings& bindings,
+                        std::set<std::string>& headers) {
+  const auto* declared{std::get_if<DeclaredType>(&type)};
+  if (!declared) return;
+
+  if (declared->is_external) {
+    headers.insert(bindings.native_types.at(QualifiedName(*declared)).include);
+  } else if (!declared->header_path.empty()) {
+    headers.insert(declared->header_path);
+  }
+
+  for (const auto& argument : declared->type_arguments) {
+    CollectTypeHeaders(argument.type, bindings, headers);
+  }
+}
+
+void CollectPropertyHeaders(const Property& property,
+                            const CppBindings& bindings,
+                            std::set<std::string>& headers) {
+  CollectTypeHeaders(property.type, bindings, headers);
+
+  if (const auto* constant{
+          std::get_if<DeclaredConstant>(&property.default_value)}) {
+    headers.insert(bindings.native_constants
+                       .at(QualifiedName(DeclaredType{
+                           .name = constant->name,
+                           .namespace_segments = constant->namespace_segments}))
+                       .include);
+  }
+}
+
+std::string MakeCppName(const SemanticModel& model, const Structure& structure) {
+  std::string name{"::"};
+
+  for (const auto& segment : model.namespace_segments) {
+    name += segment;
+    name += "::";
+  }
+
+  name += structure.name;
+  return name;
+}
+
+void WriteReflectionTraits(const Structure& structure, std::string_view name,
+                           std::ostream& output) {
+  output << "template <>\nstruct ReflectionTraits<" << name
+         << "> {\n  static constexpr auto GetProperties() {\n"
+         << "    return MakeProperties(";
+
+  for (std::size_t i{0}; i < structure.properties.size(); ++i) {
+    const auto& property{structure.properties[i]};
+    if (i != 0) output << ',';
+
+    output << "\n        MakeProperty(\"" << property.name << "\", &"
+           << name << "::" << property.name << ')';
+  }
+
+  output << ");\n  }\n};\n";
+}
+}  // namespace
+
 void WriteDependencyIncludes(const SemanticModel& model,
                              const CppBindings& bindings,
                              std::ostream& output) {
-  std::set<std::string> headers;
-
-  const auto collect_type = [&](const auto& self, const Type& type) -> void {
-    const auto* declared{std::get_if<DeclaredType>(&type)};
-    if (!declared) return;
-    if (declared->is_external) {
-      headers.insert(bindings.native_types.at(QualifiedName(*declared)).include);
-    } else if (!declared->header_path.empty()) {
-      headers.insert(declared->header_path);
-    }
-    for (const auto& argument : declared->type_arguments) {
-      self(self, argument.type);
-    }
-  };
+  std::set<std::string> headers{};
 
   for (const auto& structure : model.structures) {
     for (const auto& property : structure.properties) {
-      collect_type(collect_type, property.type);
-      if (const auto* constant{
-              std::get_if<DeclaredConstant>(&property.default_value)}) {
-        headers.insert(bindings.native_constants
-                           .at(QualifiedName(DeclaredType{
-                               .name = constant->name,
-                               .namespace_segments = constant->namespace_segments}))
-                           .include);
-      }
+      CollectPropertyHeaders(property, bindings, headers);
     }
   }
 
@@ -277,26 +318,13 @@ void WriteReflection(const SemanticModel& model, std::ostream& output) {
 
   output << "\nnamespace comet {\nnamespace reflection {\n";
 
+  bool first{true};
+
   for (const auto& structure : model.structures) {
-    std::string name{"::"};
-    for (const auto& segment : model.namespace_segments) {
-      name += segment;
-      name += "::";
-    }
-    name += structure.name;
+    if (!first) output << '\n';
 
-    output << "template <>\nstruct ReflectionTraits<" << name
-           << "> {\n  static constexpr auto GetProperties() {\n"
-           << "    return MakeProperties(";
-
-    for (std::size_t i{0}; i < structure.properties.size(); ++i) {
-      const auto& property{structure.properties[i]};
-      if (i != 0) output << ',';
-      output << "\n        MakeProperty(\"" << property.name << "\", &"
-             << name << "::" << property.name << ')';
-    }
-
-    output << ");\n  }\n};\n\n";
+    WriteReflectionTraits(structure, MakeCppName(model, structure), output);
+    first = false;
   }
 
   output << "}  // namespace reflection\n}  // namespace comet\n";
