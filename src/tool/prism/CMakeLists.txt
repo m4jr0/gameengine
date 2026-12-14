@@ -113,6 +113,11 @@ if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
 
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
 
+  add_executable(prism_serialization_benchmark EXCLUDE_FROM_ALL
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/serialization_benchmark.cc")
+  target_link_libraries(prism_serialization_benchmark PRIVATE ${COMET_CORE_TARGET})
+  comet_configure_target(prism_serialization_benchmark)
+
   # Exercise the actual generation rules with an isolated Ninja fixture.
   if(CMAKE_GENERATOR STREQUAL "Ninja")
     add_test(NAME prism_incremental COMMAND "${CMAKE_COMMAND}"

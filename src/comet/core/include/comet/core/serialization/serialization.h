@@ -109,6 +109,55 @@ bool Deserialize(BinaryReader& archive, T& value) {
   }
 }
 
+// Only bypass scalar traversal when the native representation is the wire
+// representation and no custom serializer overrides it.
+template <typename T>
+concept BulkScalar = Scalar<T> && !std::is_same_v<T, bool> &&
+    std::is_trivially_copyable_v<T> &&
+    (std::endian::native == std::endian::little || sizeof(T) == 1) &&
+    (!std::is_floating_point_v<T> || std::numeric_limits<T>::is_iec559) &&
+    (!requires(BinaryWriter& writer, const T& value) {
+      SerializationTraits<T>::Write(writer, value);
+    }) &&
+    (!requires(SizeArchive& archive, const T& value) {
+      SerializationTraits<T>::Write(archive, value);
+    }) &&
+    (!requires(BinaryReader& reader, T& value) {
+      SerializationTraits<T>::Read(reader, value);
+    });
+
+template <typename A, typename T>
+bool SerializeElements(A& archive, const T* data, usize count) {
+  if constexpr (BulkScalar<T> &&
+                (std::is_same_v<A, BinaryWriter> ||
+                 std::is_same_v<A, SizeArchive>)) {
+    if (count > std::numeric_limits<usize>::max() / sizeof(T)) {
+      return archive.Fail(ArchiveError::Overflow);
+    }
+    return archive.WriteBytes(data, count * sizeof(T));
+  } else {
+    for (usize i{0}; i < count; ++i) {
+      if (!Serialize(archive, data[i])) return false;
+    }
+    return archive.IsValid();
+  }
+}
+
+template <typename T>
+bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
+  if constexpr (BulkScalar<T>) {
+    if (count > std::numeric_limits<usize>::max() / sizeof(T)) {
+      return archive.Fail(ArchiveError::Overflow);
+    }
+    return archive.ReadBytes(data, count * sizeof(T));
+  } else {
+    for (usize i{0}; i < count; ++i) {
+      if (!Deserialize(archive, data[i])) return false;
+    }
+    return archive.IsValid();
+  }
+}
+
 template <typename T>
 bool GetSerializedSize(const T& value, usize& size) {
   SizeArchive archive{};

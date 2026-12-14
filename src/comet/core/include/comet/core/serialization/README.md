@@ -76,3 +76,17 @@ use f32. Budgets charge bucket headers and estimated entry growth in
 addition to logical elements; allocator overhead and cumulative internal
 reallocations are not strictly bounded. Ordered-set lookup entries also
 consume element budget. Bitsets charge storage words rather than bits.
+
+Contiguous scalar arrays use bulk byte transfers on compatible little-endian
+hosts (single-byte scalars also work on big-endian hosts). Bool, enums,
+custom traits and aggregate types retain element traversal. Size calculation
+for compatible scalar arrays is constant time. Dynamic reads still allocate
+and initialize element storage before copying. Fixed scalar reads check the
+whole range before modifying it. The wire format is unchanged.
+
+Build prism_serialization_benchmark explicitly from the repository root
+using the integrated preset. It compares scalar traversal with bulk array
+serialization for 1 Mi elements of u32, verifies identical bytes and
+decoded values, and reports mean milliseconds per operation. Read timings
+include allocation and comparison. This is a microbenchmark, not a
+resource-loading benchmark; optimized builds may eliminate size traversal.

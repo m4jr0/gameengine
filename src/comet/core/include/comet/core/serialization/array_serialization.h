@@ -17,10 +17,7 @@ struct SerializationTraits<Array<T>> {
   template <typename A>
   static bool Write(A& archive, const Array<T>& value) {
     if (!Serialize(archive, static_cast<u64>(value.GetSize()))) return false;
-    for (usize i{0}; i < value.GetSize(); ++i) {
-      if (!Serialize(archive, value[i])) return false;
-    }
-    return true;
+    return SerializeElements(archive, value.GetData(), value.GetSize());
   }
 
   static bool Read(BinaryReader& archive, Array<T>& value) {
@@ -37,7 +34,7 @@ struct SerializationTraits<Array<T>> {
     }
 
     // Reject truncated scalar arrays before allocating.
-    if constexpr (Scalar<T>) {
+    if constexpr (BulkScalar<T> || std::is_same_v<T, bool>) {
       if (count > archive.GetRemainingSize() / sizeof(T)) {
         return archive.Fail(ArchiveError::OutOfBounds);
       }
@@ -46,9 +43,16 @@ struct SerializationTraits<Array<T>> {
     if (!archive.ClaimCollection(count, sizeof(T))) return false;
 
     auto decoded{Array<T>::WithCapacity(allocator, count)};
-    for (usize i{0}; i < count; ++i) {
-      auto& element{decoded.EmplaceLast()};
-      if (!Deserialize(archive, element)) return false;
+    if constexpr (BulkScalar<T>) {
+      decoded.Resize(count);
+      if (!DeserializeElements(archive, decoded.GetData(), count)) {
+        return false;
+      }
+    } else {
+      for (usize i{0}; i < count; ++i) {
+        auto& element{decoded.EmplaceLast()};
+        if (!Deserialize(archive, element)) return false;
+      }
     }
 
     value = std::move(decoded);

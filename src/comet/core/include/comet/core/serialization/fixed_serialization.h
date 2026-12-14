@@ -15,17 +15,11 @@ template <typename T, usize N>
 struct SerializationTraits<StaticArray<T, N>> {
   template <typename A>
   static bool Write(A& archive, const StaticArray<T, N>& value) {
-    for (usize i{0}; i < N; ++i) {
-      if (!Serialize(archive, value[i])) return false;
-    }
-    return true;
+    return SerializeElements(archive, value.GetData(), N);
   }
 
   static bool Read(BinaryReader& archive, StaticArray<T, N>& value) {
-    for (usize i{0}; i < N; ++i) {
-      if (!Deserialize(archive, value[i])) return false;
-    }
-    return true;
+    return DeserializeElements(archive, value.GetData(), N);
   }
 };
 

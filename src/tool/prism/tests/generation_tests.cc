@@ -517,3 +517,53 @@ TEST_CASE("Remaining containers serialize logical contents",
   CHECK(duplicate_reader.GetError() == ArchiveError::InvalidValue);
   CHECK(set_output == set);
 }
+
+TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  auto check = [&]<typename T>(T first, T second) {
+    Array<T> input{allocator};
+    input.PushLast(first);
+    input.PushLast(second);
+    u8 actual[8 + 2 * sizeof(T)]{}, expected[sizeof(actual)]{};
+    BinaryWriter reference{expected, sizeof(expected)};
+    REQUIRE(Serialize(reference, u64{2}));
+    REQUIRE(Serialize(reference, first));
+    REQUIRE(Serialize(reference, second));
+    usize size{};
+    REQUIRE(GetSerializedSize(input, size));
+    REQUIRE(size == sizeof(actual));
+    BinaryWriter writer{actual, sizeof(actual)};
+    REQUIRE(Serialize(writer, input));
+    CHECK(std::memcmp(actual, expected, size) == 0);
+    Array<T> output{};
+    BinaryReader reader{actual, size, allocator, 128, 2};
+    REQUIRE(Deserialize(reader, output));
+    REQUIRE(output.GetSize() == 2);
+    CHECK(std::memcmp(input.GetData(), output.GetData(),
+                      2 * sizeof(T)) == 0);
+    BinaryReader truncated{actual, size - 1, allocator, 128, 2};
+    CHECK_FALSE(Deserialize(truncated, output));
+    CHECK(output.GetSize() == 2);
+  };
+  check(u8{0xff}, u8{0});
+  check(s16{-123}, s16{456});
+  check(u32{0x12345678}, u32{0xffffffff});
+  check(s64{-1}, s64{123});
+  check(f32{-0.0f}, std::bit_cast<f32>(u32{0x7fc01234}));
+  check(f64{-0.0}, f64{3.25});
+
+  StaticArray<bool, 2> flags{};
+  const u8 invalid[]{1, 2};
+  BinaryReader reader{invalid, sizeof(invalid)};
+  CHECK_FALSE(Deserialize(reader, flags));
+  CHECK(reader.GetError() == ArchiveError::InvalidValue);
+  Array<u32> empty{};
+  u8 bytes[8]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, empty));
+  BinaryReader empty_reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(empty_reader, empty));
+}
