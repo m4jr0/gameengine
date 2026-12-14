@@ -89,3 +89,26 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir "build/$env:COMET_PRESET" -C $env:COMET_CONFIGURATION --output-on-failure --no-tests=error
+
+      - name: Validate serialization interoperability
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = "build/$env:COMET_PRESET"
+          cmake --build $build --config $env:COMET_CONFIGURATION --parallel $env:COMET_BUILD_JOBS --target prism_serialization_reference prism_serialization_benchmark
+          $extension = if ($IsWindows) { '.exe' } else { '' }
+          $reference = Join-Path $build "prism_serialization_reference$extension"
+          $benchmark = Join-Path $build "prism_serialization_benchmark$extension"
+          $rust = Join-Path $build "rust-reference$extension"
+          $cppBytes = Join-Path $build 'cpp.bin'
+          $rustBytes = Join-Path $build 'rust.bin'
+          rustc --edition=2021 -O experiments/serialization/reference.rs -o $rust
+          & $reference write $cppBytes
+          & $rust write $rustBytes
+          & $reference read $rustBytes
+          & $rust read $cppBytes
+          if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($cppBytes)) -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($rustBytes))) {
+            throw 'serialization reference bytes differ'
+          }
+          & $benchmark
+          & $reference benchmark
