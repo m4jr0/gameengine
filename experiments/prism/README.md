@@ -32,3 +32,15 @@ headers in each repetition.
 | Independent / unchanged | 446.250 | 414.615 |
 | Shared / clean | 455.787 | 379.449 |
 | Shared / unchanged | 472.119 | 419.548 |
+
+## Parse-once module lifecycle (P2, 812dc16)
+
+Same configuration as the baseline. All runs still rewrote 100 headers
+in each repetition. Batch generation is not yet enabled.
+
+| Scenario | 1 worker (ms) | 8 workers (ms) |
+| --- | ---: | ---: |
+| Independent / clean | 409.227 | 374.260 |
+| Independent / unchanged | 454.234 | 435.678 |
+| Shared / clean | 444.505 | 390.693 |
+| Shared / unchanged | 490.895 | 432.249 |
