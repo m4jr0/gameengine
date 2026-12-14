@@ -112,4 +112,15 @@ if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
   comet_configure_target(prism_generated_tests)
 
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
+
+  # Exercise the actual generation rules with an isolated Ninja fixture.
+  if(CMAKE_GENERATOR STREQUAL "Ninja")
+    add_test(NAME prism_incremental COMMAND "${CMAKE_COMMAND}"
+      "-DPRISMC=$<TARGET_FILE:prismc>"
+      "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/incremental-$<CONFIG>"
+      "-DPRISM_CMAKE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Prism.cmake"
+      "-DNINJA=${CMAKE_MAKE_PROGRAM}"
+      "-DCXX=${CMAKE_CXX_COMPILER}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/incremental.cmake")
+  endif()
 endif()
