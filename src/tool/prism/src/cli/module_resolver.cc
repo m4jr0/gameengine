@@ -223,8 +223,8 @@ const CompileResult* ModuleResolver::Compile(
     module.state = ModuleState::kParsed;
   }
 
-  ValidateModule(path);
-  return module.result;
+  if (!ValidateModule(path)) return nullptr;
+  return &module.result;
 }
 
 bool ModuleResolver::ValidateOutputPath(
