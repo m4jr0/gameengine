@@ -101,6 +101,13 @@ class BinaryReader : public Archive {
     return true;
   }
 
+  bool ReadView(const u8*& data, usize size) noexcept {
+    const auto offset{GetOffset()};
+    if (!Advance(size, size_)) return false;
+    data = size == 0 ? nullptr : data_ + offset;
+    return true;
+  }
+
   bool ReadBytes(void* data, usize size) noexcept {
     if (!IsValid()) return false;
     if (size != 0 && data == nullptr) return Fail(ArchiveError::InvalidBuffer);

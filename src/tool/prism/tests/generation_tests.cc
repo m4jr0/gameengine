@@ -6,6 +6,7 @@
 #include "generation_fixture.h"
 #include "generic_fixture.h"
 #include "comet/core/serialization/array_serialization.h"
+#include "comet/core/serialization/string_serialization.h"
 #include "comet/core/serialization/fixed_serialization.h"
 #include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/serialization/math_serialization.h"
@@ -399,4 +400,36 @@ TEST_CASE("Prism serializes dynamic nested arrays", "[prism][serialization]") {
   CHECK_FALSE(Deserialize(truncated, output));
   CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
   CHECK(output.ids[0] == 42);
+}
+
+TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const u8 bytes[]{6, 0, 0, 0, 0, 0, 0, 0,
+                   0x41, 0xc3, 0xa9, 0xe6, 0x97, 0xa5};
+  TString value{};
+  BinaryReader reader{bytes, sizeof(bytes), nullptr, 128, 32};
+  REQUIRE(Deserialize(reader, value));
+  CHECK(reader.GetRemainingSize() == 0);
+  usize size{};
+  REQUIRE(GetSerializedSize(value, size));
+  REQUIRE(size == sizeof(bytes));
+  u8 output[sizeof(bytes)]{};
+  BinaryWriter writer{output, sizeof(output)};
+  REQUIRE(Serialize(writer, value));
+  CHECK(std::memcmp(bytes, output, size) == 0);
+
+  const u8 invalid[]{2, 0, 0, 0, 0, 0, 0, 0, 0xc0, 0x80};
+  BinaryReader malformed{invalid, sizeof(invalid), nullptr, 128, 32};
+  CHECK_FALSE(Deserialize(malformed, value));
+  CHECK(malformed.GetError() == ArchiveError::InvalidValue);
+  BinaryReader limited{bytes, sizeof(bytes)};
+  CHECK_FALSE(Deserialize(limited, value));
+  CHECK(limited.GetError() == ArchiveError::LimitExceeded);
+  BinaryReader truncated{bytes, sizeof(bytes) - 1};
+  CHECK_FALSE(Deserialize(truncated, value));
+  CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
+  BinaryWriter again{output, sizeof(output)};
+  REQUIRE(Serialize(again, value));
+  CHECK(std::memcmp(bytes, output, size) == 0);
 }

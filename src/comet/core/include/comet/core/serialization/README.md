@@ -49,4 +49,15 @@ during traversal. A temporary array owns partially decoded elements and
 replaces the destination only on success. Allocator failure follows the
 existing Comet allocator contract. The reader allocator must outlive
 decoded arrays. Budgets are not refunded on failure.
-TString and associative containers are not supported yet.
+Associative containers are not supported yet.
+
+Include string_serialization.h for TString. The wire format is a u64
+UTF-8 byte count followed by validated UTF-8 bytes, without a terminator.
+Narrow native strings must contain UTF-8; wide native strings use UTF-16
+or UTF-32 according to character width. Embedded zeroes are preserved.
+The reader validates the complete byte sequence before resizing a
+temporary string. Budgets charge native code units even for small strings,
+plus the terminator for heap strings. TString uses its existing attached
+thread allocator (or default allocator), not the reader allocator.
+Keep the same string allocator attached throughout allocation and
+destruction of heap strings. Allocator overhead is not budgeted.
