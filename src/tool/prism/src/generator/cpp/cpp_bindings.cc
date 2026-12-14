@@ -42,7 +42,7 @@ constexpr std::string_view kBackend{"backend"};
 constexpr std::string_view kCpp{"cpp"};
 constexpr std::string_view kComet{"comet"};
 
-bool HasOnlyKeys(const toml::table& table,
+bool ValidateKeys(const toml::table& table,
                  std::initializer_list<std::string_view> keys) {
   for (const auto& [key, node] : table) {
     bool found{false};
@@ -61,10 +61,9 @@ bool HasOnlyKeys(const toml::table& table,
 }
 
 bool IsText(std::string_view value) {
+  // Include the null character in the set of forbidden characters.
   return !value.empty() &&
-         value.find('\r') == std::string_view::npos &&
-         value.find('\n') == std::string_view::npos &&
-         value.find('\0') == std::string_view::npos;
+         value.find_first_of("\r\n\0", 0, 3) == std::string_view::npos;
 }
 
 bool IsHeader(std::string_view value) {
@@ -73,7 +72,7 @@ bool IsHeader(std::string_view value) {
 
 // Parse [primitives] and [primitives.types], e.g. u32 = "::comet::u32".
 bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
-  if (!HasOnlyKeys(table, {kInclude, kTypes})) return false;
+  if (!ValidateKeys(table, {kInclude, kTypes})) return false;
 
   const auto* types{table[kTypes].as_table()};
   if (!types) return false;
@@ -110,7 +109,7 @@ bool ParseNativeEntries(const toml::table& table, std::string_view scope,
     std::string header{inherited};
     auto name{node.value<std::string>()};
     if (const auto* entry{node.as_table()}) {
-      if (!HasOnlyKeys(*entry, {kName, kInclude})) return false;
+      if (!ValidateKeys(*entry, {kName, kInclude})) return false;
       name = (*entry)[kName].value<std::string>();
       if (entry->contains(kInclude)) {
         const auto value{(*entry)[kInclude].value<std::string>()};
@@ -135,7 +134,7 @@ bool ParseNativeEntries(const toml::table& table, std::string_view scope,
 bool ParseNative(const toml::table& table, CppBindings& bindings) {
   for (const auto& [scope, node] : table) {
     const auto* group{node.as_table()};
-    if (!group || !HasOnlyKeys(*group, {kInclude, kTypes, kConstants}))
+    if (!group || !ValidateKeys(*group, {kInclude, kTypes, kConstants}))
       return false;
     std::string header{};
     if (group->contains(kInclude)) {
@@ -162,12 +161,12 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
 bool ParseTable(const toml::table& table, CppBindings& bindings,
                 bool extension = false) {
   if (extension) {
-    if (!HasOnlyKeys(table, {kTarget, kNative}) ||
+    if (!ValidateKeys(table, {kTarget, kNative}) ||
         (table.contains(kTarget) &&
          table[kTarget].value<std::string>().value_or("") != kCpp))
       return false;
   } else {
-    if (!HasOnlyKeys(table, {kTarget, kPrimitives, kNative, kReflection}) ||
+    if (!ValidateKeys(table, {kTarget, kPrimitives, kNative, kReflection}) ||
         table[kTarget].value<std::string>().value_or("") != kCpp)
       return false;
     const auto* primitives{table[kPrimitives].as_table()};
@@ -179,7 +178,7 @@ bool ParseTable(const toml::table& table, CppBindings& bindings,
   }
   if (table.contains(kReflection)) {
     const auto* reflection{table[kReflection].as_table()};
-    if (!reflection || !HasOnlyKeys(*reflection, {kBackend}) ||
+    if (!reflection || !ValidateKeys(*reflection, {kBackend}) ||
         (*reflection)[kBackend].value<std::string>().value_or("") != kComet)
       return false;
     bindings.comet_reflection = true;
@@ -187,6 +186,37 @@ bool ParseTable(const toml::table& table, CppBindings& bindings,
   for (const auto& [name, binding] : bindings.native_types) {
     if (bindings.native_constants.contains(name)) return false;
   }
+  return true;
+}
+
+bool LoadBindings(std::string_view content, CppBindings& bindings,
+                  std::string* error, bool extension) {
+  CppBindings parsed{extension ? bindings : CppBindings{}};
+
+  try {
+    if (!ParseTable(toml::parse(content), parsed, extension)) {
+      if (error) {
+        *error = extension
+                     ? "invalid extension schema or conflicting native binding"
+                     : "invalid base schema or incomplete primitive mappings";
+      }
+
+      return false;
+    }
+  } catch (const toml::parse_error& exception) {
+    if (error) {
+      const auto position{exception.source().begin};
+      *error = std::to_string(position.line) + ":" +
+               std::to_string(position.column) + ": " +
+               std::string{exception.description()};
+    }
+
+    return false;
+  }
+
+  bindings = std::move(parsed);
+  if (error) error->clear();
+
   return true;
 }
 }  // namespace
@@ -213,45 +243,11 @@ CppBindings CppBindings::Standard() {
 
 bool CppBindings::Extend(std::string_view content, CppBindings& bindings,
                          std::string* error) {
-  auto parsed{bindings};
-  try {
-    if (!ParseTable(toml::parse(content), parsed, true)) {
-      if (error) *error = "invalid extension schema or conflicting native binding";
-      return false;
-    }
-  } catch (const toml::parse_error& exception) {
-    if (error) {
-      const auto position{exception.source().begin};
-      *error = std::to_string(position.line) + ":" +
-               std::to_string(position.column) + ": " +
-               std::string{exception.description()};
-    }
-    return false;
-  }
-  bindings = std::move(parsed);
-  if (error) error->clear();
-  return true;
+  return LoadBindings(content, bindings, error, true);
 }
 
 bool CppBindings::Parse(std::string_view content, CppBindings& bindings,
                         std::string* error) {
-  CppBindings parsed{};
-  try {
-    if (!ParseTable(toml::parse(content), parsed)) {
-      if (error) *error = "invalid base schema or incomplete primitive mappings";
-      return false;
-    }
-  } catch (const toml::parse_error& exception) {
-    if (error) {
-      const auto position{exception.source().begin};
-      *error = std::to_string(position.line) + ":" +
-               std::to_string(position.column) + ": " +
-               std::string{exception.description()};
-    }
-    return false;
-  }
-  bindings = std::move(parsed);
-  if (error) error->clear();
-  return true;
+  return LoadBindings(content, bindings, error, false);
 }
 }  // namespace prism
