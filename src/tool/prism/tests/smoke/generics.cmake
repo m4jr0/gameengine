@@ -94,6 +94,6 @@ require_diagnostic("missing native C++ binding: native.Array")
 file(WRITE "${root}/native/duplicate.prism"
   "namespace native; extern type Array<T>;")
 run_prism(FALSE ${args} -j 4 -o "${root}/invalid.h")
-require_diagnostic("ambiguous import 'native.Array'")
+require_diagnostic("duplicate declaration 'native.Array'")
 
 file(REMOVE_RECURSE "${root}")
