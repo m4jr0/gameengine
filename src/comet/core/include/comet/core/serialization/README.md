@@ -26,3 +26,15 @@ math_serialization.h for GLM-backed Comet math traits. Vectors encode
 components in index order, matrices encode columns in index order,
 and quaternions encode x, y, z, w. Math decoding assigns the destination
 only after all components have been read successfully.
+
+Include fixed_serialization.h for StaticArray<T, N> and Pair<K, V>.
+Fixed arrays encode exactly N elements in index order (no count prefix);
+zero-length arrays encode no bytes. Pairs encode key then value.
+Both decode in place and may be partially updated on failure, avoiding
+large stack temporaries and preserving existing element ownership.
+
+EntityId is a u64 alias and uses scalar encoding. The data layer provides
+resource_id_serialization.h for ResourceIdT<Tag>, encoding the raw ID
+including its invalid sentinel. These codecs preserve numeric identifiers,
+not the referenced object's identity across different scenes or sessions.
+Scene loading will require a separate entity-reference remapping policy.

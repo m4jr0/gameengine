@@ -33,3 +33,10 @@ struct FixedContainers {
   property Array<StaticArray<Item, 2>> items;
   property StaticArray<u32, 0> empty;
 }
+
+struct FixedSerializationFixture {
+  property StaticArray<u32, 3> indices;
+  property StaticArray<StaticArray<f32, 2>, 2> matrix;
+  property Pair<u32, f32> pair;
+  property StaticArray<u32, 0> empty;
+}

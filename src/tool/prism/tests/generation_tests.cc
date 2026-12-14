@@ -5,7 +5,9 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "generation_fixture.h"
 #include "generic_fixture.h"
+#include "comet/core/serialization/fixed_serialization.h"
 #include "comet/core/serialization/math_serialization.h"
+#include "comet/data/resource/resource_id_serialization.h"
 #include "comet/core/serialization/serialization.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -279,4 +281,79 @@ TEST_CASE("Binary serialization encodes enum underlying values",
   BinaryReader reader{bytes, sizeof(bytes)};
   REQUIRE(Deserialize(reader, output));
   CHECK(output == Mode::Active);
+}
+
+TEST_CASE("Prism serializes fixed containers", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  prism_test::generated::FixedSerializationFixture input{};
+  input.indices[0] = 0x12345678;
+  input.indices[1] = 2;
+  input.indices[2] = 3;
+  input.matrix[1][0] = 7.0f;
+  input.pair.key = 9;
+  input.pair.value = 2.5f;
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+  REQUIRE(size == 36);
+  u8 bytes[36]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  CHECK(bytes[0] == 0x78);
+  CHECK(bytes[1] == 0x56);
+  CHECK(bytes[2] == 0x34);
+  CHECK(bytes[3] == 0x12);
+  CHECK(bytes[22] == 0xe0);
+  CHECK(bytes[23] == 0x40);
+  CHECK(bytes[28] == 9);
+  CHECK(writer.GetOffset() == size);
+  prism_test::generated::FixedSerializationFixture output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output.indices == input.indices);
+  CHECK(output.matrix == input.matrix);
+  CHECK(output.pair.key == input.pair.key);
+  CHECK(output.pair.value == input.pair.value);
+  CHECK(reader.GetRemainingSize() == 0);
+
+  StaticArray<u32, 0> empty{};
+  BinaryWriter empty_writer{nullptr, 0};
+  BinaryReader empty_reader{nullptr, 0};
+  CHECK(Serialize(empty_writer, empty));
+  CHECK(Deserialize(empty_reader, empty));
+  CHECK(empty_writer.GetOffset() == 0);
+  BinaryReader truncated{bytes, 3};
+  CHECK_FALSE(Deserialize(truncated, output));
+  CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
+}
+
+TEST_CASE("Binary serialization preserves typed resource IDs",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  struct TestTag {};
+  using Id = resource::ResourceIdT<TestTag>;
+  const Id input{resource::RawResourceId{0x1234}};
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+  REQUIRE(size == sizeof(resource::RawResourceId));
+  u8 bytes[sizeof(resource::RawResourceId)]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  CHECK(bytes[0] == 0x34);
+  CHECK(bytes[1] == 0x12);
+  Id output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output == input);
+
+  BinaryWriter invalid_writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(invalid_writer, Id::Invalid()));
+  BinaryReader invalid_reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(invalid_reader, output));
+  CHECK(output.IsInvalid());
+  output = input;
+  BinaryReader truncated{bytes, sizeof(bytes) - 1};
+  CHECK_FALSE(Deserialize(truncated, output));
+  CHECK(output == input);
 }

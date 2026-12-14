@@ -45,6 +45,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/resource_file.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/resource_id.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/resource_id_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/shader/shader_module_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/shader/shader_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/texture/texture_resource.h"

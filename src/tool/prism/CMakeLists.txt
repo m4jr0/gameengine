@@ -108,7 +108,7 @@ if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
   target_include_directories(prism_generated_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-  target_link_libraries(prism_generated_tests PRIVATE ${COMET_CORE_TARGET} Catch2::Catch2WithMain)
+  target_link_libraries(prism_generated_tests PRIVATE ${COMET_CORE_TARGET} ${COMET_DATA_TARGET} Catch2::Catch2WithMain)
   comet_configure_target(prism_generated_tests)
 
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
