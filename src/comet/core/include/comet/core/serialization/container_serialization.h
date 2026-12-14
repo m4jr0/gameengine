@@ -71,15 +71,12 @@ struct SerializationTraits<Map<K, V, H>> {
     }
     auto decoded{Container::WithCapacity(archive.GetAllocator(), count)};
     for (usize i{0}; i < count; ++i) {
-      K key{};
-      V element{};
-      if (!Deserialize(archive, key) || !Deserialize(archive, element)) {
-        return false;
-      }
-      if (decoded.IsContained(key)) {
+      Pair<K, V> entry{};
+      if (!Deserialize(archive, entry)) return false;
+      if (decoded.IsContained(H::GetHashable(entry))) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
-      decoded.Set(std::move(key), std::move(element));
+      decoded.Set(std::move(entry.key), std::move(entry.value));
     }
     value = std::move(decoded);
     return true;

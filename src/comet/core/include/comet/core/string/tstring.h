@@ -31,6 +31,12 @@ class TString {
  public:
   TString() = default;
 
+  static TString WithAllocator(memory::Allocator* allocator) {
+    TString value{};
+    value.allocator_ = allocator;
+    return value;
+  }
+
   template <typename TChar>
   TString(const TChar* str, usize length) : length_{length} {
     ReserveStorage(length_);
@@ -184,6 +190,7 @@ class TString {
 #endif  // COMET_DEBUG
   usize capacity_{kSSOCapacityThreshold};
   tchar* str_{nullptr};
+  memory::Allocator* allocator_{nullptr};
   tchar sso_[kSSOCapacityThreshold + 1]{COMET_TCHAR('\0')};
 };
 

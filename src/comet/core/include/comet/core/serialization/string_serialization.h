@@ -144,7 +144,10 @@ struct SerializationTraits<TString> {
     if (length > kSSOCapacityThreshold &&
         !archive.ClaimCollection(1, sizeof(tchar))) return false;
 
-    TString decoded{};
+    if (length > kSSOCapacityThreshold && archive.GetAllocator() == nullptr) {
+      return archive.Fail(ArchiveError::MissingAllocator);
+    }
+    auto decoded{TString::WithAllocator(archive.GetAllocator())};
     decoded.Resize(length);
     if constexpr (sizeof(tchar) == 1) {
       if (size != 0) std::memcpy(decoded.GetTStr(), data, size);

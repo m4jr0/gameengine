@@ -29,6 +29,9 @@ enum class ArchiveError {
 
 class Archive {
  public:
+  Archive(const Archive&) = delete;
+  Archive& operator=(const Archive&) = delete;
+
   [[nodiscard]] ArchiveError GetError() const noexcept { return error_; }
   [[nodiscard]] bool IsValid() const noexcept {
     return error_ == ArchiveError::None;
@@ -43,6 +46,7 @@ class Archive {
   }
 
  protected:
+  Archive() = default;
   bool Advance(usize size, usize capacity) noexcept {
     if (!IsValid()) return false;
     if (size > capacity - offset_) return Fail(ArchiveError::OutOfBounds);
@@ -94,6 +98,10 @@ class BinaryReader : public Archive {
 
   memory::Allocator* GetAllocator() const noexcept { return allocator_; }
 
+ private:
+  template <typename T>
+  friend bool Deserialize(BinaryReader& archive, T& value);
+
   bool EnterValue() noexcept {
     if (!IsValid()) return false;
     if (depth_ >= depth_limit_) return Fail(ArchiveError::LimitExceeded);
@@ -103,6 +111,7 @@ class BinaryReader : public Archive {
 
   void LeaveValue() noexcept { --depth_; }
 
+ public:
   bool ClaimCollection(usize count, usize element_size) noexcept {
     if (!IsValid()) return false;
     if (element_size == 0) return Fail(ArchiveError::InvalidValue);

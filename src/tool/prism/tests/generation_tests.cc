@@ -619,3 +619,57 @@ TEST_CASE("Exact array decoding rejects every truncated prefix",
     CHECK(output[0] == 7);
   }
 }
+
+TEST_CASE("Heap strings retain their decoding allocator",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  struct TrackingAllocator : memory::Allocator {
+    usize live{};
+    void* AllocateAligned(usize size, memory::Alignment alignment) override {
+      auto* ptr{memory::GetDefaultAllocator().AllocateAligned(size, alignment)};
+      ++live;
+      return ptr;
+    }
+    void Deallocate(void* ptr) override {
+      --live;
+      memory::GetDefaultAllocator().Deallocate(ptr);
+    }
+  } allocator;
+  u8 bytes[40]{32};
+  for (usize i{8}; i < sizeof(bytes); ++i) bytes[i] = 'a';
+  {
+    TString output{};
+    BinaryReader missing{bytes, sizeof(bytes), nullptr, 1024, 128};
+    CHECK_FALSE(Deserialize(missing, output));
+    CHECK(missing.GetError() == ArchiveError::MissingAllocator);
+    BinaryReader reader{bytes, sizeof(bytes), &allocator, 1024, 128};
+    REQUIRE(Deserialize(reader, output));
+    CHECK(allocator.live == 1);
+    TString moved{std::move(output)};
+    moved.Reserve(128);
+    CHECK(allocator.live == 1);
+    moved.Resize(2);
+    moved.TrimCapacity();
+    CHECK(allocator.live == 0);
+    moved.Resize(64);
+    CHECK(allocator.live == 1);
+  }
+  CHECK(allocator.live == 0);
+}
+
+TEST_CASE("Map entries consume composite depth",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  const u8 bytes[]{1, 0, 0, 0, 0, 0, 0, 0,
+                   7, 0, 0, 0, 9, 0, 0, 0};
+  Map<u32, u32> output{};
+  BinaryReader shallow{bytes, sizeof(bytes), allocator, 1024, 16, 1};
+  CHECK_FALSE(Deserialize(shallow, output));
+  CHECK(shallow.GetError() == ArchiveError::LimitExceeded);
+  BinaryReader deep{bytes, sizeof(bytes), allocator, 1024, 16, 2};
+  REQUIRE(DeserializeExact(deep, output));
+  CHECK(output.Get(7) == 9);
+}

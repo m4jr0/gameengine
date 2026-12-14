@@ -9,8 +9,8 @@ files are not changed by this implementation.
 
 Serialize and GetSerializedSize share the same traversal. Custom
 SerializationTraits<T>::Write(archive, value) must support both writer
-and size archive; Read(reader, value) decodes. Custom traits take
-precedence over reflection. Unsupported types fail at compile time.
+and size archive; Read(reader, value) decodes. Primitive scalar encodings cannot be overridden. Custom traits take
+precedence over reflection for other types. Unsupported types fail at compile time.
 Archives retain the first error; subsequent operations fail. A failed
 byte transfer does not advance the cursor. Invalid bool consumes one byte.
 A failed composite read or write may leave a partially updated object or
@@ -56,10 +56,9 @@ Narrow native strings must contain UTF-8; wide native strings use UTF-16
 or UTF-32 according to character width. Embedded zeroes are preserved.
 The reader validates the complete byte sequence before resizing a
 temporary string. Budgets charge native code units even for small strings,
-plus the terminator for heap strings. TString uses its existing attached
-thread allocator (or default allocator), not the reader allocator.
-Keep the same string allocator attached throughout allocation and
-destruction of heap strings. Allocator overhead is not budgeted.
+plus the terminator for heap strings. Heap strings require the reader allocator, which must outlive the string.
+TString retains its allocator across moves, growth and destruction.
+Allocator overhead is not budgeted.
 
 Include container_serialization.h for Map, HashSet, OrderedSet, RingQueue
 and Bitset. Pair is already supported by fixed_serialization.h.
@@ -109,3 +108,7 @@ Measured on Linux GCC, 1,048,576 u32 elements, 20 repetitions:
 | Read (ms) | 43.549 | 1.575 | 1.787 | 1.334 |
 
 These measurements precede S5 changes and are not whole-resource timings.
+
+Hash collisions can cause quadratic decoding work. The decoding budgets
+are storage and traversal estimates, not hard CPU or heap limits. Use
+trusted inputs until a separate adversarial-work policy is implemented.

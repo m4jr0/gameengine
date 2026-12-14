@@ -34,8 +34,8 @@ struct SerializationTraits<Array<T>> {
     }
 
     // Reject truncated scalar arrays before allocating.
-    if constexpr (BulkScalar<T> || std::is_same_v<T, bool>) {
-      if (count > archive.GetRemainingSize() / sizeof(T)) {
+    if constexpr (Scalar<T>) {
+      if (count > archive.GetRemainingSize() / (std::is_same_v<T, bool> ? 1 : sizeof(T))) {
         return archive.Fail(ArchiveError::OutOfBounds);
       }
     }

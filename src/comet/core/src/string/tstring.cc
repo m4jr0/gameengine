@@ -20,40 +20,11 @@
 
 namespace comet {
 namespace {
-class TStringAllocator : public memory::Allocator {
- public:
-  static TStringAllocator& Get();
-
-  TStringAllocator() = default;
-  TStringAllocator(const TStringAllocator&) = delete;
-  TStringAllocator(TStringAllocator&&) = delete;
-  TStringAllocator& operator=(const TStringAllocator&) = delete;
-  TStringAllocator& operator=(TStringAllocator&&) = delete;
-
-  void* AllocateAligned(usize size, memory::Alignment align) override;
-  void Deallocate(void* ptr) override;
-};
-
 thread_local memory::Allocator* tls_tstring_allocator{nullptr};
 
 memory::Allocator* GetTStringAllocator() {
   return tls_tstring_allocator != nullptr ? tls_tstring_allocator
-                                          : &TStringAllocator::Get();
-}
-
-TStringAllocator& TStringAllocator::Get() {
-  static TStringAllocator singleton{};
-  return singleton;
-}
-
-void* TStringAllocator::AllocateAligned(usize size, memory::Alignment align) {
-  // TODO(m4jr0): Implement specific TString allocator.
-  return memory::GetDefaultAllocator().AllocateAligned(size, align);
-}
-
-void TStringAllocator::Deallocate(void* p) {
-  // TODO(m4jr0): Implement specific TString allocator.
-  memory::GetDefaultAllocator().Deallocate(p);
+                                          : &memory::GetDefaultAllocator();
 }
 }  // namespace
 
@@ -196,6 +167,8 @@ TString::TString(TString&& other) noexcept {
 
   length_ = other.length_;
   capacity_ = other.capacity_;
+  allocator_ = other.allocator_;
+  other.allocator_ = nullptr;
 
   if (other.str_ != nullptr) {
     str_ = other.str_;
@@ -243,6 +216,8 @@ TString& TString::operator=(TString&& other) noexcept {
 
   length_ = other.length_;
   capacity_ = other.capacity_;
+  allocator_ = other.allocator_;
+  other.allocator_ = nullptr;
 
   if (other.str_ != nullptr) {
     str_ = other.str_;
@@ -297,7 +272,7 @@ void TString::TrimCapacity() {
       auto* old{str_};
       Copy(sso_, old, length_);
       sso_[length_] = COMET_TCHAR('\0');
-      GetTStringAllocator()->Deallocate(old);
+      allocator_->Deallocate(old);
       str_ = nullptr;
     }
 
@@ -314,7 +289,8 @@ void TString::TrimCapacity() {
                "allocation is not allowed on this TString");
 #endif  // COMET_DEBUG
 
-  auto* tstring_allocator{GetTStringAllocator()};
+  auto* tstring_allocator{allocator_ != nullptr ? allocator_
+                                               : GetTStringAllocator()};
   auto* new_str{reinterpret_cast<tchar*>(
       tstring_allocator->AllocateMany<tchar>(length_ + 1))};
 
@@ -326,6 +302,7 @@ void TString::TrimCapacity() {
   }
 
   str_ = new_str;
+  allocator_ = tstring_allocator;
   capacity_ = length_;
 }
 
@@ -519,12 +496,14 @@ void TString::ReserveStorage(usize capacity) {
 #endif  // COMET_DEBUG
 
   auto* old{GetTStr()};
-  auto* tstring_allocator{GetTStringAllocator()};
+  auto* tstring_allocator{allocator_ != nullptr ? allocator_
+                                               : GetTStringAllocator()};
 
   // Add + 1 for the null terminator.
   str_ = reinterpret_cast<tchar*>(
       tstring_allocator->AllocateMany<tchar>(capacity + 1));
   capacity_ = capacity;
+  allocator_ = tstring_allocator;
 
   if (old != nullptr) {
     Copy(str_, old, length_);
@@ -538,7 +517,7 @@ void TString::ReserveStorage(usize capacity) {
 
 void TString::Deallocate() {
   if (str_ != nullptr) {
-    GetTStringAllocator()->Deallocate(str_);
+    allocator_->Deallocate(str_);
     str_ = nullptr;
   }
 

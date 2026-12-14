@@ -28,7 +28,7 @@ template <typename A, typename T>
 bool Serialize(A& archive, const T& value) {
   if (!archive.IsValid()) return false;
 
-  if constexpr (requires { SerializationTraits<T>::Write(archive, value); }) {
+  if constexpr (!Scalar<T> && requires { SerializationTraits<T>::Write(archive, value); }) {
     if (!SerializationTraits<T>::Write(archive, value)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
@@ -68,17 +68,19 @@ bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
   // Bound recursive composite traversal without charging scalar fast paths.
-  if constexpr (!Scalar<T> && !std::is_enum_v<T>) {
+  constexpr bool kComposite{!Scalar<T> && (!std::is_enum_v<T> ||
+      requires { SerializationTraits<T>::Read(archive, value); })};
+  if constexpr (kComposite) {
     if (!archive.EnterValue()) return false;
   }
   struct DepthGuard {
     BinaryReader& archive;
     ~DepthGuard() {
-      if constexpr (!Scalar<T> && !std::is_enum_v<T>) archive.LeaveValue();
+      if constexpr (kComposite) archive.LeaveValue();
     }
   } guard{archive};
 
-  if constexpr (requires { SerializationTraits<T>::Read(archive, value); }) {
+  if constexpr (!Scalar<T> && requires { SerializationTraits<T>::Read(archive, value); }) {
     if (!SerializationTraits<T>::Read(archive, value)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
@@ -130,21 +132,12 @@ bool Deserialize(BinaryReader& archive, T& value) {
 }
 
 // Only bypass scalar traversal when the native representation is the wire
-// representation and no custom serializer overrides it.
+// representation and primitive encodings are fixed.
 template <typename T>
 concept BulkScalar = Scalar<T> && !std::is_same_v<T, bool> &&
     std::is_trivially_copyable_v<T> &&
     (std::endian::native == std::endian::little || sizeof(T) == 1) &&
-    (!std::is_floating_point_v<T> || std::numeric_limits<T>::is_iec559) &&
-    (!requires(BinaryWriter& writer, const T& value) {
-      SerializationTraits<T>::Write(writer, value);
-    }) &&
-    (!requires(SizeArchive& archive, const T& value) {
-      SerializationTraits<T>::Write(archive, value);
-    }) &&
-    (!requires(BinaryReader& reader, T& value) {
-      SerializationTraits<T>::Read(reader, value);
-    });
+    (!std::is_floating_point_v<T> || std::numeric_limits<T>::is_iec559);
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
