@@ -144,6 +144,17 @@ function(comet_generate_prism)
   endif()
 
   file(GENERATE OUTPUT "${manifest}" CONTENT "${manifest_content}")
+  # Track dependency membership as well as individual file timestamps.
+  set(inventory "${generated_root}/dependencies-$<CONFIG>.txt")
+  set(inventory_content "")
+  foreach(argument IN LISTS prism_arguments)
+    string(APPEND inventory_content "argument: ${argument}\n")
+  endforeach()
+  foreach(path IN LISTS definitions native_definitions binding_files)
+    string(APPEND inventory_content "dependency: ${path}\n")
+  endforeach()
+  file(GENERATE OUTPUT "${inventory}" CONTENT "${inventory_content}")
+
   list(REMOVE_DUPLICATES header_dirs)
   set(stamp "${generated_dir}/generation.stamp")
 
@@ -155,14 +166,14 @@ function(comet_generate_prism)
       COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
       COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
       COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
-      DEPENDS prismc "${manifest}" ${definitions} ${native_definitions} ${binding_files}
+      DEPENDS prismc "${manifest}" "${inventory}" ${definitions} ${native_definitions} ${binding_files}
       VERBATIM)
   else()
     add_custom_command(OUTPUT "${stamp}" ${generated_headers}
       COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
       COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
       COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
-      DEPENDS prismc "${manifest}" ${definitions} ${native_definitions} ${binding_files}
+      DEPENDS prismc "${manifest}" "${inventory}" ${definitions} ${native_definitions} ${binding_files}
       VERBATIM)
   endif()
 

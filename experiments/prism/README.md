@@ -76,4 +76,9 @@ unchanged runs rewrote zero headers in all repetitions.
 Integrated Linux Debug build and all six CTest tests passed. A subsequent
 build scheduled 148 steps, but the following Ninja build reported no work
 to do. The cause of the transient rebuild was not established. Missing
-output recovery and dependency invalidation remain to be verified.
+output recovery has since been verified: deleting the transform generated
+header restored identical SHA-256 content, followed by a no-op build and
+six passing tests. Comment-only changes preserved the header timestamp
+and skipped C++ compilation; adding and removing a property rebuilt its
+consumers and updated reflection metadata. Dependency invalidation and
+Visual Studio compatibility remain to be verified.
