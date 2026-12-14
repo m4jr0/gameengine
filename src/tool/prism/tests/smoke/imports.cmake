@@ -58,7 +58,10 @@ file(WRITE "${import_root}/duplicate.prism"
 foreach(jobs IN ITEMS 1 4)
   run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
     -j "${jobs}")
-  require_diagnostic("ambiguous import 'game.math.Position'")
+  require_diagnostic("duplicate declaration 'game.math.Position'")
+  run_prism(FALSE -i "${import_root}/position.prism" -I "${import_root}"
+    -j "${jobs}")
+  require_diagnostic("duplicate declaration 'game.math.Position'")
 endforeach()
 
 file(REMOVE "${import_root}/duplicate.prism")
@@ -72,7 +75,7 @@ file(WRITE "${import_root}/use_duplicate.prism"
 foreach(jobs IN ITEMS 1 4)
   run_prism(FALSE -i "${import_root}/use_duplicate.prism" -I "${import_root}"
     -j "${jobs}")
-  require_diagnostic("ambiguous import 'game.math.Other'")
+  require_diagnostic("duplicate declaration 'game.math.Other'")
 endforeach()
 
 file(REMOVE "${import_root}/duplicate.prism" "${import_root}/use_duplicate.prism")

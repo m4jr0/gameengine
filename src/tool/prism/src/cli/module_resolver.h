@@ -6,13 +6,14 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <filesystem>
 #include <map>
-#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/compiler.h"
+#include "prism/frontend/ast.h"
+
 namespace prism {
 class ModuleResolver {
  public:
@@ -34,21 +35,23 @@ class ModuleResolver {
  private:
   struct Declaration {
     const std::filesystem::path* path{};
-    const std::filesystem::path* conflicting_path{};
     bool is_external{false};
   };
+
+  enum class ModuleState { kUnparsed, kParsed, kAnalyzing, kAnalyzed, kFailed };
 
   struct Module {
     std::string header{};
     std::string source{};
+    CompilationUnit unit{};
+    CompileResult result{};
+    ModuleState state{ModuleState::kUnparsed};
   };
 
   struct IndexedModule {
     const std::filesystem::path* path{};
     Module* module{};
     std::vector<std::pair<std::string, bool>> declarations{};
-    CompileResult result{};
-    bool succeeded{false};
   };
 
   static void ParseModule(IndexedModule& entry);
@@ -66,7 +69,5 @@ class ModuleResolver {
 
   std::map<std::filesystem::path, Module> modules_{};
   std::unordered_map<std::string, Declaration> declarations_{};
-  std::set<std::filesystem::path> active_{};
-  std::map<std::filesystem::path, SemanticModel> validated_{};
 };
 }  // namespace prism

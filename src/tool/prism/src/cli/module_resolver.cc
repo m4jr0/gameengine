@@ -51,8 +51,6 @@ bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
                            std::size_t jobs, bool public_headers) {
   declarations_.clear();
   modules_.clear();
-  active_.clear();
-  validated_.clear();
 
   for (const auto& root : roots) {
     if (!IndexRoot(root, public_headers)) return false;
@@ -72,23 +70,33 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
   auto& source{entry.module->source};
   if (!ReadSource(entry.path->string().c_str(), source)) return;
 
+  auto& module{*entry.module};
   Lexer lexer{source};
   Parser parser{lexer};
-  DeclarationIndex index{};
-  if (!parser.ParseDeclarationIndex(index, entry.result.diagnostics)) return;
 
-  auto segments{std::move(index.namespace_segments)};
-  // Reuse the final segment for each declaration name.
-  segments.emplace_back();
-  entry.declarations.reserve(index.declarations.size());
-
-  for (const auto& declaration : index.declarations) {
-    segments.back() = declaration.name;
-    entry.declarations.emplace_back(QualifiedName(segments),
-                                    declaration.is_external);
+  if (!parser.ParseCompilationUnit(module.unit, module.result.diagnostics)) {
+    module.state = ModuleState::kFailed;
+    return;
   }
 
-  entry.succeeded = true;
+  auto segments{module.unit.namespace_segments};
+  // Reuse the final segment for each declaration name.
+  segments.emplace_back();
+  entry.declarations.reserve(module.unit.structures.size() +
+                             module.unit.external_types.size() +
+                             module.unit.external_constants.size());
+
+  const auto collect{[&](const auto& declarations, bool is_external) {
+    for (const auto& declaration : declarations) {
+      segments.back() = declaration.name;
+      entry.declarations.emplace_back(QualifiedName(segments), is_external);
+    }
+  }};
+
+  collect(module.unit.structures, false);
+  collect(module.unit.external_types, true);
+  collect(module.unit.external_constants, true);
+  module.state = ModuleState::kParsed;
 }
 
 void ModuleResolver::ParseModules(std::vector<IndexedModule>& indexed,
@@ -134,8 +142,8 @@ bool ModuleResolver::ConsolidateDeclarations(
 
   // Register declarations in canonical path order after joining workers.
   for (auto& entry : indexed) {
-    if (!entry.succeeded) {
-      PrintDiagnostics(entry.path->string().c_str(), entry.result);
+    if (entry.module->state != ModuleState::kParsed) {
+      PrintDiagnostics(entry.path->string().c_str(), entry.module->result);
       return false;
     }
 
@@ -144,8 +152,11 @@ bool ModuleResolver::ConsolidateDeclarations(
           std::move(name),
           Declaration{.path = entry.path, .is_external = is_external})};
 
-      if (!inserted && !it->second.conflicting_path) {
-        it->second.conflicting_path = entry.path;
+      if (!inserted) {
+        std::fprintf(stderr, "duplicate declaration '%s': %s and %s\n",
+                     it->first.c_str(), it->second.path->string().c_str(),
+                     entry.path->string().c_str());
+        return false;
       }
     }
   }
@@ -192,16 +203,25 @@ bool ModuleResolver::IndexModule(const std::filesystem::path& path,
 
 CompileResult ModuleResolver::Compile(const std::filesystem::path& path,
                                       std::string_view source) {
-  active_.insert(path);
+  // Inputs outside import roots still need an owned source and parsed unit.
+  const auto [it, inserted]{modules_.try_emplace(path)};
+  auto& module{it->second};
 
-  const auto resolve{[this](const auto& segments, auto& imported) {
-    return Resolve(segments, imported);
-  }};
+  if (inserted) {
+    module.source = source;
+    Lexer lexer{module.source};
+    Parser parser{lexer};
 
-  auto result{prism::Compile(source, resolve)};
+    if (!parser.ParseCompilationUnit(module.unit, module.result.diagnostics)) {
+      module.state = ModuleState::kFailed;
+      return module.result;
+    }
 
-  active_.erase(path);
-  return result;
+    module.state = ModuleState::kParsed;
+  }
+
+  ValidateModule(path);
+  return module.result;
 }
 
 bool ModuleResolver::ValidateOutputPath(
@@ -232,20 +252,30 @@ bool ModuleResolver::ValidateOutputPath(
 }
 
 bool ModuleResolver::ValidateModule(const std::filesystem::path& path) {
-  if (active_.contains(path)) {
+  auto& module{modules_.at(path)};
+
+  if (module.state == ModuleState::kAnalyzing) {
     std::fputs("circular import\n", stderr);
     return false;
   }
 
-  if (validated_.contains(path)) return true;
+  if (module.state == ModuleState::kAnalyzed) return true;
+  if (module.state != ModuleState::kParsed) return false;
 
-  auto result{Compile(path, modules_.at(path).source)};
-  if (!result.Succeeded()) {
-    PrintDiagnostics(path.string().c_str(), result);
+  module.state = ModuleState::kAnalyzing;
+  const auto resolve{[this](const auto& segments, auto& imported) {
+    return Resolve(segments, imported);
+  }};
+
+  module.result = CompileUnit(module.unit, resolve);
+
+  if (!module.result.Succeeded()) {
+    module.state = ModuleState::kFailed;
+    PrintDiagnostics(path.string().c_str(), module.result);
     return false;
   }
 
-  validated_.emplace(path, std::move(result.model));
+  module.state = ModuleState::kAnalyzed;
   return true;
 }
 
@@ -260,18 +290,11 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
     return false;
   }
 
-  if (it->second.conflicting_path) {
-    std::fprintf(stderr, "ambiguous import '%s': %s and %s\n", name.c_str(),
-                 it->second.path->string().c_str(),
-                 it->second.conflicting_path->string().c_str());
-    return false;
-  }
-
   const auto& declaration{it->second};
   const auto& path{*declaration.path};
   if (!ValidateModule(path)) return false;
 
-  const auto& model{validated_.at(path)};
+  const auto& model{modules_.at(path).result.model};
 
   const auto find_declaration{[&](const auto& declarations) {
     for (const auto& candidate : declarations) {
