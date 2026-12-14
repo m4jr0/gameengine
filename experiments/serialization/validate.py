@@ -23,7 +23,13 @@ def main() -> int:
         parser.error("requires Linux and a positive job count")
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    results: dict[str, bool] = {}
+    results: dict[str, str] = {}
+    for name in (
+        "environment", "debug", "rust", "interop", "benchmark-debug",
+        "release", "asan-ubsan", "tsan", "summary",
+    ):
+        suffix = "txt" if name == "summary" else "log"
+        (OUTPUT / f"{name}.{suffix}").unlink(missing_ok=True)
     parallel = ["--parallel", str(args.jobs)]
 
     def stage(
@@ -50,9 +56,16 @@ def main() -> int:
                     stream.write(f"{error}\n")
                     passed = False
                     break
-        results[name] = passed
+        results[name] = "PASS" if passed else "FAIL"
         print(f"{name}: {'PASS' if passed else 'FAIL'}", flush=True)
         return passed
+
+    def skip(name: str) -> None:
+        results[name] = "SKIPPED"
+        (OUTPUT / f"{name}.log").write_text(
+            "SKIPPED: prerequisite stage failed\\n", encoding="utf-8"
+        )
+        print(f"{name}: SKIPPED", flush=True)
 
     def configure(preset: str, directory: Path, foundation: bool) -> list[str]:
         return [
@@ -93,19 +106,21 @@ def main() -> int:
          "-o", rust],
         [rust, "write", rust_bytes],
     ])
-    if results["debug"] and results["rust"]:
+    if results["debug"] == "PASS" and results["rust"] == "PASS":
         stage("interop", [
             [str(debug / reference), "write", cpp_bytes],
             [rust, "read", cpp_bytes],
             [str(debug / reference), "read", rust_bytes],
             ["cmp", cpp_bytes, rust_bytes],
         ])
+    else:
+        skip("interop")
+    if results["debug"] == "PASS":
         stage("benchmark-debug", [
             [str(debug / benchmark)], [str(debug / reference), "benchmark"],
         ])
     else:
-        results["interop"] = False
-        results["benchmark-debug"] = False
+        skip("benchmark-debug")
 
     stage("release", [
         configure("linux-release", release, True),
@@ -135,18 +150,18 @@ def main() -> int:
                            "prism_generated_tests", reference),
             prefix + test(directory, "-R", "^prism_"),
         ]
-        if results["rust"]:
+        if results["rust"] == "PASS":
             commands.append(prefix + [str(directory / reference), "read", rust_bytes])
         stage(name, commands, env)
 
     summary = "\n".join(
-        f"{name}: {'PASS' if passed else 'FAIL'}"
-        for name, passed in results.items()
+        f"{name}: {status}"
+        for name, status in results.items()
     )
     summary += "\nManual code audit and Windows validation: NOT RUN\n"
     (OUTPUT / "summary.txt").write_text(summary, encoding="utf-8")
     print(f"\n{summary}\nLogs: {OUTPUT}")
-    return 0 if all(results.values()) else 1
+    return 0 if all(status == "PASS" for status in results.values()) else 1
 
 
 if __name__ == "__main__":

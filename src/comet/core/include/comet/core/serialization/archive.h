@@ -162,6 +162,8 @@ class BinaryReader : public Archive {
 
 class SizeArchive : public Archive {
  public:
+  SizeArchive() = default;
+
   bool WriteBytes(const void*, usize size) noexcept {
     if (!IsValid()) return false;
     constexpr auto kMaxSize{std::numeric_limits<usize>::max()};
