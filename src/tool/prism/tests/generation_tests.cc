@@ -5,6 +5,7 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "generation_fixture.h"
 #include "generic_fixture.h"
+#include "comet/core/serialization/serialization.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -138,4 +139,93 @@ TEST_CASE("Prism generates Comet reflection traits", "[prism][generated]") {
   static_assert(std::get<2>(properties).member == &T::items);
   static_assert(std::get<3>(properties).member == &T::empty);
   CHECK(std::string_view{std::get<0>(properties).name} == "indices");
+}
+
+TEST_CASE("Prism serializes nested reflected properties", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  prism_test::generated::Container input{};
+  input.nested.count = 0x12345678;
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+  REQUIRE(size == 4);
+  u8 bytes[4]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  CHECK(bytes[0] == 0x78);
+  CHECK(bytes[1] == 0x56);
+  CHECK(bytes[2] == 0x34);
+  CHECK(bytes[3] == 0x12);
+  prism_test::generated::Container output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output.nested.count == input.nested.count);
+  CHECK(reader.GetRemainingSize() == 0);
+
+  BinaryReader truncated{bytes, 3};
+  output.nested.count = 42;
+  CHECK_FALSE(Deserialize(truncated, output));
+  CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
+  CHECK(output.nested.count == 42);
+}
+
+TEST_CASE("Binary archives encode scalars and reject invalid input",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  u8 bytes[7]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, true));
+  REQUIRE(Serialize(writer, s16{-2}));
+  REQUIRE(Serialize(writer, f32{1.0f}));
+  CHECK(bytes[0] == 1);
+  CHECK(bytes[1] == 0xfe);
+  CHECK(bytes[2] == 0xff);
+  CHECK(bytes[3] == 0);
+  CHECK(bytes[4] == 0);
+  CHECK(bytes[5] == 0x80);
+  CHECK(bytes[6] == 0x3f);
+  CHECK_FALSE(Serialize(writer, u8{1}));
+  CHECK(writer.GetError() == ArchiveError::OutOfBounds);
+  BinaryReader reader{bytes, sizeof(bytes)};
+  bool flag{false};
+  s16 integer{0};
+  f32 real{0};
+  REQUIRE(Deserialize(reader, flag));
+  REQUIRE(Deserialize(reader, integer));
+  REQUIRE(Deserialize(reader, real));
+  CHECK(flag);
+  CHECK(integer == -2);
+  CHECK(real == 1.0f);
+  bytes[0] = 2;
+  BinaryReader invalid{bytes, sizeof(bytes)};
+  CHECK_FALSE(Deserialize(invalid, flag));
+  CHECK(invalid.GetError() == ArchiveError::InvalidValue);
+  CHECK(flag);
+  SizeArchive size{};
+  REQUIRE(size.WriteBytes(nullptr, kUSizeMax));
+  CHECK_FALSE(size.WriteBytes(nullptr, 1));
+  CHECK(size.GetError() == ArchiveError::Overflow);
+}
+
+TEST_CASE("Prism serializes all primitive properties", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const prism_test::generated::All input{
+      true, -1, -2, -3, kS64Min, 5, 6, 7, kU64Max, 1.25f, -2.5};
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+  REQUIRE(size == 43);
+  u8 bytes[43]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, input));
+  CHECK(writer.GetOffset() == size);
+  prism_test::generated::All output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, output));
+  reflection::ForEachProperty<prism_test::generated::All>(
+      [&](const auto& property) {
+        CHECK(output.*property.member == input.*property.member);
+      });
+  CHECK(reader.GetRemainingSize() == 0);
 }
