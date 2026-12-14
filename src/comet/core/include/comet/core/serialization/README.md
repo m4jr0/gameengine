@@ -61,3 +61,18 @@ plus the terminator for heap strings. TString uses its existing attached
 thread allocator (or default allocator), not the reader allocator.
 Keep the same string allocator attached throughout allocation and
 destruction of heap strings. Allocator overhead is not budgeted.
+
+Include container_serialization.h for Map, HashSet, OrderedSet, RingQueue
+and Bitset. Pair is already supported by fixed_serialization.h.
+Maps and hash sets encode a u64 entry count and entries in iteration order;
+canonical ordering is not guaranteed. Ordered sets preserve insertion order.
+Duplicate keys or elements are rejected. Ring queues encode u64 capacity
+and u64 size followed by FIFO elements: capacity is a behavioral limit,
+not merely reserved storage. Bitsets encode a u64 bit count followed by
+packed bytes, least significant bit first, with zero unused high bits.
+Readers reconstruct temporary containers before replacing destinations.
+Hash collection counts are limited to 2^24 because capacity calculations
+use f32. Budgets charge bucket headers and estimated entry growth in
+addition to logical elements; allocator overhead and cumulative internal
+reallocations are not strictly bounded. Ordered-set lookup entries also
+consume element budget. Bitsets charge storage words rather than bits.

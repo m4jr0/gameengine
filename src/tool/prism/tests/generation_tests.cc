@@ -7,6 +7,7 @@
 #include "generic_fixture.h"
 #include "comet/core/serialization/array_serialization.h"
 #include "comet/core/serialization/string_serialization.h"
+#include "comet/core/serialization/container_serialization.h"
 #include "comet/core/serialization/fixed_serialization.h"
 #include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/serialization/math_serialization.h"
@@ -432,4 +433,87 @@ TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {
   BinaryWriter again{output, sizeof(output)};
   REQUIRE(Serialize(again, value));
   CHECK(std::memcmp(bytes, output, size) == 0);
+}
+
+TEST_CASE("Remaining containers serialize logical contents",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  u8 bytes[256]{};
+  auto round_trip = [&](const auto& input, auto& output) {
+    usize size{};
+    REQUIRE(GetSerializedSize(input, size));
+    REQUIRE(size <= sizeof(bytes));
+    BinaryWriter writer{bytes, size};
+    REQUIRE(Serialize(writer, input));
+    REQUIRE(writer.GetOffset() == size);
+    BinaryReader reader{bytes, size, allocator, 8192, 128};
+    REQUIRE(Deserialize(reader, output));
+    CHECK(reader.GetRemainingSize() == 0);
+    BinaryReader truncated{bytes, size - 1, allocator, 8192, 128};
+    CHECK_FALSE(Deserialize(truncated, output));
+    BinaryReader limited{bytes, size, allocator, 0, 0};
+    CHECK_FALSE(Deserialize(limited, output));
+  };
+
+  Map<u32, u32> map{allocator}, map_output{};
+  map.Set(u32{7}, u32{42});
+  map.Set(u32{3}, u32{9});
+  round_trip(map, map_output);
+  CHECK(map_output.GetEntryCount() == 2);
+  CHECK(map_output.Get(7) == 42);
+  CHECK(map_output.Get(3) == 9);
+
+  HashSet<u32> set{allocator}, set_output{};
+  set.Add(u32{7});
+  set.Add(u32{3});
+  round_trip(set, set_output);
+  CHECK(set_output == set);
+
+  OrderedSet<u32> ordered{allocator}, ordered_output{};
+  ordered.Add(u32{7});
+  ordered.Add(u32{3});
+  round_trip(ordered, ordered_output);
+  REQUIRE(ordered_output.GetSize() == 2);
+  CHECK(ordered_output[0] == 7);
+  CHECK(ordered_output[1] == 3);
+  CHECK(ordered_output.IsContained(3));
+
+  RingQueue<u32> queue{allocator, 3}, queue_output{};
+  queue.Push(u32{1});
+  queue.Push(u32{2});
+  queue.Push(u32{3});
+  queue.TryPop();
+  queue.TryPop();
+  queue.Push(u32{4});
+  round_trip(queue, queue_output);
+  CHECK(queue_output.GetCapacity() == 3);
+  REQUIRE(queue_output.GetSize() == 2);
+  CHECK(queue_output.Get(0) == 3);
+  CHECK(queue_output.Get(1) == 4);
+
+  auto bits{Bitset::WithSize(allocator, 10)};
+  bits.Set(0);
+  bits.Set(9);
+  Bitset bits_output{};
+  round_trip(bits, bits_output);
+  CHECK(bytes[8] == 1);
+  CHECK(bytes[9] == 2);
+  REQUIRE(bits_output.GetSize() == 10);
+  CHECK(bits_output.Test(0));
+  CHECK(bits_output.Test(9));
+  CHECK_FALSE(bits_output.Test(1));
+  bytes[9] = 0x82;
+  BinaryReader padding{bytes, 10, allocator, 8192, 128};
+  CHECK_FALSE(Deserialize(padding, bits_output));
+  CHECK(padding.GetError() == ArchiveError::InvalidValue);
+
+  const u8 duplicate[]{2, 0, 0, 0, 0, 0, 0, 0,
+                       7, 0, 0, 0, 7, 0, 0, 0};
+  BinaryReader duplicate_reader{duplicate, sizeof(duplicate), allocator,
+                                8192, 128};
+  CHECK_FALSE(Deserialize(duplicate_reader, set_output));
+  CHECK(duplicate_reader.GetError() == ArchiveError::InvalidValue);
+  CHECK(set_output == set);
 }

@@ -56,6 +56,7 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/archive.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/array_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/string_serialization.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/container_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/fixed_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/math_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/serialization.h"

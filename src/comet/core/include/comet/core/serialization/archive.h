@@ -101,6 +101,16 @@ class BinaryReader : public Archive {
     return true;
   }
 
+  bool ClaimStorage(usize count, usize element_size) noexcept {
+    if (!IsValid()) return false;
+    if (element_size == 0) return Fail(ArchiveError::InvalidValue);
+    if (count > allocation_budget_ / element_size) {
+      return Fail(ArchiveError::LimitExceeded);
+    }
+    allocation_budget_ -= count * element_size;
+    return true;
+  }
+
   bool ReadView(const u8*& data, usize size) noexcept {
     const auto offset{GetOffset()};
     if (!Advance(size, size_)) return false;

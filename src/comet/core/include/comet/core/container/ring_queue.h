@@ -45,6 +45,11 @@ class RingQueue {
   void Clear() noexcept;
   bool IsEmpty() const noexcept;
 
+  const T& Get(usize index) const {
+    COMET_ASSERT(index < size_, "RingQueue::Get", "index out of bounds");
+    return elements_[(head_ + index) % capacity_];
+  }
+
   usize GetCapacity() const noexcept;
   usize GetSize() const noexcept;
 
