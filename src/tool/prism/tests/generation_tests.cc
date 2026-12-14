@@ -5,7 +5,9 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "generation_fixture.h"
 #include "generic_fixture.h"
+#include "comet/core/serialization/array_serialization.h"
 #include "comet/core/serialization/fixed_serialization.h"
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/serialization/math_serialization.h"
 #include "comet/data/resource/resource_id_serialization.h"
 #include "comet/core/serialization/serialization.h"
@@ -356,4 +358,45 @@ TEST_CASE("Binary serialization preserves typed resource IDs",
   BinaryReader truncated{bytes, sizeof(bytes) - 1};
   CHECK_FALSE(Deserialize(truncated, output));
   CHECK(output == input);
+}
+
+TEST_CASE("Prism serializes dynamic nested arrays", "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  prism_test::generated::GenericFixture input{};
+  input.ids = Array<u32>{allocator};
+  input.ids.PushLast(u32{42});
+  input.nested = Array<Array<prism_test::generic::Item>>{allocator};
+  input.nested.EmplaceLast(allocator).EmplaceLast();
+  usize size{};
+  REQUIRE(GetSerializedSize(input, size));
+  auto bytes{Array<u8>::WithCapacity(allocator, size)};
+  bytes.Resize(size);
+  BinaryWriter writer{bytes.GetData(), size};
+  REQUIRE(Serialize(writer, input));
+  CHECK(bytes[0] == 1);
+  CHECK(bytes[8] == 42);
+  prism_test::generated::GenericFixture output{};
+  BinaryReader reader{bytes.GetData(), size, allocator, 4096, 32};
+  REQUIRE(Deserialize(reader, output));
+  CHECK(output.ids[0] == 42);
+  REQUIRE(output.nested.GetSize() == 1);
+  CHECK(output.nested[0].GetSize() == 1);
+  CHECK(output.nested.GetAllocator() == allocator);
+  CHECK(output.nested[0].GetAllocator() == allocator);
+  CHECK(reader.GetRemainingSize() == 0);
+
+  BinaryReader limited{bytes.GetData(), size, allocator, 4096, 0};
+  CHECK_FALSE(Deserialize(limited, output));
+  CHECK(limited.GetError() == ArchiveError::LimitExceeded);
+  CHECK(output.ids[0] == 42);
+
+  BinaryReader missing{bytes.GetData(), size};
+  CHECK_FALSE(Deserialize(missing, output));
+  CHECK(missing.GetError() == ArchiveError::MissingAllocator);
+  BinaryReader truncated{bytes.GetData(), 9, allocator, 4096, 32};
+  CHECK_FALSE(Deserialize(truncated, output));
+  CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
+  CHECK(output.ids[0] == 42);
 }

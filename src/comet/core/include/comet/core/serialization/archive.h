@@ -11,13 +11,19 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
+namespace memory {
+class Allocator;
+}  // namespace memory
+
 namespace serialization {
 enum class ArchiveError {
   None,
   InvalidBuffer,
   OutOfBounds,
   Overflow,
-  InvalidValue
+  InvalidValue,
+  MissingAllocator,
+  LimitExceeded
 };
 
 class Archive {
@@ -68,12 +74,31 @@ class BinaryWriter : public Archive {
 
 class BinaryReader : public Archive {
  public:
-  BinaryReader(const u8* data, usize size) noexcept : data_{data}, size_{size} {
+  BinaryReader(const u8* data, usize size,
+               memory::Allocator* allocator = nullptr,
+               usize allocation_budget = 0,
+               usize element_budget = 0) noexcept
+      : data_{data}, size_{size}, allocator_{allocator},
+        allocation_budget_{allocation_budget}, element_budget_{element_budget} {
     if (data == nullptr && size != 0) Fail(ArchiveError::InvalidBuffer);
   }
 
   [[nodiscard]] usize GetRemainingSize() const noexcept {
     return size_ - GetOffset();
+  }
+
+  memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+
+  bool ClaimCollection(usize count, usize element_size) noexcept {
+    if (!IsValid()) return false;
+    if (element_size == 0) return Fail(ArchiveError::InvalidValue);
+    if (count > element_budget_ ||
+        count > allocation_budget_ / element_size) {
+      return Fail(ArchiveError::LimitExceeded);
+    }
+    element_budget_ -= count;
+    allocation_budget_ -= count * element_size;
+    return true;
   }
 
   bool ReadBytes(void* data, usize size) noexcept {
@@ -88,6 +113,9 @@ class BinaryReader : public Archive {
  private:
   const u8* data_{nullptr};
   usize size_{0};
+  memory::Allocator* allocator_{nullptr};
+  usize allocation_budget_{0};
+  usize element_budget_{0};
 };
 
 class SizeArchive : public Archive {

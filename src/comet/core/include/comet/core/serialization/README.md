@@ -15,7 +15,7 @@ Archives retain the first error; subsequent operations fail. A failed
 byte transfer does not advance the cursor. Invalid bool consumes one byte.
 A failed composite read or write may leave a partially updated object or
 buffer; callers must discard partial results. The caller owns the byte
-range and must keep it valid. No allocation, container, string,
+range and must keep it valid. No string,
 version envelope or resource migration is implemented yet. Planned
 collection counts are u64 and strings will use UTF-8 bytes.
 
@@ -38,3 +38,15 @@ resource_id_serialization.h for ResourceIdT<Tag>, encoding the raw ID
 including its invalid sentinel. These codecs preserve numeric identifiers,
 not the referenced object's identity across different scenes or sessions.
 Scene loading will require a separate entity-reference remapping policy.
+
+Include array_serialization.h for Array<T>. Dynamic arrays encode a u64
+element count followed by recursively encoded elements. Reading nonempty
+arrays requires an explicit reader allocator and cumulative allocation
+and element budgets (both default to zero). The allocation budget counts
+requested element storage, not allocator overhead. Scalar arrays check
+remaining bytes before allocation; variable-width elements are checked
+during traversal. A temporary array owns partially decoded elements and
+replaces the destination only on success. Allocator failure follows the
+existing Comet allocator contract. The reader allocator must outlive
+decoded arrays. Budgets are not refunded on failure.
+TString and associative containers are not supported yet.
