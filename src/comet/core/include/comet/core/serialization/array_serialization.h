@@ -8,8 +8,8 @@
 #include <utility>
 
 #include "comet/core/container/array.h"
-#include "comet/core/type_trait.h"
 #include "comet/core/serialization/serialization.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace serialization {
@@ -23,7 +23,9 @@ struct SerializationTraits<Array<T>> {
 
   static bool Read(BinaryReader& archive, Array<T>& value) {
     u64 encoded{};
+
     if (!Deserialize(archive, encoded)) return false;
+
     if (encoded > std::numeric_limits<usize>::max() / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
@@ -36,8 +38,8 @@ struct SerializationTraits<Array<T>> {
 
     // Reject truncated scalar arrays before allocating.
     if constexpr (Scalar<T>) {
-      if (count > archive.GetRemainingSize() /
-                      (is_same_v<T, bool> ? 1 : sizeof(T))) {
+      if (count >
+          archive.GetRemainingSize() / (is_same_v<T, bool> ? 1 : sizeof(T))) {
         return archive.Fail(ArchiveError::OutOfBounds);
       }
     }

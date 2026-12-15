@@ -11,8 +11,8 @@
 #include <utility>
 
 #include "comet/core/reflection/reflection.h"
-#include "comet/core/type_trait.h"
 #include "comet/core/serialization/archive.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace serialization {
@@ -20,12 +20,10 @@ template <typename T>
 struct SerializationTraits {};
 
 template <typename T>
-concept Scalar =
-    is_same_v<T, bool> || is_same_v<T, s8> ||
-    is_same_v<T, s16> || is_same_v<T, s32> ||
-    is_same_v<T, s64> || is_same_v<T, u8> || is_same_v<T, u16> ||
-    is_same_v<T, u32> || is_same_v<T, u64> ||
-    is_same_v<T, f32> || is_same_v<T, f64>;
+concept Scalar = is_same_v<T, bool> || is_same_v<T, s8> || is_same_v<T, s16> ||
+                 is_same_v<T, s32> || is_same_v<T, s64> || is_same_v<T, u8> ||
+                 is_same_v<T, u16> || is_same_v<T, u32> || is_same_v<T, u64> ||
+                 is_same_v<T, f32> || is_same_v<T, f64>;
 
 template <typename A, typename T>
 bool Serialize(A& archive, const T& value);
@@ -234,8 +232,8 @@ concept BulkScalar =
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
-  if constexpr (BulkScalar<T> && (is_same_v<A, BinaryWriter> ||
-                                  is_same_v<A, SizeArchive>)) {
+  if constexpr (BulkScalar<T> &&
+                (is_same_v<A, BinaryWriter> || is_same_v<A, SizeArchive>)) {
     if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
@@ -270,8 +268,7 @@ bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
 // Decode a complete object before publishing it. The reader is not rolled
 // back on failure. Use a nonthrowing move assignment for the commit.
 template <typename T>
-  requires(is_default_constructible_v<T> &&
-           is_nothrow_move_assignable_v<T>)
+  requires(is_default_constructible_v<T> && is_nothrow_move_assignable_v<T>)
 bool DeserializeExact(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 

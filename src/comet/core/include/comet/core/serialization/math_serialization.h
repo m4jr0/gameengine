@@ -19,14 +19,17 @@ struct SerializationTraits<glm::vec<L, T, Q>> {
     for (glm::length_t i{0}; i < L; ++i) {
       if (!Serialize(archive, value[i])) return false;
     }
+
     return true;
   }
 
   static bool Read(BinaryReader& archive, glm::vec<L, T, Q>& value) {
     glm::vec<L, T, Q> decoded{};
+
     for (glm::length_t i{0}; i < L; ++i) {
       if (!Deserialize(archive, decoded[i])) return false;
     }
+
     value = decoded;
     return true;
   }
@@ -39,14 +42,17 @@ struct SerializationTraits<glm::mat<C, R, T, Q>> {
     for (glm::length_t i{0}; i < C; ++i) {
       if (!Serialize(archive, value[i])) return false;
     }
+
     return true;
   }
 
   static bool Read(BinaryReader& archive, glm::mat<C, R, T, Q>& value) {
     glm::mat<C, R, T, Q> decoded{};
+
     for (glm::length_t i{0}; i < C; ++i) {
       if (!Deserialize(archive, decoded[i])) return false;
     }
+
     value = decoded;
     return true;
   }
@@ -63,10 +69,12 @@ struct SerializationTraits<glm::qua<T, Q>> {
 
   static bool Read(BinaryReader& archive, glm::qua<T, Q>& value) {
     glm::qua<T, Q> decoded{};
-    if (!Deserialize(archive, decoded.x) ||
-        !Deserialize(archive, decoded.y) ||
-        !Deserialize(archive, decoded.z) ||
-        !Deserialize(archive, decoded.w)) return false;
+
+    if (!Deserialize(archive, decoded.x) || !Deserialize(archive, decoded.y) ||
+        !Deserialize(archive, decoded.z) || !Deserialize(archive, decoded.w)) {
+      return false;
+    }
+
     value = decoded;
     return true;
   }

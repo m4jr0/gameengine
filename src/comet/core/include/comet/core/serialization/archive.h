@@ -118,7 +118,9 @@ class BinaryReader : public Archive {
       }
     }
 
-    bool IsValid() const noexcept { return !kEnabled || entered_; }
+    [[nodiscard]] bool IsValid() const noexcept {
+      return !kEnabled || entered_;
+    }
 
    private:
     BinaryReader& archive_;

@@ -31,8 +31,7 @@ struct SerializationTraits<Pair<K, V>> {
   }
 
   static bool Read(BinaryReader& archive, Pair<K, V>& value) {
-    return Deserialize(archive, value.key) &&
-           Deserialize(archive, value.value);
+    return Deserialize(archive, value.key) && Deserialize(archive, value.value);
   }
 };
 }  // namespace serialization

@@ -12,9 +12,9 @@
 #include <utility>
 
 #include "comet/core/serialization/serialization.h"
-#include "comet/core/type_trait.h"
 #include "comet/core/string/tstring.h"
 #include "comet/core/string/unicode.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace serialization {
@@ -29,6 +29,7 @@ struct SerializationTraits<schar> {
   static bool Read(BinaryReader& archive, schar& value) {
     u8 encoded{};
     if (!Deserialize(archive, encoded)) return false;
+
     value = std::bit_cast<schar>(encoded);
     return true;
   }
@@ -41,62 +42,77 @@ struct SerializationTraits<wchar> {
   template <typename A>
   static bool Write(A& archive, wchar value) {
     using UnsignedChar = make_unsigned_t<wchar>;
-    return Serialize(archive, static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
+    return Serialize(archive,
+                     static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
   }
 
   static bool Read(BinaryReader& archive, wchar& value) {
     using UnsignedChar = make_unsigned_t<wchar>;
+
     u32 encoded{};
     if (!Deserialize(archive, encoded)) return false;
+
     if (encoded > std::numeric_limits<UnsignedChar>::max()) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
+
     value = std::bit_cast<wchar>(static_cast<UnsignedChar>(encoded));
     return true;
   }
 };
 
-// tchar aliases schar or wchar and uses the corresponding specialization.
-
 // Serialize an explicit-length text buffer as length-prefixed UTF-8.
 template <typename A, typename Char>
 bool SerializeText(A& archive, const Char* data, usize length) {
   static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
+
   if (!archive.IsValid()) return false;
+
   if (data == nullptr && length != 0) {
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
+
   usize size{};
+
   for (usize i{0}; i < length;) {
     u32 code{};
     if (!unicode::DecodeNative(data, length, i, code)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
+
     if constexpr (sizeof(Char) != 1) {
       const usize count{unicode::GetUtf8Size(code)};
+
       if (count > kUSizeMax - size) {
         return archive.Fail(ArchiveError::Overflow);
       }
+
       size += count;
     }
   }
+
   if constexpr (sizeof(Char) == 1) size = length;
+
   if (!Serialize(archive, static_cast<u64>(size))) return false;
+
   if constexpr (sizeof(Char) == 1) {
     return archive.WriteBytes(data, size);
   } else {
     if constexpr (is_same_v<A, SizeArchive>) {
       return archive.WriteBytes(nullptr, size);
     }
+
     for (usize i{0}; i < length;) {
       u32 code{};
       if (!unicode::DecodeNative(data, length, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
+
       u8 bytes[unicode::kUtf8MaxByteCount]{};
       const auto count{unicode::EncodeUtf8(code, bytes)};
       if (!archive.WriteBytes(bytes, count)) return false;
     }
+
     return true;
   }
 }
@@ -107,20 +123,27 @@ template <typename Char>
 bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
                   usize& length) {
   static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
+
   u64 encoded{};
   if (!Deserialize(archive, encoded)) return false;
+
   if (encoded > archive.GetRemainingSize()) {
     return archive.Fail(ArchiveError::OutOfBounds);
   }
+
   size = static_cast<usize>(encoded);
   if (!archive.ReadView(data, size)) return false;
+
   length = 0;
+
   for (usize i{0}; i < size;) {
     const auto start{i};
+
     u32 code{};
     if (!unicode::DecodeUtf8(data, size, i, code)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
+
     if constexpr (sizeof(Char) == 1) {
       length += i - start;
     } else if constexpr (sizeof(Char) == 2) {
@@ -129,6 +152,7 @@ bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
       ++length;
     }
   }
+
   return true;
 }
 
@@ -140,24 +164,30 @@ bool DecodeText(BinaryReader& archive, const u8* data, usize size,
     if (size != 0) memory::MoveMemory(output, data, size);
   } else {
     usize out{};
+
     for (usize i{0}; i < size;) {
       u32 code{};
       if (!unicode::DecodeUtf8(data, size, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
+
       if constexpr (sizeof(Char) == 2) {
         if (code >= unicode::kSupplementaryMin) {
           code -= unicode::kSupplementaryMin;
-          output[out++] = static_cast<Char>(
-              unicode::kHighSurrogateMin +
-              (code >> unicode::kSurrogatePayloadBitCount));
+
+          output[out++] =
+              static_cast<Char>(unicode::kHighSurrogateMin +
+                                (code >> unicode::kSurrogatePayloadBitCount));
+
           code = unicode::kLowSurrogateMin +
                  (code & unicode::kSurrogatePayloadMask);
         }
       }
+
       output[out++] = static_cast<Char>(code);
     }
   }
+
   return true;
 }
 }  // namespace string_detail
@@ -170,17 +200,21 @@ bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
   if (data == nullptr || capacity == 0) {
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
+
   const u8* encoded{};
   usize size{};
   usize decoded_length{};
   if (!string_detail::ReadTextView<Char>(archive, encoded, size,
-                                        decoded_length)) {
+                                         decoded_length)) {
     return false;
   }
+
   if (decoded_length >= capacity) {
     return archive.Fail(ArchiveError::OutOfBounds);
   }
+
   if (!string_detail::DecodeText(archive, encoded, size, data)) return false;
+
   data[decoded_length] = Char{};
   length = decoded_length;
   return true;
@@ -200,23 +234,29 @@ struct SerializationTraits<TString> {
     if (!string_detail::ReadTextView<tchar>(archive, data, size, length)) {
       return false;
     }
+
     if (length >= kUSizeMax / sizeof(tchar)) {
       return archive.Fail(ArchiveError::Overflow);
     }
+
     // Charge native storage including the terminator for heap strings.
     if (!archive.ClaimCollection(length, sizeof(tchar))) return false;
+
     if (length > kSSOCapacityThreshold &&
         !archive.ClaimCollection(1, sizeof(tchar))) {
       return false;
     }
+
     if (length > kSSOCapacityThreshold && archive.GetAllocator() == nullptr) {
       return archive.Fail(ArchiveError::MissingAllocator);
     }
+
     auto decoded{TString::WithAllocator(archive.GetAllocator())};
     decoded.Resize(length);
     if (!string_detail::DecodeText(archive, data, size, decoded.GetTStr())) {
       return false;
     }
+
     value = std::move(decoded);
     return true;
   }
