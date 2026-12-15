@@ -1,9 +1,0 @@
-namespace probe;
-import comet.entity.EntityId;
-import comet.TString;
-import comet.FloatArray;
-struct Data {
-  property EntityId entity;
-  property TString name;
-  property FloatArray weights;
-}
