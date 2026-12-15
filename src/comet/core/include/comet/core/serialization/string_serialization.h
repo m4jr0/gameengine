@@ -13,7 +13,45 @@
 
 namespace comet {
 namespace serialization {
+// Preserve narrow code units, including individual UTF-8 continuation bytes.
+template <>
+struct SerializationTraits<schar> {
+  template <typename A>
+  static bool Write(A& archive, schar value) {
+    return Serialize(archive, std::bit_cast<u8>(value));
+  }
 
+  static bool Read(BinaryReader& archive, schar& value) {
+    u8 encoded{};
+    if (!Deserialize(archive, encoded)) return false;
+    value = std::bit_cast<schar>(encoded);
+    return true;
+  }
+};
+
+// Preserve wide code units using a fixed 32-bit wire representation.
+// Reject values that cannot fit in the destination native code unit.
+template <>
+struct SerializationTraits<wchar> {
+  template <typename A>
+  static bool Write(A& archive, wchar value) {
+    using U = std::make_unsigned_t<wchar>;
+    return Serialize(archive, static_cast<u32>(std::bit_cast<U>(value)));
+  }
+
+  static bool Read(BinaryReader& archive, wchar& value) {
+    using U = std::make_unsigned_t<wchar>;
+    u32 encoded{};
+    if (!Deserialize(archive, encoded)) return false;
+    if (encoded > std::numeric_limits<U>::max()) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+    value = std::bit_cast<wchar>(static_cast<U>(encoded));
+    return true;
+  }
+};
+
+// tchar aliases schar or wchar and uses the corresponding specialization.
 
 template <>
 struct SerializationTraits<TString> {
