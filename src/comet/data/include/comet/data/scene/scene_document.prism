@@ -6,7 +6,7 @@ namespace comet.scene;
 
 import comet.Array;
 import comet.TString;
-import comet.scene.SceneEntityDescr;
+import comet.scene.SceneEntity;
 import comet.scene.SceneTransformEntry;
 import comet.scene.SceneStaticModelEntry;
 
@@ -14,7 +14,7 @@ import comet.scene.SceneStaticModelEntry;
 struct SceneDocument {
   property u32 version = 1;
   property TString name;
-  property Array<SceneEntityDescr> entities;
+  property Array<SceneEntity> entities;
   property Array<SceneTransformEntry> transforms;
   property Array<SceneStaticModelEntry> static_models;
 }

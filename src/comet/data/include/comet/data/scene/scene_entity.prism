@@ -7,11 +7,8 @@ namespace comet.scene;
 import comet.TString;
 import comet.scene.SceneEntityId;
 
-struct StaticModelDescr {
-  property TString asset_path;
-}
-
-struct SceneStaticModelEntry {
-  property SceneEntityId entity_id;
-  property StaticModelDescr descr;
+struct SceneEntity {
+  property SceneEntityId id;
+  property SceneEntityId parent_id;
+  property TString name;
 }

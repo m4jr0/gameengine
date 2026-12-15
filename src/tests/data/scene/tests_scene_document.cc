@@ -46,14 +46,14 @@ SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
 
   auto& transform{document.transforms.EmplaceLast()};
   transform.entity_id = kChildId;
-  transform.descr.position = {1.0f, 2.0f, -3.0f};
-  transform.descr.rotation = math::Quat{0.0f, 0.0f, 1.0f, 0.0f};
-  transform.descr.scale = {2.0f, 3.0f, 4.0f};
+  transform.data.position = {1.0f, 2.0f, -3.0f};
+  transform.data.rotation = math::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+  transform.data.scale = {2.0f, 3.0f, 4.0f};
 
   auto& model{document.static_models.EmplaceLast()};
   model.entity_id = kChildId;
-  model.descr.asset_path = TString::WithAllocator(allocator);
-  model.descr.asset_path = COMET_TCHAR("models/sponza/Sponza.gltf");
+  model.data.asset_path = TString::WithAllocator(allocator);
+  model.data.asset_path = COMET_TCHAR("models/sponza/Sponza.gltf");
 
   return document;
 }
@@ -65,9 +65,9 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
 
   static_assert(sizeof(SceneEntityId) == 16);
   static_assert(reflection::Reflected<SceneEntityId>);
-  static_assert(reflection::Reflected<SceneEntityDescr>);
-  static_assert(reflection::Reflected<TransformDescr>);
-  static_assert(reflection::Reflected<StaticModelDescr>);
+  static_assert(reflection::Reflected<SceneEntity>);
+  static_assert(reflection::Reflected<SceneTransform>);
+  static_assert(reflection::Reflected<SceneStaticModel>);
   static_assert(reflection::Reflected<SceneTransformEntry>);
   static_assert(reflection::Reflected<SceneStaticModelEntry>);
   static_assert(reflection::Reflected<SceneDocument>);
@@ -75,7 +75,7 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   static_assert(IsValid(kRootId));
   static_assert(kRootId != kChildId);
 
-  const TransformDescr transform{};
+  const SceneTransform transform{};
   CHECK(transform.position == math::Vec3{0.0f});
   CHECK((transform.rotation == math::Quat{1.0f, 0.0f, 0.0f, 0.0f}));
   CHECK(transform.scale == math::Vec3{1.0f});
@@ -167,7 +167,7 @@ TEST_CASE("Scene validation rejects invalid component records",
         SceneValidationError::DuplicateTransform);
   document.transforms.Resize(1);
 
-  auto& transform{document.transforms[0].descr};
+  auto& transform{document.transforms[0].data};
   transform.position.x = std::numeric_limits<f32>::infinity();
   CHECK(ValidateSceneDocument(document, &allocator).error ==
         SceneValidationError::InvalidTransform);
@@ -200,7 +200,7 @@ TEST_CASE("Scene model references use canonical asset-relative paths",
           "[comet][scene]") {
   memory::SystemAllocator allocator{};
   auto document{GenerateTestDocument(&allocator)};
-  auto& path{document.static_models[0].descr.asset_path};
+  auto& path{document.static_models[0].data.asset_path};
 
   constexpr const tchar* kInvalidPaths[]{
       COMET_TCHAR(""),
@@ -261,16 +261,16 @@ TEST_CASE("Scene authoring types work with existing binary reflection",
 
   REQUIRE(output.transforms.GetSize() == 1);
   CHECK(output.transforms[0].entity_id == kChildId);
-  CHECK(output.transforms[0].descr.position ==
-        input.transforms[0].descr.position);
-  CHECK(output.transforms[0].descr.rotation ==
-        input.transforms[0].descr.rotation);
-  CHECK(output.transforms[0].descr.scale == input.transforms[0].descr.scale);
+  CHECK(output.transforms[0].data.position ==
+        input.transforms[0].data.position);
+  CHECK(output.transforms[0].data.rotation ==
+        input.transforms[0].data.rotation);
+  CHECK(output.transforms[0].data.scale == input.transforms[0].data.scale);
 
   REQUIRE(output.static_models.GetSize() == 1);
   CHECK(output.static_models[0].entity_id == kChildId);
-  CHECK(output.static_models[0].descr.asset_path ==
-        input.static_models[0].descr.asset_path);
+  CHECK(output.static_models[0].data.asset_path ==
+        input.static_models[0].data.asset_path);
 
   SceneDocument limited_output{};
   BinaryReader limited{bytes.GetData(), size, &allocator, 4096, 32};

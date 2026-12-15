@@ -103,10 +103,10 @@ bool IsFinite(const math::Vec3& vector) {
          std::isfinite(vector.z);
 }
 
-bool IsValidTransform(const TransformDescr& descr) {
-  if (!IsFinite(descr.position) || !IsFinite(descr.scale)) return false;
+bool IsValidTransform(const SceneTransform& data) {
+  if (!IsFinite(data.position) || !IsFinite(data.scale)) return false;
 
-  const auto& q{descr.rotation};
+  const auto& q{data.rotation};
 
   if (!std::isfinite(q.x) || !std::isfinite(q.y) ||
       !std::isfinite(q.z) || !std::isfinite(q.w)) {
@@ -165,7 +165,7 @@ SceneValidationResult ValidateTransforms(const SceneDocument& document,
       return {SceneValidationError::DuplicateTransform, entry.entity_id};
     }
 
-    if (!IsValidTransform(entry.descr)) {
+    if (!IsValidTransform(entry.data)) {
       return {SceneValidationError::InvalidTransform, entry.entity_id};
     }
 
@@ -191,7 +191,7 @@ SceneValidationResult ValidateStaticModels(const SceneDocument& document,
       return {SceneValidationError::DuplicateStaticModel, entry.entity_id};
     }
 
-    if (!IsValidAssetPath(entry.descr.asset_path)) {
+    if (!IsValidAssetPath(entry.data.asset_path)) {
       return {SceneValidationError::InvalidAssetPath, entry.entity_id};
     }
 
