@@ -18,11 +18,13 @@ function(run_prism expect_success)
   if(NOT expect_success AND status STREQUAL "0")
     message(FATAL_ERROR "prismc unexpectedly succeeded: ${ARGN}")
   endif()
+
   set(prism_errors "${errors}" PARENT_SCOPE)
 endfunction()
 
 function(require_diagnostic expected)
   string(FIND "${prism_errors}" "${expected}" found)
+
   if(found EQUAL -1)
     message(FATAL_ERROR "Missing diagnostic: ${expected}\n${prism_errors}")
   endif()

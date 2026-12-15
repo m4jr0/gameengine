@@ -182,12 +182,10 @@ bool ResolveTypeArgument(const TypeExpression& argument,
     }
   } else {
     if (argument.is_value) {
-      return ReportError(diagnostics, argument.span,
-                         "expected type argument");
+      return ReportError(diagnostics, argument.span, "expected type argument");
     }
 
-    if (!ResolveType(argument, symbols, value.type, diagnostics))
-      return false;
+    if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
   }
 
   return true;
@@ -226,7 +224,8 @@ bool ResolveType(const TypeExpression& expression, const SymbolTable& symbols,
     const auto& parameter{declared->type_parameters[i]};
     TypeArgument value{};
 
-    if (!ResolveTypeArgument(argument, parameter, symbols, value, diagnostics)) {
+    if (!ResolveTypeArgument(argument, parameter, symbols, value,
+                             diagnostics)) {
       return false;
     }
 

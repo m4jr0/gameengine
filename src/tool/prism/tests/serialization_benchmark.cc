@@ -3,8 +3,8 @@
 // license that can be found in the LICENSE file.
 
 #include <chrono>
-#include <cstring>
 #include <cstdio>
+#include <cstring>
 
 #include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/serialization/array_serialization.h"
@@ -61,16 +61,16 @@ int main() {
                        kCount * sizeof(u32)) == 0;
   };
   auto bulk_read = [&]() {
-    BinaryReader reader{bytes.GetData(), size, allocator,
-                        kCount * sizeof(u32), kCount};
+    BinaryReader reader{bytes.GetData(), size, allocator, kCount * sizeof(u32),
+                        kCount};
     Array<u32> output{};
-    return Deserialize(reader, output) &&
-           output.GetSize() == kCount &&
+    return Deserialize(reader, output) && output.GetSize() == kCount &&
            std::memcmp(output.GetData(), input.GetData(),
                        kCount * sizeof(u32)) == 0;
   };
   if (!scalar_write() || !bulk_write() ||
-      std::memcmp(bytes.GetData(), reference.GetData(), size) != 0) return 1;
+      std::memcmp(bytes.GetData(), reference.GetData(), size) != 0)
+    return 1;
   auto measure = [&](const char* name, auto&& operation) {
     if (!operation()) return false;
     const auto start{std::chrono::steady_clock::now()};
@@ -78,7 +78,8 @@ int main() {
       if (!operation()) return false;
     }
     const auto elapsed{std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - start).count()};
+                           std::chrono::steady_clock::now() - start)
+                           .count()};
     std::printf("%s: %.3f ms/op\n", name, elapsed / kRepeats);
     return true;
   };
@@ -86,9 +87,11 @@ int main() {
               static_cast<size_t>(kCount), static_cast<size_t>(size),
               static_cast<size_t>(kRepeats));
   return measure("scalar size", scalar_size) &&
-         measure("bulk size", bulk_size) &&
-         measure("scalar write", scalar_write) &&
-         measure("bulk write", bulk_write) &&
-         measure("scalar read", scalar_read) &&
-         measure("bulk read", bulk_read) ? 0 : 1;
+                 measure("bulk size", bulk_size) &&
+                 measure("scalar write", scalar_write) &&
+                 measure("bulk write", bulk_write) &&
+                 measure("scalar read", scalar_read) &&
+                 measure("bulk read", bulk_read)
+             ? 0
+             : 1;
 }

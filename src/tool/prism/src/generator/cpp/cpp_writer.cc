@@ -265,7 +265,8 @@ void CollectPropertyHeaders(const Property& property,
   }
 }
 
-std::string MakeCppName(const SemanticModel& model, const Structure& structure) {
+std::string MakeCppName(const SemanticModel& model,
+                        const Structure& structure) {
   std::string name{"::"};
 
   for (const auto& segment : model.namespace_segments) {
@@ -287,8 +288,8 @@ void WriteReflectionTraits(const Structure& structure, std::string_view name,
     const auto& property{structure.properties[i]};
     if (i != 0) output << ',';
 
-    output << "\n        MakeProperty(\"" << property.name << "\", &"
-           << name << "::" << property.name << ')';
+    output << "\n        MakeProperty(\"" << property.name << "\", &" << name
+           << "::" << property.name << ')';
   }
 
   output << ");\n  }\n};\n";

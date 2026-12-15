@@ -135,8 +135,8 @@ bool DeserializeInteger(BinaryReader& archive, T& value) {
   U bits{0};
 
   for (usize i{0}; i < sizeof(T); ++i) {
-    bits = static_cast<U>(bits |
-                          (static_cast<u64>(bytes[i]) << (i * kCharBit)));
+    bits =
+        static_cast<U>(bits | (static_cast<u64>(bytes[i]) << (i * kCharBit)));
   }
 
   value = std::bit_cast<T>(bits);

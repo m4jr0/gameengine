@@ -93,6 +93,7 @@ bool ValidateTypeArgument(const TypeArgument& argument,
           using T = decltype(integer);
           if constexpr (std::is_signed_v<T>) {
             if (!IsSignedInteger(*primitive)) return false;
+
             return integer < 0
                        ? CanRepresentNegativeInteger(
                              *primitive,
@@ -190,6 +191,7 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
     for (const auto& type : types) {
       if (!type.is_external) continue;
       const auto name{QualifiedName(type)};
+
       if (!bindings.native_types.contains(name)) {
         error = "missing native C++ binding: " + name;
         return false;
@@ -205,6 +207,7 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
           .name = constant.name,
           .namespace_segments = constant.namespace_segments,
       })};
+
       if (!bindings.native_constants.contains(name)) {
         error = "missing native C++ constant binding: " + name;
         return false;

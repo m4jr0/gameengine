@@ -8,6 +8,7 @@ set(import_root "${TEST_ROOT}/imports")
 
 file(WRITE "${import_root}/position.prism"
   "namespace game.math; struct Position { property f32 x; }")
+
 file(WRITE "${import_root}/transform.prism"
   "namespace game; import game.math.Position; struct Transform { property Position position; }")
 

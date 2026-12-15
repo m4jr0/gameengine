@@ -179,10 +179,10 @@ inline usize EncodeWide(u32 code, wchar* output) {
     if (GetWideLength(code) == 2) {
       code -= kSupplementaryMin;
 
-      output[0] = static_cast<wchar>(
-          kHighSurrogateMin + (code >> kSurrogatePayloadBitCount));
-      output[1] = static_cast<wchar>(
-          kLowSurrogateMin + (code & kSurrogatePayloadMask));
+      output[0] = static_cast<wchar>(kHighSurrogateMin +
+                                     (code >> kSurrogatePayloadBitCount));
+      output[1] =
+          static_cast<wchar>(kLowSurrogateMin + (code & kSurrogatePayloadMask));
       return 2;
     }
   }

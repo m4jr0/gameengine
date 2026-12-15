@@ -212,6 +212,7 @@ const CompileResult* ModuleResolver::Compile(
       module.state = ModuleState::kFailed;
       return nullptr;
     }
+
     Lexer lexer{module.source};
     Parser parser{lexer};
 

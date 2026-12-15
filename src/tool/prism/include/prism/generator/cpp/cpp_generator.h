@@ -30,7 +30,7 @@ struct CppBindings {
   static bool Extend(std::string_view content, CppBindings& bindings,
                      std::string* error = nullptr);
   static bool Parse(std::string_view content, CppBindings& bindings,
-                     std::string* error = nullptr);
+                    std::string* error = nullptr);
 };
 
 class CppGenerator final : public Generator {

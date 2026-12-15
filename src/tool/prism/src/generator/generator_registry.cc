@@ -11,17 +11,20 @@
 #include "prism/generator/cpp/cpp_generator.h"
 namespace prism {
 namespace {
-std::unique_ptr<Generator> CreateCppGenerator(std::span<const std::string> content,
-                                              std::string& error) {
+std::unique_ptr<Generator> CreateCppGenerator(
+    std::span<const std::string> content, std::string& error) {
   auto bindings{CppBindings::Standard()};
-  if (!content.empty() && !CppBindings::Parse(content.front(), bindings, &error)) {
+
+  if (!content.empty() &&
+      !CppBindings::Parse(content.front(), bindings, &error)) {
     error = "invalid C++ bindings file 1: " + error;
     return nullptr;
   }
 
   for (std::size_t i{1}; i < content.size(); ++i) {
     if (!CppBindings::Extend(content[i], bindings, &error)) {
-      error = "invalid C++ binding extension: file " + std::to_string(i + 1) + ": " + error;
+      error = "invalid C++ binding extension: file " + std::to_string(i + 1) +
+              ": " + error;
       return nullptr;
     }
   }
@@ -39,10 +42,11 @@ bool GeneratorRegistry::Contains(std::string_view name) const {
   return factories_.contains(name);
 }
 
-std::unique_ptr<Generator> GeneratorRegistry::Create(std::string_view name,
-                                                     std::span<const std::string> bindings,
-                                                     std::string& error) const {
+std::unique_ptr<Generator> GeneratorRegistry::Create(
+    std::string_view name, std::span<const std::string> bindings,
+    std::string& error) const {
   const auto it{factories_.find(name)};
+
   if (it == factories_.end()) {
     error = "unknown generator";
     return nullptr;
