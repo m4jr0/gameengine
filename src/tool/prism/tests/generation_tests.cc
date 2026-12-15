@@ -673,3 +673,88 @@ TEST_CASE("Map entries consume composite depth",
   REQUIRE(DeserializeExact(deep, output));
   CHECK(output.Get(7) == 9);
 }
+
+TEST_CASE("Character code units preserve their wire representation",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const auto narrow{std::bit_cast<schar>(u8{0xa9})};
+  const auto wide{static_cast<wchar>(0xd83d)};
+  u8 bytes[5]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, narrow));
+  REQUIRE(Serialize(writer, wide));
+  CHECK(bytes[0] == 0xa9);
+  CHECK(bytes[1] == 0x3d);
+  CHECK(bytes[2] == 0xd8);
+  CHECK(bytes[3] == 0);
+  CHECK(bytes[4] == 0);
+  schar narrow_output{};
+  wchar wide_output{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, narrow_output));
+  REQUIRE(Deserialize(reader, wide_output));
+  CHECK(narrow_output == narrow);
+  CHECK(wide_output == wide);
+}
+
+TEST_CASE("Text buffers decode without allocation",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const schar input[]{'A', '\0', std::bit_cast<schar>(u8{0xf0}),
+                      std::bit_cast<schar>(u8{0x9f}),
+                      std::bit_cast<schar>(u8{0x98}),
+                      std::bit_cast<schar>(u8{0x80})};
+  u8 bytes[14]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(SerializeText(writer, input, sizeof(input)));
+  CHECK(writer.GetOffset() == sizeof(bytes));
+  CHECK(bytes[0] == sizeof(input));
+  wchar wide[5]{};
+  usize length{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(DeserializeText(reader, wide, 5, length));
+  CHECK(length == (sizeof(wchar) == 2 ? 4 : 3));
+  CHECK(wide[length] == 0);
+  u8 roundtrip[14]{};
+  BinaryWriter again{roundtrip, sizeof(roundtrip)};
+  REQUIRE(SerializeText(again, wide, length));
+  CHECK(std::memcmp(bytes, roundtrip, sizeof(bytes)) == 0);
+  schar output[7]{'x'};
+  usize output_length{1};
+  BinaryReader small{bytes, sizeof(bytes)};
+  CHECK_FALSE(DeserializeText(small, output, 6, output_length));
+  CHECK(output[0] == 'x');
+  CHECK(output_length == 1);
+  for (usize size{0}; size < sizeof(bytes); ++size) {
+    BinaryReader truncated{bytes, size};
+    CHECK_FALSE(DeserializeText(truncated, output, 7, output_length));
+    CHECK(output[0] == 'x');
+    CHECK(output_length == 1);
+  }
+  bytes[13] = 0xff;
+  BinaryReader invalid{bytes, sizeof(bytes)};
+  CHECK_FALSE(DeserializeText(invalid, output, 7, output_length));
+  CHECK(output[0] == 'x');
+  CHECK(output_length == 1);
+  bytes[13] = 0x80;
+  BinaryReader exact{bytes, sizeof(bytes)};
+  REQUIRE(DeserializeText(exact, output, 7, output_length));
+  CHECK(output_length == sizeof(input));
+  CHECK(std::memcmp(input, output, sizeof(input)) == 0);
+  CHECK(output[6] == 0);
+}
+
+TEST_CASE("Heap string constructors reserve before copying",
+          "[prism][serialization]") {
+  using namespace comet;
+  const TString filled{usize{128}, COMET_TCHAR('a')};
+  const TString copied{filled};
+  const TString from_pointer{filled.GetCTStr(), filled.GetLength()};
+  const TString from_range{filled.GetCTStr(),
+                           filled.GetCTStr() + filled.GetLength()};
+  CHECK(copied == filled);
+  CHECK(from_pointer == filled);
+  CHECK(from_range == filled);
+}

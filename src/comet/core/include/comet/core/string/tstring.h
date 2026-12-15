@@ -38,8 +38,9 @@ class TString {
   }
 
   template <typename TChar>
-  TString(const TChar* str, usize length) : length_{length} {
-    ReserveStorage(length_);
+  TString(const TChar* str, usize length) {
+    ReserveStorage(length);
+    length_ = length;
     Copy(GetTStr(), str, length_);
     GetTStr()[length_] = COMET_TCHAR('\0');
   }
@@ -51,8 +52,9 @@ class TString {
   explicit TString(const TChar* str) : TString{str, comet::GetLength(str)} {}
 
   template <typename TChar>
-  TString(usize length, TChar c) : length_{length} {
-    ReserveStorage(length_);
+  TString(usize length, TChar c) {
+    ReserveStorage(length);
+    length_ = length;
 
     for (usize i = 0; i < length_; ++i) {
       GetTStr()[i] = static_cast<tchar>(c);
@@ -72,11 +74,7 @@ class TString {
 
   template <typename TChar>
   TString(const TChar* start, const TChar* end)
-      : length_{static_cast<usize>(end - start)} {
-    ReserveStorage(length_);
-    Copy(GetTStr(), start, length_);
-    GetTStr()[length_] = COMET_TCHAR('\0');
-  }
+      : TString{start, static_cast<usize>(end - start)} {}
 
   TString(TString&& other) noexcept;
   TString& operator=(const TString& other);

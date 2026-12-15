@@ -60,6 +60,20 @@ plus the terminator for heap strings. Heap strings require the reader allocator,
 TString retains its allocator across moves, growth and destruction.
 Allocator overhead is not budgeted.
 
+Individual schar values preserve one byte; wchar values preserve native
+code-unit bits in a little-endian u32, rejecting values too wide for the
+destination. tchar follows its alias and is not portable across narrow
+and wide builds. These codecs do not validate complete Unicode characters.
+SerializeText(archive, data, length) uses the TString wire format for
+explicit-length narrow or wide text. DeserializeText(reader, data,
+capacity, length) validates the payload and capacity before writing,
+adds a null terminator, and publishes the decoded length on success.
+Capacity includes the terminator. Input and output buffers must not overlap.
+Caller-owned buffers require no allocator or allocation budget. Raw pointer
+serialization is not implicit. Unicode helpers live in core/string/unicode.h.
+The allocator selected by TString is retained even after trimming to SSO
+or Release; it must remain valid for subsequent growth.
+
 Include container_serialization.h for Map, HashSet, OrderedSet, RingQueue
 and Bitset. Pair is already supported by fixed_serialization.h.
 Maps and hash sets encode a u64 entry count and entries in iteration order;

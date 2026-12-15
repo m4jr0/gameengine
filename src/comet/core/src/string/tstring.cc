@@ -131,28 +131,26 @@ void DetachTStringAllocator() {
 
 #ifdef COMET_WIDE_TCHAR
 TString::TString(std::string_view str) {
+  ReserveStorage(str.size());
   length_ = str.size();
-  ReserveStorage(length_);
   Copy(GetTStr(), str.data(), length_);
   GetTStr()[length_] = COMET_TCHAR('\0');
 }
 #else
 TString::TString(std::wstring_view str) {
+  ReserveStorage(str.size());
   length_ = str.size();
-  ReserveStorage(length_);
   Copy(GetTStr(), str.data(), length_);
   GetTStr()[length_] = COMET_TCHAR('\0');
 }
 #endif  // COMET_WIDE_TCHAR
 
-TString::TString(const TString& other)
-    : length_{other.length_}
-#ifdef COMET_DEBUG
-      ,
-      is_alloc_allowed_{other.is_alloc_allowed_}
-#endif  // COMET_DEBUG
-{
+TString::TString(const TString& other) {
   ReserveStorage(other.capacity_);
+  length_ = other.length_;
+#ifdef COMET_DEBUG
+  is_alloc_allowed_ = other.is_alloc_allowed_;
+#endif  // COMET_DEBUG
   Copy(GetTStr(), other.GetCTStr(), length_);
   GetTStr()[length_] = COMET_TCHAR('\0');
 }
