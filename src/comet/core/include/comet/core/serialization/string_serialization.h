@@ -5,6 +5,10 @@
 #ifndef COMET_CORE_SERIALIZATION_STRING_SERIALIZATION_H_
 #define COMET_CORE_SERIALIZATION_STRING_SERIALIZATION_H_
 
+#include <bit>
+#include <cstring>
+#include <limits>
+#include <type_traits>
 #include <utility>
 
 #include "comet/core/serialization/serialization.h"
@@ -35,18 +39,18 @@ template <>
 struct SerializationTraits<wchar> {
   template <typename A>
   static bool Write(A& archive, wchar value) {
-    using U = std::make_unsigned_t<wchar>;
-    return Serialize(archive, static_cast<u32>(std::bit_cast<U>(value)));
+    using UnsignedChar = std::make_unsigned_t<wchar>;
+    return Serialize(archive, static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
   }
 
   static bool Read(BinaryReader& archive, wchar& value) {
-    using U = std::make_unsigned_t<wchar>;
+    using UnsignedChar = std::make_unsigned_t<wchar>;
     u32 encoded{};
     if (!Deserialize(archive, encoded)) return false;
-    if (encoded > std::numeric_limits<U>::max()) {
+    if (encoded > std::numeric_limits<UnsignedChar>::max()) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
-    value = std::bit_cast<wchar>(static_cast<U>(encoded));
+    value = std::bit_cast<wchar>(static_cast<UnsignedChar>(encoded));
     return true;
   }
 };
@@ -116,8 +120,13 @@ bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
     if (!unicode::DecodeUtf8(data, size, i, code)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
-    length += sizeof(Char) == 1 ? i - start :
-              sizeof(Char) == 2 && code >= unicode::kSupplementaryMin ? 2 : 1;
+    if constexpr (sizeof(Char) == 1) {
+      length += i - start;
+    } else if constexpr (sizeof(Char) == 2) {
+      length += code >= unicode::kSupplementaryMin ? 2 : 1;
+    } else {
+      ++length;
+    }
   }
   return true;
 }
@@ -161,9 +170,12 @@ bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
   const u8* encoded{};
-  usize size{}, decoded_length{};
+  usize size{};
+  usize decoded_length{};
   if (!string_detail::ReadTextView<Char>(archive, encoded, size,
-                                        decoded_length)) return false;
+                                        decoded_length)) {
+    return false;
+  }
   if (decoded_length >= capacity) {
     return archive.Fail(ArchiveError::OutOfBounds);
   }
@@ -182,7 +194,8 @@ struct SerializationTraits<TString> {
 
   static bool Read(BinaryReader& archive, TString& value) {
     const u8* data{};
-    usize size{}, length{};
+    usize size{};
+    usize length{};
     if (!string_detail::ReadTextView<tchar>(archive, data, size, length)) {
       return false;
     }
@@ -192,7 +205,9 @@ struct SerializationTraits<TString> {
     // Charge native storage including the terminator for heap strings.
     if (!archive.ClaimCollection(length, sizeof(tchar))) return false;
     if (length > kSSOCapacityThreshold &&
-        !archive.ClaimCollection(1, sizeof(tchar))) return false;
+        !archive.ClaimCollection(1, sizeof(tchar))) {
+      return false;
+    }
     if (length > kSSOCapacityThreshold && archive.GetAllocator() == nullptr) {
       return archive.Fail(ArchiveError::MissingAllocator);
     }

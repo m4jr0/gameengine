@@ -16,12 +16,14 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <bit>
+#include <cstring>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
 
-#include "catch2/catch_test_macros.hpp"
 #include "catch2/catch_message.hpp"
+#include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
@@ -783,7 +785,9 @@ TEST_CASE("String allocator bindings follow ownership transfers",
   {
     auto source{TString::WithAllocator(&first)};
     source.Resize(64);
-    for (usize i{0}; i < source.GetLength(); ++i) source[i] = COMET_TCHAR('a');
+    for (usize i{0}; i < source.GetLength(); ++i) {
+      source[i] = COMET_TCHAR('a');
+    }
     auto destination{TString::WithAllocator(&second)};
     destination.Resize(64);
     destination = std::move(source);
@@ -793,7 +797,9 @@ TEST_CASE("String allocator bindings follow ownership transfers",
     destination.Release();
     CHECK(first.deallocations == 1);
     destination.Resize(64);
-    for (usize i{0}; i < destination.GetLength(); ++i) destination[i] = COMET_TCHAR('b');
+    for (usize i{0}; i < destination.GetLength(); ++i) {
+      destination[i] = COMET_TCHAR('b');
+    }
     CHECK(first.allocations == 2);
     auto copy{TString::WithAllocator(&second)};
     copy = destination;
@@ -907,7 +913,8 @@ TEST_CASE("Malformed UTF-8 is rejected before publishing text",
     CHECK(output == COMET_TCHAR("old"));
     SizeArchive measure{};
     CHECK_FALSE(SerializeText(measure,
-        reinterpret_cast<const schar*>(wire + 8), entry.size + 1));
+                              reinterpret_cast<const schar*>(wire + 8),
+                              entry.size + 1));
     CHECK(measure.GetError() == ArchiveError::InvalidValue);
     CHECK(measure.GetOffset() == 0);
   }
