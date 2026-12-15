@@ -21,6 +21,7 @@
 #include <type_traits>
 
 #include "catch2/catch_test_macros.hpp"
+#include "catch2/catch_message.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CASE("Prism generated types match Comet", "[prism][generated]") {
@@ -801,4 +802,155 @@ TEST_CASE("String allocator bindings follow ownership transfers",
   }
   CHECK(first.allocations == first.deallocations);
   CHECK(second.allocations == second.deallocations);
+}
+
+TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const struct {
+    u32 code;
+    usize size;
+    u8 bytes[4];
+  } cases[]{
+      {0x0000, 1, {0x00}},
+      {0x007f, 1, {0x7f}},
+      {0x0080, 2, {0xc2, 0x80}},
+      {0x07ff, 2, {0xdf, 0xbf}},
+      {0x0800, 3, {0xe0, 0xa0, 0x80}},
+      {0xd7ff, 3, {0xed, 0x9f, 0xbf}},
+      {0xe000, 3, {0xee, 0x80, 0x80}},
+      {0xffff, 3, {0xef, 0xbf, 0xbf}},
+      {0x10000, 4, {0xf0, 0x90, 0x80, 0x80}},
+      {0x10ffff, 4, {0xf4, 0x8f, 0xbf, 0xbf}},
+  };
+  for (const auto& entry : cases) {
+    CAPTURE(entry.code);
+    usize offset{};
+    u32 code{};
+    REQUIRE(unicode::DecodeUtf8(entry.bytes, entry.size, offset, code));
+    CHECK(code == entry.code);
+    CHECK(offset == entry.size);
+    CHECK(unicode::GetUtf8Size(code) == entry.size);
+    u8 encoded[4]{};
+    REQUIRE(unicode::EncodeUtf8(code, encoded) == entry.size);
+    CHECK(std::memcmp(encoded, entry.bytes, entry.size) == 0);
+
+    u8 wire[12]{static_cast<u8>(entry.size)};
+    std::memcpy(wire + 8, entry.bytes, entry.size);
+    wchar wide[3]{};
+    usize length{};
+    BinaryReader reader{wire, 8 + entry.size};
+    REQUIRE(DeserializeText(reader, wide, 3, length));
+    CHECK(length == (sizeof(wchar) == 2 && code >= 0x10000 ? 2 : 1));
+    CHECK(wide[length] == 0);
+    SizeArchive measure{};
+    REQUIRE(SerializeText(measure, wide, length));
+    CHECK(measure.GetOffset() == 8 + entry.size);
+    u8 actual[12]{};
+    BinaryWriter writer{actual, sizeof(actual)};
+    REQUIRE(SerializeText(writer, wide, length));
+    CHECK(writer.GetOffset() == measure.GetOffset());
+    CHECK(std::memcmp(actual, wire, writer.GetOffset()) == 0);
+  }
+}
+
+TEST_CASE("Malformed UTF-8 is rejected before publishing text",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const struct {
+    usize size;
+    u8 bytes[4];
+  } cases[]{
+      {1, {0x80}},                   // Stray continuation.
+      {1, {0xff}},                   // Invalid leading byte.
+      {2, {0xc0, 0x80}},             // Overlong two-byte sequence.
+      {3, {0xe0, 0x9f, 0xbf}},       // Overlong three-byte sequence.
+      {4, {0xf0, 0x8f, 0xbf, 0xbf}}, // Overlong four-byte sequence.
+      {3, {0xed, 0xa0, 0x80}},       // High surrogate.
+      {3, {0xed, 0xbf, 0xbf}},       // Low surrogate.
+      {4, {0xf4, 0x90, 0x80, 0x80}}, // Above Unicode maximum.
+      {4, {0xf5, 0x80, 0x80, 0x80}}, // Invalid leading byte.
+      {2, {0xc2, 0x41}},             // Invalid continuation.
+      {1, {0xc2}},                   // Incomplete two-byte sequence.
+      {2, {0xe2, 0x82}},             // Incomplete three-byte sequence.
+      {3, {0xf0, 0x9f, 0x98}},       // Incomplete four-byte sequence.
+  };
+  for (const auto& entry : cases) {
+    CAPTURE(entry.size, entry.bytes[0]);
+    u8 wire[13]{static_cast<u8>(entry.size + 1)};
+    wire[8] = 'A';
+    std::memcpy(wire + 9, entry.bytes, entry.size);
+    const auto size{9 + entry.size};
+    schar narrow[]{'x', 'y', 'z', 0, 0, 0};
+    wchar wide[]{L'x', L'y', L'z', 0, 0, 0};
+    usize length{3};
+    BinaryReader narrow_reader{wire, size};
+    CHECK_FALSE(DeserializeText(narrow_reader, narrow, 6, length));
+    CHECK(narrow_reader.GetError() == ArchiveError::InvalidValue);
+    CHECK(length == 3);
+    CHECK(narrow[0] == 'x');
+    CHECK(narrow[1] == 'y');
+    CHECK(narrow[2] == 'z');
+    BinaryReader wide_reader{wire, size};
+    CHECK_FALSE(DeserializeText(wide_reader, wide, 6, length));
+    CHECK(wide_reader.GetError() == ArchiveError::InvalidValue);
+    CHECK(length == 3);
+    CHECK(wide[0] == L'x');
+    CHECK(wide[1] == L'y');
+    CHECK(wide[2] == L'z');
+    TString output{COMET_TCHAR("old")};
+    BinaryReader reader{wire, size};
+    CHECK_FALSE(Deserialize(reader, output));
+    CHECK(reader.GetError() == ArchiveError::InvalidValue);
+    CHECK(output == COMET_TCHAR("old"));
+    SizeArchive measure{};
+    CHECK_FALSE(SerializeText(measure,
+        reinterpret_cast<const schar*>(wire + 8), entry.size + 1));
+    CHECK(measure.GetError() == ArchiveError::InvalidValue);
+    CHECK(measure.GetOffset() == 0);
+  }
+}
+
+TEST_CASE("Native wide text rejects invalid Unicode scalars",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  const wchar cases[][2]{
+      {static_cast<wchar>(0xd800), L'A'},
+      {static_cast<wchar>(0xdc00), L'A'},
+      {static_cast<wchar>(0xd800), static_cast<wchar>(0xd800)},
+  };
+  for (const auto& input : cases) {
+    SizeArchive measure{};
+    CHECK_FALSE(SerializeText(measure, input, 2));
+    CHECK(measure.GetError() == ArchiveError::InvalidValue);
+    CHECK(measure.GetOffset() == 0);
+  }
+  if constexpr (sizeof(wchar) == 4) {
+    const wchar input[]{static_cast<wchar>(0x110000)};
+    SizeArchive measure{};
+    CHECK_FALSE(SerializeText(measure, input, 1));
+    CHECK(measure.GetError() == ArchiveError::InvalidValue);
+  }
+}
+
+TEST_CASE("Empty text requires only terminator storage",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  u8 bytes[8]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(SerializeText(writer, static_cast<const schar*>(nullptr), 0));
+  CHECK(writer.GetOffset() == sizeof(bytes));
+  schar output{'x'};
+  usize length{1};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(DeserializeText(reader, &output, 1, length));
+  CHECK(output == 0);
+  CHECK(length == 0);
+  BinaryReader invalid{bytes, sizeof(bytes)};
+  CHECK_FALSE(DeserializeText(invalid, &output, 0, length));
+  CHECK(invalid.GetError() == ArchiveError::InvalidBuffer);
 }
