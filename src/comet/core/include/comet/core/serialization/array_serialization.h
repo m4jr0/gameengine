@@ -26,7 +26,7 @@ struct SerializationTraits<Array<T>> {
 
     if (!Deserialize(archive, encoded)) return false;
 
-    if (encoded > std::numeric_limits<usize>::max() / sizeof(T)) {
+    if (encoded > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
 

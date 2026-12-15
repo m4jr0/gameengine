@@ -7,7 +7,6 @@
 
 #include <bit>
 #include <cstring>
-#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -52,7 +51,7 @@ struct SerializationTraits<wchar> {
     u32 encoded{};
     if (!Deserialize(archive, encoded)) return false;
 
-    if (encoded > std::numeric_limits<UnsignedChar>::max()) {
+    if (encoded > kUnsignedWCharMax) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
 
@@ -242,15 +241,15 @@ struct SerializationTraits<TString> {
                  "SerializationTraits<TString>::Read",
                  "uninitialized text size or length");
 
-    if (length >= kUSizeMax / sizeof(tchar)) {
+    if (length >= kUSizeMax / kTCharSize) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
     // Charge native storage including the terminator for heap strings.
-    if (!archive.ClaimCollection(length, sizeof(tchar))) return false;
+    if (!archive.ClaimCollection(length, kTCharSize)) return false;
 
     if (length > kSSOCapacityThreshold &&
-        !archive.ClaimCollection(1, sizeof(tchar))) {
+        !archive.ClaimCollection(1, kTCharSize)) {
       return false;
     }
 

@@ -105,6 +105,12 @@ constexpr s64 Ceil(f64 x) {
   return x > i ? i + 1 : i;
 }
 
+// Round an unsigned quotient up without overflowing the dividend.
+constexpr usize DivideRoundUp(usize value, usize divisor) {
+  COMET_ASSERT(divisor != 0, "math::DivideRoundUp", "divisor is zero");
+  return value / divisor + (value % divisor != 0);
+}
+
 template <class T>
 constexpr T Log2(T x, T i = 0) {
   return (x < 2) ? i : Log2(x / 2, i + 1);

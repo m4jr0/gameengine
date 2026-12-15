@@ -554,6 +554,35 @@ TEST_CASE("Serialized counts reject the invalid-size sentinel",
   CHECK(scalar == static_cast<u64>(kInvalidSize));
 }
 
+TEST_CASE("Serialization size calculations preserve boundary counts",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  static_assert(kF32SignificandBitCount == 24);
+  static_assert(kF32MaxConsecutiveInteger == 16777216);
+  static_assert(math::DivideRoundUp(0, kCharBit) == 0);
+  static_assert(math::DivideRoundUp(kCharBit, kCharBit) == 1);
+  static_assert(math::DivideRoundUp(kCharBit + 1, kCharBit) == 2);
+  static_assert(math::DivideRoundUp(kUSizeMax, 1) == kUSizeMax);
+  static_assert(math::DivideRoundUp(kUSizeMax, kCharBit) ==
+                kUSizeMax / kCharBit + 1);
+
+  // Check the budget calculation at the exact limit without allocating.
+  BinaryReader at_limit{nullptr, 0, nullptr, kUSizeMax, kUSizeMax};
+  CHECK(container_detail::ClaimHashTableStorage<u32>(
+      at_limit, kF32MaxConsecutiveInteger));
+
+  u8 bytes[sizeof(u64)]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, u64{kF32MaxConsecutiveInteger} + 1));
+  BinaryReader reader{bytes, sizeof(bytes), &memory::GetDefaultAllocator(),
+                      kUSizeMax, kUSizeMax};
+  HashSet<u32> set{};
+  CHECK_FALSE(Deserialize(reader, set));
+  CHECK(reader.GetError() == ArchiveError::LimitExceeded);
+  CHECK(set.IsEmpty());
+}
+
 TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
           "[prism][serialization]") {
   using namespace comet;

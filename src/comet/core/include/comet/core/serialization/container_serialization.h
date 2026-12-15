@@ -13,6 +13,7 @@
 #include "comet/core/container/map.h"
 #include "comet/core/container/ordered_set.h"
 #include "comet/core/container/ring_queue.h"
+#include "comet/core/math/math_scalar.h"
 #include "comet/core/serialization/fixed_serialization.h"
 #include "comet/core/serialization/serialization.h"
 
@@ -37,14 +38,15 @@ inline bool ReadCount(BinaryReader& archive, usize& count) {
 }
 
 template <typename T>
-bool ClaimHashStorage(BinaryReader& archive, usize count) {
-  // Keep bucket counts exactly representable by the hash table's f32
-  // capacity calcula
-  // tion. Charge bucket headers and entry growth.
-  if (count > usize{1} << 24) {
+bool ClaimHashTableStorage(BinaryReader& archive, usize count) {
+  // Keep entry counts exact in the hash table's f32 capacity calculation.
+  // With the default load factor of 1, reserve one bucket per entry.
+  if (count > kF32MaxConsecutiveInteger) {
     return archive.Fail(ArchiveError::LimitExceeded);
   }
 
+  // Account for entries, bucket array headers and up to one extra entry's
+  // worth of storage per element due to geometric bucket growth.
   return archive.ClaimCollection(count, sizeof(T)) &&
          archive.ClaimStorage(count, sizeof(Array<T>)) &&
          archive.ClaimStorage(count, sizeof(T));
@@ -76,7 +78,7 @@ struct SerializationTraits<Map<K, V, H>> {
     usize count{kInvalidSize};
 
     if (!container_detail::ReadCount(archive, count) ||
-        !container_detail::ClaimHashStorage<Pair<K, V>>(archive, count)) {
+        !container_detail::ClaimHashTableStorage<Pair<K, V>>(archive, count)) {
       return false;
     }
 
@@ -116,7 +118,7 @@ struct SerializationTraits<HashSet<T, H>> {
     usize count{kInvalidSize};
 
     if (!container_detail::ReadCount(archive, count) ||
-        !container_detail::ClaimHashStorage<T>(archive, count)) {
+        !container_detail::ClaimHashTableStorage<T>(archive, count)) {
       return false;
     }
 
@@ -155,9 +157,11 @@ struct SerializationTraits<OrderedSet<T, H>> {
   static bool Read(BinaryReader& archive, Container& value) {
     usize count{kInvalidSize};
 
+    // Account for ordered elements, the lookup table and its index arrays
+    // (including geometric growth).
     if (!container_detail::ReadCount(archive, count) ||
         !archive.ClaimCollection(count, sizeof(T)) ||
-        !container_detail::ClaimHashStorage<Entry>(archive, count) ||
+        !container_detail::ClaimHashTableStorage<Entry>(archive, count) ||
         !archive.ClaimStorage(count, 2 * sizeof(usize))) {
       return false;
     }
@@ -245,7 +249,7 @@ struct SerializationTraits<Bitset> {
     for (usize i{0}; i < count;) {
       u8 byte{};
 
-      for (usize bit{0}; bit < 8 && i < count; ++bit, ++i) {
+      for (usize bit{0}; bit < kCharBit && i < count; ++bit, ++i) {
         if (value.Test(i)) byte |= static_cast<u8>(1u << bit);
       }
 
@@ -263,15 +267,18 @@ struct SerializationTraits<Bitset> {
     COMET_ASSERT(count != kInvalidSize, "SerializationTraits<Bitset>::Read",
                  "uninitialized bit count");
 
-    if (count > std::numeric_limits<usize>::max() - 63) {
+    // Prevent overflow when Bitset rounds up to whole storage words.
+    constexpr usize kWordBitCount{sizeof(Bitset::Word) * kCharBit};
+    if (count > kUSizeMax - (kWordBitCount - 1)) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
-    const auto bytes{count / 8 + (count % 8 != 0)};
+    const auto bytes{math::DivideRoundUp(count, kCharBit)};
     const u8* data{nullptr};
     if (!archive.ReadView(data, bytes)) return false;
 
-    if (count % 8 != 0 && data[bytes - 1] >> (count % 8) != 0) {
+    const auto remaining_bits{count % kCharBit};
+    if (remaining_bits != 0 && (data[bytes - 1] >> remaining_bits) != 0) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
 
@@ -282,7 +289,9 @@ struct SerializationTraits<Bitset> {
 
     auto decoded{Bitset::WithSize(archive.GetAllocator(), count)};
     for (usize i{0}; i < count; ++i) {
-      if ((data[i / 8] & (1u << (i % 8))) != 0) decoded.Set(i);
+      if ((data[i / kCharBit] & (1u << (i % kCharBit))) != 0) {
+        decoded.Set(i);
+      }
     }
 
     value = std::move(decoded);

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <type_traits>
 
 #ifdef COMET_ARCH_X86
 #include <emmintrin.h>
@@ -89,8 +90,19 @@ constexpr auto kUCharMin{std::numeric_limits<uchar>::min()};
 constexpr auto kUCharMax{std::numeric_limits<uchar>::max()};
 constexpr auto kWCharMin{std::numeric_limits<wchar>::min()};
 constexpr auto kWCharMax{std::numeric_limits<wchar>::max()};
+constexpr auto kUnsignedWCharMax{
+    std::numeric_limits<std::make_unsigned_t<wchar>>::max()};
 constexpr auto kF32Min{std::numeric_limits<f32>::min()};
 constexpr auto kF32Max{std::numeric_limits<f32>::max()};
+
+// IEEE 754 binary32: s eeeeeeee fffffffffffffffffffffff.
+// s: 1 sign bit, e: 8 exponent bits, f: 23 fraction bits.
+// Include the implicit leading 1 of normalized values in the significand.
+// Represent every integer from 0 through 2^24 exactly.
+constexpr auto kF32SignificandBitCount{std::numeric_limits<f32>::digits};
+constexpr u32 kF32MaxConsecutiveInteger{
+    u32{1} << kF32SignificandBitCount};
+
 constexpr auto kF64Min{std::numeric_limits<f64>::min()};
 constexpr auto kF64Max{std::numeric_limits<f64>::max()};
 constexpr auto kB8Min{std::numeric_limits<b8>::min()};
@@ -107,6 +119,8 @@ using tchar = schar;
 constexpr auto kTCharMin{kSCharMin};
 constexpr auto kTCharMax{kSCharMax};
 #endif  // COMET_WIDE_TCHAR
+
+constexpr auto kTCharSize{sizeof(tchar)};
 
 #ifdef COMET_WIDE_TCHAR
 #define COMET_TCHAR(str) L##str
@@ -201,7 +215,7 @@ static_assert(sizeof(fx) * kCharBit == 32,
               "fx is not 32 bits on this architecture");
 #endif  // COMET_64
 
-constexpr auto kInvalidSize{static_cast<usize>(-1)};
+constexpr auto kInvalidSize{kUSizeMax};
 constexpr auto kInvalidIndex{kInvalidSize};
 
 #ifdef COMET_ARCH_X86
