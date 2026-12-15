@@ -2,12 +2,17 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#pragma once
+#ifndef PRISM_CLI_MODULE_RESOLVER_H_
+#define PRISM_CLI_MODULE_RESOLVER_H_
+
 // External. ///////////////////////////////////////////////////////////////////
+#include <cstddef>
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,3 +75,5 @@ class ModuleResolver {
   std::unordered_map<std::string, Declaration> declarations_{};
 };
 }  // namespace prism
+
+#endif  // PRISM_CLI_MODULE_RESOLVER_H_

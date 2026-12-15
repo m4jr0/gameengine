@@ -2,11 +2,21 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#pragma once
+#ifndef PRISM_GENERATOR_CPP_CPP_DETAIL_H_
+#define PRISM_GENERATOR_CPP_CPP_DETAIL_H_
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <iosfwd>
+#include <string>
+#include <string_view>
+////////////////////////////////////////////////////////////////////////////////
+
 #include "prism/generator/cpp/cpp_generator.h"
+
 namespace prism {
 namespace cpp_detail {
 std::string QualifiedName(const DeclaredType& type);
+std::string QualifiedName(const DeclaredConstant& constant);
 
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
                    std::string& error);
@@ -25,3 +35,5 @@ void WriteReflection(const SemanticModel& model, std::ostream& output);
 void WriteFooter(std::string_view guard, std::ostream& output);
 }  // namespace cpp_detail
 }  // namespace prism
+
+#endif  // PRISM_GENERATOR_CPP_CPP_DETAIL_H_

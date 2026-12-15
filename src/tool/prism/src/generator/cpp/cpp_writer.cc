@@ -128,12 +128,7 @@ void WriteConstructorDefault(const ConstructorDefault& literal,
 
 void WriteConstantDefault(const DeclaredConstant& literal,
                           const CppBindings& bindings, std::ostream& output) {
-  output << bindings.native_constants
-                .at(QualifiedName(DeclaredType{
-                    .name = literal.name,
-                    .namespace_segments = literal.namespace_segments,
-                }))
-                .type;
+  output << bindings.native_constants.at(QualifiedName(literal)).type;
 }
 
 void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
@@ -257,11 +252,8 @@ void CollectPropertyHeaders(const Property& property,
 
   if (const auto* constant{
           std::get_if<DeclaredConstant>(&property.default_value)}) {
-    headers.insert(bindings.native_constants
-                       .at(QualifiedName(DeclaredType{
-                           .name = constant->name,
-                           .namespace_segments = constant->namespace_segments}))
-                       .include);
+    headers.insert(
+        bindings.native_constants.at(QualifiedName(*constant)).include);
   }
 }
 

@@ -17,14 +17,16 @@ std::unique_ptr<Generator> CreateCppGenerator(
 
   if (!content.empty() &&
       !CppBindings::Parse(content.front(), bindings, &error)) {
-    error = "invalid C++ bindings file 1: " + error;
+    error.insert(0, "invalid C++ bindings file 1: ");
     return nullptr;
   }
 
   for (std::size_t i{1}; i < content.size(); ++i) {
     if (!CppBindings::Extend(content[i], bindings, &error)) {
-      error = "invalid C++ binding extension: file " + std::to_string(i + 1) +
-              ": " + error;
+      std::string prefix{"invalid C++ binding extension: file "};
+      prefix += std::to_string(i + 1);
+      prefix += ": ";
+      error.insert(0, prefix);
       return nullptr;
     }
   }

@@ -164,28 +164,28 @@ bool ResolveTypeArgument(const TypeExpression& argument,
                          const GenericParameter& parameter,
                          const SymbolTable& symbols, TypeArgument& value,
                          std::vector<Diagnostic>& diagnostics) {
-  if (parameter.value_type) {
-    DefaultValue literal{};
-    if (!argument.is_value ||
-        GetLiteralKind(argument.name) != LiteralKind::kInteger ||
-        !ParseInteger(argument.name, *parameter.value_type, literal)) {
-      return ReportError(diagnostics, argument.span,
-                         "invalid or out-of-range integer type argument");
-    }
-
-    value.type = *parameter.value_type;
-
-    if (const auto* integer{std::get_if<std::int64_t>(&literal)}) {
-      value.value = *integer;
-    } else {
-      value.value = std::get<std::uint64_t>(literal);
-    }
-  } else {
+  if (!parameter.value_type) {
     if (argument.is_value) {
       return ReportError(diagnostics, argument.span, "expected type argument");
     }
 
-    if (!ResolveType(argument, symbols, value.type, diagnostics)) return false;
+    return ResolveType(argument, symbols, value.type, diagnostics);
+  }
+
+  DefaultValue literal{};
+  if (!argument.is_value ||
+      GetLiteralKind(argument.name) != LiteralKind::kInteger ||
+      !ParseInteger(argument.name, *parameter.value_type, literal)) {
+    return ReportError(diagnostics, argument.span,
+                       "invalid or out-of-range integer type argument");
+  }
+
+  value.type = *parameter.value_type;
+
+  if (const auto* integer{std::get_if<std::int64_t>(&literal)}) {
+    value.value = *integer;
+  } else {
+    value.value = std::get<std::uint64_t>(literal);
   }
 
   return true;

@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
+#include <cstdint>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp_detail.h"
@@ -75,45 +75,87 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
 bool ValidateType(const Type& type, const Structure& structure,
                   const SemanticModel& model, const CppBindings& bindings);
 
+bool ValidateIntegerArgument(const TypeArgument& argument,
+                             PrimitiveType expected) {
+  const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
+  if (!argument.value || !primitive || *primitive != expected) return false;
+
+  if (const auto* integer{std::get_if<std::int64_t>(&*argument.value)}) {
+    if (!IsSignedInteger(expected)) return false;
+
+    // Compute the magnitude without overflowing the minimum signed integer.
+    if (*integer < 0) {
+      return CanRepresentNegativeInteger(
+          expected, std::uint64_t{0} - static_cast<std::uint64_t>(*integer));
+    }
+
+    return CanRepresentInteger(expected, static_cast<std::uint64_t>(*integer));
+  }
+
+  return IsUnsignedInteger(expected) &&
+         CanRepresentInteger(expected, std::get<std::uint64_t>(*argument.value));
+}
+
 bool ValidateTypeArgument(const TypeArgument& argument,
                           const GenericParameter& parameter,
                           const Structure& structure,
                           const SemanticModel& model,
                           const CppBindings& bindings) {
-  if (argument.value.has_value() != parameter.value_type.has_value()) {
+  if (parameter.value_type) {
+    return ValidateIntegerArgument(argument, *parameter.value_type);
+  }
+
+  return !argument.value &&
+         ValidateType(argument.type, structure, model, bindings);
+}
+
+bool ValidateTypeArguments(const DeclaredType& declared,
+                           const Structure& structure,
+                           const SemanticModel& model,
+                           const CppBindings& bindings) {
+  if (declared.type_arguments.size() != declared.type_parameters.size()) {
     return false;
   }
 
-  if (argument.value) {
-    const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
-    if (!primitive || *primitive != *parameter.value_type) return false;
-
-    const bool valid{std::visit(
-        [&](const auto integer) {
-          using T = decltype(integer);
-          if constexpr (std::is_signed_v<T>) {
-            if (!IsSignedInteger(*primitive)) return false;
-
-            return integer < 0
-                       ? CanRepresentNegativeInteger(
-                             *primitive,
-                             std::uint64_t{0} -
-                                 static_cast<std::uint64_t>(integer))
-                       : CanRepresentInteger(
-                             *primitive, static_cast<std::uint64_t>(integer));
-          } else {
-            return IsUnsignedInteger(*primitive) &&
-                   CanRepresentInteger(*primitive, integer);
-          }
-        },
-        *argument.value)};
-
-    if (!valid) return false;
-  } else if (!ValidateType(argument.type, structure, model, bindings)) {
-    return false;
+  for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
+    if (!ValidateTypeArgument(declared.type_arguments[i],
+                              declared.type_parameters[i], structure, model,
+                              bindings)) {
+      return false;
+    }
   }
 
   return true;
+}
+
+bool IsImportedType(const DeclaredType& declared, const SemanticModel& model) {
+  if (declared.header_path.empty()) return false;
+
+  for (const auto& imported : model.imports) {
+    if (imported.name == declared.name &&
+        imported.namespace_segments == declared.namespace_segments &&
+        imported.header_path == declared.header_path) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool IsPriorLocalType(const DeclaredType& declared, const Structure& structure,
+                      const SemanticModel& model) {
+  if (!declared.header_path.empty() ||
+      declared.namespace_segments != model.namespace_segments) {
+    return false;
+  }
+
+  // By-value dependencies must precede their users.
+  for (const auto& dependency : model.structures) {
+    if (&dependency == &structure) break;
+    if (dependency.name == declared.name) return true;
+  }
+
+  return false;
 }
 
 bool ValidateType(const Type& type, const Structure& structure,
@@ -123,44 +165,15 @@ bool ValidateType(const Type& type, const Structure& structure,
   }
 
   const auto& declared{std::get<DeclaredType>(type)};
-  if (declared.type_arguments.size() != declared.type_parameters.size()) {
-    return false;
-  }
-
-  for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
-    const auto& argument{declared.type_arguments[i]};
-    const auto& parameter{declared.type_parameters[i]};
-    if (!ValidateTypeArgument(argument, parameter, structure, model,
-                              bindings)) {
-      return false;
-    }
-  }
+  if (!ValidateTypeArguments(declared, structure, model, bindings)) return false;
 
   if (declared.is_external) {
     return bindings.native_types.contains(QualifiedName(declared));
   }
 
-  if (!declared.type_arguments.empty()) return false;
-
-  for (const auto& imported : model.imports) {
-    if (imported.name == declared.name &&
-        imported.namespace_segments == declared.namespace_segments &&
-        imported.header_path == declared.header_path &&
-        !imported.header_path.empty()) {
-      return true;
-    }
-  }
-
-  // By-value dependencies must precede their users.
-  for (const auto& dependency : model.structures) {
-    if (&dependency == &structure) break;
-    if (dependency.name == declared.name && declared.header_path.empty() &&
-        declared.namespace_segments == model.namespace_segments) {
-      return true;
-    }
-  }
-
-  return false;
+  return declared.type_arguments.empty() &&
+         (IsImportedType(declared, model) ||
+          IsPriorLocalType(declared, structure, model));
 }
 
 bool ValidateStructure(const Structure& structure, const SemanticModel& model,
@@ -179,6 +192,34 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
 
   return true;
 }
+bool ValidateNativeTypes(const std::vector<DeclaredType>& types,
+                         const CppBindings& bindings, std::string& error) {
+  for (const auto& type : types) {
+    if (!type.is_external) continue;
+    const auto name{QualifiedName(type)};
+
+    if (!bindings.native_types.contains(name)) {
+      error = "missing native C++ binding: " + name;
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool ValidateNativeConstants(const std::vector<DeclaredConstant>& constants,
+                             const CppBindings& bindings, std::string& error) {
+  for (const auto& constant : constants) {
+    const auto name{QualifiedName(constant)};
+
+    if (!bindings.native_constants.contains(name)) {
+      error = "missing native C++ constant binding: " + name;
+      return false;
+    }
+  }
+
+  return true;
+}
 }  // namespace
 
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
@@ -187,39 +228,10 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
     if (!ValidateIdentifier(segment, error)) return false;
   }
 
-  const auto validate_types{[&](const auto& types) {
-    for (const auto& type : types) {
-      if (!type.is_external) continue;
-      const auto name{QualifiedName(type)};
-
-      if (!bindings.native_types.contains(name)) {
-        error = "missing native C++ binding: " + name;
-        return false;
-      }
-    }
-
-    return true;
-  }};
-
-  const auto validate_constants{[&](const auto& constants) {
-    for (const auto& constant : constants) {
-      const auto name{QualifiedName(DeclaredType{
-          .name = constant.name,
-          .namespace_segments = constant.namespace_segments,
-      })};
-
-      if (!bindings.native_constants.contains(name)) {
-        error = "missing native C++ constant binding: " + name;
-        return false;
-      }
-    }
-
-    return true;
-  }};
-
-  if (!validate_types(model.imports) || !validate_types(model.external_types) ||
-      !validate_constants(model.external_constants) ||
-      !validate_constants(model.imported_constants)) {
+  if (!ValidateNativeTypes(model.imports, bindings, error) ||
+      !ValidateNativeTypes(model.external_types, bindings, error) ||
+      !ValidateNativeConstants(model.external_constants, bindings, error) ||
+      !ValidateNativeConstants(model.imported_constants, bindings, error)) {
     return false;
   }
 

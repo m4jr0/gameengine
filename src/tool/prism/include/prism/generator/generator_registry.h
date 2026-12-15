@@ -2,7 +2,9 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#pragma once
+#ifndef PRISM_GENERATOR_GENERATOR_REGISTRY_H_
+#define PRISM_GENERATOR_GENERATOR_REGISTRY_H_
+
 // External. ///////////////////////////////////////////////////////////////////
 #include <functional>
 #include <map>
@@ -34,3 +36,5 @@ class GeneratorRegistry {
   std::map<std::string, Factory, std::less<>> factories_{};
 };
 }  // namespace prism
+
+#endif  // PRISM_GENERATOR_GENERATOR_REGISTRY_H_

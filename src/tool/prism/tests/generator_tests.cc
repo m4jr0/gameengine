@@ -5,11 +5,13 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "prism/compiler.h"
 #include "prism/generator/cpp/cpp_generator.h"
+#include "prism/generator/generator_registry.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <sstream>
 #include <string>
+#include <string_view>
 
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -244,6 +246,12 @@ backend = "comet"
   CHECK_FALSE(prism::CppBindings::Parse(source + "\n[broken\n", bindings));
   CHECK_FALSE(prism::CppBindings::Parse("target = \"cpp\"", bindings));
   CHECK(bindings.comet_reflection);
+
+  const auto registry{prism::GeneratorRegistry::Builtins()};
+  const std::string files[]{source, "[broken"};
+  std::string error{};
+  CHECK_FALSE(registry.Create("cpp", files, error));
+  CHECK(error.starts_with("invalid C++ binding extension: file 2: 1:"));
 }
 
 TEST_CASE("Prism includes only used native types", "[prism][generator]") {
@@ -290,4 +298,45 @@ TEST_CASE("Prism extends bindings transactionally", "[prism][generator]") {
   CHECK_FALSE(bindings.comet_reflection);
   CHECK_FALSE(prism::CppBindings::Extend("[broken", bindings, &error));
   CHECK(error.starts_with("1:"));
+}
+
+TEST_CASE("Prism validates native header inheritance", "[prism][generator]") {
+  auto bindings{prism::CppBindings::Standard()};
+  std::string error{};
+
+  REQUIRE(prism::CppBindings::Extend(R"toml(
+[native.game]
+include = "game.h"
+[native.game.types]
+Item = "::game::Item"
+[native.game.constants]
+Limit = { name = "::game::kLimit", include = "limits.h" }
+)toml", bindings, &error));
+  CHECK(bindings.native_types.at("game.Item").include == "game.h");
+  CHECK(bindings.native_constants.at("game.Limit").include == "limits.h");
+
+  const std::string_view invalid[]{
+      "native = true",
+      "[native.game]\ninclude = 42",
+      "[native.game]\ninclude = 'game.h'\ntypes = []",
+      "[native.other.types]\nItem = '::other::Item'",
+      "[native.other.types]\nItem = { name = 'Item', include = '<item.h>' }",
+      "[native.game.constants]\nItem = { name = 'Item', include = 'item.h' }",
+  };
+
+  for (const auto source : invalid) {
+    CHECK_FALSE(prism::CppBindings::Extend(source, bindings, &error));
+    CHECK_FALSE(error.empty());
+    CHECK(bindings.native_types.size() == 1);
+    CHECK(bindings.native_constants.size() == 1);
+  }
+}
+
+TEST_CASE("Prism preserves binding diagnostic context", "[prism][generator]") {
+  const auto registry{prism::GeneratorRegistry::Builtins()};
+  const std::string files[]{"[broken"};
+  std::string error{};
+
+  CHECK_FALSE(registry.Create("cpp", files, error));
+  CHECK(error.starts_with("invalid C++ bindings file 1: 1:"));
 }

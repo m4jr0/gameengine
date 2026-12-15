@@ -4,6 +4,7 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/core/memory/memory_utils.h"
 #include "comet/core/serialization/array_serialization.h"
 #include "comet/core/serialization/container_serialization.h"
 #include "comet/core/serialization/fixed_serialization.h"
@@ -1011,7 +1012,7 @@ TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
     CHECK(std::memcmp(encoded, entry.bytes, entry.size) == 0);
 
     u8 wire[12]{static_cast<u8>(entry.size)};
-    std::memcpy(wire + 8, entry.bytes, entry.size);
+    comet::memory::CopyMemory(wire + 8, entry.bytes, entry.size);
     wchar wide[3]{};
     usize length{};
     BinaryReader reader{wire, 8 + entry.size};
@@ -1058,7 +1059,7 @@ TEST_CASE("Malformed UTF-8 is rejected before publishing text",
     CAPTURE(entry.size, entry.bytes[0]);
     u8 wire[13]{static_cast<u8>(entry.size + 1)};
     wire[8] = 'A';
-    std::memcpy(wire + 9, entry.bytes, entry.size);
+    comet::memory::CopyMemory(wire + 9, entry.bytes, entry.size);
 
     const auto size{9 + entry.size};
     schar narrow[]{'x', 'y', 'z', 0, 0, 0};
