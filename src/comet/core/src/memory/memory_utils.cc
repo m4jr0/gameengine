@@ -57,6 +57,11 @@ void* CopyOrMoveMemory(void* dst, const void* src, usize size) {
   return CopyMemory(dst, src, size);
 }
 
+s32 CompareMemory(const void* lhs, const void* rhs, usize size) {
+  if (size == 0) return 0;
+  return std::memcmp(lhs, rhs, size);
+}
+
 void Memset(void* ptr, u8 value, usize size) {
   // std::memset casts the value to an unsigned char anyway, so taking a value
   // as a u8 is OK.

@@ -4,11 +4,11 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/memory/memory_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstdint>
-#include <cstring>
 #include <initializer_list>
 
 #include "catch2/catch_test_macros.hpp"
@@ -50,7 +50,7 @@ TEST_CASE("System allocator preserves data across aligned allocations",
           static_cast<unsigned char*>(allocator.AllocateAligned(size, align))};
       REQUIRE(ptr != nullptr);
       REQUIRE(reinterpret_cast<std::uintptr_t>(ptr) % align == 0);
-      std::memset(ptr, 0xa5, size);
+      comet::memory::Memset(ptr, 0xa5, size);
       for (comet::usize i{0}; i < size; ++i) {
         REQUIRE(ptr[i] == 0xa5);
       }

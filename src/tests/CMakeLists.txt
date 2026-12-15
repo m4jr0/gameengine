@@ -18,6 +18,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_bitset.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_hash_set.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_map.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_memory_utils.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_ring_queue.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_tstring.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_system_allocator.cc"

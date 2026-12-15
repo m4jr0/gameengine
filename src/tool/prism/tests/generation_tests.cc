@@ -18,7 +18,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <bit>
-#include <cstring>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -461,7 +460,7 @@ TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {
   u8 output[sizeof(bytes)]{};
   BinaryWriter writer{output, sizeof(output)};
   REQUIRE(Serialize(writer, value));
-  CHECK(std::memcmp(bytes, output, size) == 0);
+  CHECK(comet::memory::CompareMemory(bytes, output, size) == 0);
 
   const u8 invalid[]{2, 0, 0, 0, 0, 0, 0, 0, 0xc0, 0x80};
   BinaryReader malformed{invalid, sizeof(invalid), nullptr, 128, 32};
@@ -478,7 +477,7 @@ TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {
 
   BinaryWriter again{output, sizeof(output)};
   REQUIRE(Serialize(again, value));
-  CHECK(std::memcmp(bytes, output, size) == 0);
+  CHECK(comet::memory::CompareMemory(bytes, output, size) == 0);
 }
 
 TEST_CASE("Remaining containers serialize logical contents",
@@ -658,13 +657,14 @@ TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
 
     BinaryWriter writer{actual, sizeof(actual)};
     REQUIRE(Serialize(writer, input));
-    CHECK(std::memcmp(actual, expected, size) == 0);
+    CHECK(comet::memory::CompareMemory(actual, expected, size) == 0);
 
     Array<T> output{};
     BinaryReader reader{actual, size, allocator, 128, 2};
     REQUIRE(Deserialize(reader, output));
     REQUIRE(output.GetSize() == 2);
-    CHECK(std::memcmp(input.GetData(), output.GetData(), 2 * sizeof(T)) == 0);
+    CHECK(comet::memory::CompareMemory(input.GetData(), output.GetData(),
+                                       2 * sizeof(T)) == 0);
 
     BinaryReader truncated{actual, size - 1, allocator, 128, 2};
     CHECK_FALSE(Deserialize(truncated, output));
@@ -869,7 +869,7 @@ TEST_CASE("Text buffers decode without allocation", "[prism][serialization]") {
   u8 roundtrip[14]{};
   BinaryWriter again{roundtrip, sizeof(roundtrip)};
   REQUIRE(SerializeText(again, wide, length));
-  CHECK(std::memcmp(bytes, roundtrip, sizeof(bytes)) == 0);
+  CHECK(comet::memory::CompareMemory(bytes, roundtrip, sizeof(bytes)) == 0);
 
   schar output[7]{'x'};
   usize output_length{1};
@@ -895,7 +895,7 @@ TEST_CASE("Text buffers decode without allocation", "[prism][serialization]") {
   BinaryReader exact{bytes, sizeof(bytes)};
   REQUIRE(DeserializeText(exact, output, 7, output_length));
   CHECK(output_length == sizeof(input));
-  CHECK(std::memcmp(input, output, sizeof(input)) == 0);
+  CHECK(comet::memory::CompareMemory(input, output, sizeof(input)) == 0);
   CHECK(output[6] == 0);
 }
 
@@ -1009,7 +1009,7 @@ TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
 
     u8 encoded[4]{};
     REQUIRE(unicode::EncodeUtf8(code, encoded) == entry.size);
-    CHECK(std::memcmp(encoded, entry.bytes, entry.size) == 0);
+    CHECK(comet::memory::CompareMemory(encoded, entry.bytes, entry.size) == 0);
 
     u8 wire[12]{static_cast<u8>(entry.size)};
     comet::memory::CopyMemory(wire + 8, entry.bytes, entry.size);
@@ -1028,7 +1028,7 @@ TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
     BinaryWriter writer{actual, sizeof(actual)};
     REQUIRE(SerializeText(writer, wide, length));
     CHECK(writer.GetOffset() == measure.GetOffset());
-    CHECK(std::memcmp(actual, wire, writer.GetOffset()) == 0);
+    CHECK(comet::memory::CompareMemory(actual, wire, writer.GetOffset()) == 0);
   }
 }
 
