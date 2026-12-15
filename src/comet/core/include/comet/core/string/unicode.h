@@ -18,49 +18,47 @@ namespace unicode {
 // Exclude U+D800..U+DFFF:  UTF-16 reserves these for surrogate pairs.
 inline constexpr usize kUtf8MaxByteCount{4};
 
-// Identify the first scalar that needs more than seven payload bits.
-inline constexpr u32 kUtf8TwoByteCodeMin{0x80};
+// Identify the first scalars requiring two, three and four UTF-8 bytes.
+inline constexpr u32 kUtf8TwoByteCodeMin{0x80};    // U+0080.
+inline constexpr u32 kUtf8ThreeByteCodeMin{0x800}; // U+0800.
+inline constexpr u32 kSupplementaryMin{0x10000};  // U+10000.
 
-// Identify a continuation byte by its two high bits (10).
-inline constexpr u32 kUtf8ContinuationPrefix{0x80};
+// Bound leading bytes by their layout and valid scalar range.
+// Reject C0/C1 (overlong encodings) and F5..FF (invalid leading bytes).
+// Validate the complete scalar after decoding its continuation bytes.
+inline constexpr u32 kUtf8TwoByteLeadMin{0xc2};   // 11000010 (110xxxxx).
+inline constexpr u32 kUtf8TwoByteLeadMax{0xdf};   // 11011111.
+inline constexpr u32 kUtf8ThreeByteLeadMin{0xe0}; // 11100000 (1110xxxx).
+inline constexpr u32 kUtf8ThreeByteLeadMax{0xef}; // 11101111.
+inline constexpr u32 kUtf8FourByteLeadMin{0xf0};  // 11110000 (11110xxx).
+inline constexpr u32 kUtf8FourByteLeadMax{0xf4};  // 11110100.
 
-// Bound valid leading bytes. C0/C1 encode overlong values.
-// F5..FF cannot start a valid Unicode scalar.
-inline constexpr u32 kUtf8TwoByteLeadMin{0xc2};
-inline constexpr u32 kUtf8TwoByteLeadMax{0xdf};
-inline constexpr u32 kUtf8ThreeByteLeadMin{0xe0};
-inline constexpr u32 kUtf8ThreeByteLeadMax{0xef};
-inline constexpr u32 kUtf8FourByteLeadMin{0xf0};
-inline constexpr u32 kUtf8FourByteLeadMax{0xf4};
+// Keep only the x bits of each leading byte.
+inline constexpr u32 kUtf8TwoBytePayloadMask{0x1f};   // 00011111.
+inline constexpr u32 kUtf8ThreeBytePayloadMask{0x0f}; // 00001111.
+inline constexpr u32 kUtf8FourBytePayloadMask{0x07};  // 00000111.
 
-// Identify the first scalars requiring three and four UTF-8 bytes.
-inline constexpr u32 kUtf8ThreeByteCodeMin{0x800};
-inline constexpr u32 kSupplementaryMin{0x10000};
+// Set the fixed leading bits, leaving the x bits clear.
+inline constexpr u32 kUtf8TwoBytePrefix{0xc0};   // 11000000.
+inline constexpr u32 kUtf8ThreeBytePrefix{0xe0}; // 11100000.
+inline constexpr u32 kUtf8FourBytePrefix{0xf0};  // 11110000.
 
-// Keep only the payload bits of each leading byte.
-inline constexpr u32 kUtf8TwoBytePayloadMask{0x1f};
-inline constexpr u32 kUtf8ThreeBytePayloadMask{0x0f};
-inline constexpr u32 kUtf8FourBytePayloadMask{0x07};
-inline constexpr u32 kUtf8ContinuationPrefixMask{0xc0};
-
-// Set the fixed leading bits when encoding multibyte scalars.
-inline constexpr u32 kUtf8TwoBytePrefix{0xc0};
-inline constexpr u32 kUtf8ThreeBytePrefix{0xe0};
-inline constexpr u32 kUtf8FourBytePrefix{0xf0};
-
-// Keep the six low payload bits of a continuation byte.
-inline constexpr u32 kUtf8ContinuationPayloadMask{0x3f};
-
-inline constexpr u32 kUnicodeMax{0x10ffff};
-inline constexpr u32 kHighSurrogateMin{0xd800};
-inline constexpr u32 kHighSurrogateMax{0xdbff};
-inline constexpr u32 kLowSurrogateMin{0xdc00};
-inline constexpr u32 kLowSurrogateMax{0xdfff};
-
+// Identify and encode continuation bytes (10xxxxxx).
+inline constexpr u32 kUtf8ContinuationPrefixMask{0xc0};  // 11000000.
+inline constexpr u32 kUtf8ContinuationPrefix{0x80};      // 10000000.
+inline constexpr u32 kUtf8ContinuationPayloadMask{0x3f}; // 00111111.
 inline constexpr usize kUtf8PayloadBitCount{6};
-inline constexpr usize kSurrogatePayloadBitCount{10};
 
-inline constexpr u32 kSurrogatePayloadMask{0x3ff};
+// Bound Unicode scalars and reserved UTF-16 surrogate code units.
+inline constexpr u32 kUnicodeMax{0x10ffff};       // U+10FFFF.
+inline constexpr u32 kHighSurrogateMin{0xd800};  // 1101100000000000.
+inline constexpr u32 kHighSurrogateMax{0xdbff};  // 1101101111111111.
+inline constexpr u32 kLowSurrogateMin{0xdc00};   // 1101110000000000.
+inline constexpr u32 kLowSurrogateMax{0xdfff};   // 1101111111111111.
+
+// Keep the ten x bits of a UTF-16 surrogate (110110xxxxxxxxxx or 110111xxxxxxxxxx).
+inline constexpr usize kSurrogatePayloadBitCount{10};
+inline constexpr u32 kSurrogatePayloadMask{0x3ff}; // 0000001111111111.
 
 constexpr usize GetUtf8Size(u32 code) {
   if (code < kUtf8TwoByteCodeMin) return 1;
