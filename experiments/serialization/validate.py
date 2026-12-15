@@ -87,7 +87,6 @@ def main() -> int:
         ]
 
     reference = "prism_serialization_reference"
-    benchmark = "prism_serialization_benchmark"
     debug = ROOT / "build" / "linux-debug"
     release = OUTPUT / "release"
     rust = str(OUTPUT / "rust-reference")
@@ -99,7 +98,7 @@ def main() -> int:
     ])
     stage("debug", [
         configure("linux-debug", debug, False),
-        build(debug), test(debug), build(debug, reference, benchmark),
+        build(debug), test(debug), build(debug, reference),
     ])
     stage("rust", [
         ["rustc", "--edition=2021", "-O", str(SOURCE / "reference.rs"),
@@ -117,16 +116,16 @@ def main() -> int:
         skip("interop")
     if results["debug"] == "PASS":
         stage("benchmark-debug", [
-            [str(debug / benchmark)], [str(debug / reference), "benchmark"],
+            [str(debug / reference), "benchmark"],
         ])
     else:
         skip("benchmark-debug")
 
     stage("release", [
         configure("linux-release", release, True),
-        build(release, reference, benchmark, "prism_generated_tests"),
+        build(release, reference, "prism_generated_tests"),
         test(release, "-R", "^prism_generated_cpp$"),
-        [str(release / benchmark)], [str(release / reference), "benchmark"],
+        [str(release / reference), "benchmark"],
     ])
     for name, flags in (
         ("asan-ubsan", "-fsanitize=address,undefined"),

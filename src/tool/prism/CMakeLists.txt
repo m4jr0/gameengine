@@ -113,11 +113,6 @@ if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
 
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)
 
-  add_executable(prism_serialization_benchmark EXCLUDE_FROM_ALL
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/serialization_benchmark.cc")
-  target_link_libraries(prism_serialization_benchmark PRIVATE ${COMET_CORE_TARGET})
-  comet_configure_target(prism_serialization_benchmark)
-
   set(serialization_experiment "${CMAKE_SOURCE_DIR}/experiments/serialization")
   add_executable(prism_serialization_reference EXCLUDE_FROM_ALL
     "${serialization_experiment}/reference.cc")

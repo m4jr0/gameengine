@@ -20,8 +20,7 @@ the destination. This is a reference fixture, not a Rust backend or fuzzer.
 The mixed benchmark measures size, write and read for a small fixture and
 a larger fixture with 100,000 vertex-like records, 256 x 256 animation-like
 floats and 4 MiB texture bytes. Read includes allocation and destruction;
-write reuses a buffer. Round-trip verification precedes timing. The scalar
-microbenchmark remains separate. These are synthetic in-memory workloads,
+write reuses a buffer. Round-trip verification precedes timing. These are synthetic in-memory workloads,
 not actual resource-loading measurements.
 
 Logs and summary are under build/serialization-validation. Manual code
