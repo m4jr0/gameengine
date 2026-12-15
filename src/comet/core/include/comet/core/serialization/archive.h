@@ -5,10 +5,8 @@
 #ifndef COMET_CORE_SERIALIZATION_ARCHIVE_H_
 #define COMET_CORE_SERIALIZATION_ARCHIVE_H_
 
-#include <cstring>
-#include <limits>
-
 #include "comet/core/essentials.h"
+#include "comet/core/memory/memory_utils.h"
 
 namespace comet {
 namespace memory {
@@ -77,7 +75,7 @@ class BinaryWriter : public Archive {
     const auto offset{GetOffset()};
 
     if (!Advance(size, size_)) return false;
-    if (size != 0) std::memmove(data_ + offset, data, size);
+    if (size != 0) memory::MoveMemory(data_ + offset, data, size);
 
     return true;
   }
@@ -122,7 +120,10 @@ class BinaryReader : public Archive {
     return true;
   }
 
-  void LeaveValue() noexcept { --depth_; }
+  void LeaveValue() noexcept {
+    COMET_ASSERT(depth_ > 0, "BinaryReader::LeaveValue", "invalid depth");
+    --depth_;
+  }
 
  public:
   bool ClaimCollection(usize count, usize element_size) noexcept {
@@ -166,7 +167,7 @@ class BinaryReader : public Archive {
     const auto offset{GetOffset()};
 
     if (!Advance(size, size_)) return false;
-    if (size != 0) std::memmove(data, data_ + offset, size);
+    if (size != 0) memory::MoveMemory(data, data_ + offset, size);
 
     return true;
   }
@@ -188,10 +189,9 @@ class SizeArchive : public Archive {
   bool WriteBytes(const void*, usize size) noexcept {
     if (!IsValid()) return false;
 
-    constexpr auto kMaxSize{std::numeric_limits<usize>::max()};
-    if (size > kMaxSize - GetOffset()) return Fail(ArchiveError::Overflow);
+    if (size > kUSizeMax - GetOffset()) return Fail(ArchiveError::Overflow);
 
-    return Advance(size, kMaxSize);
+    return Advance(size, kUSizeMax);
   }
 };
 }  // namespace serialization

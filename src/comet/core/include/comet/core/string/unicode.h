@@ -9,28 +9,45 @@
 
 namespace comet {
 namespace unicode {
+// UTF-8 stores Unicode scalar values in one to four bytes.
+// Each x is a payload bit; fixed bits identify the byte's role.
+// U+0000..U+007F:   0xxxxxxx
+// U+0080..U+07FF:   110xxxxx 10xxxxxx
+// U+0800..U+FFFF:   1110xxxx 10xxxxxx 10xxxxxx
+// U+10000..U+10FFFF: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+// Exclude U+D800..U+DFFF: UTF-16 reserves these for surrogate pairs.
+inline constexpr usize kUtf8MaxByteCount{4};
+
+// Identify the first scalar that needs more than seven payload bits.
 inline constexpr u32 kUtf8TwoByteCodeMin{0x80};
 
+// Identify a continuation byte by its two high bits (10).
 inline constexpr u32 kUtf8ContinuationPrefix{0x80};
 
+// Bound valid leading bytes. C0/C1 encode overlong values; F5..FF
+// cannot start a valid Unicode scalar.
 inline constexpr u32 kUtf8TwoByteLeadMin{0xc2};
 inline constexpr u32 kUtf8TwoByteLeadMax{0xdf};
 inline constexpr u32 kUtf8ThreeByteLeadMin{0xe0};
 inline constexpr u32 kUtf8ThreeByteLeadMax{0xef};
 inline constexpr u32 kUtf8FourByteLeadMin{0xf0};
 inline constexpr u32 kUtf8FourByteLeadMax{0xf4};
+// Identify the first scalars requiring three and four UTF-8 bytes.
 inline constexpr u32 kUtf8ThreeByteCodeMin{0x800};
 inline constexpr u32 kSupplementaryMin{0x10000};
 
+// Keep only the payload bits of each leading byte.
 inline constexpr u32 kUtf8TwoBytePayloadMask{0x1f};
 inline constexpr u32 kUtf8ThreeBytePayloadMask{0x0f};
 inline constexpr u32 kUtf8FourBytePayloadMask{0x07};
 inline constexpr u32 kUtf8ContinuationPrefixMask{0xc0};
 
+// Set the fixed leading bits when encoding multibyte scalars.
 inline constexpr u32 kUtf8TwoBytePrefix{0xc0};
 inline constexpr u32 kUtf8ThreeBytePrefix{0xe0};
 inline constexpr u32 kUtf8FourBytePrefix{0xf0};
 
+// Keep the six low payload bits of a continuation byte.
 inline constexpr u32 kUtf8ContinuationPayloadMask{0x3f};
 
 inline constexpr u32 kUnicodeMax{0x10ffff};
@@ -44,7 +61,7 @@ inline constexpr usize kSurrogatePayloadBitCount{10};
 
 inline constexpr u32 kSurrogatePayloadMask{0x3ff};
 
-inline constexpr usize GetUtf8Size(u32 code) {
+constexpr usize GetUtf8Size(u32 code) {
   if (code < kUtf8TwoByteCodeMin) return 1;
   if (code < kUtf8ThreeByteCodeMin) return 2;
   if (code < kSupplementaryMin) return 3;
@@ -94,16 +111,20 @@ inline bool DecodeUtf8(const u8* data, usize size, usize& offset, u32& code) {
 }
 
 template <typename Char>
-inline bool DecodeNative(const Char* data, usize length, usize& offset,
+bool DecodeNative(const Char* data, usize length, usize& offset,
                          u32& code) {
   if (offset >= length) return false;
 
+  // Treat narrow code units as UTF-8 bytes.
   if constexpr (sizeof(Char) == 1) {
     return DecodeUtf8(reinterpret_cast<const u8*>(data), length, offset, code);
   } else {
+    // Read a UTF-16 or UTF-32 code unit as an integer.
     code = static_cast<u32>(data[offset++]);
 
     if constexpr (sizeof(Char) == 2) {
+      // UTF-16 represents supplementary scalars with two code units:
+      // 110110xxxxxxxxxx (high), 110111xxxxxxxxxx (low).
       if (code >= kHighSurrogateMin && code <= kHighSurrogateMax) {
         if (offset == length) return false;
 
@@ -117,25 +138,38 @@ inline bool DecodeNative(const Char* data, usize length, usize& offset,
       }
     }
 
+    // Reject unpaired surrogates and values outside Unicode.
     return code <= kUnicodeMax &&
            !(code >= kHighSurrogateMin && code <= kLowSurrogateMax);
   }
 }
 
 // Encode a validated Unicode scalar value into at most four bytes.
-inline usize EncodeUtf8(u32 code, u8 (&bytes)[4]) {
+inline usize EncodeUtf8(u32 code, u8 (&bytes)[kUtf8MaxByteCount]) {
+  COMET_ASSERT(code <= kUnicodeMax &&
+                   !(code >= kHighSurrogateMin && code <= kLowSurrogateMax),
+               "EncodeUtf8", "invalid unicode scalar");
+
+  // Store ASCII directly: its high bit is already zero.
   if (code < kUtf8TwoByteCodeMin) {
     bytes[0] = static_cast<u8>(code);
     return 1;
   }
 
   const auto count{GetUtf8Size(code)};
+  COMET_ASSERT(count > 1 && count <= kUtf8MaxByteCount, "EncodeUtf8",
+               "invalid multibyte sequence length");
+
+  // Fill continuation bytes backwards, taking six low payload bits
+  // at a time and adding the fixed 10 prefix.
   for (usize i{count - 1}; i > 0; --i) {
     bytes[i] = static_cast<u8>(kUtf8ContinuationPrefix |
                                (code & kUtf8ContinuationPayloadMask));
+    // Discard the bits already stored in the continuation byte.
     code >>= kUtf8PayloadBitCount;
   }
 
+  // Combine the remaining high payload bits with the leading prefix.
   const auto prefix{count == 2   ? kUtf8TwoBytePrefix
                     : count == 3 ? kUtf8ThreeBytePrefix
                                  : kUtf8FourBytePrefix};

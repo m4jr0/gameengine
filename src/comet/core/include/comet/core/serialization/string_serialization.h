@@ -73,7 +73,7 @@ bool SerializeText(A& archive, const Char* data, usize length) {
     }
     if constexpr (sizeof(Char) != 1) {
       const usize count{unicode::GetUtf8Size(code)};
-      if (count > std::numeric_limits<usize>::max() - size) {
+      if (count > kUSizeMax - size) {
         return archive.Fail(ArchiveError::Overflow);
       }
       size += count;
@@ -92,7 +92,7 @@ bool SerializeText(A& archive, const Char* data, usize length) {
       if (!unicode::DecodeNative(data, length, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
-      u8 bytes[4]{};
+      u8 bytes[unicode::kUtf8MaxByteCount]{};
       const auto count{unicode::EncodeUtf8(code, bytes)};
       if (!archive.WriteBytes(bytes, count)) return false;
     }
@@ -136,7 +136,7 @@ template <typename Char>
 bool DecodeText(BinaryReader& archive, const u8* data, usize size,
                 Char* output) {
   if constexpr (sizeof(Char) == 1) {
-    if (size != 0) std::memmove(output, data, size);
+    if (size != 0) memory::MoveMemory(output, data, size);
   } else {
     usize out{};
     for (usize i{0}; i < size;) {
@@ -199,7 +199,7 @@ struct SerializationTraits<TString> {
     if (!string_detail::ReadTextView<tchar>(archive, data, size, length)) {
       return false;
     }
-    if (length >= std::numeric_limits<usize>::max() / sizeof(tchar)) {
+    if (length >= kUSizeMax / sizeof(tchar)) {
       return archive.Fail(ArchiveError::Overflow);
     }
     // Charge native storage including the terminator for heap strings.

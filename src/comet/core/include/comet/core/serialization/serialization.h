@@ -170,7 +170,7 @@ template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
   if constexpr (BulkScalar<T> && (std::is_same_v<A, BinaryWriter> ||
                                   std::is_same_v<A, SizeArchive>)) {
-    if (count > std::numeric_limits<usize>::max() / sizeof(T)) {
+    if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
@@ -187,7 +187,7 @@ bool SerializeElements(A& archive, const T* data, usize count) {
 template <typename T>
 bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
   if constexpr (BulkScalar<T>) {
-    if (count > std::numeric_limits<usize>::max() / sizeof(T)) {
+    if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
