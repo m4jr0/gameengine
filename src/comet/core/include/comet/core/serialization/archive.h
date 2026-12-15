@@ -102,6 +102,29 @@ class BinaryReader : public Archive {
   template <typename T>
   friend bool Deserialize(BinaryReader& archive, T& value);
 
+  template <bool kEnabled>
+  class DepthGuard {
+   public:
+    explicit DepthGuard(BinaryReader& archive) noexcept : archive_{archive} {
+      if constexpr (kEnabled) entered_ = archive_.EnterValue();
+    }
+
+    DepthGuard(const DepthGuard&) = delete;
+    DepthGuard& operator=(const DepthGuard&) = delete;
+
+    ~DepthGuard() {
+      if constexpr (kEnabled) {
+        if (entered_) archive_.LeaveValue();
+      }
+    }
+
+    bool IsValid() const noexcept { return !kEnabled || entered_; }
+
+   private:
+    BinaryReader& archive_;
+    bool entered_{false};
+  };
+
   bool EnterValue() noexcept {
     if (!IsValid()) return false;
     if (depth_ >= depth_limit_) return Fail(ArchiveError::LimitExceeded);

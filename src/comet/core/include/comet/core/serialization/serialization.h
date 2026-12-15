@@ -26,43 +26,167 @@ concept Scalar =
     is_same_v<T, f32> || is_same_v<T, f64>;
 
 template <typename A, typename T>
+bool Serialize(A& archive, const T& value);
+
+template <typename T>
+bool Deserialize(BinaryReader& archive, T& value);
+
+namespace serialization_detail {
+template <typename A, typename T>
+bool SerializeCustom(A& archive, const T& value) {
+  if (!SerializationTraits<T>::Write(archive, value)) {
+    return archive.Fail(ArchiveError::InvalidValue);
+  }
+
+  return archive.IsValid();
+}
+
+template <typename A, typename T>
+bool SerializeBool(A& archive, const T& value) {
+  const u8 byte{static_cast<u8>(value)};
+  return archive.WriteBytes(&byte, 1);
+}
+
+template <typename A, typename T>
+bool SerializeF32(A& archive, const T& value) {
+  return Serialize(archive, std::bit_cast<u32>(value));
+}
+
+template <typename A, typename T>
+bool SerializeF64(A& archive, const T& value) {
+  return Serialize(archive, std::bit_cast<u64>(value));
+}
+
+template <typename A, typename T>
+bool SerializeInteger(A& archive, const T& value) {
+  using U = make_unsigned_t<T>;
+  const auto bits{static_cast<U>(value)};
+  u8 bytes[sizeof(T)]{};
+
+  for (usize i{0}; i < sizeof(T); ++i) {
+    bytes[i] = static_cast<u8>(bits >> (i * 8));
+  }
+
+  return archive.WriteBytes(bytes, sizeof(T));
+}
+
+template <typename A, typename T>
+bool SerializeEnum(A& archive, const T& value) {
+  return Serialize(archive, static_cast<underlying_type_t<T>>(value));
+}
+
+template <typename A, typename T>
+bool SerializeReflected(A& archive, const T& value) {
+  bool success{true};
+
+  reflection::ForEachProperty<T>([&](const auto& property) {
+    success = success && Serialize(archive, value.*property.member);
+  });
+
+  return success;
+}
+
+template <typename T>
+bool DeserializeCustom(BinaryReader& archive, T& value) {
+  if (!SerializationTraits<T>::Read(archive, value)) {
+    return archive.Fail(ArchiveError::InvalidValue);
+  }
+
+  return archive.IsValid();
+}
+
+template <typename T>
+bool DeserializeBool(BinaryReader& archive, T& value) {
+  u8 byte{0};
+
+  if (!archive.ReadBytes(&byte, 1)) return false;
+  if (byte > 1) return archive.Fail(ArchiveError::InvalidValue);
+
+  value = byte != 0;
+  return true;
+}
+
+template <typename T>
+bool DeserializeF32(BinaryReader& archive, T& value) {
+  u32 bits{0};
+
+  if (!Deserialize(archive, bits)) return false;
+
+  value = std::bit_cast<f32>(bits);
+  return true;
+}
+
+template <typename T>
+bool DeserializeF64(BinaryReader& archive, T& value) {
+  u64 bits{0};
+
+  if (!Deserialize(archive, bits)) return false;
+
+  value = std::bit_cast<f64>(bits);
+  return true;
+}
+
+template <typename T>
+bool DeserializeInteger(BinaryReader& archive, T& value) {
+  using U = make_unsigned_t<T>;
+  u8 bytes[sizeof(T)]{};
+
+  if (!archive.ReadBytes(bytes, sizeof(T))) return false;
+
+  U bits{0};
+
+  for (usize i{0}; i < sizeof(T); ++i) {
+    bits = static_cast<U>(bits | (static_cast<u64>(bytes[i]) << (i * 8)));
+  }
+
+  value = std::bit_cast<T>(bits);
+  return true;
+}
+
+template <typename T>
+bool DeserializeEnum(BinaryReader& archive, T& value) {
+  static_assert(!is_convertible_v<T, underlying_type_t<T>>,
+                "unscoped enums require explicit serialization traits");
+
+  underlying_type_t<T> encoded{};
+
+  if (!Deserialize(archive, encoded)) return false;
+
+  value = static_cast<T>(encoded);
+  return true;
+}
+
+template <typename T>
+bool DeserializeReflected(BinaryReader& archive, T& value) {
+  bool success{true};
+
+  reflection::ForEachProperty<T>([&](const auto& property) {
+    success = success && Deserialize(archive, value.*property.member);
+  });
+
+  return success;
+}
+}  // namespace serialization_detail
+
+template <typename A, typename T>
 bool Serialize(A& archive, const T& value) {
   if (!archive.IsValid()) return false;
 
   if constexpr (!Scalar<T> &&
                 requires { SerializationTraits<T>::Write(archive, value); }) {
-    if (!SerializationTraits<T>::Write(archive, value)) {
-      return archive.Fail(ArchiveError::InvalidValue);
-    }
-
-    return archive.IsValid();
+    return serialization_detail::SerializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
-    const u8 byte{static_cast<u8>(value)};
-    return archive.WriteBytes(&byte, 1);
+    return serialization_detail::SerializeBool(archive, value);
   } else if constexpr (is_same_v<T, f32>) {
-    return Serialize(archive, std::bit_cast<u32>(value));
+    return serialization_detail::SerializeF32(archive, value);
   } else if constexpr (is_same_v<T, f64>) {
-    return Serialize(archive, std::bit_cast<u64>(value));
+    return serialization_detail::SerializeF64(archive, value);
   } else if constexpr (Scalar<T>) {
-    using U = make_unsigned_t<T>;
-    const auto bits{static_cast<U>(value)};
-    u8 bytes[sizeof(T)]{};
-
-    for (usize i{0}; i < sizeof(T); ++i) {
-      bytes[i] = static_cast<u8>(bits >> (i * 8));
-    }
-
-    return archive.WriteBytes(bytes, sizeof(T));
+    return serialization_detail::SerializeInteger(archive, value);
   } else if constexpr (is_enum_v<T>) {
-    return Serialize(archive, static_cast<underlying_type_t<T>>(value));
+    return serialization_detail::SerializeEnum(archive, value);
   } else if constexpr (reflection::Reflected<T>) {
-    bool success{true};
-
-    reflection::ForEachProperty<T>([&](const auto& property) {
-      success = success && Serialize(archive, value.*property.member);
-    });
-
-    return success;
+    return serialization_detail::SerializeReflected(archive, value);
   } else {
     static_assert(Scalar<T>, "unsupported serialization type");
   }
@@ -76,80 +200,24 @@ bool Deserialize(BinaryReader& archive, T& value) {
   constexpr bool kComposite{!Scalar<T> && (!is_enum_v<T> || requires {
     SerializationTraits<T>::Read(archive, value);
   })};
-
-  if constexpr (kComposite) {
-    if (!archive.EnterValue()) return false;
-  }
-
-  struct DepthGuard {
-    BinaryReader& archive;
-
-    ~DepthGuard() {
-      if constexpr (kComposite) archive.LeaveValue();
-    }
-  } guard{archive};
+  BinaryReader::DepthGuard<kComposite> guard{archive};
+  if (!guard.IsValid()) return false;
 
   if constexpr (!Scalar<T> &&
                 requires { SerializationTraits<T>::Read(archive, value); }) {
-    if (!SerializationTraits<T>::Read(archive, value)) {
-      return archive.Fail(ArchiveError::InvalidValue);
-    }
-
-    return archive.IsValid();
+    return serialization_detail::DeserializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
-    u8 byte{0};
-
-    if (!archive.ReadBytes(&byte, 1)) return false;
-    if (byte > 1) return archive.Fail(ArchiveError::InvalidValue);
-
-    value = byte != 0;
-    return true;
+    return serialization_detail::DeserializeBool(archive, value);
   } else if constexpr (is_same_v<T, f32>) {
-    u32 bits{0};
-
-    if (!Deserialize(archive, bits)) return false;
-
-    value = std::bit_cast<f32>(bits);
-    return true;
+    return serialization_detail::DeserializeF32(archive, value);
   } else if constexpr (is_same_v<T, f64>) {
-    u64 bits{0};
-
-    if (!Deserialize(archive, bits)) return false;
-
-    value = std::bit_cast<f64>(bits);
-    return true;
+    return serialization_detail::DeserializeF64(archive, value);
   } else if constexpr (Scalar<T>) {
-    using U = make_unsigned_t<T>;
-    u8 bytes[sizeof(T)]{};
-
-    if (!archive.ReadBytes(bytes, sizeof(T))) return false;
-
-    U bits{0};
-
-    for (usize i{0}; i < sizeof(T); ++i) {
-      bits = static_cast<U>(bits | (static_cast<u64>(bytes[i]) << (i * 8)));
-    }
-
-    value = std::bit_cast<T>(bits);
-    return true;
+    return serialization_detail::DeserializeInteger(archive, value);
   } else if constexpr (is_enum_v<T>) {
-    static_assert(!is_convertible_v<T, underlying_type_t<T>>,
-                  "unscoped enums require explicit serialization traits");
-
-    underlying_type_t<T> encoded{};
-
-    if (!Deserialize(archive, encoded)) return false;
-
-    value = static_cast<T>(encoded);
-    return true;
+    return serialization_detail::DeserializeEnum(archive, value);
   } else if constexpr (reflection::Reflected<T>) {
-    bool success{true};
-
-    reflection::ForEachProperty<T>([&](const auto& property) {
-      success = success && Deserialize(archive, value.*property.member);
-    });
-
-    return success;
+    return serialization_detail::DeserializeReflected(archive, value);
   } else {
     static_assert(Scalar<T>, "unsupported deserialization type");
   }
