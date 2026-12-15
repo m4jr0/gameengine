@@ -53,60 +53,138 @@ struct SerializationTraits<wchar> {
 
 // tchar aliases schar or wchar and uses the corresponding specialization.
 
-template <>
-struct SerializationTraits<TString> {
-  template <typename A>
-  static bool Write(A& archive, const TString& value) {
-    usize length{};
-    for (usize i{0}; i < value.GetLength();) {
-      u32 code{};
-      if (!unicode::DecodeNative(value.GetCTStr(), value.GetLength(), i, code)) {
-        return archive.Fail(ArchiveError::InvalidValue);
-      }
-      const usize count{sizeof(tchar) == 1 ? 0u :
-          code < 0x80 ? 1u : code < 0x800 ? 2u : code < 0x10000 ? 3u : 4u};
-      if (count > std::numeric_limits<usize>::max() - length) {
+// Serialize an explicit-length text buffer as length-prefixed UTF-8.
+template <typename A, typename Char>
+bool SerializeText(A& archive, const Char* data, usize length) {
+  static_assert(std::is_same_v<Char, schar> || std::is_same_v<Char, wchar>);
+  if (!archive.IsValid()) return false;
+  if (data == nullptr && length != 0) {
+    return archive.Fail(ArchiveError::InvalidBuffer);
+  }
+  usize size{};
+  for (usize i{0}; i < length;) {
+    u32 code{};
+    if (!unicode::DecodeNative(data, length, i, code)) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+    if constexpr (sizeof(Char) != 1) {
+      const usize count{unicode::GetUtf8Size(code)};
+      if (count > std::numeric_limits<usize>::max() - size) {
         return archive.Fail(ArchiveError::Overflow);
       }
-      length += count;
-    }
-    if constexpr (sizeof(tchar) == 1) length = value.GetLength();
-    if (!Serialize(archive, static_cast<u64>(length))) return false;
-    if constexpr (sizeof(tchar) == 1) {
-      return archive.WriteBytes(value.GetCTStr(), length);
-    } else {
-      for (usize i{0}; i < value.GetLength();) {
-        u32 code{};
-        if (!unicode::DecodeNative(value.GetCTStr(), value.GetLength(), i, code)) {
-          return archive.Fail(ArchiveError::InvalidValue);
-        }
-        u8 bytes[4]{};
-        const auto count{unicode::EncodeUtf8(code, bytes)};
-        if (!archive.WriteBytes(bytes, count)) return false;
-      }
-      return true;
+      size += count;
     }
   }
-
-  static bool Read(BinaryReader& archive, TString& value) {
-    u64 encoded{};
-    if (!Deserialize(archive, encoded)) return false;
-    if (encoded > archive.GetRemainingSize()) {
-      return archive.Fail(ArchiveError::OutOfBounds);
+  if constexpr (sizeof(Char) == 1) size = length;
+  if (!Serialize(archive, static_cast<u64>(size))) return false;
+  if constexpr (sizeof(Char) == 1) {
+    return archive.WriteBytes(data, size);
+  } else {
+    if constexpr (std::is_same_v<A, SizeArchive>) {
+      return archive.WriteBytes(nullptr, size);
     }
-    const auto size{static_cast<usize>(encoded)};
-    const u8* data{};
-    if (!archive.ReadView(data, size)) return false;
+    for (usize i{0}; i < length;) {
+      u32 code{};
+      if (!unicode::DecodeNative(data, length, i, code)) {
+        return archive.Fail(ArchiveError::InvalidValue);
+      }
+      u8 bytes[4]{};
+      const auto count{unicode::EncodeUtf8(code, bytes)};
+      if (!archive.WriteBytes(bytes, count)) return false;
+    }
+    return true;
+  }
+}
 
-    usize length{};
+namespace string_detail {
+// Validate the entire payload before modifying destination storage.
+template <typename Char>
+bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
+                  usize& length) {
+  static_assert(std::is_same_v<Char, schar> || std::is_same_v<Char, wchar>);
+  u64 encoded{};
+  if (!Deserialize(archive, encoded)) return false;
+  if (encoded > archive.GetRemainingSize()) {
+    return archive.Fail(ArchiveError::OutOfBounds);
+  }
+  size = static_cast<usize>(encoded);
+  if (!archive.ReadView(data, size)) return false;
+  length = 0;
+  for (usize i{0}; i < size;) {
+    const auto start{i};
+    u32 code{};
+    if (!unicode::DecodeUtf8(data, size, i, code)) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+    length += sizeof(Char) == 1 ? i - start :
+              sizeof(Char) == 2 && code >= unicode::kSupplementaryMin ? 2 : 1;
+  }
+  return true;
+}
+
+// Convert a previously validated, stable UTF-8 payload.
+template <typename Char>
+bool DecodeText(BinaryReader& archive, const u8* data, usize size,
+                Char* output) {
+  if constexpr (sizeof(Char) == 1) {
+    if (size != 0) std::memmove(output, data, size);
+  } else {
+    usize out{};
     for (usize i{0}; i < size;) {
-      const auto start{i};
       u32 code{};
       if (!unicode::DecodeUtf8(data, size, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
-      length += sizeof(tchar) == 1 ? i - start :
-                sizeof(tchar) == 2 && code > 0xffff ? 2 : 1;
+      if constexpr (sizeof(Char) == 2) {
+        if (code >= unicode::kSupplementaryMin) {
+          code -= unicode::kSupplementaryMin;
+          output[out++] = static_cast<Char>(
+              unicode::kHighSurrogateMin +
+              (code >> unicode::kSurrogatePayloadBitCount));
+          code = unicode::kLowSurrogateMin +
+                 (code & unicode::kSurrogatePayloadMask);
+        }
+      }
+      output[out++] = static_cast<Char>(code);
+    }
+  }
+  return true;
+}
+}  // namespace string_detail
+
+// Decode into caller-owned storage. Capacity includes the null terminator.
+// Keep the input archive buffer separate from the destination buffer.
+template <typename Char>
+bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
+                     usize& length) {
+  if (data == nullptr || capacity == 0) {
+    return archive.Fail(ArchiveError::InvalidBuffer);
+  }
+  const u8* encoded{};
+  usize size{}, decoded_length{};
+  if (!string_detail::ReadTextView<Char>(archive, encoded, size,
+                                        decoded_length)) return false;
+  if (decoded_length >= capacity) {
+    return archive.Fail(ArchiveError::OutOfBounds);
+  }
+  if (!string_detail::DecodeText(archive, encoded, size, data)) return false;
+  data[decoded_length] = Char{};
+  length = decoded_length;
+  return true;
+}
+
+template <>
+struct SerializationTraits<TString> {
+  template <typename A>
+  static bool Write(A& archive, const TString& value) {
+    return SerializeText(archive, value.GetCTStr(), value.GetLength());
+  }
+
+  static bool Read(BinaryReader& archive, TString& value) {
+    const u8* data{};
+    usize size{}, length{};
+    if (!string_detail::ReadTextView<tchar>(archive, data, size, length)) {
+      return false;
     }
     if (length >= std::numeric_limits<usize>::max() / sizeof(tchar)) {
       return archive.Fail(ArchiveError::Overflow);
@@ -115,30 +193,13 @@ struct SerializationTraits<TString> {
     if (!archive.ClaimCollection(length, sizeof(tchar))) return false;
     if (length > kSSOCapacityThreshold &&
         !archive.ClaimCollection(1, sizeof(tchar))) return false;
-
     if (length > kSSOCapacityThreshold && archive.GetAllocator() == nullptr) {
       return archive.Fail(ArchiveError::MissingAllocator);
     }
     auto decoded{TString::WithAllocator(archive.GetAllocator())};
     decoded.Resize(length);
-    if constexpr (sizeof(tchar) == 1) {
-      if (size != 0) std::memcpy(decoded.GetTStr(), data, size);
-    } else {
-      usize out{};
-      for (usize i{0}; i < size;) {
-        u32 code{};
-        if (!unicode::DecodeUtf8(data, size, i, code)) {
-          return archive.Fail(ArchiveError::InvalidValue);
-        }
-        if constexpr (sizeof(tchar) == 2) {
-          if (code > 0xffff) {
-            code -= 0x10000;
-            decoded[out++] = static_cast<tchar>(0xd800 + (code >> 10));
-            code = 0xdc00 + (code & 0x3ff);
-          }
-        }
-        decoded[out++] = static_cast<tchar>(code);
-      }
+    if (!string_detail::DecodeText(archive, data, size, decoded.GetTStr())) {
+      return false;
     }
     value = std::move(decoded);
     return true;

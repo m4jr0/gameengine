@@ -22,6 +22,9 @@ inline constexpr u32 kUtf8TwoBytePayloadMask{0x1f};
 inline constexpr u32 kUtf8ThreeBytePayloadMask{0x0f};
 inline constexpr u32 kUtf8FourBytePayloadMask{0x07};
 inline constexpr u32 kUtf8ContinuationPrefixMask{0xc0};
+inline constexpr u32 kUtf8TwoBytePrefix{0xc0};
+inline constexpr u32 kUtf8ThreeBytePrefix{0xe0};
+inline constexpr u32 kUtf8FourBytePrefix{0xf0};
 inline constexpr u32 kUtf8ContinuationPayloadMask{0x3f};
 inline constexpr u32 kUnicodeMax{0x10ffff};
 inline constexpr u32 kHighSurrogateMin{0xd800};
@@ -30,6 +33,13 @@ inline constexpr u32 kHighSurrogateMax{0xdbff};
 inline constexpr u32 kLowSurrogateMin{0xdc00};
 inline constexpr usize kUtf8PayloadBitCount{6};
 inline constexpr usize kSurrogatePayloadBitCount{10};
+inline constexpr u32 kSurrogatePayloadMask{0x3ff};
+
+inline constexpr usize GetUtf8Size(u32 code) {
+  return code < kUtf8ContinuationPrefix ? 1u :
+         code < kUtf8ThreeByteCodeMin ? 2u :
+         code < kSupplementaryMin ? 3u : 4u;
+}
 
 // Decode one Unicode scalar value from a leading byte and continuation bytes.
 // UTF-8 layouts: 0xxxxxxx, 110xxxxx, 1110xxxx, 11110xxx.
@@ -97,12 +107,12 @@ inline usize EncodeUtf8(u32 code, u8 (&bytes)[4]) {
     bytes[0] = static_cast<u8>(code);
     return 1;
   }
-  const usize count{code < kUtf8ThreeByteCodeMin ? 2u : code < kSupplementaryMin ? 3u : 4u};
+  const auto count{GetUtf8Size(code)};
   for (usize i{count - 1}; i > 0; --i) {
     bytes[i] = static_cast<u8>(kUtf8ContinuationPrefix | (code & kUtf8ContinuationPayloadMask));
     code >>= kUtf8PayloadBitCount;
   }
-  bytes[0] = static_cast<u8>((count == 2 ? kUtf8ContinuationPrefixMask : count == 3 ? kUtf8ThreeByteMin : kUtf8FourByteMin) |
+  bytes[0] = static_cast<u8>((count == 2 ? kUtf8TwoBytePrefix : count == 3 ? kUtf8ThreeBytePrefix : kUtf8FourBytePrefix) |
                              code);
   return count;
 }
