@@ -13,10 +13,12 @@
 #include "comet/core/reflection/reflection.h"
 #include "comet/core/type_trait.h"
 #include "comet/core/serialization/archive.h"
-#include "comet/core/serialization/serialization_traits.h"
 
 namespace comet {
 namespace serialization {
+template <typename T>
+struct SerializationTraits {};
+
 template <typename T>
 concept Scalar =
     is_same_v<T, bool> || is_same_v<T, s8> ||

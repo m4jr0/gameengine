@@ -60,7 +60,6 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/fixed_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/math_serialization.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/serialization.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/serialization/serialization_traits.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber_context.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/fiber/fiber_label.h"
