@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "comet/core/container/array.h"
+#include "comet/core/type_trait.h"
 #include "comet/core/serialization/serialization.h"
 
 namespace comet {
@@ -36,7 +37,7 @@ struct SerializationTraits<Array<T>> {
     // Reject truncated scalar arrays before allocating.
     if constexpr (Scalar<T>) {
       if (count > archive.GetRemainingSize() /
-                      (std::is_same_v<T, bool> ? 1 : sizeof(T))) {
+                      (is_same_v<T, bool> ? 1 : sizeof(T))) {
         return archive.Fail(ArchiveError::OutOfBounds);
       }
     }

@@ -8,6 +8,18 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
+using std::is_convertible_v;
+using std::is_default_constructible_v;
+using std::is_enum_v;
+using std::is_floating_point_v;
+using std::is_integral_v;
+using std::is_nothrow_move_assignable_v;
+using std::is_pointer_v;
+using std::is_same_v;
+using std::is_trivially_copyable_v;
+using std::make_unsigned_t;
+using std::underlying_type_t;
+
 template <typename T, typename... Rest>
 struct EnforceSame {
   static_assert(std::conjunction_v<std::is_same<T, Rest>...>,

@@ -165,6 +165,11 @@ static_assert(sizeof(s32) * kCharBit == 32,
 static_assert(sizeof(s64) * kCharBit == 64,
               "s64 is not 64 bits on this architecture");
 
+static_assert(std::numeric_limits<f32>::is_iec559,
+              "f32 does not conform to IEEE 754");
+static_assert(std::numeric_limits<f64>::is_iec559,
+              "f64 does not conform to IEEE 754");
+
 static_assert(sizeof(f32) * kCharBit == 32,
               "f32 is not 32 bits on this architecture");
 static_assert(sizeof(f64) * kCharBit == 64,

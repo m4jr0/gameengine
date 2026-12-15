@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "comet/core/serialization/serialization.h"
+#include "comet/core/type_trait.h"
 #include "comet/core/string/tstring.h"
 #include "comet/core/string/unicode.h"
 
@@ -39,12 +40,12 @@ template <>
 struct SerializationTraits<wchar> {
   template <typename A>
   static bool Write(A& archive, wchar value) {
-    using UnsignedChar = std::make_unsigned_t<wchar>;
+    using UnsignedChar = make_unsigned_t<wchar>;
     return Serialize(archive, static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
   }
 
   static bool Read(BinaryReader& archive, wchar& value) {
-    using UnsignedChar = std::make_unsigned_t<wchar>;
+    using UnsignedChar = make_unsigned_t<wchar>;
     u32 encoded{};
     if (!Deserialize(archive, encoded)) return false;
     if (encoded > std::numeric_limits<UnsignedChar>::max()) {
@@ -60,7 +61,7 @@ struct SerializationTraits<wchar> {
 // Serialize an explicit-length text buffer as length-prefixed UTF-8.
 template <typename A, typename Char>
 bool SerializeText(A& archive, const Char* data, usize length) {
-  static_assert(std::is_same_v<Char, schar> || std::is_same_v<Char, wchar>);
+  static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
   if (!archive.IsValid()) return false;
   if (data == nullptr && length != 0) {
     return archive.Fail(ArchiveError::InvalidBuffer);
@@ -84,7 +85,7 @@ bool SerializeText(A& archive, const Char* data, usize length) {
   if constexpr (sizeof(Char) == 1) {
     return archive.WriteBytes(data, size);
   } else {
-    if constexpr (std::is_same_v<A, SizeArchive>) {
+    if constexpr (is_same_v<A, SizeArchive>) {
       return archive.WriteBytes(nullptr, size);
     }
     for (usize i{0}; i < length;) {
@@ -105,7 +106,7 @@ namespace string_detail {
 template <typename Char>
 bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
                   usize& length) {
-  static_assert(std::is_same_v<Char, schar> || std::is_same_v<Char, wchar>);
+  static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
   u64 encoded{};
   if (!Deserialize(archive, encoded)) return false;
   if (encoded > archive.GetRemainingSize()) {

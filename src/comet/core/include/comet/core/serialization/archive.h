@@ -64,9 +64,7 @@ class Archive {
 
 class BinaryWriter : public Archive {
  public:
-  BinaryWriter(u8* data, usize size) noexcept : data_{data}, size_{size} {
-    if (data == nullptr && size != 0) Fail(ArchiveError::InvalidBuffer);
-  }
+  BinaryWriter(u8* data, usize size) noexcept;
 
   bool WriteBytes(const void* data, usize size) noexcept {
     if (!IsValid()) return false;
@@ -90,15 +88,7 @@ class BinaryReader : public Archive {
   BinaryReader(const u8* data, usize size,
                memory::Allocator* allocator = nullptr,
                usize allocation_budget = 0, usize element_budget = 0,
-               usize depth_limit = 128) noexcept
-      : data_{data},
-        size_{size},
-        allocator_{allocator},
-        allocation_budget_{allocation_budget},
-        element_budget_{element_budget},
-        depth_limit_{depth_limit} {
-    if (data == nullptr && size != 0) Fail(ArchiveError::InvalidBuffer);
-  }
+               usize depth_limit = 128) noexcept;
 
   [[nodiscard]] usize GetRemainingSize() const noexcept {
     return size_ - GetOffset();
@@ -126,30 +116,9 @@ class BinaryReader : public Archive {
   }
 
  public:
-  bool ClaimCollection(usize count, usize element_size) noexcept {
-    if (!IsValid()) return false;
-    if (element_size == 0) return Fail(ArchiveError::InvalidValue);
+  bool ClaimCollection(usize count, usize element_size) noexcept;
 
-    if (count > element_budget_ || count > allocation_budget_ / element_size) {
-      return Fail(ArchiveError::LimitExceeded);
-    }
-
-    element_budget_ -= count;
-    allocation_budget_ -= count * element_size;
-    return true;
-  }
-
-  bool ClaimStorage(usize count, usize element_size) noexcept {
-    if (!IsValid()) return false;
-    if (element_size == 0) return Fail(ArchiveError::InvalidValue);
-
-    if (count > allocation_budget_ / element_size) {
-      return Fail(ArchiveError::LimitExceeded);
-    }
-
-    allocation_budget_ -= count * element_size;
-    return true;
-  }
+  bool ClaimStorage(usize count, usize element_size) noexcept;
 
   bool ReadView(const u8*& data, usize size) noexcept {
     const auto offset{GetOffset()};

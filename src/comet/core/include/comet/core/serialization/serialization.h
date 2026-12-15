@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "comet/core/reflection/reflection.h"
+#include "comet/core/type_trait.h"
 #include "comet/core/serialization/archive.h"
 #include "comet/core/serialization/serialization_traits.h"
 
@@ -18,11 +19,11 @@ namespace comet {
 namespace serialization {
 template <typename T>
 concept Scalar =
-    std::is_same_v<T, bool> || std::is_same_v<T, s8> ||
-    std::is_same_v<T, s16> || std::is_same_v<T, s32> ||
-    std::is_same_v<T, s64> || std::is_same_v<T, u8> || std::is_same_v<T, u16> ||
-    std::is_same_v<T, u32> || std::is_same_v<T, u64> ||
-    std::is_same_v<T, f32> || std::is_same_v<T, f64>;
+    is_same_v<T, bool> || is_same_v<T, s8> ||
+    is_same_v<T, s16> || is_same_v<T, s32> ||
+    is_same_v<T, s64> || is_same_v<T, u8> || is_same_v<T, u16> ||
+    is_same_v<T, u32> || is_same_v<T, u64> ||
+    is_same_v<T, f32> || is_same_v<T, f64>;
 
 template <typename A, typename T>
 bool Serialize(A& archive, const T& value) {
@@ -35,17 +36,15 @@ bool Serialize(A& archive, const T& value) {
     }
 
     return archive.IsValid();
-  } else if constexpr (std::is_same_v<T, bool>) {
+  } else if constexpr (is_same_v<T, bool>) {
     const u8 byte{static_cast<u8>(value)};
     return archive.WriteBytes(&byte, 1);
-  } else if constexpr (std::is_same_v<T, f32>) {
-    static_assert(std::numeric_limits<f32>::is_iec559);
+  } else if constexpr (is_same_v<T, f32>) {
     return Serialize(archive, std::bit_cast<u32>(value));
-  } else if constexpr (std::is_same_v<T, f64>) {
-    static_assert(std::numeric_limits<f64>::is_iec559);
+  } else if constexpr (is_same_v<T, f64>) {
     return Serialize(archive, std::bit_cast<u64>(value));
   } else if constexpr (Scalar<T>) {
-    using U = std::make_unsigned_t<T>;
+    using U = make_unsigned_t<T>;
     const auto bits{static_cast<U>(value)};
     u8 bytes[sizeof(T)]{};
 
@@ -54,8 +53,8 @@ bool Serialize(A& archive, const T& value) {
     }
 
     return archive.WriteBytes(bytes, sizeof(T));
-  } else if constexpr (std::is_enum_v<T>) {
-    return Serialize(archive, static_cast<std::underlying_type_t<T>>(value));
+  } else if constexpr (is_enum_v<T>) {
+    return Serialize(archive, static_cast<underlying_type_t<T>>(value));
   } else if constexpr (reflection::Reflected<T>) {
     bool success{true};
 
@@ -74,7 +73,7 @@ bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
   // Bound recursive composite traversal without charging scalar fast paths.
-  constexpr bool kComposite{!Scalar<T> && (!std::is_enum_v<T> || requires {
+  constexpr bool kComposite{!Scalar<T> && (!is_enum_v<T> || requires {
     SerializationTraits<T>::Read(archive, value);
   })};
 
@@ -97,7 +96,7 @@ bool Deserialize(BinaryReader& archive, T& value) {
     }
 
     return archive.IsValid();
-  } else if constexpr (std::is_same_v<T, bool>) {
+  } else if constexpr (is_same_v<T, bool>) {
     u8 byte{0};
 
     if (!archive.ReadBytes(&byte, 1)) return false;
@@ -105,16 +104,14 @@ bool Deserialize(BinaryReader& archive, T& value) {
 
     value = byte != 0;
     return true;
-  } else if constexpr (std::is_same_v<T, f32>) {
-    static_assert(std::numeric_limits<f32>::is_iec559);
+  } else if constexpr (is_same_v<T, f32>) {
     u32 bits{0};
 
     if (!Deserialize(archive, bits)) return false;
 
     value = std::bit_cast<f32>(bits);
     return true;
-  } else if constexpr (std::is_same_v<T, f64>) {
-    static_assert(std::numeric_limits<f64>::is_iec559);
+  } else if constexpr (is_same_v<T, f64>) {
     u64 bits{0};
 
     if (!Deserialize(archive, bits)) return false;
@@ -122,7 +119,7 @@ bool Deserialize(BinaryReader& archive, T& value) {
     value = std::bit_cast<f64>(bits);
     return true;
   } else if constexpr (Scalar<T>) {
-    using U = std::make_unsigned_t<T>;
+    using U = make_unsigned_t<T>;
     u8 bytes[sizeof(T)]{};
 
     if (!archive.ReadBytes(bytes, sizeof(T))) return false;
@@ -135,11 +132,11 @@ bool Deserialize(BinaryReader& archive, T& value) {
 
     value = std::bit_cast<T>(bits);
     return true;
-  } else if constexpr (std::is_enum_v<T>) {
-    static_assert(!std::is_convertible_v<T, std::underlying_type_t<T>>,
+  } else if constexpr (is_enum_v<T>) {
+    static_assert(!is_convertible_v<T, underlying_type_t<T>>,
                   "unscoped enums require explicit serialization traits");
 
-    std::underlying_type_t<T> encoded{};
+    underlying_type_t<T> encoded{};
 
     if (!Deserialize(archive, encoded)) return false;
 
@@ -162,14 +159,13 @@ bool Deserialize(BinaryReader& archive, T& value) {
 // representation and primitive encodings are fixed.
 template <typename T>
 concept BulkScalar =
-    Scalar<T> && !std::is_same_v<T, bool> && std::is_trivially_copyable_v<T> &&
-    (std::endian::native == std::endian::little || sizeof(T) == 1) &&
-    (!std::is_floating_point_v<T> || std::numeric_limits<T>::is_iec559);
+    Scalar<T> && !is_same_v<T, bool> && is_trivially_copyable_v<T> &&
+    (std::endian::native == std::endian::little || sizeof(T) == 1);
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
-  if constexpr (BulkScalar<T> && (std::is_same_v<A, BinaryWriter> ||
-                                  std::is_same_v<A, SizeArchive>)) {
+  if constexpr (BulkScalar<T> && (is_same_v<A, BinaryWriter> ||
+                                  is_same_v<A, SizeArchive>)) {
     if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
@@ -204,8 +200,8 @@ bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
 // Decode a complete object before publishing it. The reader is not rolled
 // back on failure. Use a nonthrowing move assignment for the commit.
 template <typename T>
-  requires(std::is_default_constructible_v<T> &&
-           std::is_nothrow_move_assignable_v<T>)
+  requires(is_default_constructible_v<T> &&
+           is_nothrow_move_assignable_v<T>)
 bool DeserializeExact(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
