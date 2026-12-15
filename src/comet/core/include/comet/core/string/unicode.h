@@ -160,6 +160,37 @@ bool DecodeNative(const Char* data, usize length, usize& offset, u32& code) {
   }
 }
 
+// Count the native wide code units needed for a validated scalar.
+constexpr usize GetWideLength(u32 code) {
+  if constexpr (sizeof(wchar) == 2) {
+    return code >= kSupplementaryMin ? 2 : 1;
+  } else {
+    return 1;
+  }
+}
+
+// Encode a validated scalar into one UTF-32 or one or two UTF-16 code units.
+inline usize EncodeWide(u32 code, wchar* output) {
+  COMET_ASSERT(code <= kUnicodeMax &&
+                   !(code >= kHighSurrogateMin && code <= kLowSurrogateMax),
+               "EncodeWide", "invalid unicode scalar");
+
+  if constexpr (sizeof(wchar) == 2) {
+    if (GetWideLength(code) == 2) {
+      code -= kSupplementaryMin;
+
+      output[0] = static_cast<wchar>(
+          kHighSurrogateMin + (code >> kSurrogatePayloadBitCount));
+      output[1] = static_cast<wchar>(
+          kLowSurrogateMin + (code & kSurrogatePayloadMask));
+      return 2;
+    }
+  }
+
+  output[0] = static_cast<wchar>(code);
+  return 1;
+}
+
 // Encode a validated Unicode scalar value into at most four bytes.
 inline usize EncodeUtf8(u32 code, u8 (&bytes)[kUtf8MaxByteCount]) {
   COMET_ASSERT(code <= kUnicodeMax &&

@@ -225,8 +225,8 @@ bool Deserialize(BinaryReader& archive, T& value) {
   }
 }
 
-// Only bypass scalar traversal when the native representation is the wire
-// representation and primitive encodings are fixed.
+// Only bypass scalar traversal when native and serialized representations
+// match and primitive encodings are fixed.
 template <typename T>
 concept BulkScalar =
     Scalar<T> && !is_same_v<T, bool> && is_trivially_copyable_v<T> &&

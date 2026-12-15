@@ -6,8 +6,6 @@
 #define COMET_CORE_SERIALIZATION_STRING_SERIALIZATION_H_
 
 #include <bit>
-#include <cstring>
-#include <type_traits>
 #include <utility>
 
 #include "comet/core/serialization/serialization.h"
@@ -34,7 +32,7 @@ struct SerializationTraits<schar> {
   }
 };
 
-// Preserve wide code units using a fixed 32-bit wire representation.
+// Preserve wide code units using a fixed 32-bit serialized representation.
 // Reject values that cannot fit in the destination native code unit.
 template <>
 struct SerializationTraits<wchar> {
@@ -60,18 +58,12 @@ struct SerializationTraits<wchar> {
   }
 };
 
-// Serialize an explicit-length text buffer as length-prefixed UTF-8.
+namespace string_detail {
+// Validate native text and measure its UTF-8 payload before writing.
 template <typename A, typename Char>
-bool SerializeText(A& archive, const Char* data, usize length) {
-  static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
-
-  if (!archive.IsValid()) return false;
-
-  if (data == nullptr && length != 0) {
-    return archive.Fail(ArchiveError::InvalidBuffer);
-  }
-
-  usize size{0};
+bool ValidateAndGetUtf8Size(A& archive, const Char* data, usize length,
+                            usize& size) {
+  usize byte_count{0};
 
   for (usize i{0}; i < length;) {
     u32 code{};
@@ -80,27 +72,32 @@ bool SerializeText(A& archive, const Char* data, usize length) {
     }
 
     if constexpr (sizeof(Char) != 1) {
-      const usize count{unicode::GetUtf8Size(code)};
+      const auto count{unicode::GetUtf8Size(code)};
 
-      if (count > kUSizeMax - size) {
+      if (count > kUSizeMax - byte_count) {
         return archive.Fail(ArchiveError::Overflow);
       }
 
-      size += count;
+      byte_count += count;
     }
   }
 
-  if constexpr (sizeof(Char) == 1) size = length;
+  if constexpr (sizeof(Char) == 1) byte_count = length;
 
-  if (!Serialize(archive, static_cast<u64>(size))) return false;
+  // Reserve kInvalidSize for an unread or uncomputed size.
+  if (byte_count == kInvalidSize) return archive.Fail(ArchiveError::Overflow);
 
+  size = byte_count;
+  return true;
+}
+
+template <typename A, typename Char>
+bool WriteUtf8Payload(A& archive, const Char* data, usize length, usize size) {
   if constexpr (sizeof(Char) == 1) {
     return archive.WriteBytes(data, size);
+  } else if constexpr (is_same_v<A, SizeArchive>) {
+    return archive.WriteBytes(nullptr, size);
   } else {
-    if constexpr (is_same_v<A, SizeArchive>) {
-      return archive.WriteBytes(nullptr, size);
-    }
-
     for (usize i{0}; i < length;) {
       u32 code{};
       if (!unicode::DecodeNative(data, length, i, code)) {
@@ -116,7 +113,29 @@ bool SerializeText(A& archive, const Char* data, usize length) {
   }
 }
 
-namespace string_detail {
+// Validate UTF-8 and count destination code units.
+template <typename Char>
+bool ValidateAndGetNativeLength(BinaryReader& archive, const u8* data,
+                                usize size, usize& length) {
+  usize unit_count{0};
+
+  for (usize i{0}; i < size;) {
+    u32 code{};
+    if (!unicode::DecodeUtf8(data, size, i, code)) {
+      return archive.Fail(ArchiveError::InvalidValue);
+    }
+
+    if constexpr (sizeof(Char) != 1) {
+      unit_count += unicode::GetWideLength(code);
+    }
+  }
+
+  if constexpr (sizeof(Char) == 1) unit_count = size;
+
+  length = unit_count;
+  return true;
+}
+
 // Validate the entire payload before modifying destination storage.
 template <typename Char>
 bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
@@ -130,29 +149,11 @@ bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
     return archive.Fail(ArchiveError::OutOfBounds);
   }
 
+  // The size prefix has already been consumed, so size is below kInvalidSize.
   size = static_cast<usize>(encoded);
   if (!archive.ReadView(data, size)) return false;
 
-  length = 0;
-
-  for (usize i{0}; i < size;) {
-    const auto start{i};
-
-    u32 code{};
-    if (!unicode::DecodeUtf8(data, size, i, code)) {
-      return archive.Fail(ArchiveError::InvalidValue);
-    }
-
-    if constexpr (sizeof(Char) == 1) {
-      length += i - start;
-    } else if constexpr (sizeof(Char) == 2) {
-      length += code >= unicode::kSupplementaryMin ? 2 : 1;
-    } else {
-      ++length;
-    }
-  }
-
-  return true;
+  return ValidateAndGetNativeLength<Char>(archive, data, size, length);
 }
 
 // Convert a previously validated, stable UTF-8 payload.
@@ -170,26 +171,37 @@ bool DecodeText(BinaryReader& archive, const u8* data, usize size,
         return archive.Fail(ArchiveError::InvalidValue);
       }
 
-      if constexpr (sizeof(Char) == 2) {
-        if (code >= unicode::kSupplementaryMin) {
-          code -= unicode::kSupplementaryMin;
-
-          output[out++] =
-              static_cast<Char>(unicode::kHighSurrogateMin +
-                                (code >> unicode::kSurrogatePayloadBitCount));
-
-          code = unicode::kLowSurrogateMin +
-                 (code & unicode::kSurrogatePayloadMask);
-        }
-      }
-
-      output[out++] = static_cast<Char>(code);
+      out += unicode::EncodeWide(code, output + out);
     }
   }
 
   return true;
 }
 }  // namespace string_detail
+
+// Serialize an explicit-length text buffer as length-prefixed UTF-8.
+template <typename A, typename Char>
+bool SerializeText(A& archive, const Char* data, usize length) {
+  static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
+
+  if (!archive.IsValid()) return false;
+
+  if (data == nullptr && length != 0) {
+    return archive.Fail(ArchiveError::InvalidBuffer);
+  }
+
+  usize size{kInvalidSize};
+  if (!string_detail::ValidateAndGetUtf8Size(archive, data, length, size)) {
+    return false;
+  }
+
+  COMET_ASSERT(size != kInvalidSize, "SerializeText",
+               "uninitialized UTF-8 size");
+
+  if (!Serialize(archive, static_cast<u64>(size))) return false;
+
+  return string_detail::WriteUtf8Payload(archive, data, length, size);
+}
 
 // Decode into caller-owned storage. Capacity includes the null terminator.
 // Keep the input archive buffer separate from the destination buffer.
