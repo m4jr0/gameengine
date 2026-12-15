@@ -758,3 +758,47 @@ TEST_CASE("Heap string constructors reserve before copying",
   CHECK(from_pointer == filled);
   CHECK(from_range == filled);
 }
+
+TEST_CASE("String allocator bindings follow ownership transfers",
+          "[prism][serialization]") {
+  using namespace comet;
+  struct TrackingAllocator : memory::Allocator {
+    void* live_ptr{};
+    void* AllocateAligned(usize size, memory::Alignment alignment) override {
+      auto* ptr{memory::GetDefaultAllocator().AllocateAligned(size, alignment)};
+      // This test uses one live allocation per allocator except during growth.
+      live_ptr = ptr;
+      ++allocations;
+      return ptr;
+    }
+    void Deallocate(void* ptr) override {
+      CHECK(ptr == live_ptr);
+      live_ptr = nullptr;
+      ++deallocations;
+      memory::GetDefaultAllocator().Deallocate(ptr);
+    }
+    usize allocations{}, deallocations{};
+  } first, second;
+  {
+    auto source{TString::WithAllocator(&first)};
+    source.Resize(64);
+    for (usize i{0}; i < source.GetLength(); ++i) source[i] = COMET_TCHAR('a');
+    auto destination{TString::WithAllocator(&second)};
+    destination.Resize(64);
+    destination = std::move(source);
+    CHECK(second.deallocations == 1);
+    CHECK(first.deallocations == 0);
+    CHECK(source.IsEmpty());
+    destination.Release();
+    CHECK(first.deallocations == 1);
+    destination.Resize(64);
+    for (usize i{0}; i < destination.GetLength(); ++i) destination[i] = COMET_TCHAR('b');
+    CHECK(first.allocations == 2);
+    auto copy{TString::WithAllocator(&second)};
+    copy = destination;
+    CHECK(second.allocations == 2);
+    CHECK(copy.GetLength() == destination.GetLength());
+  }
+  CHECK(first.allocations == first.deallocations);
+  CHECK(second.allocations == second.deallocations);
+}

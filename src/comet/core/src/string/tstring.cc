@@ -146,6 +146,7 @@ TString::TString(std::wstring_view str) {
 #endif  // COMET_WIDE_TCHAR
 
 TString::TString(const TString& other) {
+  // Select an allocator independently of the source string.
   ReserveStorage(other.capacity_);
   length_ = other.length_;
 #ifdef COMET_DEBUG
@@ -186,6 +187,7 @@ TString& TString::operator=(const TString& other) {
     return *this;
   }
 
+  // Retain the destination allocator when copying.
   if (other.length_ > capacity_) {
     Deallocate();
     ReserveStorage(other.length_);
@@ -493,6 +495,10 @@ void TString::ReserveStorage(usize capacity) {
                "allocation is not allowed on this TString");
 #endif  // COMET_DEBUG
 
+  COMET_ASSERT(length_ <= capacity_, "TString::ReserveStorage",
+               "length exceeds capacity");
+  COMET_ASSERT(str_ == nullptr || allocator_ != nullptr,
+               "TString::ReserveStorage", "missing storage allocator");
   auto* old{GetTStr()};
   auto* tstring_allocator{allocator_ != nullptr ? allocator_
                                                : GetTStringAllocator()};
@@ -515,6 +521,8 @@ void TString::ReserveStorage(usize capacity) {
 
 void TString::Deallocate() {
   if (str_ != nullptr) {
+    COMET_ASSERT(allocator_ != nullptr, "TString::Deallocate",
+                 "missing storage allocator");
     allocator_->Deallocate(str_);
     str_ = nullptr;
   }

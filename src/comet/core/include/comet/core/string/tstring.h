@@ -31,6 +31,8 @@ class TString {
  public:
   TString() = default;
 
+  // Borrow the allocator for the lifetime of the string, including SSO.
+  // Pass nullptr to select the thread-local or default allocator on growth.
   static TString WithAllocator(memory::Allocator* allocator) {
     TString value{};
     value.allocator_ = allocator;
@@ -188,6 +190,7 @@ class TString {
 #endif  // COMET_DEBUG
   usize capacity_{kSSOCapacityThreshold};
   tchar* str_{nullptr};
+  // Retain the selected allocator across storage changes. Do not own it.
   memory::Allocator* allocator_{nullptr};
   tchar sso_[kSSOCapacityThreshold + 1]{COMET_TCHAR('\0')};
 };

@@ -126,3 +126,18 @@ These measurements precede S5 changes and are not whole-resource timings.
 Hash collisions can cause quadratic decoding work. The decoding budgets
 are storage and traversal estimates, not hard CPU or heap limits. Use
 trusted inputs until a separate adversarial-work policy is implemented.
+
+### TString allocator ownership
+
+TString owns its heap storage, not its allocator. WithAllocator selects a
+borrowed allocator explicitly; otherwise first heap growth selects the
+attached thread-local allocator or the default allocator. Copy construction
+selects independently of the source; copy assignment retains the destination
+allocator. Move construction and move assignment transfer the source allocator
+and reset the moved-from string to an unbound empty string. Move assignment
+first releases the destination's old storage using its original allocator.
+Deserialization publishes a temporary bound to the reader allocator, including
+for SSO strings. The allocator must outlive all strings bound to it, and must
+support any threads on which those strings allocate or release storage.
+Detaching a thread-local allocator does not invalidate existing bindings or
+extend allocator lifetime. Release frees storage but retains the binding.
