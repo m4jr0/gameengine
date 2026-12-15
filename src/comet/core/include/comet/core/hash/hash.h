@@ -10,6 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 #include "comet/core/memory/memory_utils.h"
 
 namespace comet {
@@ -17,7 +18,7 @@ namespace internal {
 constexpr u32 kU32MagicNumber{0x9e3779b9};
 constexpr u64 kU64MagicNumber{0x9e3779b97f4a7c15};
 
-template <typename T, typename = std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T, typename = std::enable_if_t<is_floating_point_v<T>>>
 u64 Convert(T value) {
   u64 to_return;
   memory::CopyMemory(&to_return, &value, sizeof(T));
@@ -59,29 +60,29 @@ constexpr HashValue32 HashCombine(HashValue32 lhs, HashValue32 rhs) {
   return lhs;
 }
 
-template <typename T, typename = std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T, typename = std::enable_if_t<is_floating_point_v<T>>>
 HashValue64 HashCombine(T lhs, HashValue64 rhs) {
   return HashCombine(internal::Convert(lhs), rhs);
 }
 
-template <typename T, typename = std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T, typename = std::enable_if_t<is_floating_point_v<T>>>
 HashValue64 HashCombine(HashValue64 lhs, T rhs) {
   return HashCombine(lhs, internal::Convert(rhs));
 }
 
 template <typename T1, typename T2,
-          typename = std::enable_if_t<std::is_floating_point_v<T1> &&
-                                      std::is_floating_point_v<T2>>>
+          typename = std::enable_if_t<is_floating_point_v<T1> &&
+                                      is_floating_point_v<T2>>>
 HashValue64 HashCombine(T1 lhs, T2 rhs) {
   return HashCombine(internal::Convert(lhs), internal::Convert(rhs));
 }
 
-template <typename T, typename = std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T, typename = std::enable_if_t<is_floating_point_v<T>>>
 HashValue32 HashCombine(T lhs, HashValue32 rhs) {
   return HashCombine(static_cast<HashValue32>(internal::Convert(lhs)), rhs);
 }
 
-template <typename T, typename = std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T, typename = std::enable_if_t<is_floating_point_v<T>>>
 HashValue32 HashCombine(HashValue32 lhs, T rhs) {
   return HashCombine(lhs, static_cast<HashValue32>(internal::Convert(rhs)));
 }
@@ -89,11 +90,11 @@ HashValue32 HashCombine(HashValue32 lhs, T rhs) {
 template <typename Key>
 struct Hash {
   HashValue operator()(const Key& key) const {
-    if constexpr (std::is_integral_v<Key> || std::is_enum_v<Key>) {
+    if constexpr (is_integral_v<Key> || is_enum_v<Key>) {
       return static_cast<HashValue>(key);
     }
 
-    if constexpr (std::is_pointer_v<Key>) {
+    if constexpr (is_pointer_v<Key>) {
       return static_cast<HashValue>(reinterpret_cast<uptr>(key));
     }
 

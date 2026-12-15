@@ -147,7 +147,7 @@ class Array : public internal::BaseArray<T> {
       this->data_ = static_cast<T*>(
           allocator_->AllocateAligned(capacity_ * sizeof(T), alignof(T)));
 
-      if constexpr (std::is_trivially_copyable_v<T>) {
+      if constexpr (is_trivially_copyable_v<T>) {
         memory::CopyMemory(this->data_, other.data_, other.size_ * sizeof(T));
       } else {
         for (usize i{0}; i < other.size_; ++i) {
@@ -186,7 +186,7 @@ class Array : public internal::BaseArray<T> {
       this->data_ = static_cast<T*>(
           allocator_->AllocateAligned(capacity_ * sizeof(T), alignof(T)));
 
-      if constexpr (std::is_trivially_copyable_v<T>) {
+      if constexpr (is_trivially_copyable_v<T>) {
         memory::CopyMemory(this->data_, other.data_, other.size_ * sizeof(T));
       } else {
         for (usize i{0}; i < other.size_; ++i) {
@@ -282,7 +282,7 @@ class Array : public internal::BaseArray<T> {
     }
 
     if (new_size > this->size_) {
-      if constexpr (std::is_trivially_constructible_v<T>) {
+      if constexpr (is_trivially_constructible_v<T>) {
         memory::ClearMemory(this->data_ + this->size_,
                             (new_size - this->size_) * sizeof(T));
       } else {
@@ -291,7 +291,7 @@ class Array : public internal::BaseArray<T> {
         }
       }
     } else if (new_size < this->size_) {
-      if constexpr (!std::is_trivially_destructible_v<T>) {
+      if constexpr (!is_trivially_destructible_v<T>) {
         for (usize i{new_size}; i < this->size_; ++i) {
           this->data_[i].~T();
         }
@@ -316,7 +316,7 @@ class Array : public internal::BaseArray<T> {
     COMET_ASSERT(index < this->size_, "Array::Emplace", "index out of bounds",
                  "index", index, "size", this->size_);
 
-    if constexpr (!std::is_trivially_destructible_v<T>) {
+    if constexpr (!is_trivially_destructible_v<T>) {
       this->data_[index].~T();
     }
 
@@ -340,7 +340,7 @@ class Array : public internal::BaseArray<T> {
 
     --this->size_;
 
-    if constexpr (!std::is_trivially_destructible_v<T>) {
+    if constexpr (!is_trivially_destructible_v<T>) {
       this->data_[this->size_].~T();
     }
   }
@@ -353,7 +353,7 @@ class Array : public internal::BaseArray<T> {
 
     --this->size_;
 
-    if constexpr (!std::is_trivially_destructible_v<T>) {
+    if constexpr (!is_trivially_destructible_v<T>) {
       this->data_[index].~T();
     }
 
@@ -367,7 +367,7 @@ class Array : public internal::BaseArray<T> {
 
     --this->size_;
 
-    if constexpr (!std::is_trivially_destructible_v<T>) {
+    if constexpr (!is_trivially_destructible_v<T>) {
       this->data_[this->size_].~T();
     }
 
@@ -439,7 +439,7 @@ class Array : public internal::BaseArray<T> {
 
     Reserve(new_size);
 
-    if constexpr (std::is_trivially_copyable_v<T>) {
+    if constexpr (is_trivially_copyable_v<T>) {
       memory::CopyOrMoveMemory(this->data_ + dst_offset, src_begin,
                                count * sizeof(T));
     } else {
@@ -479,8 +479,8 @@ class Array : public internal::BaseArray<T> {
             typename = std::enable_if_t<!std::is_array_v<TArray>>>
   void PushFromRange(const TArray& src, usize count = kInvalidIndex,
                      usize dst_offset = kInvalidIndex, usize src_offset = 0) {
-    static_assert(std::is_convertible_v<decltype(src.GetData()), const T*> &&
-                      std::is_same_v<decltype(src.GetSize()), usize>,
+    static_assert(is_convertible_v<decltype(src.GetData()), const T*> &&
+                      is_same_v<decltype(src.GetSize()), usize>,
                   "TArray must have GetData() and GetSize() methods");
 
     PushFromRange(src.GetData(), src.GetSize(), count, dst_offset, src_offset);

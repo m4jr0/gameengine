@@ -12,6 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/hash_set.h"
+#include "comet/core/type_trait.h"
 #include "comet/core/essentials.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/memory/allocator/allocator.h"
@@ -303,9 +304,9 @@ class Map {
   }
 
   KVPair& EmplaceDefaultValue(const Key& key) {
-    if constexpr (std::is_constructible_v<Value, memory::Allocator*>) {
+    if constexpr (is_constructible_v<Value, memory::Allocator*>) {
       return pairs_.Emplace(KVPair{key, Value{allocator_}});
-    } else if constexpr (std::is_default_constructible_v<Value>) {
+    } else if constexpr (is_default_constructible_v<Value>) {
       return pairs_.Emplace(KVPair{key, Value{}});
     } else {
       COMET_ASSERT(false, "Map::GetOrAdd",
