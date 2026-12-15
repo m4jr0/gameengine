@@ -51,7 +51,11 @@ class Archive {
 
   bool Advance(usize size, usize capacity) noexcept {
     if (!IsValid()) return false;
-    if (size > capacity - offset_) return Fail(ArchiveError::OutOfBounds);
+    COMET_ASSERT(offset_ <= capacity, "Archive::Advance",
+                 "offset exceeds capacity");
+    if (offset_ > capacity || size > capacity - offset_) {
+      return Fail(ArchiveError::OutOfBounds);
+    }
 
     offset_ += size;
     return true;
@@ -91,7 +95,10 @@ class BinaryReader : public Archive {
                usize depth_limit = 128) noexcept;
 
   [[nodiscard]] usize GetRemainingSize() const noexcept {
-    return size_ - GetOffset();
+    const auto offset{GetOffset()};
+    COMET_ASSERT(offset <= size_, "BinaryReader::GetRemainingSize",
+                 "offset exceeds buffer size");
+    return size_ - offset;
   }
 
   [[nodiscard]] memory::Allocator* GetAllocator() const noexcept {

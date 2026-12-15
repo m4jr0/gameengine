@@ -23,15 +23,16 @@ inline bool ReadCount(BinaryReader& archive, usize& count) {
   u64 encoded{};
   if (!Deserialize(archive, encoded)) return false;
 
-  if (encoded > std::numeric_limits<usize>::max()) {
+  // Reserve kInvalidSize for an unread count.
+  if (encoded >= kInvalidSize) {
     return archive.Fail(ArchiveError::Overflow);
   }
 
-  count = static_cast<usize>(encoded);
-  if (count != 0 && archive.GetAllocator() == nullptr) {
+  if (encoded != 0 && archive.GetAllocator() == nullptr) {
     return archive.Fail(ArchiveError::MissingAllocator);
   }
 
+  count = static_cast<usize>(encoded);
   return true;
 }
 
@@ -72,12 +73,15 @@ struct SerializationTraits<Map<K, V, H>> {
   }
 
   static bool Read(BinaryReader& archive, Container& value) {
-    usize count{};
+    usize count{kInvalidSize};
 
     if (!container_detail::ReadCount(archive, count) ||
         !container_detail::ClaimHashStorage<Pair<K, V>>(archive, count)) {
       return false;
     }
+
+    COMET_ASSERT(count != kInvalidSize, "SerializationTraits<Map>::Read",
+                 "uninitialized entry count");
 
     auto decoded{Container::WithCapacity(archive.GetAllocator(), count)};
 
@@ -109,12 +113,15 @@ struct SerializationTraits<HashSet<T, H>> {
   }
 
   static bool Read(BinaryReader& archive, Container& value) {
-    usize count{};
+    usize count{kInvalidSize};
 
     if (!container_detail::ReadCount(archive, count) ||
         !container_detail::ClaimHashStorage<T>(archive, count)) {
       return false;
     }
+
+    COMET_ASSERT(count != kInvalidSize, "SerializationTraits<HashSet>::Read",
+                 "uninitialized entry count");
 
     auto decoded{Container::WithCapacity(archive.GetAllocator(), count)};
 
@@ -146,13 +153,17 @@ struct SerializationTraits<OrderedSet<T, H>> {
   }
 
   static bool Read(BinaryReader& archive, Container& value) {
-    usize count{};
+    usize count{kInvalidSize};
+
     if (!container_detail::ReadCount(archive, count) ||
         !archive.ClaimCollection(count, sizeof(T)) ||
         !container_detail::ClaimHashStorage<Entry>(archive, count) ||
         !archive.ClaimStorage(count, 2 * sizeof(usize))) {
       return false;
     }
+
+    COMET_ASSERT(count != kInvalidSize, "SerializationTraits<OrderedSet>::Read",
+                 "uninitialized entry count");
 
     auto decoded{Container::WithCapacity(archive.GetAllocator(), count)};
 
@@ -189,11 +200,17 @@ struct SerializationTraits<RingQueue<T>> {
   }
 
   static bool Read(BinaryReader& archive, RingQueue<T>& value) {
-    usize capacity{}, count{};
+    usize capacity{kInvalidSize};
+    usize count{kInvalidSize};
+
     if (!container_detail::ReadCount(archive, capacity) ||
         !container_detail::ReadCount(archive, count)) {
       return false;
     }
+
+    COMET_ASSERT(capacity != kInvalidSize && count != kInvalidSize,
+                 "SerializationTraits<RingQueue>::Read",
+                 "uninitialized capacity or count");
 
     if (count > capacity) return archive.Fail(ArchiveError::InvalidValue);
     if (!archive.ClaimCollection(capacity, sizeof(T))) return false;
@@ -239,16 +256,19 @@ struct SerializationTraits<Bitset> {
   }
 
   static bool Read(BinaryReader& archive, Bitset& value) {
-    usize count{};
+    usize count{kInvalidSize};
 
     if (!container_detail::ReadCount(archive, count)) return false;
+
+    COMET_ASSERT(count != kInvalidSize, "SerializationTraits<Bitset>::Read",
+                 "uninitialized bit count");
 
     if (count > std::numeric_limits<usize>::max() - 63) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
     const auto bytes{count / 8 + (count % 8 != 0)};
-    const u8* data{};
+    const u8* data{nullptr};
     if (!archive.ReadView(data, bytes)) return false;
 
     if (count % 8 != 0 && data[bytes - 1] >> (count % 8) != 0) {

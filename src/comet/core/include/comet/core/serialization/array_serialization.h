@@ -37,9 +37,10 @@ struct SerializationTraits<Array<T>> {
     }
 
     // Reject truncated scalar arrays before allocating.
+    // Encode bool as one byte regardless of its native size.
     if constexpr (Scalar<T>) {
-      if (count >
-          archive.GetRemainingSize() / (is_same_v<T, bool> ? 1 : sizeof(T))) {
+      constexpr usize kEncodedSize{is_same_v<T, bool> ? sizeof(u8) : sizeof(T)};
+      if (count > archive.GetRemainingSize() / kEncodedSize) {
         return archive.Fail(ArchiveError::OutOfBounds);
       }
     }

@@ -87,7 +87,7 @@ inline bool DecodeUtf8(const u8* data, usize size, usize& offset, u32& code) {
     return true;
   }
 
-  usize count{kUSizeMax};
+  usize count{kInvalidSize};
   u32 minimum{kU32Max};
 
   if (first >= kUtf8TwoByteLeadMin && first <= kUtf8TwoByteLeadMax) {
@@ -105,6 +105,9 @@ inline bool DecodeUtf8(const u8* data, usize size, usize& offset, u32& code) {
   } else {
     return false;
   }
+
+  COMET_ASSERT(count != kInvalidSize && minimum != kU32Max, "DecodeUtf8",
+               "uninitialized UTF-8 sequence parameters");
 
   if (count > size - offset) return false;
 

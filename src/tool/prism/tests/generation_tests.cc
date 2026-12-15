@@ -521,6 +521,39 @@ TEST_CASE("Remaining containers serialize logical contents",
   CHECK(set_output == set);
 }
 
+TEST_CASE("Serialized counts reject the invalid-size sentinel",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  u8 bytes[sizeof(u64)]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, static_cast<u64>(kInvalidSize)));
+
+  auto check = [&](auto& value) {
+    BinaryReader reader{bytes, sizeof(bytes), allocator, kUSizeMax, kUSizeMax};
+    CHECK_FALSE(Deserialize(reader, value));
+    CHECK(reader.GetError() == ArchiveError::Overflow);
+  };
+
+  Map<u32, u32> map{};
+  HashSet<u32> set{};
+  OrderedSet<u32> ordered{};
+  RingQueue<u32> queue{};
+  Bitset bits{};
+  check(map);
+  check(set);
+  check(ordered);
+  check(queue);
+  check(bits);
+
+  // The maximum value remains valid when decoded as an ordinary scalar.
+  u64 scalar{};
+  BinaryReader reader{bytes, sizeof(bytes)};
+  REQUIRE(Deserialize(reader, scalar));
+  CHECK(scalar == static_cast<u64>(kInvalidSize));
+}
+
 TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
           "[prism][serialization]") {
   using namespace comet;

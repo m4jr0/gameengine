@@ -188,7 +188,8 @@ bool Serialize(A& archive, const T& value) {
   } else if constexpr (reflection::Reflected<T>) {
     return serialization_detail::SerializeReflected(archive, value);
   } else {
-    static_assert(Scalar<T>, "unsupported serialization type");
+    static_assert(always_false_v<T>, "unsupported serialization type");
+    return false;
   }
 }
 
@@ -219,7 +220,8 @@ bool Deserialize(BinaryReader& archive, T& value) {
   } else if constexpr (reflection::Reflected<T>) {
     return serialization_detail::DeserializeReflected(archive, value);
   } else {
-    static_assert(Scalar<T>, "unsupported deserialization type");
+    static_assert(always_false_v<T>, "unsupported deserialization type");
+    return false;
   }
 }
 
@@ -267,6 +269,7 @@ bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
 
 // Decode a complete object before publishing it. The reader is not rolled
 // back on failure. Use a nonthrowing move assignment for the commit.
+// Stage an additional T on the stack; moving large inline storage may copy it.
 template <typename T>
   requires(is_default_constructible_v<T> && is_nothrow_move_assignable_v<T>)
 bool DeserializeExact(BinaryReader& archive, T& value) {

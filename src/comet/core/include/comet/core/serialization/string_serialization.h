@@ -72,7 +72,7 @@ bool SerializeText(A& archive, const Char* data, usize length) {
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
 
-  usize size{};
+  usize size{0};
 
   for (usize i{0}; i < length;) {
     u32 code{};
@@ -163,7 +163,7 @@ bool DecodeText(BinaryReader& archive, const u8* data, usize size,
   if constexpr (sizeof(Char) == 1) {
     if (size != 0) memory::MoveMemory(output, data, size);
   } else {
-    usize out{};
+    usize out{0};
 
     for (usize i{0}; i < size;) {
       u32 code{};
@@ -201,13 +201,16 @@ bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
 
-  const u8* encoded{};
-  usize size{};
-  usize decoded_length{};
+  const u8* encoded{nullptr};
+  usize size{kInvalidSize};
+  usize decoded_length{kInvalidSize};
   if (!string_detail::ReadTextView<Char>(archive, encoded, size,
                                          decoded_length)) {
     return false;
   }
+
+  COMET_ASSERT(size != kInvalidSize && decoded_length != kInvalidSize,
+               "DeserializeText", "uninitialized text size or length");
 
   if (decoded_length >= capacity) {
     return archive.Fail(ArchiveError::OutOfBounds);
@@ -228,12 +231,16 @@ struct SerializationTraits<TString> {
   }
 
   static bool Read(BinaryReader& archive, TString& value) {
-    const u8* data{};
-    usize size{};
-    usize length{};
+    const u8* data{nullptr};
+    usize size{kInvalidSize};
+    usize length{kInvalidSize};
     if (!string_detail::ReadTextView<tchar>(archive, data, size, length)) {
       return false;
     }
+
+    COMET_ASSERT(size != kInvalidSize && length != kInvalidSize,
+                 "SerializationTraits<TString>::Read",
+                 "uninitialized text size or length");
 
     if (length >= kUSizeMax / sizeof(tchar)) {
       return archive.Fail(ArchiveError::Overflow);
