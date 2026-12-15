@@ -10,12 +10,12 @@
 namespace comet {
 namespace unicode {
 // UTF-8 stores Unicode scalar values in one to four bytes.
-// Each x is a payload bit; fixed bits identify the byte's role.
-// U+0000..U+007F:   0xxxxxxx
-// U+0080..U+07FF:   110xxxxx 10xxxxxx
-// U+0800..U+FFFF:   1110xxxx 10xxxxxx 10xxxxxx
-// U+10000..U+10FFFF: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
-// Exclude U+D800..U+DFFF: UTF-16 reserves these for surrogate pairs.
+// Each x is a payload bit. Fixed bits identify the byte's role.
+// U+0000..U+007F:          0xxxxxxx
+// U+0080..U+07FF:          110xxxxx 10xxxxxx
+// U+0800..U+FFFF:          1110xxxx 10xxxxxx 10xxxxxx
+// U+10000..U+10FFFF:       11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+// Exclude U+D800..U+DFFF:  UTF-16 reserves these for surrogate pairs.
 inline constexpr usize kUtf8MaxByteCount{4};
 
 // Identify the first scalar that needs more than seven payload bits.
@@ -24,14 +24,15 @@ inline constexpr u32 kUtf8TwoByteCodeMin{0x80};
 // Identify a continuation byte by its two high bits (10).
 inline constexpr u32 kUtf8ContinuationPrefix{0x80};
 
-// Bound valid leading bytes. C0/C1 encode overlong values; F5..FF
-// cannot start a valid Unicode scalar.
+// Bound valid leading bytes. C0/C1 encode overlong values.
+// F5..FF cannot start a valid Unicode scalar.
 inline constexpr u32 kUtf8TwoByteLeadMin{0xc2};
 inline constexpr u32 kUtf8TwoByteLeadMax{0xdf};
 inline constexpr u32 kUtf8ThreeByteLeadMin{0xe0};
 inline constexpr u32 kUtf8ThreeByteLeadMax{0xef};
 inline constexpr u32 kUtf8FourByteLeadMin{0xf0};
 inline constexpr u32 kUtf8FourByteLeadMax{0xf4};
+
 // Identify the first scalars requiring three and four UTF-8 bytes.
 inline constexpr u32 kUtf8ThreeByteCodeMin{0x800};
 inline constexpr u32 kSupplementaryMin{0x10000};
@@ -71,16 +72,18 @@ constexpr usize GetUtf8Size(u32 code) {
 // Decode one Unicode scalar value from a leading byte and continuation bytes.
 // UTF-8 layouts: 0xxxxxxx, 110xxxxx, 1110xxxx, 11110xxx.
 // Each continuation byte has the layout 10xxxxxx.
-
 inline bool DecodeUtf8(const u8* data, usize size, usize& offset, u32& code) {
   if (offset >= size) return false;
+
   const auto first{data[offset++]};
   if (first < kUtf8TwoByteCodeMin) {
     code = first;
     return true;
   }
-  usize count{};
-  u32 minimum{};
+
+  usize count{kUSizeMax};
+  u32 minimum{kU32Max};
+
   if (first >= kUtf8TwoByteLeadMin && first <= kUtf8TwoByteLeadMax) {
     count = 1;
     minimum = kUtf8TwoByteCodeMin;
@@ -96,23 +99,27 @@ inline bool DecodeUtf8(const u8* data, usize size, usize& offset, u32& code) {
   } else {
     return false;
   }
+
   if (count > size - offset) return false;
+
   for (usize i{0}; i < count; ++i) {
     const auto byte{data[offset++]};
+
     if ((byte & kUtf8ContinuationPrefixMask) != kUtf8ContinuationPrefix) {
       return false;
     }
+
     // Append the six payload bits from the continuation byte.
     code =
         (code << kUtf8PayloadBitCount) | (byte & kUtf8ContinuationPayloadMask);
   }
+
   return code >= minimum && code <= kUnicodeMax &&
          !(code >= kHighSurrogateMin && code <= kLowSurrogateMax);
 }
 
 template <typename Char>
-bool DecodeNative(const Char* data, usize length, usize& offset,
-                         u32& code) {
+bool DecodeNative(const Char* data, usize length, usize& offset, u32& code) {
   if (offset >= length) return false;
 
   // Treat narrow code units as UTF-8 bytes.
