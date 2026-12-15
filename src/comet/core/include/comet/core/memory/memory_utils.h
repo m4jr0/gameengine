@@ -19,8 +19,8 @@ void* CopyMemory(void* dst, const void* src, usize size);
 void* MoveMemory(void* dst, const void* src, usize size);
 void* CopyOrMoveMemory(void* dst, const void* src, usize size);
 
-// Compare bytes as unsigned values; return a negative value, zero or a
-// positive value. A zero-byte comparison always returns zero.
+// Compare bytes as unsigned values.
+// A zero-byte comparison always returns zero.
 [[nodiscard]] s32 CompareMemory(const void* lhs, const void* rhs, usize size);
 
 void Memset(void* ptr, u8 value, usize size);
