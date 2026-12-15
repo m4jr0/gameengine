@@ -33,23 +33,28 @@ class Archive {
   Archive& operator=(const Archive&) = delete;
 
   [[nodiscard]] ArchiveError GetError() const noexcept { return error_; }
+
   [[nodiscard]] bool IsValid() const noexcept {
     return error_ == ArchiveError::None;
   }
+
   [[nodiscard]] usize GetOffset() const noexcept { return offset_; }
 
   bool Fail(ArchiveError error) noexcept {
     if (IsValid()) {
       error_ = error == ArchiveError::None ? ArchiveError::InvalidValue : error;
     }
+
     return false;
   }
 
  protected:
   Archive() = default;
+
   bool Advance(usize size, usize capacity) noexcept {
     if (!IsValid()) return false;
     if (size > capacity - offset_) return Fail(ArchiveError::OutOfBounds);
+
     offset_ += size;
     return true;
   }
@@ -68,9 +73,12 @@ class BinaryWriter : public Archive {
   bool WriteBytes(const void* data, usize size) noexcept {
     if (!IsValid()) return false;
     if (size != 0 && data == nullptr) return Fail(ArchiveError::InvalidBuffer);
+
     const auto offset{GetOffset()};
+
     if (!Advance(size, size_)) return false;
     if (size != 0) std::memmove(data_ + offset, data, size);
+
     return true;
   }
 
@@ -83,11 +91,13 @@ class BinaryReader : public Archive {
  public:
   BinaryReader(const u8* data, usize size,
                memory::Allocator* allocator = nullptr,
-               usize allocation_budget = 0,
-               usize element_budget = 0,
+               usize allocation_budget = 0, usize element_budget = 0,
                usize depth_limit = 128) noexcept
-      : data_{data}, size_{size}, allocator_{allocator},
-        allocation_budget_{allocation_budget}, element_budget_{element_budget},
+      : data_{data},
+        size_{size},
+        allocator_{allocator},
+        allocation_budget_{allocation_budget},
+        element_budget_{element_budget},
         depth_limit_{depth_limit} {
     if (data == nullptr && size != 0) Fail(ArchiveError::InvalidBuffer);
   }
@@ -96,7 +106,9 @@ class BinaryReader : public Archive {
     return size_ - GetOffset();
   }
 
-  memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+  [[nodiscard]] memory::Allocator* GetAllocator() const noexcept {
+    return allocator_;
+  }
 
  private:
   template <typename T>
@@ -105,6 +117,7 @@ class BinaryReader : public Archive {
   bool EnterValue() noexcept {
     if (!IsValid()) return false;
     if (depth_ >= depth_limit_) return Fail(ArchiveError::LimitExceeded);
+
     ++depth_;
     return true;
   }
@@ -115,10 +128,11 @@ class BinaryReader : public Archive {
   bool ClaimCollection(usize count, usize element_size) noexcept {
     if (!IsValid()) return false;
     if (element_size == 0) return Fail(ArchiveError::InvalidValue);
-    if (count > element_budget_ ||
-        count > allocation_budget_ / element_size) {
+
+    if (count > element_budget_ || count > allocation_budget_ / element_size) {
       return Fail(ArchiveError::LimitExceeded);
     }
+
     element_budget_ -= count;
     allocation_budget_ -= count * element_size;
     return true;
@@ -127,16 +141,20 @@ class BinaryReader : public Archive {
   bool ClaimStorage(usize count, usize element_size) noexcept {
     if (!IsValid()) return false;
     if (element_size == 0) return Fail(ArchiveError::InvalidValue);
+
     if (count > allocation_budget_ / element_size) {
       return Fail(ArchiveError::LimitExceeded);
     }
+
     allocation_budget_ -= count * element_size;
     return true;
   }
 
   bool ReadView(const u8*& data, usize size) noexcept {
     const auto offset{GetOffset()};
+
     if (!Advance(size, size_)) return false;
+
     data = size == 0 ? nullptr : data_ + offset;
     return true;
   }
@@ -144,9 +162,12 @@ class BinaryReader : public Archive {
   bool ReadBytes(void* data, usize size) noexcept {
     if (!IsValid()) return false;
     if (size != 0 && data == nullptr) return Fail(ArchiveError::InvalidBuffer);
+
     const auto offset{GetOffset()};
+
     if (!Advance(size, size_)) return false;
     if (size != 0) std::memmove(data, data_ + offset, size);
+
     return true;
   }
 
@@ -166,8 +187,10 @@ class SizeArchive : public Archive {
 
   bool WriteBytes(const void*, usize size) noexcept {
     if (!IsValid()) return false;
+
     constexpr auto kMaxSize{std::numeric_limits<usize>::max()};
     if (size > kMaxSize - GetOffset()) return Fail(ArchiveError::Overflow);
+
     return Advance(size, kMaxSize);
   }
 };
