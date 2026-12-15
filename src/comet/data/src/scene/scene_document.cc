@@ -18,7 +18,7 @@ SceneDocument GenerateSceneDocument(memory::Allocator* allocator) {
 
   return {.version = kSceneDocumentVersion,
           .name = TString::WithAllocator(allocator),
-          .entities = Array<SceneEntityDescr>{allocator},
+          .entities = Array<SceneEntity>{allocator},
           .transforms = Array<SceneTransformEntry>{allocator},
           .static_models = Array<SceneStaticModelEntry>{allocator}};
 }
