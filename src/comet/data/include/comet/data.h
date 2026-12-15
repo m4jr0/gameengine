@@ -36,5 +36,7 @@
 #include "comet/data/resource/shader/shader_module_resource.h"
 #include "comet/data/resource/shader/shader_resource.h"
 #include "comet/data/resource/texture/texture_resource.h"
+#include "comet/data/scene/scene_document.h"
+#include "comet/data/scene/scene_validation.h"
 
 #endif  // COMET_DATA_H_

@@ -1,0 +1,20 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.math.Vec3;
+import comet.math.Quat;
+import comet.scene.SceneEntityId;
+
+struct TransformDescr {
+  property Vec3 position = Vec3(0.0, 0.0, 0.0);
+  property Quat rotation = Quat(1.0, 0.0, 0.0, 0.0);
+  property Vec3 scale = Vec3(1.0, 1.0, 1.0);
+}
+
+struct SceneTransformEntry {
+  property SceneEntityId entity_id;
+  property TransformDescr descr;
+}

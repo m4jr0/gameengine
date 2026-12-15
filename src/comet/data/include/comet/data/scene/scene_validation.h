@@ -1,0 +1,48 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#ifndef COMET_DATA_SCENE_SCENE_VALIDATION_H_
+#define COMET_DATA_SCENE_SCENE_VALIDATION_H_
+
+#include "comet/core/essentials.h"
+#include "comet/data/scene/scene_entity_id.h"
+
+namespace comet {
+namespace memory {
+class Allocator;
+}  // namespace memory
+
+namespace scene {
+struct SceneDocument;
+
+enum class SceneValidationError : u8 {
+  None = 0,
+  UnsupportedVersion,
+  InvalidEntityId,
+  DuplicateEntityId,
+  MissingParent,
+  CyclicHierarchy,
+  MissingComponentEntity,
+  DuplicateTransform,
+  InvalidTransform,
+  DuplicateStaticModel,
+  InvalidAssetPath
+};
+
+struct SceneValidationResult {
+  SceneValidationError error{SceneValidationError::None};
+  SceneEntityId entity_id{kInvalidSceneEntityId};
+
+  constexpr bool IsValid() const noexcept {
+    return error == SceneValidationError::None;
+  }
+};
+
+// Validate an authoring document without instantiating or mutating it.
+[[nodiscard]] SceneValidationResult ValidateSceneDocument(
+    const SceneDocument& document, memory::Allocator* scratch_allocator);
+}  // namespace scene
+}  // namespace comet
+
+#endif  // COMET_DATA_SCENE_SCENE_VALIDATION_H_

@@ -1,0 +1,20 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.Array;
+import comet.TString;
+import comet.scene.SceneEntityDescr;
+import comet.scene.SceneTransformEntry;
+import comet.scene.SceneStaticModelEntry;
+
+// Store authoring data, not ECS state. An absent transform means identity.
+struct SceneDocument {
+  property u32 version = 1;
+  property TString name;
+  property Array<SceneEntityDescr> entities;
+  property Array<SceneTransformEntry> transforms;
+  property Array<SceneStaticModelEntry> static_models;
+}

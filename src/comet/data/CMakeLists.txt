@@ -49,6 +49,9 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/shader/shader_module_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/shader/shader_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/texture/texture_resource.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/scene/scene_document.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/scene/scene_entity_id.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/scene/scene_validation.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/src/animation/animation_id.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/animation/animation_set.cc"
@@ -70,6 +73,8 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/shader/shader_module_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/shader/shader_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/texture/texture_resource.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_document.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation.cc"
 )
 
 target_sources(${COMET_DATA_TARGET}
@@ -95,4 +100,11 @@ target_precompile_headers(${COMET_DATA_TARGET}
 target_link_libraries(${COMET_DATA_TARGET}
   PUBLIC
     ${COMET_CORE_TARGET}
+)
+
+# Generate shared asset authoring declarations before Data or its consumers.
+comet_generate_prism(
+  TARGET ${COMET_DATA_TARGET}
+  PUBLIC_HEADERS
+  SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )

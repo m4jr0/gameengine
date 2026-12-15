@@ -52,6 +52,10 @@ option(COMET_BUILD_TESTS "Build Comet tests" ON)
 
 option(COMET_BUILD_PRISM "Build the Prism interface compiler" ON)
 
+if(NOT COMET_BUILD_PRISM)
+  message(FATAL_ERROR "Comet Data requires Prism for generated scene declarations")
+endif()
+
 # Vcpkg setup ##################################################################
 # Select manifest features before project() loads the toolchain.
 set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON)
@@ -359,10 +363,6 @@ else()
 endif()
 
 # Subdirectories ###############################################################
-if(NOT COMET_BUILD_FOUNDATION_ONLY AND NOT COMET_BUILD_PRISM)
-  message(FATAL_ERROR "Comet Runtime requires Prism for generated components")
-endif()
-
 if(COMET_BUILD_PRISM)
   include("${PROJECT_SOURCE_DIR}/src/tool/prism/cmake/Prism.cmake")
 endif()

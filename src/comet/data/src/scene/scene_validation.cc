@@ -1,0 +1,230 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "comet_data_pch.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// Header. /////////////////////////////////////////////////////////////////////
+#include "comet/data/scene/scene_validation.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <cmath>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/core/container/array.h"
+#include "comet/core/container/map.h"
+#include "comet/data/scene/scene_document.h"
+
+namespace comet {
+namespace scene {
+namespace {
+enum class VisitState : u8 { Unvisited = 0, Visiting, Visited };
+
+struct EntityState {
+  usize parent_index{kInvalidIndex};
+  VisitState visit{VisitState::Unvisited};
+  bool has_transform{false};
+  bool has_static_model{false};
+};
+
+using EntityIndices = Map<SceneEntityId, usize>;
+
+SceneValidationResult IndexEntities(const SceneDocument& document,
+                                    EntityIndices& indices) {
+  for (usize i{0}; i < document.entities.GetSize(); ++i) {
+    const auto id{document.entities[i].id};
+
+    if (!IsValid(id)) {
+      return {SceneValidationError::InvalidEntityId, id};
+    }
+
+    if (indices.TryGet(id) != nullptr) {
+      return {SceneValidationError::DuplicateEntityId, id};
+    }
+
+    indices.Set(id, i);
+  }
+
+  return {};
+}
+
+SceneValidationResult ValidateHierarchy(const SceneDocument& document,
+                                        const EntityIndices& indices,
+                                        Array<EntityState>& states) {
+  for (usize i{0}; i < document.entities.GetSize(); ++i) {
+    const auto& entity{document.entities[i]};
+
+    if (!IsValid(entity.parent_id)) continue;
+
+    const auto* parent_index{indices.TryGet(entity.parent_id)};
+
+    if (parent_index == nullptr) {
+      return {SceneValidationError::MissingParent, entity.id};
+    }
+
+    states[i].parent_index = *parent_index;
+  }
+
+  // Walk parent links iteratively to detect cycles without recursion.
+  for (usize i{0}; i < states.GetSize(); ++i) {
+    auto index{i};
+
+    while (index != kInvalidIndex &&
+           states[index].visit == VisitState::Unvisited) {
+      auto& state{states[index]};
+      state.visit = VisitState::Visiting;
+      index = state.parent_index;
+    }
+
+    if (index != kInvalidIndex &&
+        states[index].visit == VisitState::Visiting) {
+      return {SceneValidationError::CyclicHierarchy,
+              document.entities[index].id};
+    }
+
+    index = i;
+
+    while (index != kInvalidIndex &&
+           states[index].visit == VisitState::Visiting) {
+      auto& state{states[index]};
+      state.visit = VisitState::Visited;
+      index = state.parent_index;
+    }
+  }
+
+  return {};
+}
+
+bool IsFinite(const math::Vec3& vector) {
+  return std::isfinite(vector.x) && std::isfinite(vector.y) &&
+         std::isfinite(vector.z);
+}
+
+bool IsValidTransform(const TransformDescr& descr) {
+  if (!IsFinite(descr.position) || !IsFinite(descr.scale)) return false;
+
+  const auto& q{descr.rotation};
+
+  if (!std::isfinite(q.x) || !std::isfinite(q.y) ||
+      !std::isfinite(q.z) || !std::isfinite(q.w)) {
+    return false;
+  }
+
+  constexpr f32 kRotationTolerance{0.001f};
+  const auto length_squared{q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w};
+  return std::abs(length_squared - 1.0f) <= kRotationTolerance;
+}
+
+bool IsValidAssetPath(const TString& path) {
+  // Allow canonical, project-relative paths only.
+  if (path.IsEmpty()) return false;
+
+  constexpr auto kSeparator{COMET_TCHAR('/')};
+  constexpr auto kDot{COMET_TCHAR('.')};
+  usize start{0};
+
+  for (usize i{0}; i <= path.GetLength(); ++i) {
+    if (i < path.GetLength() && path[i] != kSeparator) {
+      if (path[i] == COMET_TCHAR('\\') || path[i] == COMET_TCHAR(':') ||
+          path[i] == COMET_TCHAR('\0')) {
+        return false;
+      }
+      continue;
+    }
+
+    const auto length{i - start};
+
+    if (length == 0 ||
+        (length == 1 && path[start] == kDot) ||
+        (length == 2 && path[start] == kDot && path[start + 1] == kDot)) {
+      return false;
+    }
+
+    start = i + 1;
+  }
+
+  return true;
+}
+
+SceneValidationResult ValidateTransforms(const SceneDocument& document,
+                                         const EntityIndices& indices,
+                                         Array<EntityState>& states) {
+  for (const auto& entry : document.transforms) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+
+    if (index == nullptr) {
+      return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    }
+
+    auto& state{states[*index]};
+
+    if (state.has_transform) {
+      return {SceneValidationError::DuplicateTransform, entry.entity_id};
+    }
+
+    if (!IsValidTransform(entry.descr)) {
+      return {SceneValidationError::InvalidTransform, entry.entity_id};
+    }
+
+    state.has_transform = true;
+  }
+
+  return {};
+}
+
+SceneValidationResult ValidateStaticModels(const SceneDocument& document,
+                                           const EntityIndices& indices,
+                                           Array<EntityState>& states) {
+  for (const auto& entry : document.static_models) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+
+    if (index == nullptr) {
+      return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    }
+
+    auto& state{states[*index]};
+
+    if (state.has_static_model) {
+      return {SceneValidationError::DuplicateStaticModel, entry.entity_id};
+    }
+
+    if (!IsValidAssetPath(entry.descr.asset_path)) {
+      return {SceneValidationError::InvalidAssetPath, entry.entity_id};
+    }
+
+    state.has_static_model = true;
+  }
+
+  return {};
+}
+}  // namespace
+
+SceneValidationResult ValidateSceneDocument(
+    const SceneDocument& document, memory::Allocator* scratch_allocator) {
+  COMET_ASSERT(scratch_allocator != nullptr, "scene::ValidateSceneDocument",
+               "scratch allocator is null");
+
+  if (document.version != kSceneDocumentVersion) {
+    return {SceneValidationError::UnsupportedVersion};
+  }
+
+  EntityIndices indices{scratch_allocator};
+  auto result{IndexEntities(document, indices)};
+  if (!result.IsValid()) return result;
+
+  Array<EntityState> states{scratch_allocator};
+  states.Resize(document.entities.GetSize());
+
+  result = ValidateHierarchy(document, indices, states);
+  if (!result.IsValid()) return result;
+
+  result = ValidateTransforms(document, indices, states);
+  if (!result.IsValid()) return result;
+
+  return ValidateStaticModels(document, indices, states);
+}
+}  // namespace scene
+}  // namespace comet

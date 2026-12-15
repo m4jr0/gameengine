@@ -1,0 +1,285 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+// Tested. /////////////////////////////////////////////////////////////////////
+#include "comet/data/scene/scene_document.h"
+#include "comet/data/scene/scene_validation.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <limits>
+
+#include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/reflection/reflection.h"
+#include "comet/core/serialization/array_serialization.h"
+#include "comet/core/serialization/math_serialization.h"
+#include "comet/core/serialization/string_serialization.h"
+
+namespace comet {
+namespace comettests {
+namespace {
+using namespace scene;
+
+constexpr SceneEntityId kRootId{1, 23};
+constexpr SceneEntityId kChildId{2, 23};
+constexpr SceneEntityId kMissingId{3, 23};
+
+SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
+  auto document{GenerateSceneDocument(allocator)};
+  document.name = COMET_TCHAR("Sandbox");
+
+  // Insert the child first to ensure validation is independent of order.
+  auto& child{document.entities.EmplaceLast()};
+  child.id = kChildId;
+  child.parent_id = kRootId;
+  child.name = TString::WithAllocator(allocator);
+  child.name = COMET_TCHAR("Child");
+
+  auto& root{document.entities.EmplaceLast()};
+  root.id = kRootId;
+  root.name = TString::WithAllocator(allocator);
+  root.name = COMET_TCHAR("Root");
+
+  auto& transform{document.transforms.EmplaceLast()};
+  transform.entity_id = kChildId;
+  transform.descr.position = {1.0f, 2.0f, -3.0f};
+  transform.descr.rotation = math::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+  transform.descr.scale = {2.0f, 3.0f, 4.0f};
+
+  auto& model{document.static_models.EmplaceLast()};
+  model.entity_id = kChildId;
+  model.descr.asset_path = TString::WithAllocator(allocator);
+  model.descr.asset_path = COMET_TCHAR("models/sponza/Sponza.gltf");
+
+  return document;
+}
+}  // namespace
+
+TEST_CASE("Scene authoring declarations are reflected independently of ECS",
+          "[comet][scene]") {
+  using namespace scene;
+
+  static_assert(sizeof(SceneEntityId) == 16);
+  static_assert(reflection::Reflected<SceneEntityId>);
+  static_assert(reflection::Reflected<SceneEntityDescr>);
+  static_assert(reflection::Reflected<TransformDescr>);
+  static_assert(reflection::Reflected<StaticModelDescr>);
+  static_assert(reflection::Reflected<SceneTransformEntry>);
+  static_assert(reflection::Reflected<SceneStaticModelEntry>);
+  static_assert(reflection::Reflected<SceneDocument>);
+  static_assert(!IsValid(kInvalidSceneEntityId));
+  static_assert(IsValid(kRootId));
+  static_assert(kRootId != kChildId);
+
+  const TransformDescr transform{};
+  CHECK(transform.position == math::Vec3{0.0f});
+  CHECK((transform.rotation == math::Quat{1.0f, 0.0f, 0.0f, 0.0f}));
+  CHECK(transform.scale == math::Vec3{1.0f});
+
+  const SceneDocument document{};
+  CHECK(document.version == kSceneDocumentVersion);
+  CHECK(document.entities.IsEmpty());
+  CHECK(document.transforms.IsEmpty());
+  CHECK(document.static_models.IsEmpty());
+}
+
+TEST_CASE("Scene validation accepts unordered entities and implicit transforms",
+          "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateTestDocument(&allocator)};
+
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(SceneDocument{}, &allocator).IsValid());
+
+  // A static model without an explicit transform uses the identity transform.
+  document.transforms.Clear();
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+}
+
+TEST_CASE("Scene validation rejects invalid entity graphs", "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateTestDocument(&allocator)};
+
+  document.version = kSceneDocumentVersion + 1;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::UnsupportedVersion);
+  document.version = kSceneDocumentVersion;
+
+  document.entities[0].id = kInvalidSceneEntityId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidEntityId);
+
+  document.entities[0].id = kRootId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::DuplicateEntityId);
+  document.entities[0].id = kChildId;
+
+  document.entities[0].parent_id = kMissingId;
+  const auto missing{ValidateSceneDocument(document, &allocator)};
+  CHECK(missing.error == SceneValidationError::MissingParent);
+  CHECK(missing.entity_id == kChildId);
+
+  document.entities[0].parent_id = kChildId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::CyclicHierarchy);
+
+  document.entities[0].parent_id = kRootId;
+  document.entities[1].parent_id = kChildId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::CyclicHierarchy);
+}
+
+TEST_CASE("Scene validation handles deep hierarchies iteratively",
+          "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  constexpr usize kCount{10000};
+
+  for (usize i{0}; i < kCount; ++i) {
+    auto& entity{document.entities.EmplaceLast()};
+    entity.id = {1, i + 1};
+    entity.parent_id = i == kCount - 1 ? kInvalidSceneEntityId
+                                       : SceneEntityId{1, i + 2};
+  }
+
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  document.entities.GetLast().parent_id = {1, 1};
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::CyclicHierarchy);
+}
+
+TEST_CASE("Scene validation rejects invalid component records",
+          "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateTestDocument(&allocator)};
+
+  document.transforms[0].entity_id = kMissingId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::MissingComponentEntity);
+  document.transforms[0].entity_id = kChildId;
+
+  document.transforms.EmplaceLast().entity_id = kChildId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::DuplicateTransform);
+  document.transforms.Resize(1);
+
+  auto& transform{document.transforms[0].descr};
+  transform.position.x = std::numeric_limits<f32>::infinity();
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidTransform);
+  transform.position.x = 0.0f;
+
+  transform.rotation = math::Quat{0.0f, 0.0f, 0.0f, 0.0f};
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidTransform);
+  transform.rotation = math::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+
+  transform.scale.y = std::numeric_limits<f32>::quiet_NaN();
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidTransform);
+  transform.scale.y = 1.0f;
+
+  document.static_models[0].entity_id = kMissingId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::MissingComponentEntity);
+  document.static_models[0].entity_id = kChildId;
+
+  document.static_models.EmplaceLast().entity_id = kChildId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::DuplicateStaticModel);
+  document.static_models.Resize(1);
+
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+}
+
+TEST_CASE("Scene model references use canonical asset-relative paths",
+          "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateTestDocument(&allocator)};
+  auto& path{document.static_models[0].descr.asset_path};
+
+  constexpr const tchar* kInvalidPaths[]{
+      COMET_TCHAR(""),
+      COMET_TCHAR("/models/model.gltf"),
+      COMET_TCHAR("C:/models/model.gltf"),
+      COMET_TCHAR("../model.gltf"),
+      COMET_TCHAR("models/../model.gltf"),
+      COMET_TCHAR("./model.gltf"),
+      COMET_TCHAR("models//model.gltf"),
+      COMET_TCHAR("models/"),
+      COMET_TCHAR("models\\model.gltf")};
+
+  for (const auto* invalid : kInvalidPaths) {
+    path = invalid;
+    CHECK(ValidateSceneDocument(document, &allocator).error ==
+          SceneValidationError::InvalidAssetPath);
+  }
+
+  const tchar embedded_null[]{COMET_TCHAR('a'), COMET_TCHAR('\0'),
+                              COMET_TCHAR('b')};
+  path = TString{embedded_null, 3};
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidAssetPath);
+
+  path = COMET_TCHAR("models/model.gltf");
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+}
+
+TEST_CASE("Scene authoring types work with existing binary reflection",
+          "[comet][scene][serialization]") {
+  using namespace serialization;
+
+  memory::SystemAllocator allocator{};
+  const auto input{GenerateTestDocument(&allocator)};
+  usize size{0};
+  REQUIRE(GetSerializedSize(input, size));
+
+  auto bytes{Array<u8>::WithCapacity(&allocator, size)};
+  bytes.Resize(size);
+  BinaryWriter writer{bytes.GetData(), size};
+  REQUIRE(Serialize(writer, input));
+  CHECK(writer.GetOffset() == size);
+
+  SceneDocument output{};
+  BinaryReader reader{bytes.GetData(), size, &allocator, 4096, 128};
+  REQUIRE(Deserialize(reader, output));
+  REQUIRE(reader.GetRemainingSize() == 0);
+  REQUIRE(ValidateSceneDocument(output, &allocator).IsValid());
+
+  CHECK(output.version == input.version);
+  CHECK(output.name == input.name);
+  REQUIRE(output.entities.GetSize() == 2);
+  CHECK(output.entities[0].id == kChildId);
+  CHECK(output.entities[0].parent_id == kRootId);
+  CHECK(output.entities[0].name == input.entities[0].name);
+  CHECK(output.entities[1].id == kRootId);
+  CHECK(output.entities[1].parent_id == kInvalidSceneEntityId);
+
+  REQUIRE(output.transforms.GetSize() == 1);
+  CHECK(output.transforms[0].entity_id == kChildId);
+  CHECK(output.transforms[0].descr.position ==
+        input.transforms[0].descr.position);
+  CHECK(output.transforms[0].descr.rotation ==
+        input.transforms[0].descr.rotation);
+  CHECK(output.transforms[0].descr.scale == input.transforms[0].descr.scale);
+
+  REQUIRE(output.static_models.GetSize() == 1);
+  CHECK(output.static_models[0].entity_id == kChildId);
+  CHECK(output.static_models[0].descr.asset_path ==
+        input.static_models[0].descr.asset_path);
+
+  SceneDocument limited_output{};
+  BinaryReader limited{bytes.GetData(), size, &allocator, 4096, 32};
+  CHECK_FALSE(Deserialize(limited, limited_output));
+  CHECK(limited.GetError() == ArchiveError::LimitExceeded);
+
+  SceneDocument truncated_output{};
+  BinaryReader truncated{bytes.GetData(), size - 1, &allocator, 4096, 128};
+  CHECK_FALSE(Deserialize(truncated, truncated_output));
+}
+}  // namespace comettests
+}  // namespace comet
