@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 #include <chrono>
+#include <cstring>
 #include <cstdio>
 
 #include "comet/core/memory/allocator/default_allocator.h"
