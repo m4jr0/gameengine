@@ -1,0 +1,20 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.animation;
+
+import comet.resource.AnimationClipResourceHandle;
+import comet.animation.FrameIndex;
+import comet.animation.AnimationOverrideFlags;
+import comet.animation.kAnimationOverrideFlagBitsNone;
+
+struct AnimationComponent {
+  property AnimationClipResourceHandle clip_handle;
+  property f64 start_time = 0.0;
+  property FrameIndex frame;
+  property f32 speed = 1.0;
+  property bool is_loop = false;
+  property AnimationOverrideFlags override_flags =
+      kAnimationOverrideFlagBitsNone;
+}

@@ -67,5 +67,31 @@ RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_
 Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h" }
 StaticArray = "::comet::StaticArray"
 
+[native."comet.geometry"]
+include = "comet/runtime/geometry/mesh.h"
+
+[native."comet.geometry".types]
+MeshHandle = "::comet::geometry::MeshHandle"
+
+[native."comet.resource"]
+include = "comet/runtime/resource/model/model_resource_handle.h"
+
+[native."comet.resource".types]
+StaticModelResourceHandle = "::comet::resource::StaticModelResourceHandle"
+SkeletalModelResourceHandle = "::comet::resource::SkeletalModelResourceHandle"
+SkeletonResourceHandle = "::comet::resource::SkeletonResourceHandle"
+AnimationClipResourceHandle = { name = "::comet::resource::AnimationClipResourceHandle", include = "comet/runtime/resource/animation/animation_resource_handle.h" }
+MaterialResourceId = { name = "::comet::resource::MaterialResourceId", include = "comet/data/resource/material/material_resource.h" }
+
+[native."comet.animation"]
+include = "comet/runtime/animation/animation_override.h"
+
+[native."comet.animation".types]
+FrameIndex = { name = "::comet::animation::FrameIndex", include = "comet/data/animation/animation_clip.h" }
+AnimationOverrideFlags = "::comet::animation::AnimationOverrideFlags"
+
+[native."comet.animation".constants]
+kAnimationOverrideFlagBitsNone = "::comet::animation::kAnimationOverrideFlagBitsNone"
+
 [reflection]
 backend = "comet"
