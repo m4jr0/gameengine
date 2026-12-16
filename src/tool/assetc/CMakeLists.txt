@@ -103,6 +103,8 @@ if(COMET_BUILD_TESTS)
     COMMAND "${CMAKE_COMMAND}"
       "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
       "-DSANDBOX_SCENE=${PROJECT_SOURCE_DIR}/assets/scenes/sandbox.cscene"
+      "-DSANDBOX_PREFABS=${PROJECT_SOURCE_DIR}/assets/prefabs"
+      "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/smoke-$<CONFIG>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/assetc_smoke.cmake"
   )

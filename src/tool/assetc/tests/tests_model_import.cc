@@ -376,3 +376,54 @@ TEST_CASE("Scene cooker preserves camera and all light types",
   CHECK(scene.lights[2].data.type == 1);
   CHECK(scene.lights[2].data.cascade_count == 2);
 }
+
+TEST_CASE("Nested prefab instances flatten into stable independent rigs",
+          "[comet][scene][prefab]") {
+  memory::SystemAllocator allocator{};
+  const auto id{GenerateResourceIdFromPath<SceneResource>(
+      COMET_CTSTRING_VIEW("prefab_scene.cscene"))};
+  ResourceFile file{};
+  file.data = Array<u8>{&allocator};
+  file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
+  SceneResource scene{};
+  REQUIRE(UnpackSceneResource(file, &allocator, scene));
+  REQUIRE(scene.entities.GetSize() == 9);
+  REQUIRE(scene.lights.GetSize() == 2);
+  const auto& a{scene.entities[1]};
+  const auto& rig_a{scene.entities[2]};
+  const auto& mesh_a{scene.entities[3]};
+  const auto& b{scene.entities[5]};
+  const auto& rig_b{scene.entities[6]};
+  const auto& mesh_b{scene.entities[7]};
+  CHECK(a.id == comet::scene::SceneEntityId{0, 0x101});
+  CHECK(a.parent_index == 0);
+  CHECK(a.transform.position == math::Vec3{3.0f, 0.0f, 0.0f});
+  CHECK(b.id == comet::scene::SceneEntityId{0, 0x102});
+  CHECK(b.parent_index == kSceneRootIndex);
+  CHECK(rig_a.id == comet::scene::SceneEntityId{0x8383f0d516784617ULL,
+                                                0x5aa230789854ef81ULL});
+  CHECK(mesh_a.id == comet::scene::SceneEntityId{0xea58f537d034e92bULL,
+                                                 0x4b8eb5f01a27e3a0ULL});
+  CHECK(rig_b.id == comet::scene::SceneEntityId{0x71573993c0caac85ULL,
+                                                0x22000c0c1697779cULL});
+  CHECK(mesh_b.id == comet::scene::SceneEntityId{0, 0x103});
+  CHECK(rig_a.parent_index == 1);
+  CHECK(rig_b.parent_index == 5);
+  CHECK(mesh_a.parent_index == 2);
+  CHECK(mesh_b.parent_index == 6);
+  CHECK(mesh_a.skeleton_index == 2);
+  CHECK(mesh_b.skeleton_index == 6);
+  CHECK(mesh_a.skinned_model_id == mesh_b.skinned_model_id);
+  CHECK(mesh_a.skinned_mesh_id == mesh_b.skinned_mesh_id);
+  CHECK(rig_a.skeleton_id == rig_b.skeleton_id);
+  CHECK(rig_a.animation_id == rig_b.animation_id);
+  CHECK(rig_a.animation_speed == 3.0f);
+  CHECK(rig_b.animation_speed == 2.0f);
+  CHECK(rig_a.animation_loop_mode == 2);
+  CHECK(rig_b.animation_loop_mode == 2);
+  CHECK(scene.lights[0].entity_index == 4);
+  CHECK(scene.lights[0].data.intensity == 6.0f);
+  CHECK(scene.lights[1].entity_index == 8);
+  CHECK(scene.lights[1].data.intensity == 2.0f);
+}

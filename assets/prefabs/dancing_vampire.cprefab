@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Dancing Vampire",
+  "entities": [
+    {
+      "id": "4d4e9a2b-cd78-5191-92af-57e742a502d4",
+      "name": "Dancing Vampire",
+      "components": {
+        "comet.scene.Transform": {},
+        "comet.scene.Skeleton": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae"
+        },
+        "comet.scene.Animation": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae",
+          "clip": "Hips",
+          "speed": 1,
+          "loop": true
+        }
+      }
+    },
+    {
+      "id": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8",
+      "name": "Dancing Vampire Imported Root",
+      "components": {
+        "comet.scene.Transform": {
+          "scale": [
+            0.01,
+            0.01,
+            0.01
+          ]
+        }
+      },
+      "parent": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
+    },
+    {
+      "id": "6cabe806-a33d-573c-8bab-00aa8e75d5a6",
+      "name": "Dancing Vampire Vampire",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae",
+          "mesh_id": 1,
+          "skeleton": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
+        }
+      },
+      "parent": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8"
+    }
+  ]
+}

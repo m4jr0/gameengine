@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -211,6 +212,7 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
         if (!HasOnlyKeys(model, {"asset"}) || !model.contains("asset") ||
             !ReadString(model["asset"], entry.data.asset_path, allocator))
           return false;
+        mesh_assets.insert(model["asset"].get<Json::string_t>());
         document.static_models.PushLast(std::move(entry));
       }
       if (components.contains("comet.scene.Mesh")) {
@@ -289,6 +291,286 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
   }
   return true;
 }
+
+// The JSON tree is transient cooker data. Typed component storage continues
+// to use the caller's allocator and the existing Prism-generated schema.
+bool ReadSceneSource(CTStringView path, memory::Allocator* allocator, Json& json) {
+  constexpr usize kMaxSourceSize{128 * 1024 * 1024};
+  Array<schar> bytes{allocator};
+  bool read{false};
+  struct ReadParams {
+    CTStringView path;
+    std::ifstream stream{};
+    usize size{0};
+    Array<schar>* bytes{nullptr};
+    bool read{false};
+  } params{path, {}, 0, &bytes, false};
+  auto& scheduler{job::Scheduler::Get()};
+  {
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(job::GenerateIOJobDescr(
+        [](job::IOJobParamsHandle handle) {
+          auto& params{*static_cast<ReadParams*>(handle)};
+          if (!OpenFileToReadFrom(params.path, params.stream, true, true))
+            return;
+          const auto size{params.stream.tellg()};
+          if (size <= std::streampos{0} ||
+              size > std::streampos{static_cast<std::streamoff>(
+                         kMaxSourceSize)}) {
+            CloseFile(params.stream);
+            return;
+          }
+          params.size = static_cast<usize>(size);
+        }, &params, guard.GetCounter()));
+  }
+  if (params.size != 0) {
+    bytes.Resize(params.size);
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(job::GenerateIOJobDescr(
+        [](job::IOJobParamsHandle handle) {
+          auto& params{*static_cast<ReadParams*>(handle)};
+          params.stream.seekg(0);
+          params.stream.read(params.bytes->GetData(),
+                             static_cast<std::streamsize>(params.size));
+          params.read = params.stream.good();
+          CloseFile(params.stream);
+        }, &params, guard.GetCounter()));
+    read = params.read;
+  }
+
+  if (!read) return false;
+  bool duplicate{false};
+  std::vector<std::set<Json::string_t>> keys{};
+  const auto callback = [&](int, Json::parse_event_t event, Json& value) {
+    if (event == Json::parse_event_t::object_start) keys.emplace_back();
+    else if (event == Json::parse_event_t::object_end) keys.pop_back();
+    else if (event == Json::parse_event_t::key &&
+             !keys.back().insert(value.get<Json::string_t>()).second)
+      duplicate = true;
+    return true;
+  };
+  json = Json::parse(bytes.GetData(), bytes.GetData() + bytes.GetSize(),
+                     callback, false);
+  return !duplicate && !json.is_discarded();
+}
+
+using EntityKey = Json::string_t;
+
+bool ReadEntityKey(const Json& value, EntityKey& key) {
+  scene::SceneEntityId id{};
+  if (!ReadId(value, id)) return false;
+  key = value.get<EntityKey>();
+  for (auto& ch : key)
+    if (ch >= 'A' && ch <= 'F') ch = static_cast<schar>(ch - 'A' + 'a');
+  return true;
+}
+
+// The root keeps the instance ID. Other IDs are the first 128 bits of a
+// domain-separated SHA-256 of canonical instance and local IDs. No path,
+// traversal index or display name enters the derivation.
+EntityKey DeriveEntityKey(const EntityKey& instance, const EntityKey& local) {
+  const auto input{"comet.prefab.v1:" + instance + ":" + local};
+  const auto hex{picosha2::hash256_hex_string(input)};
+  return hex.substr(0, 8) + "-" + hex.substr(8, 4) + "-" +
+      hex.substr(12, 4) + "-" + hex.substr(16, 4) + "-" + hex.substr(20, 12);
+}
+
+bool IsPrefabPath(const EntityKey& path) {
+  if (path.empty() || path.size() > kMaxPathLength ||
+      path.find_first_of("\\:") != EntityKey::npos ||
+      path.find('\0') != EntityKey::npos) return false;
+  usize start{0};
+  for (usize i{0}; i <= path.size(); ++i) {
+    if (i != path.size() && path[i] != '/') continue;
+    const auto part{path.substr(start, i - start)};
+    if (part.empty() || part == "." || part == "..") return false;
+    start = i + 1;
+  }
+  return path.ends_with(".cprefab");
+}
+
+// Expand one authoring file, recursively. Each prefab is a closed,
+// single-root hierarchy. Instances may parent to other entities in their
+// containing document, but prefab internals may not reference external IDs.
+class PrefabExpander {
+ public:
+  PrefabExpander(CTStringView root, memory::Allocator* allocator,
+                 std::set<EntityKey>& dependencies)
+      : root_{GetCanonicalPath(root)}, allocator_{allocator},
+        dependencies_{dependencies} {}
+
+  bool Expand(CTStringView path, bool is_prefab, Json& result) {
+    constexpr usize kMaxPrefabDepth{64};
+    const auto canonical{GetCanonicalPath(path)};
+    if (!IsPathWithin(canonical, root_) || stack_.size() >= kMaxPrefabDepth ||
+        !IsFile(canonical)) return Fail("invalid prefab path or nesting depth", path);
+    for (const auto& active : stack_)
+      if (active == canonical) return Fail("prefab dependency cycle", path);
+    stack_.push_back(canonical);
+    Json input;
+    bool valid{ReadSceneSource(canonical, allocator_, input) &&
+               ExpandDocument(input, is_prefab, result)};
+    stack_.pop_back();
+    if (!valid) return Fail("invalid scene or prefab source", path);
+    return true;
+  }
+
+ private:
+  bool Fail(const schar* message, CTStringView path) const {
+    COMET_LOG_ERROR(LoggerType::External, "PrefabExpander", message,
+                    "asset_path", path);
+    return false;
+  }
+
+  bool ExpandDocument(const Json& input, bool is_prefab, Json& result) {
+    if (!HasOnlyKeys(input, {"version", "name", "entities"}) ||
+        !input.contains("version") || !input["version"].is_number_unsigned() ||
+        input["version"] != scene::kSceneDocumentVersion ||
+        !input.contains("entities") || !input["entities"].is_array() ||
+        input["entities"].size() > resource::kMaxSceneEntityCount) return false;
+    result = Json::object();
+    result["version"] = input["version"];
+    if (input.contains("name")) result["name"] = input["name"];
+    auto& entities{result["entities"]};
+    entities = Json::array();
+    std::set<EntityKey> ids{};
+    for (const auto& entry : input["entities"]) {
+      if (!entry.is_object() || !entry.contains("id")) return false;
+      if (entry.contains("prefab")) {
+        Json expanded;
+        if (!ExpandInstance(entry, expanded) ||
+            expanded.size() > resource::kMaxSceneEntityCount - entities.size())
+          return false;
+        for (auto& entity : expanded)
+          if (!AppendEntity(std::move(entity), ids, entities)) return false;
+      } else {
+        if (!AppendEntity(entry, ids, entities)) return false;
+      }
+    }
+    if (is_prefab) {
+      // Validate each template before overrides can hide malformed fields.
+      auto doc{scene::GenerateSceneDocument(allocator_)};
+      std::set<EntityKey> unused{};
+      if (!ReadDocument(result, doc, allocator_, unused) ||
+          !scene::ValidateSceneDocument(doc, allocator_).IsValid()) return false;
+      usize roots{0};
+      for (const auto& entity : doc.entities)
+        if (!scene::IsValid(entity.parent_id)) ++roots;
+      if (roots != 1) return false;
+    }
+    return true;
+  }
+
+  bool AppendEntity(Json entity, std::set<EntityKey>& ids, Json& entities) {
+    EntityKey key;
+    if (entities.size() >= resource::kMaxSceneEntityCount ||
+        !ReadEntityKey(entity["id"], key) || !ids.insert(key).second) return false;
+    entity["id"] = key;
+    entities.push_back(std::move(entity));
+    return true;
+  }
+
+  bool ExpandInstance(const Json& entry, Json& entities) {
+    if (!HasOnlyKeys(entry, {"id", "prefab", "parent", "name",
+                             "overrides", "entity_ids"}) ||
+        !entry["prefab"].is_string()) return false;
+    EntityKey instance;
+    if (!ReadEntityKey(entry["id"], instance)) return false;
+    const auto& asset{entry["prefab"].get_ref<const EntityKey&>()};
+    if (!IsPrefabPath(asset)) return false;
+    const auto native{GetPathFromUtf8(asset.c_str())};
+    if (native.IsEmpty()) return false;
+    dependencies_.insert(asset);
+    Json document;
+    if (!Expand(root_ / native, true, document)) return false;
+    entities = std::move(document["entities"]);
+
+    std::map<EntityKey, usize> indices{};
+    EntityKey root_id;
+    for (usize i{0}; i < entities.size(); ++i) {
+      const auto& entity{entities[i]};
+      const auto key{entity["id"].get<EntityKey>()};
+      indices.emplace(key, i);
+      if (!entity.contains("parent") || entity["parent"].is_null()) root_id = key;
+    }
+    if (root_id.empty()) return false;
+
+    // Property overrides patch an existing component, not arbitrary objects,
+    // arrays, hierarchy or identity. The normal typed readers validate every
+    // resulting field including enum values, required fields and references.
+    if (entry.contains("overrides")) {
+      const auto& overrides{entry["overrides"]};
+      if (!overrides.is_object()) return false;
+      std::set<EntityKey> targets{};
+      for (auto it{overrides.begin()}; it != overrides.end(); ++it) {
+        EntityKey key;
+        if (!ReadEntityKey(Json(it.key()), key) || !targets.insert(key).second)
+          return false;
+        const auto target{indices.find(key)};
+        if (target == indices.end() || !it.value().is_object()) return false;
+        auto& entity{entities[target->second]};
+        if (!entity.contains("components")) return false;
+        auto& components{entity["components"]};
+        for (auto patch{it.value().begin()}; patch != it.value().end(); ++patch) {
+          if (!components.contains(patch.key()) || !patch.value().is_object())
+            return false;
+          auto& component{components[patch.key()]};
+          for (auto field{patch.value().begin()}; field != patch.value().end(); ++field)
+            component[field.key()] = field.value();
+        }
+      }
+    }
+
+    // Optional explicit IDs support migrations and stable externally-authored
+    // references to children. Root mapping is always the instance UUID.
+    std::map<EntityKey, EntityKey> remap{};
+    if (entry.contains("entity_ids")) {
+      const auto& explicit_ids{entry["entity_ids"]};
+      if (!explicit_ids.is_object()) return false;
+      for (auto it{explicit_ids.begin()}; it != explicit_ids.end(); ++it) {
+        EntityKey from, to;
+        if (!ReadEntityKey(Json(it.key()), from) || !ReadEntityKey(it.value(), to) ||
+            !indices.contains(from) || from == root_id ||
+            !remap.emplace(from, to).second) return false;
+      }
+    }
+    for (const auto& [key, index] : indices) {
+      (void)index;
+      if (!remap.contains(key))
+        remap.emplace(key, key == root_id ? instance : DeriveEntityKey(instance, key));
+    }
+
+    auto remap_reference = [&](Json& reference) {
+      EntityKey key;
+      if (!ReadEntityKey(reference, key)) return false;
+      const auto mapped{remap.find(key)};
+      if (mapped == remap.end()) return false;
+      reference = mapped->second;
+      return true;
+    };
+    for (auto& entity : entities) {
+      const auto local{entity["id"].get<EntityKey>()};
+      entity["id"] = remap.at(local);
+      if (local == root_id) {
+        if (entry.contains("parent")) entity["parent"] = entry["parent"];
+        if (entry.contains("name")) entity["name"] = entry["name"];
+      } else if (!remap_reference(entity["parent"])) {
+        return false;
+      }
+      if (entity.contains("components") &&
+          entity["components"].contains("comet.scene.SkinnedMesh")) {
+        auto& mesh{entity["components"]["comet.scene.SkinnedMesh"]};
+        if (!remap_reference(mesh["skeleton"])) return false;
+      }
+    }
+    return true;
+  }
+
+  TString root_;
+  memory::Allocator* allocator_;
+  std::set<EntityKey>& dependencies_;
+  std::vector<TString> stack_{};
+};
 
 // The scene and model exporters run independently, so validate against the
 // source instead of depending on the order in which cooked files are written.
@@ -372,95 +654,35 @@ bool LoadMeshCatalog(CTStringView path, memory::Allocator* allocator,
 }  // namespace
 
 bool SceneExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("cscene");
+  return extension == COMET_TCHAR("cscene") ||
+         extension == COMET_TCHAR("cprefab");
 }
 
 void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
-  constexpr usize kMaxSourceSize{128 * 1024 * 1024};
   const auto& path{context.asset_descr.asset_abs_path};
-  Array<schar> bytes{context.allocator};
-  bool read{false};
-  struct ReadParams {
-    CTStringView path;
-    std::ifstream stream{};
-    usize size{0};
-    Array<schar>* bytes{nullptr};
-    bool read{false};
-  } params{path, {}, 0, &bytes, false};
-  auto& scheduler{job::Scheduler::Get()};
-  {
-    job::CounterGuard guard{};
-    scheduler.KickAndWait(job::GenerateIOJobDescr(
-        [](job::IOJobParamsHandle handle) {
-          auto& params{*static_cast<ReadParams*>(handle)};
-          if (!OpenFileToReadFrom(params.path, params.stream, true, true))
-            return;
-          const auto size{params.stream.tellg()};
-          if (size <= std::streampos{0} ||
-              size > std::streampos{static_cast<std::streamoff>(
-                         kMaxSourceSize)}) {
-            CloseFile(params.stream);
-            return;
-          }
-          params.size = static_cast<usize>(size);
-        }, &params, guard.GetCounter()));
-  }
-  if (params.size != 0) {
-    bytes.Resize(params.size);
-    job::CounterGuard guard{};
-    scheduler.KickAndWait(job::GenerateIOJobDescr(
-        [](job::IOJobParamsHandle handle) {
-          auto& params{*static_cast<ReadParams*>(handle)};
-          params.stream.seekg(0);
-          params.stream.read(params.bytes->GetData(),
-                             static_cast<std::streamsize>(params.size));
-          params.read = params.stream.good();
-          CloseFile(params.stream);
-        }, &params, guard.GetCounter()));
-    read = params.read;
-  }
-
+  const bool is_prefab{GetExtension(path) == COMET_TCHAR("cprefab")};
   auto document{scene::GenerateSceneDocument(context.allocator)};
-  std::set<Json::string_t> mesh_assets{};
+  std::set<EntityKey> mesh_assets{}, prefab_assets{};
   bool valid{false};
-  if (read) {
-    try {
-      bool duplicate{false};
-      std::vector<std::set<Json::string_t>> keys{};
-      const auto callback = [&](int, Json::parse_event_t event, Json& value) {
-        if (event == Json::parse_event_t::object_start) keys.emplace_back();
-        else if (event == Json::parse_event_t::object_end) keys.pop_back();
-        else if (event == Json::parse_event_t::key &&
-                 !keys.back().insert(value.get<Json::string_t>()).second)
-          duplicate = true;
-        return true;
-      };
-      const auto json = Json::parse(bytes.GetData(),
-                                    bytes.GetData() + bytes.GetSize(),
-                                    callback, false);
-      valid = !duplicate &&
-              ReadDocument(json, document, context.allocator, mesh_assets);
-      if (valid) {
-        const auto result{scene::ValidateSceneDocument(document, context.allocator)};
-        valid = result.IsValid();
-        if (!valid) {
-          COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                          "scene validation failed", "asset_path", path,
-                          "error", ToUnderlying(result.error));
-        }
-      } else {
+  try {
+    Json json;
+    PrefabExpander expander{GetRootAssetPath(), context.allocator, prefab_assets};
+    valid = expander.Expand(path, is_prefab, json) &&
+        ReadDocument(json, document, context.allocator, mesh_assets);
+    if (valid) {
+      const auto result{scene::ValidateSceneDocument(document, context.allocator)};
+      valid = result.IsValid();
+      if (!valid) {
         COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                        "invalid JSON scene document", "asset_path", path);
+                        "scene validation failed", "asset_path", path,
+                        "error", ToUnderlying(result.error));
       }
-    } catch (const Json::exception& error) {
-      COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                      "scene JSON processing failed", "asset_path", path,
-                      "error", error.what());
-      valid = false;
     }
-  } else {
+  } catch (const Json::exception& error) {
     COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                    "unable to read scene source", "asset_path", path);
+                    "scene JSON processing failed", "asset_path", path,
+                    "error", error.what());
+    valid = false;
   }
 
   if (valid) {
@@ -557,13 +779,19 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
       context.asset_descr.asset_path)};
   if (valid && resource::CookSceneResource(document, id, context.allocator,
                                            cooked)) {
-    auto file{resource::PackSceneResource(cooked, context.allocator)};
-    if (file.resource_id != resource::kInvalidRawResourceId) {
-      context.files.PushLast(std::move(file));
+    auto file{is_prefab ? resource::ResourceFile{} :
+        resource::PackSceneResource(cooked, context.allocator)};
+    if (is_prefab || file.resource_id != resource::kInvalidRawResourceId) {
+      if (is_prefab) context.source_only = true;
+      else context.files.PushLast(std::move(file));
       context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneResourceVersion] =
           resource::kSceneResourceVersion;
       context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneMeshAssets] =
           mesh_assets;
+      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneCompilerVersion] =
+          kSceneSourceCompilerVersion;
+      context.asset_descr.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets] =
+          prefab_assets;
       return;
     }
   }

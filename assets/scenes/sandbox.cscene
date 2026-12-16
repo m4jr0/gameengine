@@ -4,1162 +4,123 @@
   "entities": [
     {
       "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
-      "name": "Sponza",
-      "components": {
-        "comet.scene.Transform": {
-          "scale": [
-            1.7,
-            1.7,
-            1.7
-          ]
-        }
-      }
-    },
-    {
-      "id": "4e238925-8153-504d-ab05-d8014780d61e",
-      "parent": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
-      "name": "nodes[0]",
-      "components": {
-        "comet.scene.Transform": {
-          "scale": [
-            0.00800000037997961,
-            0.00800000037997961,
-            0.00800000037997961
-          ]
-        }
-      }
-    },
-    {
-      "id": "7c8d910d-eb2c-5337-ab19-dfd281d5c817",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 001",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 1
-        }
-      }
-    },
-    {
-      "id": "f3667c29-ee33-5afd-a9fb-57bbdb5c5e2a",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 002",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 2
-        }
-      }
-    },
-    {
-      "id": "4a715a3b-b3a8-598b-94f2-9fed986a676c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 003",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 3
-        }
-      }
-    },
-    {
-      "id": "42fd5883-455c-5a6f-a0fe-942d30d107fb",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 004",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 4
-        }
-      }
-    },
-    {
-      "id": "8e6bae0b-1aac-50f6-b022-4fa220e0eb23",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 005",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 5
-        }
-      }
-    },
-    {
-      "id": "1c228d2a-b8f5-5515-aeb2-3fe9969034e6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 006",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 6
-        }
-      }
-    },
-    {
-      "id": "6526215a-4192-5204-ae29-d6d6f0a07dff",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 007",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 7
-        }
-      }
-    },
-    {
-      "id": "1d2591ea-788d-5409-a67f-031dd6d4b848",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 008",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 8
-        }
-      }
-    },
-    {
-      "id": "8b4e3ca5-c426-5ab0-8223-4bcdf1d516d6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 009",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 9
-        }
-      }
-    },
-    {
-      "id": "3e8c0095-6c5e-5835-9625-546cf4dbd33f",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 010",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 10
-        }
-      }
-    },
-    {
-      "id": "5b066480-0fd6-535e-8ab9-32ef3f09f6f2",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 011",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 11
-        }
-      }
-    },
-    {
-      "id": "ffbccf95-8b5c-57c0-ae7a-88cdf785c59c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 012",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 12
-        }
-      }
-    },
-    {
-      "id": "cc8f81cc-c870-52dc-91d4-f31022d08a59",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 013",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 13
-        }
-      }
-    },
-    {
-      "id": "523ec6de-cde8-5981-8647-997ac419e05a",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 014",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 14
-        }
-      }
-    },
-    {
-      "id": "144b1059-39c9-5487-ace0-b65357471172",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 015",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 15
-        }
-      }
-    },
-    {
-      "id": "a0e2ff1c-d31e-5038-b203-a73480411259",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 016",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 16
-        }
-      }
-    },
-    {
-      "id": "50f7e367-607d-511d-889c-5e2c71ef01c5",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 017",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 17
-        }
-      }
-    },
-    {
-      "id": "cda26180-667b-57ce-9b05-56355e0b072c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 018",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 18
-        }
-      }
-    },
-    {
-      "id": "75c5ed12-9382-5d03-886e-d70f34322f50",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 019",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 19
-        }
-      }
-    },
-    {
-      "id": "1bf53c03-0457-5c76-ac82-c241e625a1c4",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 020",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 20
-        }
-      }
-    },
-    {
-      "id": "5dc26ae8-7360-5f74-a757-ab6237cef35a",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 021",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 21
-        }
-      }
-    },
-    {
-      "id": "b01bd483-e628-5979-b3b6-6965b22501f6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 022",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 22
-        }
-      }
-    },
-    {
-      "id": "666f6509-72c3-5187-9229-1b976ee45738",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 023",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 23
-        }
-      }
-    },
-    {
-      "id": "397361b5-e3c0-536b-881c-9dd0ecf817b5",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 024",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 24
-        }
-      }
-    },
-    {
-      "id": "59f7e527-314b-55a0-a28d-2b693b7e5786",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 025",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 25
-        }
-      }
-    },
-    {
-      "id": "f097d4e8-cff7-58b6-83a8-f8d251a598c5",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 026",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 26
-        }
-      }
-    },
-    {
-      "id": "0d20f9f6-86c3-5ccc-9618-a002460f53d6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 027",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 27
-        }
-      }
-    },
-    {
-      "id": "4a6ea986-0114-5809-8002-839e2a2f5eaf",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 028",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 28
-        }
-      }
-    },
-    {
-      "id": "c447c522-986a-5791-a927-4142b3aad2c2",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 029",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 29
-        }
-      }
-    },
-    {
-      "id": "a9be1389-a7e8-5293-8cd4-d0bcea19db23",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 030",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 30
-        }
-      }
-    },
-    {
-      "id": "05c4fea5-397f-551a-9344-842d1a7c77b2",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 031",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 31
-        }
-      }
-    },
-    {
-      "id": "b4d78361-449f-5b44-950c-adf0118ea363",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 032",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 32
-        }
-      }
-    },
-    {
-      "id": "c0313f2e-9529-59da-a3ee-1a3196f35986",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 033",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 33
-        }
-      }
-    },
-    {
-      "id": "5c70fb0e-cd0a-528a-963f-e8557c1e8d11",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 034",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 34
-        }
-      }
-    },
-    {
-      "id": "54ebe6d6-8a47-5c14-bb8f-37307687283f",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 035",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 35
-        }
-      }
-    },
-    {
-      "id": "68831d22-cecf-5697-a74c-caa2712dd1a6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 036",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 36
-        }
-      }
-    },
-    {
-      "id": "bfb33fbe-b713-5035-a6c5-3dcab920fb14",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 037",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 37
-        }
-      }
-    },
-    {
-      "id": "a69d5cc2-1c54-5004-ad87-0fe4c5fd7990",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 038",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 38
-        }
-      }
-    },
-    {
-      "id": "fcf330fd-9897-598a-815d-77b19fbb1b68",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 039",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 39
-        }
-      }
-    },
-    {
-      "id": "dc466d87-47a5-57c1-837c-7b035037e500",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 040",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 40
-        }
-      }
-    },
-    {
-      "id": "c1451e72-3749-5c04-befb-e99b04b00d9c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 041",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 41
-        }
-      }
-    },
-    {
-      "id": "e36f93e9-912a-59d9-a89a-87bc2d5573ea",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 042",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 42
-        }
-      }
-    },
-    {
-      "id": "e410a9e3-8023-5401-b86d-bc70a4774a57",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 043",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 43
-        }
-      }
-    },
-    {
-      "id": "43655352-e20e-5647-a717-92fffae61e98",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 044",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 44
-        }
-      }
-    },
-    {
-      "id": "5f5716c7-d947-5255-82aa-015d0f2ab601",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 045",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 45
-        }
-      }
-    },
-    {
-      "id": "c9285ae9-f191-5d6d-a5bd-7d5ae635771c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 046",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 46
-        }
-      }
-    },
-    {
-      "id": "4aea1176-1491-575d-9af5-bf50acc195b4",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 047",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 47
-        }
-      }
-    },
-    {
-      "id": "cdf4cfb8-a315-5b51-87f6-96231b60ef04",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 048",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 48
-        }
-      }
-    },
-    {
-      "id": "2a377567-31be-5da1-a4d6-6ff3fd51afda",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 049",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 49
-        }
-      }
-    },
-    {
-      "id": "81c88a55-ae95-570b-9b8c-201a09040525",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 050",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 50
-        }
-      }
-    },
-    {
-      "id": "70612789-6265-59ea-93cf-aec6f2176835",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 051",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 51
-        }
-      }
-    },
-    {
-      "id": "6454bd53-7e35-505e-acd0-b7b9e5359fab",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 052",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 52
-        }
-      }
-    },
-    {
-      "id": "f3dfd5a7-6800-5823-a710-c7b4d2aa69af",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 053",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 53
-        }
-      }
-    },
-    {
-      "id": "f49858fa-5dab-531d-b158-df9029e0fbc6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 054",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 54
-        }
-      }
-    },
-    {
-      "id": "0accda08-45ca-552b-9b6e-bb74ddabe575",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 055",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 55
-        }
-      }
-    },
-    {
-      "id": "261b8082-528a-578a-bdac-ba70fecd0487",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 056",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 56
-        }
-      }
-    },
-    {
-      "id": "54c413ad-7758-5a4e-8b4f-6f4008a6363f",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 057",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 57
-        }
-      }
-    },
-    {
-      "id": "461c76a8-a3a9-5ced-b574-ada992800d7f",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 058",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 58
-        }
-      }
-    },
-    {
-      "id": "7326f6e6-c6bd-5cf9-b357-5d3c73d423eb",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 059",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 59
-        }
-      }
-    },
-    {
-      "id": "95326e68-cd8b-55cf-81fe-fc047a4d8433",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 060",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 60
-        }
-      }
-    },
-    {
-      "id": "4c6f3d17-451c-58d1-9059-fec0b318c24a",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 061",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 61
-        }
-      }
-    },
-    {
-      "id": "e2505083-09ff-53c3-a26d-8367fd7a1ffd",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 062",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 62
-        }
-      }
-    },
-    {
-      "id": "30e6b0e6-1e21-5c1f-8dc4-6c4ae3675e8a",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 063",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 63
-        }
-      }
-    },
-    {
-      "id": "8097e089-437b-5329-93fe-339e8bfd2edf",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 064",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 64
-        }
-      }
-    },
-    {
-      "id": "7e2c04cf-68a9-5a33-9f5c-26575d5f185b",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 065",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 65
-        }
-      }
-    },
-    {
-      "id": "9cae5f7b-a750-57f9-91b9-f3fd2fd6abba",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 066",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 66
-        }
-      }
-    },
-    {
-      "id": "80fecb88-7c97-556e-9de5-959154ec1e4d",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 067",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 67
-        }
-      }
-    },
-    {
-      "id": "9807c323-b542-5d7f-9bd8-1d4a947ce9c9",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 068",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 68
-        }
-      }
-    },
-    {
-      "id": "1e7072e7-25cd-574f-a58f-67e1f32c3410",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 069",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 69
-        }
-      }
-    },
-    {
-      "id": "9574eb84-fece-516b-b9a7-f8c9857ee981",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 070",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 70
-        }
-      }
-    },
-    {
-      "id": "78fbf6f3-ba9a-5953-849b-be558fba1fdd",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 071",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 71
-        }
-      }
-    },
-    {
-      "id": "916fd499-52c6-5c9f-b4a4-a90f6cecca3c",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 072",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 72
-        }
-      }
-    },
-    {
-      "id": "b4ff28de-4b4f-5387-b5fe-ad69e95714c0",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 073",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 73
-        }
-      }
-    },
-    {
-      "id": "2a7a8f00-bb00-546e-a4db-c827e1c23ffe",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 074",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 74
-        }
-      }
-    },
-    {
-      "id": "3eb81998-9f2e-5cb3-b783-b2be2dc7d1b7",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 075",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 75
-        }
-      }
-    },
-    {
-      "id": "5bc26ec3-0b65-5a7a-b40b-5e43012a7f6b",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 076",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 76
-        }
-      }
-    },
-    {
-      "id": "a23cab76-a98c-5d51-b10a-82a671ed1643",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 077",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 77
-        }
-      }
-    },
-    {
-      "id": "f498b88b-0e79-557d-a6e6-ebc7368f0b46",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 078",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 78
-        }
-      }
-    },
-    {
-      "id": "ba202185-c326-5660-b9f5-0f14d0c19217",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 079",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 79
-        }
-      }
-    },
-    {
-      "id": "cd9276bc-2f60-531f-8229-96e61525d610",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 080",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 80
-        }
-      }
-    },
-    {
-      "id": "6c09c309-8222-5611-bf70-66e8ca4527a6",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 081",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 81
-        }
-      }
-    },
-    {
-      "id": "511be29b-d2f2-50f5-9f45-a52bec7052c7",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 082",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 82
-        }
-      }
-    },
-    {
-      "id": "890279f9-4147-57dc-b560-3b70ddd575dd",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 083",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 83
-        }
-      }
-    },
-    {
-      "id": "de79ff22-0794-5f28-bb90-6e77306d6c66",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 084",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 84
-        }
-      }
-    },
-    {
-      "id": "c494d474-3de4-54cb-8a3b-56fcec0ba950",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 085",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 85
-        }
-      }
-    },
-    {
-      "id": "090f4b3e-4c71-5a4e-b77e-e2c857b7d9e9",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 086",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 86
-        }
-      }
-    },
-    {
-      "id": "2a697f29-e8c6-50cf-a4f7-8774b78ad828",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 087",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 87
-        }
-      }
-    },
-    {
-      "id": "5544e888-f93d-516f-a068-7d26a9f73ee9",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 088",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 88
-        }
-      }
-    },
-    {
-      "id": "74de55bd-5a18-5d45-b403-19a83d2af59e",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 089",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 89
-        }
-      }
-    },
-    {
-      "id": "b93839ae-44af-5a2f-9d3f-288c84441435",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 090",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 90
-        }
-      }
-    },
-    {
-      "id": "affba7aa-621f-56de-b5f6-c79a6b7041de",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 091",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 91
-        }
-      }
-    },
-    {
-      "id": "f8b1b495-5630-5b27-a3eb-29a30336909e",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 092",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 92
-        }
-      }
-    },
-    {
-      "id": "398864b8-26f2-5e4c-808c-452dc77a1c40",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 093",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 93
-        }
-      }
-    },
-    {
-      "id": "018ca34c-ed07-5d1a-9a89-0ca3c0067fb1",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 094",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 94
-        }
-      }
-    },
-    {
-      "id": "cda0b7d8-1741-53ab-95a5-aff8fce6e364",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 095",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 95
-        }
-      }
-    },
-    {
-      "id": "92e031c5-097d-5990-815a-406dc7770c91",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 096",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 96
-        }
-      }
-    },
-    {
-      "id": "f6b926cf-2135-51d8-af4c-71d490f56e9d",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 097",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 97
-        }
-      }
-    },
-    {
-      "id": "c7f39801-fe94-54ef-b688-571e713cfea4",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 098",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 98
-        }
-      }
-    },
-    {
-      "id": "27772ae5-4753-5ec1-9c1f-7042b93a6c30",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 099",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 99
-        }
-      }
-    },
-    {
-      "id": "d76e5826-38c2-5b4e-9c41-a2263f7afb78",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 100",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 100
-        }
-      }
-    },
-    {
-      "id": "613737fe-5a51-5e88-bb07-501254bd52c8",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 101",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 101
-        }
-      }
-    },
-    {
-      "id": "a43718be-421d-5239-a9fb-919f0ea45360",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 102",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 102
-        }
-      }
-    },
-    {
-      "id": "89f63005-bf3c-517b-94e2-aa9d2cb900ec",
-      "parent": "4e238925-8153-504d-ab05-d8014780d61e",
-      "name": "Sponza Mesh 103",
-      "components": {
-        "comet.scene.Mesh": {
-          "asset": "models/sponza/Sponza.gltf",
-          "mesh_id": 103
-        }
+      "prefab": "prefabs/sponza.cprefab",
+      "overrides": {
+        "d0ba1e44-c1e8-47fa-9322-a345d01bc953": {
+          "comet.scene.Transform": {
+            "scale": [
+              1.7,
+              1.7,
+              1.7
+            ]
+          }
+        }
+      },
+      "entity_ids": {
+        "4e238925-8153-504d-ab05-d8014780d61e": "4e238925-8153-504d-ab05-d8014780d61e",
+        "7c8d910d-eb2c-5337-ab19-dfd281d5c817": "7c8d910d-eb2c-5337-ab19-dfd281d5c817",
+        "f3667c29-ee33-5afd-a9fb-57bbdb5c5e2a": "f3667c29-ee33-5afd-a9fb-57bbdb5c5e2a",
+        "4a715a3b-b3a8-598b-94f2-9fed986a676c": "4a715a3b-b3a8-598b-94f2-9fed986a676c",
+        "42fd5883-455c-5a6f-a0fe-942d30d107fb": "42fd5883-455c-5a6f-a0fe-942d30d107fb",
+        "8e6bae0b-1aac-50f6-b022-4fa220e0eb23": "8e6bae0b-1aac-50f6-b022-4fa220e0eb23",
+        "1c228d2a-b8f5-5515-aeb2-3fe9969034e6": "1c228d2a-b8f5-5515-aeb2-3fe9969034e6",
+        "6526215a-4192-5204-ae29-d6d6f0a07dff": "6526215a-4192-5204-ae29-d6d6f0a07dff",
+        "1d2591ea-788d-5409-a67f-031dd6d4b848": "1d2591ea-788d-5409-a67f-031dd6d4b848",
+        "8b4e3ca5-c426-5ab0-8223-4bcdf1d516d6": "8b4e3ca5-c426-5ab0-8223-4bcdf1d516d6",
+        "3e8c0095-6c5e-5835-9625-546cf4dbd33f": "3e8c0095-6c5e-5835-9625-546cf4dbd33f",
+        "5b066480-0fd6-535e-8ab9-32ef3f09f6f2": "5b066480-0fd6-535e-8ab9-32ef3f09f6f2",
+        "ffbccf95-8b5c-57c0-ae7a-88cdf785c59c": "ffbccf95-8b5c-57c0-ae7a-88cdf785c59c",
+        "cc8f81cc-c870-52dc-91d4-f31022d08a59": "cc8f81cc-c870-52dc-91d4-f31022d08a59",
+        "523ec6de-cde8-5981-8647-997ac419e05a": "523ec6de-cde8-5981-8647-997ac419e05a",
+        "144b1059-39c9-5487-ace0-b65357471172": "144b1059-39c9-5487-ace0-b65357471172",
+        "a0e2ff1c-d31e-5038-b203-a73480411259": "a0e2ff1c-d31e-5038-b203-a73480411259",
+        "50f7e367-607d-511d-889c-5e2c71ef01c5": "50f7e367-607d-511d-889c-5e2c71ef01c5",
+        "cda26180-667b-57ce-9b05-56355e0b072c": "cda26180-667b-57ce-9b05-56355e0b072c",
+        "75c5ed12-9382-5d03-886e-d70f34322f50": "75c5ed12-9382-5d03-886e-d70f34322f50",
+        "1bf53c03-0457-5c76-ac82-c241e625a1c4": "1bf53c03-0457-5c76-ac82-c241e625a1c4",
+        "5dc26ae8-7360-5f74-a757-ab6237cef35a": "5dc26ae8-7360-5f74-a757-ab6237cef35a",
+        "b01bd483-e628-5979-b3b6-6965b22501f6": "b01bd483-e628-5979-b3b6-6965b22501f6",
+        "666f6509-72c3-5187-9229-1b976ee45738": "666f6509-72c3-5187-9229-1b976ee45738",
+        "397361b5-e3c0-536b-881c-9dd0ecf817b5": "397361b5-e3c0-536b-881c-9dd0ecf817b5",
+        "59f7e527-314b-55a0-a28d-2b693b7e5786": "59f7e527-314b-55a0-a28d-2b693b7e5786",
+        "f097d4e8-cff7-58b6-83a8-f8d251a598c5": "f097d4e8-cff7-58b6-83a8-f8d251a598c5",
+        "0d20f9f6-86c3-5ccc-9618-a002460f53d6": "0d20f9f6-86c3-5ccc-9618-a002460f53d6",
+        "4a6ea986-0114-5809-8002-839e2a2f5eaf": "4a6ea986-0114-5809-8002-839e2a2f5eaf",
+        "c447c522-986a-5791-a927-4142b3aad2c2": "c447c522-986a-5791-a927-4142b3aad2c2",
+        "a9be1389-a7e8-5293-8cd4-d0bcea19db23": "a9be1389-a7e8-5293-8cd4-d0bcea19db23",
+        "05c4fea5-397f-551a-9344-842d1a7c77b2": "05c4fea5-397f-551a-9344-842d1a7c77b2",
+        "b4d78361-449f-5b44-950c-adf0118ea363": "b4d78361-449f-5b44-950c-adf0118ea363",
+        "c0313f2e-9529-59da-a3ee-1a3196f35986": "c0313f2e-9529-59da-a3ee-1a3196f35986",
+        "5c70fb0e-cd0a-528a-963f-e8557c1e8d11": "5c70fb0e-cd0a-528a-963f-e8557c1e8d11",
+        "54ebe6d6-8a47-5c14-bb8f-37307687283f": "54ebe6d6-8a47-5c14-bb8f-37307687283f",
+        "68831d22-cecf-5697-a74c-caa2712dd1a6": "68831d22-cecf-5697-a74c-caa2712dd1a6",
+        "bfb33fbe-b713-5035-a6c5-3dcab920fb14": "bfb33fbe-b713-5035-a6c5-3dcab920fb14",
+        "a69d5cc2-1c54-5004-ad87-0fe4c5fd7990": "a69d5cc2-1c54-5004-ad87-0fe4c5fd7990",
+        "fcf330fd-9897-598a-815d-77b19fbb1b68": "fcf330fd-9897-598a-815d-77b19fbb1b68",
+        "dc466d87-47a5-57c1-837c-7b035037e500": "dc466d87-47a5-57c1-837c-7b035037e500",
+        "c1451e72-3749-5c04-befb-e99b04b00d9c": "c1451e72-3749-5c04-befb-e99b04b00d9c",
+        "e36f93e9-912a-59d9-a89a-87bc2d5573ea": "e36f93e9-912a-59d9-a89a-87bc2d5573ea",
+        "e410a9e3-8023-5401-b86d-bc70a4774a57": "e410a9e3-8023-5401-b86d-bc70a4774a57",
+        "43655352-e20e-5647-a717-92fffae61e98": "43655352-e20e-5647-a717-92fffae61e98",
+        "5f5716c7-d947-5255-82aa-015d0f2ab601": "5f5716c7-d947-5255-82aa-015d0f2ab601",
+        "c9285ae9-f191-5d6d-a5bd-7d5ae635771c": "c9285ae9-f191-5d6d-a5bd-7d5ae635771c",
+        "4aea1176-1491-575d-9af5-bf50acc195b4": "4aea1176-1491-575d-9af5-bf50acc195b4",
+        "cdf4cfb8-a315-5b51-87f6-96231b60ef04": "cdf4cfb8-a315-5b51-87f6-96231b60ef04",
+        "2a377567-31be-5da1-a4d6-6ff3fd51afda": "2a377567-31be-5da1-a4d6-6ff3fd51afda",
+        "81c88a55-ae95-570b-9b8c-201a09040525": "81c88a55-ae95-570b-9b8c-201a09040525",
+        "70612789-6265-59ea-93cf-aec6f2176835": "70612789-6265-59ea-93cf-aec6f2176835",
+        "6454bd53-7e35-505e-acd0-b7b9e5359fab": "6454bd53-7e35-505e-acd0-b7b9e5359fab",
+        "f3dfd5a7-6800-5823-a710-c7b4d2aa69af": "f3dfd5a7-6800-5823-a710-c7b4d2aa69af",
+        "f49858fa-5dab-531d-b158-df9029e0fbc6": "f49858fa-5dab-531d-b158-df9029e0fbc6",
+        "0accda08-45ca-552b-9b6e-bb74ddabe575": "0accda08-45ca-552b-9b6e-bb74ddabe575",
+        "261b8082-528a-578a-bdac-ba70fecd0487": "261b8082-528a-578a-bdac-ba70fecd0487",
+        "54c413ad-7758-5a4e-8b4f-6f4008a6363f": "54c413ad-7758-5a4e-8b4f-6f4008a6363f",
+        "461c76a8-a3a9-5ced-b574-ada992800d7f": "461c76a8-a3a9-5ced-b574-ada992800d7f",
+        "7326f6e6-c6bd-5cf9-b357-5d3c73d423eb": "7326f6e6-c6bd-5cf9-b357-5d3c73d423eb",
+        "95326e68-cd8b-55cf-81fe-fc047a4d8433": "95326e68-cd8b-55cf-81fe-fc047a4d8433",
+        "4c6f3d17-451c-58d1-9059-fec0b318c24a": "4c6f3d17-451c-58d1-9059-fec0b318c24a",
+        "e2505083-09ff-53c3-a26d-8367fd7a1ffd": "e2505083-09ff-53c3-a26d-8367fd7a1ffd",
+        "30e6b0e6-1e21-5c1f-8dc4-6c4ae3675e8a": "30e6b0e6-1e21-5c1f-8dc4-6c4ae3675e8a",
+        "8097e089-437b-5329-93fe-339e8bfd2edf": "8097e089-437b-5329-93fe-339e8bfd2edf",
+        "7e2c04cf-68a9-5a33-9f5c-26575d5f185b": "7e2c04cf-68a9-5a33-9f5c-26575d5f185b",
+        "9cae5f7b-a750-57f9-91b9-f3fd2fd6abba": "9cae5f7b-a750-57f9-91b9-f3fd2fd6abba",
+        "80fecb88-7c97-556e-9de5-959154ec1e4d": "80fecb88-7c97-556e-9de5-959154ec1e4d",
+        "9807c323-b542-5d7f-9bd8-1d4a947ce9c9": "9807c323-b542-5d7f-9bd8-1d4a947ce9c9",
+        "1e7072e7-25cd-574f-a58f-67e1f32c3410": "1e7072e7-25cd-574f-a58f-67e1f32c3410",
+        "9574eb84-fece-516b-b9a7-f8c9857ee981": "9574eb84-fece-516b-b9a7-f8c9857ee981",
+        "78fbf6f3-ba9a-5953-849b-be558fba1fdd": "78fbf6f3-ba9a-5953-849b-be558fba1fdd",
+        "916fd499-52c6-5c9f-b4a4-a90f6cecca3c": "916fd499-52c6-5c9f-b4a4-a90f6cecca3c",
+        "b4ff28de-4b4f-5387-b5fe-ad69e95714c0": "b4ff28de-4b4f-5387-b5fe-ad69e95714c0",
+        "2a7a8f00-bb00-546e-a4db-c827e1c23ffe": "2a7a8f00-bb00-546e-a4db-c827e1c23ffe",
+        "3eb81998-9f2e-5cb3-b783-b2be2dc7d1b7": "3eb81998-9f2e-5cb3-b783-b2be2dc7d1b7",
+        "5bc26ec3-0b65-5a7a-b40b-5e43012a7f6b": "5bc26ec3-0b65-5a7a-b40b-5e43012a7f6b",
+        "a23cab76-a98c-5d51-b10a-82a671ed1643": "a23cab76-a98c-5d51-b10a-82a671ed1643",
+        "f498b88b-0e79-557d-a6e6-ebc7368f0b46": "f498b88b-0e79-557d-a6e6-ebc7368f0b46",
+        "ba202185-c326-5660-b9f5-0f14d0c19217": "ba202185-c326-5660-b9f5-0f14d0c19217",
+        "cd9276bc-2f60-531f-8229-96e61525d610": "cd9276bc-2f60-531f-8229-96e61525d610",
+        "6c09c309-8222-5611-bf70-66e8ca4527a6": "6c09c309-8222-5611-bf70-66e8ca4527a6",
+        "511be29b-d2f2-50f5-9f45-a52bec7052c7": "511be29b-d2f2-50f5-9f45-a52bec7052c7",
+        "890279f9-4147-57dc-b560-3b70ddd575dd": "890279f9-4147-57dc-b560-3b70ddd575dd",
+        "de79ff22-0794-5f28-bb90-6e77306d6c66": "de79ff22-0794-5f28-bb90-6e77306d6c66",
+        "c494d474-3de4-54cb-8a3b-56fcec0ba950": "c494d474-3de4-54cb-8a3b-56fcec0ba950",
+        "090f4b3e-4c71-5a4e-b77e-e2c857b7d9e9": "090f4b3e-4c71-5a4e-b77e-e2c857b7d9e9",
+        "2a697f29-e8c6-50cf-a4f7-8774b78ad828": "2a697f29-e8c6-50cf-a4f7-8774b78ad828",
+        "5544e888-f93d-516f-a068-7d26a9f73ee9": "5544e888-f93d-516f-a068-7d26a9f73ee9",
+        "74de55bd-5a18-5d45-b403-19a83d2af59e": "74de55bd-5a18-5d45-b403-19a83d2af59e",
+        "b93839ae-44af-5a2f-9d3f-288c84441435": "b93839ae-44af-5a2f-9d3f-288c84441435",
+        "affba7aa-621f-56de-b5f6-c79a6b7041de": "affba7aa-621f-56de-b5f6-c79a6b7041de",
+        "f8b1b495-5630-5b27-a3eb-29a30336909e": "f8b1b495-5630-5b27-a3eb-29a30336909e",
+        "398864b8-26f2-5e4c-808c-452dc77a1c40": "398864b8-26f2-5e4c-808c-452dc77a1c40",
+        "018ca34c-ed07-5d1a-9a89-0ca3c0067fb1": "018ca34c-ed07-5d1a-9a89-0ca3c0067fb1",
+        "cda0b7d8-1741-53ab-95a5-aff8fce6e364": "cda0b7d8-1741-53ab-95a5-aff8fce6e364",
+        "92e031c5-097d-5990-815a-406dc7770c91": "92e031c5-097d-5990-815a-406dc7770c91",
+        "f6b926cf-2135-51d8-af4c-71d490f56e9d": "f6b926cf-2135-51d8-af4c-71d490f56e9d",
+        "c7f39801-fe94-54ef-b688-571e713cfea4": "c7f39801-fe94-54ef-b688-571e713cfea4",
+        "27772ae5-4753-5ec1-9c1f-7042b93a6c30": "27772ae5-4753-5ec1-9c1f-7042b93a6c30",
+        "d76e5826-38c2-5b4e-9c41-a2263f7afb78": "d76e5826-38c2-5b4e-9c41-a2263f7afb78",
+        "613737fe-5a51-5e88-bb07-501254bd52c8": "613737fe-5a51-5e88-bb07-501254bd52c8",
+        "a43718be-421d-5239-a9fb-919f0ea45360": "a43718be-421d-5239-a9fb-919f0ea45360",
+        "89f63005-bf3c-517b-94e2-aa9d2cb900ec": "89f63005-bf3c-517b-94e2-aa9d2cb900ec"
       }
     },
     {
@@ -1329,121 +290,63 @@
     },
     {
       "id": "461d1d2b-c574-55fc-943a-0079ff06a29d",
-      "name": "Eve",
-      "components": {
-        "comet.scene.Transform": {
-          "position": [
-            153,
-            0,
-            0
-          ],
-          "rotation": [
-            0.9396926207859084,
-            0.0,
-            0.3420201433256687,
-            0.0
-          ],
-          "scale": [
-            153,
-            153,
-            153
-          ]
-        },
-        "comet.scene.Skeleton": {
-          "asset": "models/eve/eve.gltf"
-        },
-        "comet.scene.Animation": {
-          "asset": "models/eve/eve.gltf",
-          "clip": "idle",
-          "speed": 1,
-          "loop": true
+      "prefab": "prefabs/eve.cprefab",
+      "overrides": {
+        "461d1d2b-c574-55fc-943a-0079ff06a29d": {
+          "comet.scene.Transform": {
+            "position": [
+              153,
+              0,
+              0
+            ],
+            "rotation": [
+              0.9396926207859084,
+              0.0,
+              0.3420201433256687,
+              0.0
+            ],
+            "scale": [
+              153,
+              153,
+              153
+            ]
+          }
         }
+      },
+      "entity_ids": {
+        "639937e1-c87f-5069-bd08-81042315df2a": "639937e1-c87f-5069-bd08-81042315df2a",
+        "0d419961-4333-5691-bab3-d75433370108": "0d419961-4333-5691-bab3-d75433370108"
       }
-    },
-    {
-      "id": "639937e1-c87f-5069-bd08-81042315df2a",
-      "name": "Eve Imported Root",
-      "components": {
-        "comet.scene.Transform": {
-          "scale": [
-            0.01,
-            0.01,
-            0.01
-          ]
-        }
-      },
-      "parent": "461d1d2b-c574-55fc-943a-0079ff06a29d"
-    },
-    {
-      "id": "0d419961-4333-5691-bab3-d75433370108",
-      "name": "Eve Mesh",
-      "components": {
-        "comet.scene.SkinnedMesh": {
-          "asset": "models/eve/eve.gltf",
-          "mesh_id": 1,
-          "skeleton": "461d1d2b-c574-55fc-943a-0079ff06a29d"
-        }
-      },
-      "parent": "639937e1-c87f-5069-bd08-81042315df2a"
     },
     {
       "id": "4d4e9a2b-cd78-5191-92af-57e742a502d4",
-      "name": "Dancing Vampire",
-      "components": {
-        "comet.scene.Transform": {
-          "position": [
-            -102,
-            0,
-            0
-          ],
-          "rotation": [
-            0.8191520442889918,
-            0.0,
-            0.573576436351046,
-            0.0
-          ],
-          "scale": [
-            102,
-            102,
-            102
-          ]
-        },
-        "comet.scene.Skeleton": {
-          "asset": "models/dancing_vampire/dancing_vampire.dae"
-        },
-        "comet.scene.Animation": {
-          "asset": "models/dancing_vampire/dancing_vampire.dae",
-          "clip": "Hips",
-          "speed": 1,
-          "loop": true
+      "prefab": "prefabs/dancing_vampire.cprefab",
+      "overrides": {
+        "4d4e9a2b-cd78-5191-92af-57e742a502d4": {
+          "comet.scene.Transform": {
+            "position": [
+              -102,
+              0,
+              0
+            ],
+            "rotation": [
+              0.8191520442889918,
+              0.0,
+              0.573576436351046,
+              0.0
+            ],
+            "scale": [
+              102,
+              102,
+              102
+            ]
+          }
         }
+      },
+      "entity_ids": {
+        "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8",
+        "6cabe806-a33d-573c-8bab-00aa8e75d5a6": "6cabe806-a33d-573c-8bab-00aa8e75d5a6"
       }
-    },
-    {
-      "id": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8",
-      "name": "Dancing Vampire Imported Root",
-      "components": {
-        "comet.scene.Transform": {
-          "scale": [
-            0.01,
-            0.01,
-            0.01
-          ]
-        }
-      },
-      "parent": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
-    },
-    {
-      "id": "6cabe806-a33d-573c-8bab-00aa8e75d5a6",
-      "name": "Dancing Vampire Vampire",
-      "components": {
-        "comet.scene.SkinnedMesh": {
-          "asset": "models/dancing_vampire/dancing_vampire.dae",
-          "mesh_id": 1,
-          "skeleton": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
-        }
-      },
-      "parent": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8"
     }
   ]
 }

@@ -57,7 +57,7 @@ bool AssetExporter::Process(const AssetExportDescr& export_descr) {
   // resource files and metadata are written or their storage is released.
   PopulateFiles(context);
 
-  if (context.files.IsEmpty()) {
+  if (context.files.IsEmpty() && !context.source_only) {
     COMET_LOG_WARNING(LoggerType::External, "AssetExporter::Process",
                       "asset produced no resources", "asset_path",
                       descr.asset_abs_path);

@@ -26,6 +26,8 @@ struct ResourceFilesContext {
   AssetDescr asset_descr{};
   memory::Allocator* allocator{nullptr};
   ResourceFiles files{};
+  // Validated authoring-only inputs deliberately emit no runtime resources.
+  bool source_only{false};
 };
 
 class AssetExporter {

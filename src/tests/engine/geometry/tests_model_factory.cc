@@ -17,6 +17,7 @@
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
+#include "comet/runtime/light/light_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 #include "comet/runtime/scene/scene_instance.h"
 #include "comet/runtime/time/time_manager.h"
@@ -38,6 +39,7 @@ struct ModelFixture {
     geometry::GeometryManager::Get().Initialize();
     ContinuationManager::Get().Initialize();
     frame::FrameManager::Get().Initialize();
+    light::LightManager::Get().Initialize();
     time::TimeManager::Get().Initialize();
     physics::PhysicsManager::Get().Initialize();
   }
@@ -67,6 +69,7 @@ struct ModelFixture {
     Advance();
     physics::PhysicsManager::Get().Shutdown();
     time::TimeManager::Get().Shutdown();
+    light::LightManager::Get().Shutdown();
     frame::FrameManager::Get().Shutdown();
     ContinuationManager::Get().Shutdown();
     geometry::GeometryManager::Get().Shutdown();
@@ -449,6 +452,60 @@ TEST_CASE("Model factory preserves node hierarchy, transforms and sharing",
     CHECK(geometry_manager.TryGet(handle) == nullptr);
     CHECK(entities.GetEntityCount() == baseline);
     CHECK(packet->removed_geometries->GetSize() == 3);
+  }
+
+  {
+    packet->added_geometries->Clear();
+    packet->removed_geometries->Clear();
+    packet->added_lights->Clear();
+    packet->removed_lights->Clear();
+    scene::SceneInstance authored{};
+    const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
+        COMET_CTSTRING_VIEW("prefab_scene.cscene"))};
+    REQUIRE(authored.Instantiate(id));
+    fixture.Advance();
+    authored.Update();
+    REQUIRE(authored.GetState() == scene::SceneInstanceState::Loaded);
+    const auto rig_a{authored.GetEntity({0x8383f0d516784617ULL,
+                                        0x5aa230789854ef81ULL})};
+    const auto mesh_a{authored.GetEntity({0xea58f537d034e92bULL,
+                                         0x4b8eb5f01a27e3a0ULL})};
+    const auto rig_b{authored.GetEntity({0x71573993c0caac85ULL,
+                                        0x22000c0c1697779cULL})};
+    const auto mesh_b{authored.GetEntity({0, 0x103})};
+    const auto* a{entities.GetComponent<geometry::MeshComponent>(mesh_a)};
+    const auto* b{entities.GetComponent<geometry::MeshComponent>(mesh_b)};
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    CHECK(a->model_entity_id == rig_a);
+    CHECK(b->model_entity_id == rig_b);
+    const auto handle{a->mesh_handle};
+    CHECK(b->mesh_handle == handle);
+    REQUIRE(geometry_manager.TryGet(handle) != nullptr);
+    CHECK(geometry_manager.TryGet(handle)->ref_count.load() == 2);
+    const auto* anim_a{entities.GetComponent<animation::AnimationComponent>(rig_a)};
+    const auto* anim_b{entities.GetComponent<animation::AnimationComponent>(rig_b)};
+    REQUIRE(anim_a != nullptr);
+    REQUIRE(anim_b != nullptr);
+    CHECK(anim_a->clip_handle == anim_b->clip_handle);
+    CHECK(anim_a->speed == 3.0f);
+    CHECK(anim_b->speed == 2.0f);
+    packet->time += 0.125;
+    animation::AnimationManager::Get().Update(packet);
+    REQUIRE(packet->skinning_bindings->GetSize() == 2);
+    auto& lights{light::LightManager::Get()};
+    lights.Update(packet);
+    REQUIRE(packet->added_lights->GetSize() == 2);
+    CHECK(entities.GetEntityCount() == baseline + 9);
+    REQUIRE(authored.Unload());
+    fixture.Advance();
+    authored.Update();
+    CHECK(authored.GetState() == scene::SceneInstanceState::Empty);
+    lights.Update(packet);
+    CHECK(packet->removed_lights->GetSize() == 2);
+    CHECK(packet->removed_geometries->GetSize() == 2);
+    CHECK(geometry_manager.TryGet(handle) == nullptr);
+    CHECK(entities.GetEntityCount() == baseline);
   }
 
 }

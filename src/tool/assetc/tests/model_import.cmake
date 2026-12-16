@@ -9,6 +9,8 @@ set(test_dir "${TEST_ROOT}/run-${test_id}")
 file(MAKE_DIRECTORY "${test_dir}/assets")
 file(COPY "${FIXTURES}/hierarchy.gltf" "${FIXTURES}/rig_without_clips.gltf"
      "${FIXTURES}/animated_rig.gltf" "${FIXTURES}/mixed_rig.gltf" "${FIXTURES}/authored_rig.cscene" "${FIXTURES}/scene_views.cscene"
+     "${FIXTURES}/rig_leaf.cprefab" "${FIXTURES}/rig_nested.cprefab"
+     "${FIXTURES}/prefab_scene.cscene"
      DESTINATION "${test_dir}/assets")
 
 # Reorder the first visible node without reordering the source mesh table.
@@ -63,6 +65,83 @@ string(JSON migrated_scene_version GET "${updated_scene_metadata}" scene_resourc
 if(NOT migrated_scene_version EQUAL 4)
   message(FATAL_ERROR "Outdated scene metadata was not migrated")
 endif()
+# Prefabs are authoring inputs and must not emit runtime resources.
+set(prefab_meta "${test_dir}/metadata/rig_nested.cprefab.meta")
+file(READ "${prefab_meta}" prefab_metadata)
+string(JSON prefab_resources LENGTH "${prefab_metadata}" resource_files)
+if(NOT prefab_resources EQUAL 0)
+  message(FATAL_ERROR "Prefab generated runtime resource files")
+endif()
+set(prefab_scene_meta "${test_dir}/metadata/prefab_scene.cscene.meta")
+file(READ "${prefab_scene_meta}" prefab_scene_metadata)
+string(JSON prefab_dependencies LENGTH "${prefab_scene_metadata}" scene_prefab_assets)
+if(NOT prefab_dependencies EQUAL 2)
+  message(FATAL_ERROR "Transitive prefab dependencies were not recorded")
+endif()
+string(JSON prefab_scene_id GET "${prefab_scene_metadata}" resource_files 0)
+set(prefab_resource "${test_dir}/resources/${prefab_scene_id}")
+file(SHA256 "${prefab_resource}" original_prefab_hash)
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(READ "${prefab_scene_meta}" unchanged_prefab_metadata)
+if(NOT unchanged_prefab_metadata STREQUAL prefab_scene_metadata)
+  message(FATAL_ERROR "Unchanged prefab scene was unnecessarily recooked")
+endif()
+# Even unchanged outer scenes and prefabs must recook following a leaf edit.
+set(leaf_path "${test_dir}/assets/rig_leaf.cprefab")
+file(READ "${leaf_path}" original_leaf)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+string(REPLACE [=["intensity": 2]=] [=["intensity": 9]=] edited_leaf "${original_leaf}")
+file(WRITE "${leaf_path}" "${edited_leaf}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(SHA256 "${prefab_resource}" edited_prefab_hash)
+if(edited_prefab_hash STREQUAL original_prefab_hash)
+  message(FATAL_ERROR "Nested prefab update did not change the cooked scene")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${leaf_path}" "${original_leaf}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(SHA256 "${prefab_resource}" restored_prefab_hash)
+if(NOT restored_prefab_hash STREQUAL original_prefab_hash)
+  message(FATAL_ERROR "Prefab restoration changed stable cooked identifiers")
+endif()
+# Reordering template entities must not affect IDs (and parent-first cooking
+# restores the same sequence for this permutation).
+string(JSON leaf_root GET "${original_leaf}" entities 0)
+string(JSON leaf_mesh GET "${original_leaf}" entities 1)
+string(JSON reordered_leaf SET "${original_leaf}" entities 0 "${leaf_mesh}")
+string(JSON reordered_leaf SET "${reordered_leaf}" entities 1 "${leaf_root}")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${leaf_path}" "${reordered_leaf}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(SHA256 "${prefab_resource}" reordered_prefab_hash)
+if(NOT reordered_prefab_hash STREQUAL original_prefab_hash)
+  message(FATAL_ERROR "Prefab reordering changed persistent identifiers")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${leaf_path}" "${original_leaf}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+# Old metadata without a source compiler version must also trigger recooking.
+file(READ "${prefab_scene_meta}" current_prefab_metadata)
+string(JSON old_prefab_metadata REMOVE "${current_prefab_metadata}" scene_compiler_version)
+file(WRITE "${prefab_scene_meta}" "${old_prefab_metadata}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(READ "${prefab_scene_meta}" current_prefab_metadata)
+string(JSON compiler_version GET "${current_prefab_metadata}" scene_compiler_version)
+if(NOT compiler_version EQUAL 1)
+  message(FATAL_ERROR "Prefab source compiler metadata was not migrated")
+endif()
 run_checked("${IMPORT_TEST}")
 if(DEFINED FACTORY_TEST AND NOT FACTORY_TEST STREQUAL "")
   run_checked("${FACTORY_TEST}")
@@ -91,5 +170,51 @@ execute_process(
   RESULT_VARIABLE invalid_views_result TIMEOUT 45)
 if(NOT invalid_views_result MATCHES "^[1-9][0-9]*$")
   message(FATAL_ERROR "Invalid camera reference was not rejected: ${invalid_views_result}")
+endif()
+file(REMOVE "${test_dir}/assets/invalid_views.cscene")
+function(expect_invalid_prefab filename contents)
+  file(WRITE "${test_dir}/assets/${filename}" "${contents}")
+  execute_process(
+    COMMAND "${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources" --metadata "${test_dir}/metadata"
+    WORKING_DIRECTORY "${test_dir}"
+    RESULT_VARIABLE result TIMEOUT 45)
+  if(NOT result STREQUAL "1")
+    message(FATAL_ERROR "Invalid prefab was not rejected: ${filename} (${result})")
+  endif()
+  file(REMOVE "${test_dir}/assets/${filename}")
+endfunction()
+file(READ "${test_dir}/assets/prefab_scene.cscene" original_prefab_scene)
+string(REPLACE [=["speed": 3]=] [=["speed": "fast"]=] bad_override "${original_prefab_scene}")
+expect_invalid_prefab("bad.cscene" "${bad_override}")
+string(REPLACE [=["speed": 3]=] [=["unknown": 3]=] bad_override "${original_prefab_scene}")
+expect_invalid_prefab("bad.cscene" "${bad_override}")
+string(REPLACE "00000000-0000-0000-0000-000000000103"
+               "00000000-0000-0000-0000-000000000101" duplicate_id "${original_prefab_scene}")
+expect_invalid_prefab("bad.cscene" "${duplicate_id}")
+string(REPLACE "rig_nested.cprefab" "missing.cprefab" missing_prefab "${original_prefab_scene}")
+expect_invalid_prefab("bad.cscene" "${missing_prefab}")
+string(REPLACE "rig_nested.cprefab" "../rig_nested.cprefab" escaped_prefab "${original_prefab_scene}")
+expect_invalid_prefab("bad.cscene" "${escaped_prefab}")
+# A cycle is rejected even in a prefab that no scene references.
+expect_invalid_prefab("cycle.cprefab" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","prefab":"cycle.cprefab"}]}]=])
+# Mutually recursive assets are invalid even without an instance in a scene.
+file(WRITE "${test_dir}/assets/cycle_a.cprefab" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","prefab":"cycle_b.cprefab"}]}]=])
+expect_invalid_prefab("cycle_b.cprefab" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","prefab":"cycle_a.cprefab"}]}]=])
+file(REMOVE "${test_dir}/assets/cycle_a.cprefab")
+expect_invalid_prefab("two_roots.cprefab" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001"},
+  {"id":"00000000-0000-0000-0000-000000000002"}]}]=])
+# Missing a previously recorded transitive dependency must invalidate the scene.
+file(REMOVE "${leaf_path}")
+execute_process(
+  COMMAND "${ASSETC}" --assets "${test_dir}/assets"
+          --resources "${test_dir}/resources" --metadata "${test_dir}/metadata"
+  WORKING_DIRECTORY "${test_dir}" RESULT_VARIABLE missing_leaf TIMEOUT 45)
+if(NOT missing_leaf STREQUAL "1")
+  message(FATAL_ERROR "Missing transitive prefab was not rejected")
 endif()
 file(REMOVE_RECURSE "${test_dir}")

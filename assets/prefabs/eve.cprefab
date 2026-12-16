@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Eve",
+  "entities": [
+    {
+      "id": "461d1d2b-c574-55fc-943a-0079ff06a29d",
+      "name": "Eve",
+      "components": {
+        "comet.scene.Transform": {},
+        "comet.scene.Skeleton": {
+          "asset": "models/eve/eve.gltf"
+        },
+        "comet.scene.Animation": {
+          "asset": "models/eve/eve.gltf",
+          "clip": "idle",
+          "speed": 1,
+          "loop": true
+        }
+      }
+    },
+    {
+      "id": "639937e1-c87f-5069-bd08-81042315df2a",
+      "name": "Eve Imported Root",
+      "components": {
+        "comet.scene.Transform": {
+          "scale": [
+            0.01,
+            0.01,
+            0.01
+          ]
+        }
+      },
+      "parent": "461d1d2b-c574-55fc-943a-0079ff06a29d"
+    },
+    {
+      "id": "0d419961-4333-5691-bab3-d75433370108",
+      "name": "Eve Mesh",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "models/eve/eve.gltf",
+          "mesh_id": 1,
+          "skeleton": "461d1d2b-c574-55fc-943a-0079ff06a29d"
+        }
+      },
+      "parent": "639937e1-c87f-5069-bd08-81042315df2a"
+    }
+  ]
+}
