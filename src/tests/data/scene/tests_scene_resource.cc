@@ -223,6 +223,46 @@ TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   CHECK(cooked.entities.GetSize() == kCount);
 }
+
+TEST_CASE("Scene unpack supports empty and partial sparse tables with "
+          "separate allocators",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator scratch{};
+  memory::SystemAllocator payload{};
+  SceneResource decoded{};
+  // Reuse the same destination so an empty decode must remove old entries.
+  for (const auto mask : {3u, 1u, 2u, 0u}) {
+    auto document{MakeDocument(&scratch)};
+    if (mask & 1u) {
+      auto& light{document.lights.EmplaceLast()};
+      light.entity_id = kRoot;
+    }
+    if (mask & 2u) {
+      auto& camera{document.cameras.EmplaceLast()};
+      camera.entity_id = kRoot;
+    }
+    SceneResource cooked{};
+    REQUIRE(CookSceneResource(document, kSceneId, &scratch, cooked));
+    REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &scratch),
+                                &scratch, &payload, decoded));
+    CHECK(decoded.entities.GetSize() == 3);
+    CHECK(decoded.lights.GetSize() == ((mask & 1u) ? 1u : 0u));
+    CHECK(decoded.cameras.GetSize() == ((mask & 2u) ? 1u : 0u));
+    CHECK(decoded.entities.GetAllocator() == &payload);
+    CHECK(decoded.lights.GetAllocator() == &payload);
+    CHECK(decoded.cameras.GetAllocator() == &payload);
+  }
+
+  auto empty{GenerateSceneDocument(&scratch)};
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(empty, kSceneId, &scratch, cooked));
+  REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &scratch),
+                              &scratch, &payload, decoded));
+  CHECK(decoded.entities.IsEmpty());
+  CHECK(decoded.lights.IsEmpty());
+  CHECK(decoded.cameras.IsEmpty());
+}
+
 TEST_CASE("Scene skinning resolves forward references independently of hierarchy",
           "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};

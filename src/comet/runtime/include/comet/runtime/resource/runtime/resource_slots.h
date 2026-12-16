@@ -154,11 +154,8 @@ class ResourceSlots {
     }
 
     auto* resource{loader(id, life_span)};
-    COMET_ASSERT(resource != nullptr, "ResourceSlots::Acquire",
-                 "loader returned null resource", "id", id, "life_span",
-                 GetResourceLifeSpanLabel(life_span), "life_span_value",
-                 ToUnderlying(life_span));
-
+    // A loader may reject missing or malformed external data. Do not
+    // publish a slot (or cache the failure); the caller can retry later.
     if (resource == nullptr) {
       return LoadedHandle::Invalid();
     }

@@ -171,6 +171,17 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
                            PackSceneResource(cooked, &fixture.allocator)));
   auto* scenes{ResourceManager::Get().GetScenes()};
   CHECK_FALSE(scenes->Load(fixture.wrong_id));
+  CHECK_FALSE(scenes->Load(fixture.wrong_id));
+  // A rejected load must not leave a cached failure or a loading state.
+  cooked.id = GetRaw(fixture.wrong_id);
+  REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
+                           PackSceneResource(cooked, &fixture.allocator)));
+  const auto repaired{scenes->Load(fixture.wrong_id)};
+  REQUIRE(repaired);
+  REQUIRE(scenes->Get(repaired) != nullptr);
+  CHECK(scenes->Get(repaired)->GetId() == fixture.wrong_id);
+  scenes->Unload(repaired);
+  cooked.id = GetRaw(fixture.scene_id);
   const auto first{scenes->Load(fixture.scene_id)};
   const auto second{scenes->Load(fixture.scene_id)};
   REQUIRE(first);

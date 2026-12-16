@@ -64,6 +64,26 @@ TEST_CASE("Array creation", "[comet]") {
   REQUIRE(array.GetAllocator() == &comet::comettests::array_allocator);
 }
 
+TEST_CASE("Array appending an empty range does not require storage", "[comet]") {
+  using namespace comet;
+  auto* allocator{&comettests::array_allocator};
+  Array<s32> source{allocator};
+  Array<s32> destination{allocator};
+  REQUIRE(source.GetData() == nullptr);
+
+  destination.PushFromRange(source);
+  CHECK(destination.IsEmpty());
+  CHECK(destination.GetCapacity() == 0);
+
+  destination.PushLast(42);
+  const auto capacity{destination.GetCapacity()};
+  destination.PushFromRange(source);
+  destination.PushFromRange(static_cast<const s32*>(nullptr), 0);
+  CHECK(destination.GetSize() == 1);
+  CHECK(destination.GetCapacity() == capacity);
+  CHECK(destination[0] == 42);
+}
+
 TEST_CASE("Array creation with capacity", "[comet]") {
   auto array{comet::Array<comet::s32>::WithCapacity(
       &comet::comettests::array_allocator, 8)};
