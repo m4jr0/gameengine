@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "name": "Authored views",
+  "entities": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "components": {
+        "comet.scene.Transform": {"position": [1, 2, 3]},
+        "comet.scene.Camera": {"main": true, "fov": 65, "near_plane": 0.2, "far_plane": 200}
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "parent": "00000000-0000-0000-0000-000000000001",
+      "components": {
+        "comet.scene.Light": {"type": "spot", "color": [1, 0.5, 0.2], "intensity": 6, "range": 12, "inner_angle": 0.3, "outer_angle": 0.4, "shadows": true}
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "components": {"comet.scene.Light": {"type": "point", "range": 8}}
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "components": {"comet.scene.Light": {"type": "directional", "cascade_count": 2, "cascade_lambda": 0.8}}
+    }
+  ]
+}

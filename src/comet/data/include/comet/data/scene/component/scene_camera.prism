@@ -1,0 +1,21 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.scene.SceneEntityId;
+
+// The initial/reset pose comes from the entity's world transform.
+// Viewport, projection backend flags and interactive pose are runtime state.
+struct SceneCamera {
+  property f32 fov = 45.0;
+  property f32 near_plane = 0.1;
+  property f32 far_plane = 1000.0;
+  property bool is_main = false;
+}
+
+struct SceneCameraEntry {
+  property SceneEntityId entity_id;
+  property SceneCamera data;
+}

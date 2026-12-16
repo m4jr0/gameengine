@@ -1161,6 +1161,289 @@
           "mesh_id": 103
         }
       }
+    },
+    {
+      "id": "f5bfdb60-94e7-566a-ae11-1e09cc1575a8",
+      "name": "Game Camera",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            4.491,
+            1.285,
+            1.995
+          ],
+          "rotation": [
+            0.8338562633671074,
+            0.0,
+            0.5518904270179412,
+            0.010034371400326203
+          ]
+        },
+        "comet.scene.Camera": {
+          "fov": 45,
+          "near_plane": 0.1,
+          "far_plane": 1000,
+          "main": true
+        }
+      }
+    },
+    {
+      "id": "dd5e2199-3fcd-5cb1-84be-1a17c402acdf",
+      "name": "Sponza Spotlight 1",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            6.63,
+            1.4,
+            2
+          ],
+          "rotation": [
+            0.7071067811865476,
+            -0.7071067811865475,
+            -0.0,
+            -0.0
+          ]
+        },
+        "comet.scene.Light": {
+          "type": "spot",
+          "color": [
+            1,
+            0.55,
+            0.18
+          ],
+          "intensity": 6,
+          "range": 12,
+          "inner_angle": 0.35,
+          "outer_angle": 0.4,
+          "shadows": false,
+          "shadow_max_distance": 12,
+          "shadow_bias_constant": 0.0001,
+          "shadow_bias_slope": 0.001
+        }
+      }
+    },
+    {
+      "id": "c59011b5-a7d4-5371-9c38-cbe7eb1add22",
+      "name": "Sponza Spotlight 2",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            -8.43,
+            1.4,
+            2
+          ],
+          "rotation": [
+            0.7071067811865476,
+            -0.7071067811865475,
+            -0.0,
+            -0.0
+          ]
+        },
+        "comet.scene.Light": {
+          "type": "spot",
+          "color": [
+            1,
+            0.55,
+            0.18
+          ],
+          "intensity": 6,
+          "range": 12,
+          "inner_angle": 0.35,
+          "outer_angle": 0.4,
+          "shadows": false,
+          "shadow_max_distance": 12,
+          "shadow_bias_constant": 0.0001,
+          "shadow_bias_slope": 0.001
+        }
+      }
+    },
+    {
+      "id": "72d4e1a7-6345-5dc7-bb31-d47f5141d10f",
+      "name": "Sponza Spotlight 3",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            6.63,
+            1.4,
+            -3
+          ],
+          "rotation": [
+            0.7071067811865476,
+            -0.7071067811865475,
+            -0.0,
+            -0.0
+          ]
+        },
+        "comet.scene.Light": {
+          "type": "spot",
+          "color": [
+            1,
+            0.55,
+            0.18
+          ],
+          "intensity": 6,
+          "range": 12,
+          "inner_angle": 0.35,
+          "outer_angle": 0.4,
+          "shadows": false,
+          "shadow_max_distance": 12,
+          "shadow_bias_constant": 0.0001,
+          "shadow_bias_slope": 0.001
+        }
+      }
+    },
+    {
+      "id": "6a3a5f99-5b9a-5d79-8d4d-e3859b1efeb7",
+      "name": "Sponza Spotlight 4",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            -8.43,
+            1.4,
+            -3
+          ],
+          "rotation": [
+            0.7071067811865476,
+            -0.7071067811865475,
+            -0.0,
+            -0.0
+          ]
+        },
+        "comet.scene.Light": {
+          "type": "spot",
+          "color": [
+            1,
+            0.55,
+            0.18
+          ],
+          "intensity": 6,
+          "range": 12,
+          "inner_angle": 0.35,
+          "outer_angle": 0.4,
+          "shadows": false,
+          "shadow_max_distance": 12,
+          "shadow_bias_constant": 0.0001,
+          "shadow_bias_slope": 0.001
+        }
+      }
+    },
+    {
+      "id": "461d1d2b-c574-55fc-943a-0079ff06a29d",
+      "name": "Eve",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            153,
+            0,
+            0
+          ],
+          "rotation": [
+            0.9396926207859084,
+            0.0,
+            0.3420201433256687,
+            0.0
+          ],
+          "scale": [
+            153,
+            153,
+            153
+          ]
+        },
+        "comet.scene.Skeleton": {
+          "asset": "models/eve/eve.gltf"
+        },
+        "comet.scene.Animation": {
+          "asset": "models/eve/eve.gltf",
+          "clip": "idle",
+          "speed": 1,
+          "loop": true
+        }
+      }
+    },
+    {
+      "id": "639937e1-c87f-5069-bd08-81042315df2a",
+      "name": "Eve Imported Root",
+      "components": {
+        "comet.scene.Transform": {
+          "scale": [
+            0.01,
+            0.01,
+            0.01
+          ]
+        }
+      },
+      "parent": "461d1d2b-c574-55fc-943a-0079ff06a29d"
+    },
+    {
+      "id": "0d419961-4333-5691-bab3-d75433370108",
+      "name": "Eve Mesh",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "models/eve/eve.gltf",
+          "mesh_id": 1,
+          "skeleton": "461d1d2b-c574-55fc-943a-0079ff06a29d"
+        }
+      },
+      "parent": "639937e1-c87f-5069-bd08-81042315df2a"
+    },
+    {
+      "id": "4d4e9a2b-cd78-5191-92af-57e742a502d4",
+      "name": "Dancing Vampire",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [
+            -102,
+            0,
+            0
+          ],
+          "rotation": [
+            0.8191520442889918,
+            0.0,
+            0.573576436351046,
+            0.0
+          ],
+          "scale": [
+            102,
+            102,
+            102
+          ]
+        },
+        "comet.scene.Skeleton": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae"
+        },
+        "comet.scene.Animation": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae",
+          "clip": "Hips",
+          "speed": 1,
+          "loop": true
+        }
+      }
+    },
+    {
+      "id": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8",
+      "name": "Dancing Vampire Imported Root",
+      "components": {
+        "comet.scene.Transform": {
+          "scale": [
+            0.01,
+            0.01,
+            0.01
+          ]
+        }
+      },
+      "parent": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
+    },
+    {
+      "id": "6cabe806-a33d-573c-8bab-00aa8e75d5a6",
+      "name": "Dancing Vampire Vampire",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "models/dancing_vampire/dancing_vampire.dae",
+          "mesh_id": 1,
+          "skeleton": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
+        }
+      },
+      "parent": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8"
     }
   ]
 }

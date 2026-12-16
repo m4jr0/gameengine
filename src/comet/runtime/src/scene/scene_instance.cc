@@ -11,6 +11,8 @@
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
+#include "comet/runtime/light/light_manager.h"
+#include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 
 namespace comet {
@@ -37,7 +39,9 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     resource::MaterialResourceId material_id{};
   };
   Array<MeshSource> mesh_sources{&allocator_};
-  bool valid{scene != nullptr};
+  bool valid{scene != nullptr &&
+      (scene->lights.IsEmpty() || light::LightManager::Get().IsRunning()) &&
+      (scene->cameras.IsEmpty() || camera::CameraManager::Get().IsRunning())};
   if (valid) {
     mesh_sources.Resize(scene->entities.GetSize());
     for (usize i{0}; i < scene->entities.GetSize(); ++i) {
@@ -95,7 +99,9 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
         source.skeleton = geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
         if (!source.skeleton.resource_handle) { valid = false; break; }
         source.animation = animation_manager.GenerateAnimationComponent(
-            entry.animation_id, entry.animation_speed);
+            entry.animation_id, entry.animation_speed,
+            entry.animation_loop_mode == 0 ? std::nullopt :
+                std::optional<bool>{entry.animation_loop_mode == 2});
         const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
         source.animation.start_time = packet->time + packet->lag;
         if (entry.animation_id) {
@@ -214,6 +220,43 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       roots.PushLast(root);
       globals.PushLast(global);
     }
+    if (valid) {
+      auto& light_manager{light::LightManager::Get()};
+      auto& camera_manager{camera::CameraManager::Get()};
+      for (const auto& entry : scene->lights) {
+        auto& entity{entities_[entry.entity_index]};
+        const auto& data{entry.data};
+        const auto& transform{globals[entry.entity_index]};
+        light::LightDescr descr{};
+        descr.entity_id = entity.id;
+        descr.props.type = static_cast<light::LightType>(data.type);
+        descr.props.position = math::Vec3{transform[3]};
+        descr.props.direction = math::GetNormalizedCopy(-math::Vec3{transform[2]});
+        descr.props.color = data.color;
+        descr.props.intensity = data.intensity;
+        descr.props.range = data.range;
+        descr.props.inner_angle = data.inner_angle;
+        descr.props.outer_angle = data.outer_angle;
+        descr.shadow = {data.shadows, data.shadow_max_distance,
+                        data.shadow_bias_constant, data.shadow_bias_slope,
+                        data.cascade_count, data.cascade_lambda};
+        entity.light = light_manager.Generate(descr);
+      }
+      for (const auto& entry : scene->cameras) {
+        auto& entity{entities_[entry.entity_index]};
+        const auto& data{entry.data};
+        const auto& transform{globals[entry.entity_index]};
+        camera::CameraDescr descr{};
+        descr.pose.position = math::Vec3{transform[3]};
+        descr.pose.rotation = math::ExtractRotation(transform);
+        descr.reset_pose = descr.pose;
+        descr.fov = data.fov;
+        descr.z_near = data.near_plane;
+        descr.z_far = data.far_plane;
+        entity.camera = camera_manager.Generate(descr);
+        if (data.is_main) main_camera_ = entity.camera;
+      }
+    }
     // Unused reserved IDs are not part of the rollback entity list.
     for (usize i{entities_.GetSize()}; i < skin_sources.GetSize(); ++i)
       if (skin_sources[i].owner != entity::kInvalidEntityId)
@@ -246,6 +289,7 @@ void SceneInstance::Update() {
   if (state_ == SceneInstanceState::Loading && fence_.Poll()) {
     state_ = SceneInstanceState::Loaded;
     if (rollback_) DestroyEntities();
+    else if (main_camera_) camera::CameraManager::Get().SetMainCamera(main_camera_);
   } else if (state_ == SceneInstanceState::Unloading && fence_.Poll()) {
     Clear();
   }
@@ -257,12 +301,28 @@ entity::EntityId SceneInstance::GetEntity(SceneEntityId id) const {
   return entity == nullptr ? entity::kInvalidEntityId : *entity;
 }
 
+camera::CameraHandle SceneInstance::GetCamera(SceneEntityId id) const {
+  const auto runtime_id{GetEntity(id)};
+  for (const auto& entry : entities_)
+    if (entry.id == runtime_id) return entry.camera;
+  return {};
+}
+
+light::LightHandle SceneInstance::GetLight(SceneEntityId id) const {
+  const auto runtime_id{GetEntity(id)};
+  for (const auto& entry : entities_)
+    if (entry.id == runtime_id) return entry.light;
+  return {};
+}
+
 void SceneInstance::DestroyEntities() {
   auto& manager{entity::EntityManager::Get()};
   const auto& factories{entity::EntityFactoryManager::Get()};
   // Children before parents, including model-owned generated mesh children.
   for (usize i{entities_.GetSize()}; i > 0; --i) {
     const auto& entry{entities_[i - 1]};
+    if (entry.light) light::LightManager::Get().Destroy(entry.light);
+    if (entry.camera) camera::CameraManager::Get().Destroy(entry.camera);
     if (!manager.IsEntity(entry.id)) continue;
     if (entry.geometry == GeometryKind::Model)
       factories.GetModel()->DestroyStaticImmediate(entry.id);
@@ -285,6 +345,7 @@ void SceneInstance::DestroyEntities() {
 }
 
 void SceneInstance::Clear() {
+  main_camera_.Invalidate();
   entities_.Clear();
   entity_ids_.Clear();
   fence_.Reset();

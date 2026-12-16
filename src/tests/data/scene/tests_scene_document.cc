@@ -81,6 +81,8 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   static_assert(reflection::Reflected<SceneSkeleton>);
   static_assert(reflection::Reflected<SceneSkinnedMesh>);
   static_assert(reflection::Reflected<SceneAnimation>);
+  static_assert(reflection::Reflected<SceneLight>);
+  static_assert(reflection::Reflected<SceneCamera>);
   static_assert(reflection::Reflected<SceneDocument>);
   static_assert(!IsValid(kInvalidSceneEntityId));
   static_assert(IsValid(kRootId));
@@ -100,6 +102,8 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   CHECK(document.skeletons.IsEmpty());
   CHECK(document.skinned_meshes.IsEmpty());
   CHECK(document.animations.IsEmpty());
+  CHECK(document.lights.IsEmpty());
+  CHECK(document.cameras.IsEmpty());
 }
 
 TEST_CASE("Scene validation accepts unordered entities and implicit transforms",

@@ -28,14 +28,11 @@ void CameraHandler::Initialize() {
 
   RegisterEvents();
 
-  auto& camera_manager{camera::CameraManager::Get()};
-
-  game_camera_ = camera_manager.GetMainCamera();
-  COMET_ASSERT(game_camera_, "CameraHandler::Initialize",
+  COMET_ASSERT(camera::CameraManager::Get().GetMainCamera(), "CameraHandler::Initialize",
                "game camera handle is invalid");
 
 #ifdef COMET_DEBUG
-  debug_camera_ = camera_manager.GetDebugCamera();
+  debug_camera_ = camera::CameraManager::Get().GetDebugCamera();
 
   if (!debug_camera_) {
     controlled_camera_ = ControlledCamera::Game;
@@ -51,8 +48,6 @@ void CameraHandler::Shutdown() {
                "camera handler is not initialized");
 
   UnregisterEvents();
-
-  game_camera_.Invalidate();
 
 #ifdef COMET_DEBUG
   debug_camera_.Invalidate();
@@ -380,7 +375,7 @@ camera::CameraHandle CameraHandler::GetControlledCamera() const {
   } else
 #endif  // COMET_DEBUG
     if (controlled_camera_ == ControlledCamera::Game) {
-      camera = game_camera_;
+      camera = camera::CameraManager::Get().GetMainCamera();
     }
 
   COMET_ASSERT(camera::CameraManager::Get().IsAlive(camera),

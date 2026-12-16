@@ -1,0 +1,30 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.scene.SceneEntityId;
+import comet.math.Vec3;
+
+// Position and forward (-Z) come from the entity transform.
+struct SceneLight {
+  // 1 = directional, 2 = spot, 3 = point.
+  property u8 type = 1;
+  property Vec3 color = Vec3(1.0, 1.0, 1.0);
+  property f32 intensity = 1.0;
+  property f32 range = 10.0;
+  property f32 inner_angle = 0.0;
+  property f32 outer_angle = 0.0;
+  property bool shadows = false;
+  property f32 shadow_max_distance = 30.0;
+  property f32 shadow_bias_constant = 0.0005;
+  property f32 shadow_bias_slope = 0.0025;
+  property u32 cascade_count = 4;
+  property f32 cascade_lambda = 0.5;
+}
+
+struct SceneLightEntry {
+  property SceneEntityId entity_id;
+  property SceneLight data;
+}

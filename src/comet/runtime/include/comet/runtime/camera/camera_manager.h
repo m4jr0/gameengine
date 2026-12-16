@@ -40,6 +40,8 @@ class CameraManager : public Manager {
 
   CameraHandle Generate(const CameraDescr& descr = CameraDescr{});
   void Destroy(CameraHandle handle);
+  // Invalid selects the default camera. Preserve the current viewport extent.
+  void SetMainCamera(CameraHandle handle);
 
   void SetProjectionFlags(CameraProjectionFlags flags) noexcept;
   CameraProjectionFlags GetProjectionFlags() const noexcept;
@@ -146,6 +148,7 @@ class CameraManager : public Manager {
   Array<CameraEntry> cameras_{};
 
   CameraHandle main_camera_{};
+  CameraHandle selected_main_camera_{};
 
 #ifdef COMET_DEBUG
   CameraHandle debug_camera_{};

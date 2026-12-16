@@ -14,6 +14,8 @@
 #include "comet/runtime/continuation/continuation_manager.h"
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
+#include "comet/runtime/light/light_manager.h"
+#include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
@@ -38,6 +40,8 @@ struct SceneFixture {
     geometry::GeometryManager::Get().Initialize();
     ContinuationManager::Get().Initialize();
     frame::FrameManager::Get().Initialize();
+    camera::CameraManager::Get().Initialize();
+    light::LightManager::Get().Initialize();
   }
 
   TString Path(resource::RawResourceId id) const {
@@ -89,6 +93,8 @@ struct SceneFixture {
       entities.Flush();
     }
     instance.ResetForShutdown();
+    light::LightManager::Get().Shutdown();
+    camera::CameraManager::Get().Shutdown();
     frame::FrameManager::Get().Shutdown();
     ContinuationManager::Get().Shutdown();
     geometry::GeometryManager::Get().Shutdown();
@@ -142,6 +148,23 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   independent.id = kIndependent;
   independent.mesh_model_id = fixture.model_id;
   independent.mesh_id = 1;
+  cooked.lights = Array<SceneResourceLight>{&fixture.allocator};
+  auto& authored_light{cooked.lights.EmplaceLast()};
+  authored_light.entity_index = 1;
+  authored_light.data.type = 2;
+  authored_light.data.inner_angle = 0.3f;
+  authored_light.data.outer_angle = 0.4f;
+  authored_light.data.intensity = 6.0f;
+  cooked.cameras = Array<SceneResourceCamera>{&fixture.allocator};
+  auto& authored_camera{cooked.cameras.EmplaceLast()};
+  authored_camera.entity_index = 2;
+  authored_camera.data.is_main = true;
+  authored_camera.data.fov = 60.0f;
+  authored_camera.data.far_plane = 500.0f;
+  auto& camera_manager{camera::CameraManager::Get()};
+  auto& light_manager{light::LightManager::Get()};
+  const auto default_camera{camera_manager.GetMainCamera()};
+  camera_manager.SetSize(default_camera, 1280, 720);
   REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                            PackSceneResource(cooked, &fixture.allocator)));
   REQUIRE(SaveResourceFile(fixture.Path(GetRaw(fixture.wrong_id)),
@@ -220,6 +243,29 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
                                math::Vec3{1.0f}) *
         math::ToTranslateMatrix(math::Vec3{3.0f, 0.0f, 0.0f})};
     CHECK(transform->global == expected_global);
+    const auto camera_handle{fixture.instance.GetCamera(kGrandchild)};
+    const auto light_handle{fixture.instance.GetLight(kChild)};
+    REQUIRE(camera_handle);
+    REQUIRE(light_handle);
+    CHECK(camera_manager.GetMainCamera() == camera_handle);
+    CHECK(camera_manager.GetWidth(camera_handle) == 1280);
+    CHECK(camera_manager.GetFov(camera_handle) == 60.0f);
+    CHECK(camera_manager.GetFarPlane(camera_handle) == 500.0f);
+    CHECK(camera_manager.GetPosition(camera_handle) == math::Vec3{expected_global[3]});
+    camera_manager.Move(camera_handle, {1.0f, 0.0f, 0.0f});
+    camera_manager.Reset(camera_handle);
+    CHECK(camera_manager.GetPosition(camera_handle) == math::Vec3{expected_global[3]});
+    auto* light_packet{frame::FrameManager::Get().GetLogicFramePacket()};
+    light_packet->added_lights->Clear();
+    light_packet->removed_lights->Clear();
+    light_manager.Update(light_packet);
+    REQUIRE(light_packet->added_lights->GetSize() == 1);
+    const auto& added_light{light_packet->added_lights->Get(0)};
+    CHECK(added_light.light_handle == light_handle);
+    CHECK(added_light.props.position == math::Vec3{expected_global[3]});
+    CHECK(added_light.props.type == light::LightType::Spot);
+    CHECK(added_light.props.intensity == 6.0f);
+
     CHECK(manager.GetComponent<transform::TransformRootComponent>(child_id) == nullptr);
     auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
     REQUIRE(packet->added_geometries->GetSize() == 4);
@@ -244,6 +290,13 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     CHECK(fixture.instance.GetEntity(kChild) == entity::kInvalidEntityId);
     REQUIRE(packet->removed_geometries->GetSize() == 4);
     fixture.Advance();
+    CHECK_FALSE(camera_manager.IsAlive(camera_handle));
+    CHECK(camera_manager.GetMainCamera() == default_camera);
+    CHECK(camera_manager.GetWidth(default_camera) == 1280);
+    light_manager.Update(light_packet);
+    REQUIRE(light_packet->removed_lights->GetSize() == 1);
+    CHECK(light_packet->removed_lights->Get(0).light_handle == light_handle);
+
     CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(manager.IsEntity(root_id));
     CHECK_FALSE(manager.IsEntity(child_id));

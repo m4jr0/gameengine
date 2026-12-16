@@ -14,7 +14,7 @@ namespace comet {
 namespace resource {
 struct SceneResourceTag {};
 using SceneResourceId = ResourceIdT<SceneResourceTag>;
-inline constexpr u32 kSceneResourceVersion{3};
+inline constexpr u32 kSceneResourceVersion{4};
 inline constexpr u32 kSceneRootIndex{kU32Max};
 inline constexpr u32 kMaxSceneEntityCount{1000000};
 
@@ -33,6 +33,17 @@ struct SceneResourceEntity {
   u32 skeleton_index{kSceneRootIndex};
   animation::AnimationClipId animation_id{};
   f32 animation_speed{1.0f};
+  u8 animation_loop_mode{0};
+};
+
+// Sparse tables: most entities have neither a light nor a camera.
+struct SceneResourceLight {
+  u32 entity_index{kSceneRootIndex};
+  scene::SceneLight data{};
+};
+struct SceneResourceCamera {
+  u32 entity_index{kSceneRootIndex};
+  scene::SceneCamera data{};
 };
 
 struct SceneResource : Resource {
@@ -43,6 +54,8 @@ struct SceneResource : Resource {
   static const TypeId kResourceTypeId;
 
   Array<SceneResourceEntity> entities{};
+  Array<SceneResourceLight> lights{};
+  Array<SceneResourceCamera> cameras{};
   Id GetId() const noexcept { return Id{id}; }
 };
 

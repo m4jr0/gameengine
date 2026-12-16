@@ -31,6 +31,8 @@ struct EntityState {
   bool has_mesh{false};
   const TString* skeleton_asset{nullptr};
   bool has_animation{false};
+  bool has_light{false};
+  bool has_camera{false};
 };
 
 using EntityIndices = Map<SceneEntityId, usize>;
@@ -274,14 +276,62 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
       return {SceneValidationError::DuplicateAnimation, entry.entity_id};
     if (!state.skeleton_asset || *state.skeleton_asset != entry.data.asset_path ||
         entry.data.clip.IsEmpty() || !std::isfinite(entry.data.speed) ||
-        entry.data.speed < 0.0f)
+        entry.data.speed < 0.0f || entry.data.loop_mode > 2)
       return {SceneValidationError::InvalidAnimation, entry.entity_id};
     state.has_animation = true;
   }
   return {};
 }
 
+SceneValidationResult ValidateViews(const SceneDocument& document,
+                                     const EntityIndices& indices,
+                                     Array<EntityState>& states) {
+  bool has_main{false};
+  for (const auto& entry : document.lights) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    auto& state{states[*index]};
+    if (state.has_light) return {SceneValidationError::DuplicateLight, entry.entity_id};
+    if (!IsValidSceneLight(entry.data)) return {SceneValidationError::InvalidLight, entry.entity_id};
+    state.has_light = true;
+  }
+  for (const auto& entry : document.cameras) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    auto& state{states[*index]};
+    if (state.has_camera) return {SceneValidationError::DuplicateCamera, entry.entity_id};
+    if (!IsValidSceneCamera(entry.data)) return {SceneValidationError::InvalidCamera, entry.entity_id};
+    if (entry.data.is_main && has_main) return {SceneValidationError::MultipleMainCameras, entry.entity_id};
+    has_main |= entry.data.is_main;
+    state.has_camera = true;
+  }
+  return {};
+}
+
 }  // namespace
+
+bool IsValidSceneLight(const SceneLight& data) {
+  const auto nonnegative = [](f32 value) {
+    return std::isfinite(value) && value >= 0.0f;
+  };
+  return data.type >= 1 && data.type <= 3 &&
+      nonnegative(data.color.x) && nonnegative(data.color.y) &&
+      nonnegative(data.color.z) && nonnegative(data.intensity) &&
+      std::isfinite(data.range) && data.range > 0.0f &&
+      nonnegative(data.inner_angle) && nonnegative(data.outer_angle) &&
+      data.inner_angle <= data.outer_angle && data.outer_angle < 1.570796327f &&
+      (data.type != 2 || data.outer_angle > 0.0f) &&
+      std::isfinite(data.shadow_max_distance) && data.shadow_max_distance > 0.0f &&
+      nonnegative(data.shadow_bias_constant) && nonnegative(data.shadow_bias_slope) &&
+      data.cascade_count >= 1 && data.cascade_count <= 4 &&
+      nonnegative(data.cascade_lambda) && data.cascade_lambda <= 1.0f;
+}
+
+bool IsValidSceneCamera(const SceneCamera& data) {
+  return std::isfinite(data.fov) && data.fov >= 1.0f && data.fov <= 179.0f &&
+      std::isfinite(data.near_plane) && data.near_plane >= 0.001f &&
+      std::isfinite(data.far_plane) && data.far_plane > data.near_plane;
+}
 
 SceneValidationResult ValidateSceneDocument(
     const SceneDocument& document, memory::Allocator* scratch_allocator) {
@@ -310,7 +360,9 @@ SceneValidationResult ValidateSceneDocument(
 
   result = ValidateMeshes(document, indices, states);
   if (!result.IsValid()) return result;
-  return ValidateSkinning(document, indices, states);
+  result = ValidateSkinning(document, indices, states);
+  if (!result.IsValid()) return result;
+  return ValidateViews(document, indices, states);
 }
 }  // namespace scene
 }  // namespace comet

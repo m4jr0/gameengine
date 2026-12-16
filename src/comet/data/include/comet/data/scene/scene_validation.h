@@ -16,6 +16,8 @@ class Allocator;
 namespace scene {
 struct SceneDocument;
 struct SceneTransform;
+struct SceneLight;
+struct SceneCamera;
 
 enum class SceneValidationError : u8 {
   None = 0,
@@ -35,7 +37,12 @@ enum class SceneValidationError : u8 {
   InvalidAnimation,
   DuplicateSkeleton,
   DuplicateAnimation,
-  ConflictingGeometryComponents
+  ConflictingGeometryComponents,
+  DuplicateLight,
+  DuplicateCamera,
+  InvalidLight,
+  InvalidCamera,
+  MultipleMainCameras
 };
 
 struct SceneValidationResult {
@@ -47,6 +54,8 @@ struct SceneValidationResult {
   }
 };
 
+[[nodiscard]] bool IsValidSceneLight(const SceneLight& data);
+[[nodiscard]] bool IsValidSceneCamera(const SceneCamera& data);
 [[nodiscard]] bool IsValidSceneTransform(const SceneTransform& data);
 
 // Validate an authoring document without instantiating or mutating it.

@@ -9,6 +9,8 @@
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/runtime/entity/entity_changes_fence.h"
 #include "comet/runtime/entity/entity_id.h"
+#include "comet/runtime/camera/camera_handle.h"
+#include "comet/runtime/light/light_handle.h"
 #include "comet/runtime/memory/allocator/tagged_allocator.h"
 
 namespace comet {
@@ -30,6 +32,8 @@ class SceneInstance {
 
   SceneInstanceState GetState() const noexcept { return state_; }
   entity::EntityId GetEntity(SceneEntityId id) const;
+  camera::CameraHandle GetCamera(SceneEntityId id) const;
+  light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
   enum class GeometryKind : u8 { None, Model, Mesh, Skeleton, SkinnedMesh };
@@ -37,6 +41,8 @@ class SceneInstance {
   struct Entity {
     entity::EntityId id{entity::kInvalidEntityId};
     GeometryKind geometry{GeometryKind::None};
+    camera::CameraHandle camera{};
+    light::LightHandle light{};
   };
 
   void DestroyEntities();
@@ -48,6 +54,7 @@ class SceneInstance {
   entity::EntityChangesFence fence_{};
   SceneInstanceState state_{SceneInstanceState::Empty};
   bool rollback_{false};
+  camera::CameraHandle main_camera_{};
 };
 }  // namespace scene
 }  // namespace comet

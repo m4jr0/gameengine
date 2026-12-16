@@ -20,10 +20,7 @@
 #include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
-#include "comet/data/animation/animation_set.h"
-#include "comet/data/light/light.h"
 #include "comet/data/resource/common.h"
-#include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/entity/component.h"
 #include "comet/runtime/entity/entity_changes_fence.h"
@@ -34,7 +31,6 @@
 #include "comet/runtime/entity/utils/entity_id_utils.h"
 #include "comet/runtime/environment/environment_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
-#include "comet/runtime/light/light_manager.h"
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/runtime/scene/scene_event.h"
 #include "comet/runtime/time/time_manager.h"
@@ -53,14 +49,10 @@ constexpr bool kIsRenderProxyStressEnabled{false};
 constexpr bool kIsMeshStressEnabled{false};
 constexpr bool kIsComponentStressEnabled{false};
 
-constexpr bool kIsCubeLoaded{false};
-constexpr bool kIsEveLoaded{true};
-constexpr bool kIsVampireLoaded{true};
 constexpr auto kSandboxScenePath{COMET_CTSTRING_VIEW("scenes/sandbox.cscene")};
 
 constexpr auto kSceneLifeSpan{resource::ResourceLifeSpan::Scene};
 
-constexpr usize kMaxSceneModelJobs{2};
 constexpr usize kRenderProxyGridX{4};
 constexpr usize kRenderProxyGridZ{4};
 constexpr usize kMaxRenderProxyJobs{kRenderProxyGridX * kRenderProxyGridZ};
@@ -125,15 +117,10 @@ static void ResetGroup(AsyncModelGroup& group) {
 memory::TaggedSystemAllocator tmp_allocator{
     memory::kEngineMemoryTagResourceScene};
 
-AsyncModelGroup scene_load_group_tmp{};
-AsyncModelJob scene_model_jobs_tmp[kMaxSceneModelJobs]{};
 
 AsyncModelGroup render_proxy_group_tmp{};
 AsyncModelJob render_proxy_jobs_tmp[kMaxRenderProxyJobs]{};
 
-entity::EntityId cube_id_tmp{entity::kInvalidEntityId};
-entity::EntityId character_eve_id_tmp{entity::kInvalidEntityId};
-entity::EntityId character_vampire_id_tmp{entity::kInvalidEntityId};
 
 Array<entity::EntityId> stress_ids_tmp{
     Array<entity::EntityId>::WithCapacity(&tmp_allocator, kMaxRenderProxyJobs)};
@@ -228,193 +215,17 @@ static void KickModelJob(AsyncModelJob* job_params) {
   job::Scheduler::Get().Kick(job_descr);
 }
 
-static void GenerateLightsTmp() {
-  COMET_PROFILE("SceneManager::GenerateLightsTmp");
-  constexpr usize kSpotLightCount{4};
-  constexpr f32 kSpotlightHeight{1.4f};
-  constexpr bool kSpotlightHasShadows{false};
-
-  constexpr StaticArray<math::Vec3, kSpotLightCount> kSpotLightOffsets{
-      math::Vec3{6.63f, kSpotlightHeight, 2.0f},
-      math::Vec3{-8.43f, kSpotlightHeight, 2.0f},
-      math::Vec3{6.63f, kSpotlightHeight, -3.0f},
-      math::Vec3{-8.43f, kSpotlightHeight, -3.0f}};
-
-  for (usize i{0}; i < kSpotLightCount; ++i) {
-    const auto& offset{kSpotLightOffsets[i]};
-
-    light::LightManager::Get().Generate({
-        .props =
-            {
-                .type = light::LightType::Spot,
-                .position = offset,
-                .direction = {.0f, -1.0f, .0f},
-                .color = math::Vec3{1.0f, .55f, .18f},
-                .intensity = 6.0f,
-                .range = 12.0f,
-                .inner_angle = .35f,
-                .outer_angle = .40f,
-            },
-        .shadow =
-            {
-                .is_enabled = kSpotlightHasShadows,
-                .max_distance = 12.0f,
-                .bias_constant = .0001f,
-                .bias_slope = .001f,
-            },
-    });
-  }
-}
-
-static void AddSceneModelJob(AsyncModelKind kind, CTStringView path,
-                             entity::EntityId* out_entity_id) {
-  COMET_ASSERT(scene_load_group_tmp.job_count < kMaxSceneModelJobs,
-               "SceneManager::AddSceneModelJob", "too many scene model jobs");
-
-  auto& params{scene_model_jobs_tmp[scene_load_group_tmp.job_count++]};
-  params.kind = kind;
-  params.path = path;
-  params.life_span = kSceneLifeSpan;
-  params.out_entity_id = out_entity_id;
-  params.completed_count = &scene_load_group_tmp.completed_count;
-}
-
-static void FinalizeSceneModelsTmp() {
-  COMET_PROFILE("SceneManager::FinalizeSceneModelsTmp");
-  auto& entity_manager{entity::EntityManager::Get()};
-  auto& animation_manager{animation::AnimationManager::Get()};
-
-  if (entity_manager.IsEntity(cube_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
-        cube_id_tmp)};
-
-    if (transform != nullptr) {
-      transform::TranslateLocal(transform, math::Vec3{0.0f, 2.0f, 0.0f});
-      transform::ScaleLocal(transform, 1.0f);
-    }
-  }
-
-  if (entity_manager.IsEntity(character_eve_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
-        character_eve_id_tmp)};
-
-    if (transform != nullptr) {
-      transform::ScaleLocal(transform, 153.0f);
-      transform::TranslateLocal(transform, math::Vec3{1.0f, .0f, .0f});
-      transform::RotateLocal(transform, math::ConvertToRadians(40.0f),
-                             {.0f, 1.0f, .0f});
-
-      animation::AnimationSet anims{&tmp_allocator, 3};
-      anims.Set("idle",
-                animation::GenerateAnimationClipId("models/eve/eve.gltf|idle"));
-      anims.Set("walk",
-                animation::GenerateAnimationClipId("models/eve/eve.gltf|walk"));
-      anims.Set("run",
-                animation::GenerateAnimationClipId("models/eve/eve.gltf|run"));
-
-      animation_manager.Play(character_eve_id_tmp, anims.Get("idle"), 1.0f,
-                             true);
-    }
-  }
-
-  if (entity_manager.IsEntity(character_vampire_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
-        character_vampire_id_tmp)};
-
-    if (transform != nullptr) {
-      transform::ScaleLocal(transform, 102.0f);
-      transform::TranslateLocal(transform, math::Vec3{-1.0f, .0f, .0f});
-      transform::RotateLocal(transform, math::ConvertToRadians(70.0f),
-                             {.0f, 1.0f, .0f});
-
-      animation::AnimationSet anims{&tmp_allocator, 1};
-      anims.Set("dance",
-                animation::GenerateAnimationClipId(
-                    "models/dancing_vampire/dancing_vampire.dae|Hips"));
-
-      animation_manager.Play(character_vampire_id_tmp, anims.Get("dance"), 1.0f,
-                             true);
-    }
-  }
-
-  event::EventManager::Get().FireEvent<SceneLoadedEvent>();
-}
-
-static void StartSceneModelJobs() {
-  COMET_PROFILE("SceneManager::StartSceneModelJobs");
-
-  scene_load_group_tmp.state = AsyncGroupState::AwaitingModelLoaded;
-
-  for (usize i{0}; i < scene_load_group_tmp.job_count; ++i) {
-    KickModelJob(&scene_model_jobs_tmp[i]);
-  }
-
-  entity::ThenAfterEntityChanges(
-      AsyncModelGroupFence{&scene_load_group_tmp}, [] {
-        scene_load_group_tmp.state = AsyncGroupState::Finalizing;
-      });
-}
-
-static void SetUpCameras() {
-  auto& camera_manager{camera::CameraManager::Get()};
-
-  camera::CameraPose sponza_camera_pose{
-      .position = {4.491f, 1.285f, 1.995f},
-      .rotation = {.831f, .0f, .55f, .01f},
-  };
-
-  camera_manager.SetResetPose(camera_manager.GetMainCamera(),
-                              sponza_camera_pose);
-  camera_manager.Reset(camera_manager.GetMainCamera());
-
-#ifdef COMET_DEBUG
-  camera_manager.SetResetPose(camera_manager.GetDebugCamera(),
-                              sponza_camera_pose);
-  camera_manager.Reset(camera_manager.GetDebugCamera());
-#endif  // COMET_DEBUG
-}
-
-static void LoadSceneTmp() {
-  COMET_PROFILE("SceneManager::LoadSceneTmp");
-  ResetGroup(scene_load_group_tmp);
-  ResetGroup(render_proxy_group_tmp);
-
-  SetUpCameras();
-
-  character_eve_id_tmp = entity::kInvalidEntityId;
-  character_vampire_id_tmp = entity::kInvalidEntityId;
-
-  stress_ids_tmp.Clear();
-  stress_pos_tmp.Clear();
-  are_render_proxy_tmp_spawned = false;
-
+// Sandbox-specific setup remains here; authored scene state lives in cscene.
+static void FinalizeSandbox() {
   environment::EnvironmentManager::Get().SetAzimuthOffsetRadians(
       math::ConvertToRadians(-180.0f));
-
-  if constexpr (kIsCubeLoaded) {
-    auto* primitive_handler{entity::EntityFactoryManager::Get().GetPrimitive()};
-
-    COMET_ASSERT(primitive_handler != nullptr, "SceneManager::LoadSceneTmp",
-                 "primitive handler is null");
-
-    cube_id_tmp = primitive_handler->GenerateCube(1.0f, kSceneLifeSpan);
-  }
-
-  if constexpr (kIsEveLoaded) {
-    AddSceneModelJob(AsyncModelKind::Skeletal,
-                     COMET_CTSTRING_VIEW("models/eve/eve.gltf"),
-                     &character_eve_id_tmp);
-  }
-
-  if constexpr (kIsVampireLoaded) {
-    AddSceneModelJob(
-        AsyncModelKind::Skeletal,
-        COMET_CTSTRING_VIEW("models/dancing_vampire/dancing_vampire.dae"),
-        &character_vampire_id_tmp);
-  }
-
-  GenerateLightsTmp();
-  StartSceneModelJobs();
+#ifdef COMET_DEBUG
+  auto& cameras{camera::CameraManager::Get()};
+  cameras.SetResetPose(cameras.GetDebugCamera(),
+                       cameras.GetResetPose(cameras.GetMainCamera()));
+  cameras.Reset(cameras.GetDebugCamera());
+#endif
+  event::EventManager::Get().FireEvent<SceneLoadedEvent>();
 }
 
 static void FinalizeRenderProxySpawnTmp() {
@@ -658,26 +469,26 @@ void SceneManager::Update() {
 
   if (sandbox_load_requested_) {
     sandbox_load_requested_ = false;
-    if (scene_load_group_tmp.state == AsyncGroupState::Idle &&
-        instance_.GetState() == SceneInstanceState::Empty) {
-      if (LoadSceneResource(kSandboxScenePath)) {
-        LoadSceneTmp();
-      } else {
+    if (instance_.GetState() == SceneInstanceState::Empty) {
+      sandbox_loading_ = LoadSceneResource(kSandboxScenePath);
+      if (!sandbox_loading_) {
         COMET_LOG_ERROR(LoggerType::Core, "SceneManager::Update",
                         "failed to load the Sandbox scene resource");
       }
     }
   }
 
-  if (scene_load_group_tmp.state == AsyncGroupState::Finalizing &&
-      instance_.GetState() == SceneInstanceState::Loaded) {
-    scene_load_group_tmp.state = AsyncGroupState::Loaded;
-    FinalizeSceneModelsTmp();
+  if (sandbox_loading_ && instance_.GetState() == SceneInstanceState::Loaded) {
+    sandbox_loading_ = false;
+    sandbox_active_ = true;
+    FinalizeSandbox();
+  } else if (instance_.GetState() == SceneInstanceState::Empty) {
+    sandbox_loading_ = false;
+    sandbox_active_ = false;
   }
 
-  if (scene_load_group_tmp.state != AsyncGroupState::Loaded) {
+  if (!sandbox_active_ || instance_.GetState() != SceneInstanceState::Loaded)
     return;
-  }
 
   const auto delta{time::TimeManager::Get().GetUnscaledDeltaTime()};
 
@@ -707,8 +518,7 @@ void SceneManager::Update() {
 void SceneManager::LoadScene() {
   COMET_PROFILE("SceneManager::LoadScene");
   // The startup event can be dispatched before a logic update is running.
-  if (IsRunning() && scene_load_group_tmp.state == AsyncGroupState::Idle &&
-      instance_.GetState() == SceneInstanceState::Empty) {
+  if (IsRunning() && instance_.GetState() == SceneInstanceState::Empty) {
     sandbox_load_requested_ = true;
   }
 }
@@ -724,12 +534,17 @@ bool SceneManager::LoadSceneResource(resource::SceneResourceId id) {
 }
 
 bool SceneManager::UnloadSceneResource() {
-  // Do not remove the cooked part while Sandbox startup is still pending.
-  if (scene_load_group_tmp.state == AsyncGroupState::AwaitingModelLoaded ||
-      scene_load_group_tmp.state == AsyncGroupState::Finalizing) {
-    return false;
+  if (sandbox_loading_) return false;
+  if constexpr (kIsRenderProxyStressEnabled) {
+    if (render_proxy_group_tmp.state != AsyncGroupState::Idle) {
+      if (render_proxy_group_tmp.state == AsyncGroupState::Loaded)
+        DestroyRenderProxyStressTmp();
+      return false;
+    }
   }
-  return IsRunning() && instance_.Unload();
+  if (!IsRunning() || !instance_.Unload()) return false;
+  sandbox_active_ = false;
+  return true;
 }
 
 usize SceneManager::GetExpectedEntityCount() const { return 10000; }
@@ -741,7 +556,8 @@ void SceneManager::OnShutdown() {
   instance_.ResetForShutdown();
   UnregisterEvents();
 
-  scene_load_group_tmp.state = AsyncGroupState::Idle;
+  sandbox_loading_ = false;
+  sandbox_active_ = false;
   render_proxy_group_tmp.state = AsyncGroupState::Idle;
 
   are_render_proxy_tmp_spawned = false;
@@ -772,12 +588,7 @@ void SceneManager::OnEvent(const event::Event& event) {
       }
     }
 
-    if (scene_load_group_tmp.state == AsyncGroupState::AwaitingModelLoaded) {
-      if (id == character_eve_id_tmp || id == character_vampire_id_tmp) {
-        scene_load_group_tmp.loaded_count.fetch_add(1,
-                                                    std::memory_order_release);
-      }
-    }
+
   }
 }
 

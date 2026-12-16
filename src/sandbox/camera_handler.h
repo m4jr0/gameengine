@@ -78,7 +78,6 @@ class CameraHandler {
   math::Vec2 current_mouse_pos_{.0f, .0f};
   math::Vec2 last_mouse_pos_{.0f, .0f};
 
-  camera::CameraHandle game_camera_{};
 #ifdef COMET_DEBUG
   camera::CameraHandle debug_camera_{};
 #endif  // COMET_DEBUG

@@ -77,8 +77,13 @@ void LightManager::Destroy(LightHandle handle) {
   COMET_ASSERT(new_light_handles_ != nullptr, "LightManager::Destroy",
                "new light handle set is null");
 
+  if (new_light_handles_->IsContained(handle)) {
+    new_light_handles_->Remove(handle);
+    lights_[static_cast<usize>(handle.GetIndex())] = {};
+    light_pool_.Destroy(handle);
+    return;
+  }
   destroyed_light_handles_->Add(handle);
-  new_light_handles_->Remove(handle);
 }
 
 void LightManager::SetProperties(LightHandle handle,

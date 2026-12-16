@@ -13,6 +13,7 @@
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/resource/animation/animation_resource.h"
 
@@ -347,4 +348,31 @@ TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
   model.mesh_references[0].mesh_index = kU32Max;
   CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
             .resource_id == kInvalidRawResourceId);
+}
+
+TEST_CASE("Scene cooker preserves camera and all light types",
+          "[comet][scene][import]") {
+  memory::SystemAllocator allocator{};
+  const auto id{GenerateResourceIdFromPath<SceneResource>(
+      COMET_CTSTRING_VIEW("scene_views.cscene"))};
+  ResourceFile file{};
+  file.data = Array<u8>{&allocator};
+  file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
+  SceneResource scene{};
+  REQUIRE(UnpackSceneResource(file, &allocator, scene));
+  REQUIRE(scene.entities.GetSize() == 4);
+  REQUIRE(scene.cameras.GetSize() == 1);
+  REQUIRE(scene.lights.GetSize() == 3);
+  CHECK(scene.cameras[0].entity_index == 0);
+  CHECK(scene.cameras[0].data.is_main);
+  CHECK(scene.cameras[0].data.fov == 65.0f);
+  CHECK(scene.lights[0].entity_index == 1);
+  CHECK(scene.entities[1].parent_index == 0);
+  CHECK(scene.lights[0].data.type == 2);
+  CHECK(scene.lights[0].data.shadows);
+  CHECK(scene.lights[0].data.intensity == 6.0f);
+  CHECK(scene.lights[1].data.type == 3);
+  CHECK(scene.lights[2].data.type == 1);
+  CHECK(scene.lights[2].data.cascade_count == 2);
 }

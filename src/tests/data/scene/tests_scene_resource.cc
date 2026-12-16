@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 #include "comet/data/resource/scene/scene_resource.h"
+#include "comet/data/scene/scene_validation.h"
 
 #include <limits>
 
@@ -162,7 +163,7 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   file = original;
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
                               11 * sizeof(f32) + 5 * sizeof(RawResourceId) +
-                              3 * sizeof(u32)};
+                              3 * sizeof(u32) + sizeof(u8)};
   memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
                          kEntitySize,
                      file.data.GetData() + kParentOffset - 2 * sizeof(u64),
@@ -270,6 +271,68 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   document.skinned_meshes[0].data.skeleton_entity_id = kRoot;
   document.animations[0].data.speed = -1.0f;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+}
+
+TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  auto document{MakeDocument(&allocator)};
+  auto& light{document.lights.EmplaceLast()};
+  light.entity_id = kGrandchild;
+  light.data.type = 2;
+  light.data.intensity = 6.0f;
+  light.data.inner_angle = 0.3f;
+  light.data.outer_angle = 0.4f;
+  light.data.shadows = true;
+  auto& camera{document.cameras.EmplaceLast()};
+  camera.entity_id = kChild;
+  camera.data.is_main = true;
+  camera.data.fov = 70.0f;
+  camera.data.near_plane = 0.2f;
+  camera.data.far_plane = 200.0f;
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  REQUIRE(cooked.lights.GetSize() == 1);
+  REQUIRE(cooked.cameras.GetSize() == 1);
+  CHECK(cooked.lights[0].entity_index == 2);
+  CHECK(cooked.cameras[0].entity_index == 1);
+  auto file{PackSceneResource(cooked, &allocator)};
+  REQUIRE(file.resource_id == GetRaw(kSceneId));
+  memory::SystemAllocator payload{};
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(file, &allocator, &payload, decoded));
+  REQUIRE(decoded.lights.GetSize() == 1);
+  REQUIRE(decoded.cameras.GetSize() == 1);
+  CHECK(decoded.lights[0].data.intensity == 6.0f);
+  CHECK(decoded.lights[0].data.shadows);
+  CHECK(decoded.cameras[0].data.fov == 70.0f);
+  CHECK(decoded.cameras[0].data.is_main);
+  CHECK(decoded.cameras[0].data.far_plane == 200.0f);
+  cooked.lights[0].entity_index = 3;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  cooked.lights[0].entity_index = 2;
+  cooked.cameras[0].data.near_plane = 0.0f;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+
+  document.lights[0].data.outer_angle = 0.1f;
+  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidLight);
+  document.lights[0].data.outer_angle = 0.4f;
+  const auto duplicate_light{document.lights[0]};
+  document.lights.PushLast(duplicate_light);
+  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::DuplicateLight);
+  document.lights.TakeLast();
+  auto& second{document.cameras.EmplaceLast()};
+  second.entity_id = kRoot;
+  second.data.is_main = true;
+  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::MultipleMainCameras);
+  second.data.is_main = false;
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  // A camera must not inherit a singular transform.
+  document.transforms[0].data.scale.x = 0.0f;
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  document.transforms[0].data.scale.x = 2.0f;
+  second.data.far_plane = std::numeric_limits<f32>::infinity();
+  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidCamera);
 }
 
 }  // namespace comettests

@@ -29,7 +29,7 @@ CameraManager& CameraManager::Get() {
 }
 
 CameraHandle CameraManager::GetMainCamera() const noexcept {
-  return main_camera_;
+  return selected_main_camera_ ? selected_main_camera_ : main_camera_;
 }
 
 #ifdef COMET_DEBUG
@@ -110,9 +110,20 @@ void CameraManager::Destroy(CameraHandle handle) {
     return;
   }
 
+  if (handle == selected_main_camera_) SetMainCamera(CameraHandle::Invalid());
   const auto index{static_cast<usize>(handle.GetIndex())};
   cameras_[index] = {};
   camera_pool_.Destroy(handle);
+}
+
+void CameraManager::SetMainCamera(CameraHandle handle) {
+  if (handle && !IsAlive(handle)) return;
+#ifdef COMET_DEBUG
+  if (handle == debug_camera_) return;
+#endif
+  const auto extent{GetSize(GetMainCamera())};
+  selected_main_camera_ = handle == main_camera_ ? CameraHandle::Invalid() : handle;
+  SetSize(GetMainCamera(), extent);
 }
 
 void CameraManager::SetProjectionFlags(CameraProjectionFlags flags) noexcept {
@@ -170,7 +181,7 @@ usize CameraManager::PopulateCameraViews(Array<CameraView>& views,
     PopulateRenderData(camera, view.data, aspect_ratio);
   };
 
-  add_camera_view(main_camera_, CameraKind::Game,
+  add_camera_view(GetMainCamera(), CameraKind::Game,
                   kCameraFlagBitsGame | kCameraFlagBitsMain, draw_debug_on_game,
                   0);
 
@@ -410,6 +421,7 @@ void CameraManager::OnShutdown() {
   debug_camera_.Invalidate();
 #endif  // COMET_DEBUG
 
+  selected_main_camera_.Invalidate();
   main_camera_.Invalidate();
   cameras_.Release();
   camera_pool_.Shutdown();

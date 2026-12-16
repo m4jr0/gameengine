@@ -114,6 +114,60 @@ bool ReadTransform(const Json& value, scene::SceneTransform& transform) {
   return true;
 }
 
+
+bool ReadFloat(const Json& value, const schar* key, f32& out) {
+  if (!value.contains(key)) return true;
+  if (!value[key].is_number()) return false;
+  out = value[key].get<f32>();
+  return true;
+}
+
+bool ReadBool(const Json& value, const schar* key, bool& out) {
+  if (!value.contains(key)) return true;
+  if (!value[key].is_boolean()) return false;
+  out = value[key].get<bool>();
+  return true;
+}
+
+bool ReadLight(const Json& value, scene::SceneLight& light) {
+  if (!HasOnlyKeys(value, {"type", "color", "intensity", "range",
+      "inner_angle", "outer_angle", "shadows", "shadow_max_distance",
+      "shadow_bias_constant", "shadow_bias_slope", "cascade_count",
+      "cascade_lambda"})) return false;
+  if (value.contains("type")) {
+    if (value["type"] == "directional") light.type = 1;
+    else if (value["type"] == "spot") light.type = 2;
+    else if (value["type"] == "point") light.type = 3;
+    else return false;
+  }
+  if (value.contains("color")) {
+    f32 color[3]{};
+    if (!ReadFloats(value["color"], color, 3)) return false;
+    light.color = {color[0], color[1], color[2]};
+  }
+  if (value.contains("cascade_count")) {
+    if (!value["cascade_count"].is_number_unsigned() ||
+        value["cascade_count"] > kU32Max) return false;
+    light.cascade_count = value["cascade_count"].get<u32>();
+  }
+  return ReadFloat(value, "intensity", light.intensity) &&
+      ReadFloat(value, "range", light.range) &&
+      ReadFloat(value, "inner_angle", light.inner_angle) &&
+      ReadFloat(value, "outer_angle", light.outer_angle) &&
+      ReadBool(value, "shadows", light.shadows) &&
+      ReadFloat(value, "shadow_max_distance", light.shadow_max_distance) &&
+      ReadFloat(value, "shadow_bias_constant", light.shadow_bias_constant) &&
+      ReadFloat(value, "shadow_bias_slope", light.shadow_bias_slope) &&
+      ReadFloat(value, "cascade_lambda", light.cascade_lambda);
+}
+
+bool ReadCamera(const Json& value, scene::SceneCamera& camera) {
+  return HasOnlyKeys(value, {"fov", "near_plane", "far_plane", "main"}) &&
+      ReadFloat(value, "fov", camera.fov) &&
+      ReadFloat(value, "near_plane", camera.near_plane) &&
+      ReadFloat(value, "far_plane", camera.far_plane) &&
+      ReadBool(value, "main", camera.is_main);
+}
 bool ReadDocument(const Json& value, scene::SceneDocument& document,
                   memory::Allocator* allocator,
                   std::set<Json::string_t>& mesh_assets) {
@@ -140,7 +194,9 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
                                     "comet.scene.Mesh",
                                     "comet.scene.Skeleton",
                                     "comet.scene.SkinnedMesh",
-                                    "comet.scene.Animation"})) return false;
+                                    "comet.scene.Animation",
+                                    "comet.scene.Light",
+                                    "comet.scene.Camera"})) return false;
       if (components.contains("comet.scene.Transform")) {
         scene::SceneTransformEntry entry{};
         entry.entity_id = entity.id;
@@ -199,7 +255,7 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
         const auto& anim{components["comet.scene.Animation"]};
         scene::SceneAnimationEntry entry{};
         entry.entity_id = entity.id;
-        if (!HasOnlyKeys(anim, {"asset", "clip", "speed"}) ||
+        if (!HasOnlyKeys(anim, {"asset", "clip", "speed", "loop"}) ||
             !anim.contains("asset") || !anim.contains("clip") ||
             !ReadString(anim["asset"], entry.data.asset_path, allocator) ||
             !ReadString(anim["clip"], entry.data.clip, allocator)) return false;
@@ -207,8 +263,25 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
           if (!anim["speed"].is_number()) return false;
           entry.data.speed = anim["speed"].get<f32>();
         }
+        if (anim.contains("loop")) {
+          if (!anim["loop"].is_boolean()) return false;
+          entry.data.loop_mode = anim["loop"].get<bool>() ? 2 : 1;
+        }
         mesh_assets.insert(anim["asset"].get<Json::string_t>());
         document.animations.PushLast(std::move(entry));
+      }
+
+      if (components.contains("comet.scene.Light")) {
+        scene::SceneLightEntry entry{};
+        entry.entity_id = entity.id;
+        if (!ReadLight(components["comet.scene.Light"], entry.data)) return false;
+        document.lights.PushLast(std::move(entry));
+      }
+      if (components.contains("comet.scene.Camera")) {
+        scene::SceneCameraEntry entry{};
+        entry.entity_id = entity.id;
+        if (!ReadCamera(components["comet.scene.Camera"], entry.data)) return false;
+        document.cameras.PushLast(std::move(entry));
       }
 
     }

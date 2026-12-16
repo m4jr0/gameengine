@@ -24,7 +24,9 @@ SceneDocument GenerateSceneDocument(memory::Allocator* allocator) {
           .meshes = Array<SceneMeshEntry>{allocator},
           .skeletons = Array<SceneSkeletonEntry>{allocator},
           .skinned_meshes = Array<SceneSkinnedMeshEntry>{allocator},
-          .animations = Array<SceneAnimationEntry>{allocator}};
+          .animations = Array<SceneAnimationEntry>{allocator},
+          .lights = Array<SceneLightEntry>{allocator},
+          .cameras = Array<SceneCameraEntry>{allocator}};
 }
 }  // namespace scene
 }  // namespace comet
