@@ -174,7 +174,7 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
     return true;
   }
 
-  // SceneMesh bindings depend on the imported mesh table. Validate them again
+  // Scene mesh, skeleton and clip bindings depend on imported subassets. Validate again
   // if any referenced model source has changed or disappeared.
   if (GetExtension(asset_abs_path) == COMET_TCHAR("cscene")) {
     const auto assets{existing_metadata.find(

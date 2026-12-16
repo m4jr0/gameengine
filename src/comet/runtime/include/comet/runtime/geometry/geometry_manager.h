@@ -82,6 +82,11 @@ class GeometryManager : public Manager {
       CTStringView model_path, resource::ResourceLifeSpan life_span =
                                    resource::ResourceLifeSpan::Manual) const;
 
+  SkeletonComponent GenerateSkeletonComponent(
+      resource::SkeletonResourceId skeleton_id,
+      resource::ResourceLifeSpan life_span =
+          resource::ResourceLifeSpan::Manual) const;
+
   void DestroyStaticModelComponent(StaticModelComponent* model_cmp) const;
   void DestroySkeletalModelComponent(SkeletalModelComponent* model_cmp) const;
   void DestroyStaticMeshComponent(MeshComponent* mesh_cmp);

@@ -161,8 +161,8 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
 
   file = original;
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
-                              10 * sizeof(f32) + 2 * sizeof(RawResourceId) +
-                              sizeof(u32)};
+                              11 * sizeof(f32) + 5 * sizeof(RawResourceId) +
+                              3 * sizeof(u32)};
   memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
                          kEntitySize,
                      file.data.GetData() + kParentOffset - 2 * sizeof(u64),
@@ -178,7 +178,8 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   // Invalid mesh references must not be published by Pack or Unpack.
   file = original;
   constexpr usize kMeshIdOffset{sizeof(u32) + sizeof(RawResourceId) +
-                                 sizeof(u32) + 2 * kEntitySize - sizeof(u32)};
+                                 sizeof(u32) + kEntitySize + 2 * sizeof(u64) + sizeof(u32) +
+                                 10 * sizeof(f32) + 2 * sizeof(RawResourceId)};
   serialization::BinaryWriter mesh_writer{file.data.GetData() + kMeshIdOffset,
                                            sizeof(u32)};
   REQUIRE(serialization::Serialize(mesh_writer, u32{0}));
@@ -221,5 +222,55 @@ TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   CHECK(cooked.entities.GetSize() == kCount);
 }
+TEST_CASE("Scene skinning resolves forward references independently of hierarchy",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  constexpr auto path{COMET_TCHAR("models/rig.gltf")};
+  document.entities.EmplaceLast().id = kChild;
+  document.entities.EmplaceLast().id = kGrandchild;
+  document.entities.EmplaceLast().id = kRoot;
+  document.entities[1].parent_id = kChild;
+  auto& skeleton{document.skeletons.EmplaceLast()};
+  skeleton.entity_id = kRoot;
+  skeleton.data.asset_path = TString{path};
+  for (const auto id : {kChild, kGrandchild}) {
+    auto& mesh{document.skinned_meshes.EmplaceLast()};
+    mesh.entity_id = id;
+    mesh.data.asset_path = TString{path};
+    mesh.data.mesh_id = 1;
+    mesh.data.skeleton_entity_id = kRoot;
+  }
+  auto& animation{document.animations.EmplaceLast()};
+  animation.entity_id = kRoot;
+  animation.data.asset_path = TString{path};
+  animation.data.clip = TString{COMET_TCHAR("Walk")};
+  animation.data.speed = 2.0f;
+
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  REQUIRE(cooked.entities.GetSize() == 3);
+  CHECK(cooked.entities[0].skeleton_index == 2);
+  CHECK(cooked.entities[1].skeleton_index == 2);
+  CHECK(cooked.entities[1].parent_index == 0);
+  CHECK(cooked.entities[2].skeleton_id ==
+        GenerateResourceIdFromPath<SkeletonResource>(path));
+  CHECK(cooked.entities[2].animation_id ==
+        animation::GenerateAnimationClipId(COMET_TCHAR("models/rig.gltf|Walk")));
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &allocator),
+                              &allocator, decoded));
+  CHECK(decoded.entities[0].skinned_mesh_id == 1);
+  CHECK(decoded.entities[1].skeleton_index == 2);
+  CHECK(decoded.entities[2].animation_speed == 2.0f);
+  cooked.entities[1].skeleton_index = 0;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  document.skinned_meshes[0].data.skeleton_entity_id = kChild;
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  document.skinned_meshes[0].data.skeleton_entity_id = kRoot;
+  document.animations[0].data.speed = -1.0f;
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+}
+
 }  // namespace comettests
 }  // namespace comet

@@ -180,7 +180,7 @@ TEST_CASE("Static mesh subasset IDs are independent of node traversal",
   }
 }
 
-TEST_CASE("Rig without animation clips is currently exported as static",
+TEST_CASE("Rig without animation clips is exported as skeletal",
           "[comet][model][import]") {
   Assimp::Importer importer{};
   const auto* scene{
@@ -195,16 +195,38 @@ TEST_CASE("Rig without animation clips is currently exported as static",
 
   memory::SystemAllocator allocator{};
   constexpr auto path{COMET_CTSTRING_VIEW("rig_without_clips.gltf")};
-  const auto model{ReadStatic(path, &allocator)};
+  const auto model_id{GenerateResourceIdFromPath<SkeletalModelResource>(path)};
+  const auto skeleton_id{GenerateResourceIdFromPath<SkeletonResource>(path)};
+  ResourceFile file{};
+  file.data = Array<u8>{&allocator};
+  file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(model_id)), file));
+  SkeletalModelResource model{};
+  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  CHECK(model.skeleton_id == GetRaw(skeleton_id));
   REQUIRE(model.meshes.GetSize() == 1);
-  CHECK(model.meshes[0].type == geometry::MeshType::Static);
+  CHECK(model.meshes[0].type == geometry::MeshType::Skinned);
+  REQUIRE(model.meshes[0].vertices.GetSize() == 3);
+  for (const auto& vertex : model.meshes[0].vertices) {
+    CHECK(vertex.joint_indices[0] == 1);
+    CHECK(vertex.joint_weights[0] == 1.0f);
+  }
 
-  // Known discrepancy: ModelExporter classifies by HasAnimations(), not
-  // HasBones(). The intended skeletal model and skeleton files are absent.
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(skeleton_id)), file));
+  SkeletonResource skeleton{};
+  UnpackSkeletonResource(file, &allocator, &allocator, &skeleton);
+  CHECK(skeleton.skeleton.id == GetRaw(skeleton_id));
+  REQUIRE(skeleton.skeleton.joints.GetSize() == 3);
+  CHECK(skeleton.skeleton.joints[0].parent_index ==
+        geometry::kInvalidSkeletonJointIndex);
+  CHECK(skeleton.skeleton.joints[1].parent_index == 0);
+  auto expected_inverse_bind{math::Mat4{1.0f}};
+  expected_inverse_bind[3][1] = -3.0f;
+  CHECK(Near(skeleton.skeleton.joints[1].bind_pose_inv, expected_inverse_bind));
   CHECK_FALSE(Exists(ResourcePath(GetRaw(
-      GenerateResourceIdFromPath<SkeletalModelResource>(path)))));
+      GenerateResourceIdFromPath<StaticModelResource>(path)))));
   CHECK_FALSE(Exists(ResourcePath(GetRaw(
-      GenerateResourceIdFromPath<SkeletonResource>(path)))));
+      animation::GenerateQualifiedAnimationClipId(path, "MoveJoint")))));
 }
 
 TEST_CASE("Animated rigs preserve skinning, hierarchy and skeleton identity",
@@ -251,6 +273,42 @@ TEST_CASE("Animated rigs preserve skinning, hierarchy and skeleton identity",
   CHECK(clip.clip.frame_count > 0);
 }
 
+TEST_CASE("Skeletal resources preserve rigid geometry and shared references",
+          "[comet][model][import]") {
+  memory::SystemAllocator allocator{};
+  constexpr auto path{COMET_CTSTRING_VIEW("mixed_rig.gltf")};
+  const auto id{GenerateResourceIdFromPath<SkeletalModelResource>(path)};
+  ResourceFile file{};
+  file.data = Array<u8>{&allocator};
+  file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
+  SkeletalModelResource model{};
+  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  REQUIRE(model.meshes.GetSize() == 2);
+  REQUIRE(model.mesh_references.GetSize() == 3);
+  REQUIRE(model.nodes.GetSize() == 5);
+  CHECK(model.meshes[0].type == geometry::MeshType::Skinned);
+  CHECK(model.meshes[1].type == geometry::MeshType::Static);
+  CHECK(model.mesh_references[0].mesh_index == 0);
+  CHECK(model.mesh_references[1].mesh_index == 1);
+  CHECK(model.mesh_references[2].mesh_index == 1);
+  CHECK(model.nodes[3].local[3][0] == 3.0f);
+  CHECK(model.nodes[4].local[3][1] == 4.0f);
+  for (const auto& vertex : model.meshes[1].vertices) {
+    for (usize i{0}; i < geometry::kMaxSkeletonJointCount; ++i) {
+      CHECK(vertex.joint_weights[i] == 0.0f);
+      CHECK(vertex.joint_indices[i] == geometry::kInvalidSkeletonJointIndex);
+    }
+  }
+  auto packed{PackSkeletalModelResource(model, CompressionMode::Lz4, &allocator)};
+  SkeletalModelResource decoded{};
+  REQUIRE(UnpackSkeletalModelResource(packed, &allocator, &allocator, &decoded));
+  CHECK(decoded.meshes[1].type == geometry::MeshType::Static);
+  model.meshes[1].type = geometry::MeshType::Unknown;
+  CHECK(PackSkeletalModelResource(model, CompressionMode::None, &allocator)
+            .resource_id == kInvalidRawResourceId);
+}
+
 TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
           "[comet][model][import]") {
   memory::SystemAllocator allocator{};
@@ -263,6 +321,9 @@ TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
   CHECK(decoded.nodes.GetSize() == model.nodes.GetSize());
   CHECK(decoded.mesh_references.GetSize() == model.mesh_references.GetSize());
 
+  file.descr[0] = 2;  // Stage 2 descriptor version.
+  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  file.descr[0] = static_cast<u8>(kModelResourceVersion);
   file.descr_size = 1;  // Stage 1 descriptor size.
   CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   file.descr_size = sizeof(u32);

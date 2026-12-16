@@ -29,6 +29,8 @@ struct EntityState {
   bool has_transform{false};
   bool has_static_model{false};
   bool has_mesh{false};
+  const TString* skeleton_asset{nullptr};
+  bool has_animation{false};
 };
 
 using EntityIndices = Map<SceneEntityId, usize>;
@@ -233,6 +235,52 @@ SceneValidationResult ValidateMeshes(const SceneDocument& document,
   }
   return {};
 }
+SceneValidationResult ValidateSkinning(const SceneDocument& document,
+                                       const EntityIndices& indices,
+                                       Array<EntityState>& states) {
+  for (const auto& entry : document.skeletons) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    auto& state{states[*index]};
+    if (state.skeleton_asset)
+      return {SceneValidationError::DuplicateSkeleton, entry.entity_id};
+    if (state.has_mesh || state.has_static_model)
+      return {SceneValidationError::ConflictingGeometryComponents, entry.entity_id};
+    if (!IsValidAssetPath(entry.data.asset_path))
+      return {SceneValidationError::InvalidAssetPath, entry.entity_id};
+    state.skeleton_asset = &entry.data.asset_path;
+  }
+  for (const auto& entry : document.skinned_meshes) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    auto& state{states[*index]};
+    if (state.has_mesh || state.has_static_model || state.skeleton_asset)
+      return {SceneValidationError::ConflictingGeometryComponents, entry.entity_id};
+    if (!IsValidAssetPath(entry.data.asset_path))
+      return {SceneValidationError::InvalidAssetPath, entry.entity_id};
+    if (!entry.data.mesh_id || entry.data.mesh_id == kU32Max)
+      return {SceneValidationError::InvalidMeshId, entry.entity_id};
+    const auto* skeleton{indices.TryGet(entry.data.skeleton_entity_id)};
+    if (!skeleton || !states[*skeleton].skeleton_asset ||
+        *states[*skeleton].skeleton_asset != entry.data.asset_path)
+      return {SceneValidationError::InvalidSkeletonReference, entry.entity_id};
+    state.has_mesh = true;
+  }
+  for (const auto& entry : document.animations) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    auto& state{states[*index]};
+    if (state.has_animation)
+      return {SceneValidationError::DuplicateAnimation, entry.entity_id};
+    if (!state.skeleton_asset || *state.skeleton_asset != entry.data.asset_path ||
+        entry.data.clip.IsEmpty() || !std::isfinite(entry.data.speed) ||
+        entry.data.speed < 0.0f)
+      return {SceneValidationError::InvalidAnimation, entry.entity_id};
+    state.has_animation = true;
+  }
+  return {};
+}
+
 }  // namespace
 
 SceneValidationResult ValidateSceneDocument(
@@ -260,7 +308,9 @@ SceneValidationResult ValidateSceneDocument(
   result = ValidateStaticModels(document, indices, states);
   if (!result.IsValid()) return result;
 
-  return ValidateMeshes(document, indices, states);
+  result = ValidateMeshes(document, indices, states);
+  if (!result.IsValid()) return result;
+  return ValidateSkinning(document, indices, states);
 }
 }  // namespace scene
 }  // namespace comet

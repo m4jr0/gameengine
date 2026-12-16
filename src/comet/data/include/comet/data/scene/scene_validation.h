@@ -31,6 +31,10 @@ enum class SceneValidationError : u8 {
   InvalidAssetPath,
   DuplicateMesh,
   InvalidMeshId,
+  InvalidSkeletonReference,
+  InvalidAnimation,
+  DuplicateSkeleton,
+  DuplicateAnimation,
   ConflictingGeometryComponents
 };
 

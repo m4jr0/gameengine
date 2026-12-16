@@ -10,6 +10,9 @@
 #include "animation_export_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
+#include "comet/core/math/math_interpolation.h"
 #include "exporter/assimp_utils.h"
 
 namespace comet {
@@ -58,30 +61,47 @@ u32 ResolveAnimationKeyIndex(const aiQuatKey* quat_keys, u32 quat_key_count,
   return quat_key_count - 1;
 }
 
+template <typename Key>
+f32 GetKeyAlpha(const Key& first, const Key& second, f64 tick_time) {
+  const auto duration{second.mTime - first.mTime};
+  if (duration <= 0.0 || tick_time <= first.mTime ||
+      first.mInterpolation == aiAnimInterpolation_Step) return 0.0f;
+  if (tick_time >= second.mTime) return 1.0f;
+  return static_cast<f32>((tick_time - first.mTime) / duration);
+}
+
 animation::JointPose ExtractPose(const aiNodeAnim* channel, f64 tick_time) {
   animation::JointPose pose{};
 
   if (channel->mNumPositionKeys > 0) {
-    const auto pos_key_index{ResolveAnimationKeyIndex(
+    const auto index{ResolveAnimationKeyIndex(
         channel->mPositionKeys, channel->mNumPositionKeys, tick_time)};
-    const auto& pos_key{channel->mPositionKeys[pos_key_index].mValue};
-    pose.translation = ToVec3(pos_key);
+    const auto& first{channel->mPositionKeys[index]};
+    const auto& second{channel->mPositionKeys[
+        index + (index + 1 < channel->mNumPositionKeys)]};
+    pose.translation = math::Lerp(ToVec3(first.mValue), ToVec3(second.mValue),
+                                  GetKeyAlpha(first, second, tick_time));
   }
 
   if (channel->mNumRotationKeys > 0) {
-    const auto rot_key_index{ResolveAnimationKeyIndex(
+    const auto index{ResolveAnimationKeyIndex(
         channel->mRotationKeys, channel->mNumRotationKeys, tick_time)};
-    const auto& rot_key{channel->mRotationKeys[rot_key_index].mValue};
-    pose.rotation = ToQuat(rot_key);
+    const auto& first{channel->mRotationKeys[index]};
+    const auto& second{channel->mRotationKeys[
+        index + (index + 1 < channel->mNumRotationKeys)]};
+    pose.rotation = math::Slerp(ToQuat(first.mValue), ToQuat(second.mValue),
+                                GetKeyAlpha(first, second, tick_time));
   }
 
   if (channel->mNumScalingKeys > 0) {
-    const auto scale_key_index{ResolveAnimationKeyIndex(
+    const auto index{ResolveAnimationKeyIndex(
         channel->mScalingKeys, channel->mNumScalingKeys, tick_time)};
-    const auto& scale_key{channel->mScalingKeys[scale_key_index].mValue};
-    pose.scale = math::AverageComponents(ToVec3(scale_key));
-  } else {
-    pose.scale = 1.0f;
+    const auto& first{channel->mScalingKeys[index]};
+    const auto& second{channel->mScalingKeys[
+        index + (index + 1 < channel->mNumScalingKeys)]};
+    pose.scale = math::AverageComponents(math::Lerp(
+        ToVec3(first.mValue), ToVec3(second.mValue),
+        GetKeyAlpha(first, second, tick_time)));
   }
 
   return pose;
@@ -128,7 +148,7 @@ AnimationChannelData GenerateAnimationChannelData(
 
 void PopulateSample(ModelExport& model_export,
                     const geometry::Skeleton& skeleton,
-                    const AnimationChannelData& channel_data, u32 tick_delta,
+                    const AnimationChannelData& channel_data, f64 tick_delta,
                     animation::FrameIndex frame,
                     animation::CompressedAnimationSample& sample) {
   const auto skeleton_joint_count{static_cast<u32>(skeleton.joints.GetSize())};
@@ -181,14 +201,15 @@ void PopulateAnimationClip(ModelExport& model_export,
   clip.id = animation_id;
   clip.frames_per_second = kDefaultAnimationFrameRate;
 
-  const auto ticks_per_second{static_cast<u32>(
-      raw_animation->mTicksPerSecond != 0 ? raw_animation->mTicksPerSecond
-                                          : kDefaultTicksPerSecond)};
+  const auto ticks_per_second{raw_animation->mTicksPerSecond > 0.0
+                                  ? raw_animation->mTicksPerSecond
+                                  : static_cast<f64>(kDefaultTicksPerSecond)};
 
   const auto duration_seconds{raw_animation->mDuration / ticks_per_second};
 
   clip.frame_count =
-      static_cast<u32>(duration_seconds * clip.frames_per_second);
+      math::Max(u32{1}, static_cast<u32>(
+          std::ceil(duration_seconds * clip.frames_per_second)));
   clip.is_loop = IsLoop(animation_name);
   auto* allocator{model_export.allocator};
   clip.samples = Array<animation::CompressedAnimationSample>(allocator);

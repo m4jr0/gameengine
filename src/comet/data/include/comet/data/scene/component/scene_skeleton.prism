@@ -1,0 +1,18 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.TString;
+import comet.scene.SceneEntityId;
+
+// An independently instantiated skeleton; no mesh hierarchy is generated.
+struct SceneSkeleton {
+  property TString asset_path;
+}
+
+struct SceneSkeletonEntry {
+  property SceneEntityId entity_id;
+  property SceneSkeleton data;
+}

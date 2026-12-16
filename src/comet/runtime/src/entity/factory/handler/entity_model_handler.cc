@@ -159,7 +159,8 @@ EntityId ModelHandler::GenerateSkeletal(
   }
 
   auto skeleton_cmp{
-      geometry_manager.GenerateSkeletonComponent(model_path, life_span)};
+      geometry_manager.GenerateSkeletonComponent(
+          resource::SkeletonResourceId{model_resource->skeleton_id}, life_span)};
 
   if (!skeleton_cmp.resource_handle) {
     geometry_manager.DestroySkeletalModelComponent(&model_cmp);

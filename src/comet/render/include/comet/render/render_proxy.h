@@ -91,6 +91,7 @@ struct RenderProxyRecord {
   bool is_alive{false};
   bool is_dirty{false};
   RenderProxyDirtyFlag dirty_flags{RenderProxyDirtyFlag::None};
+  geometry::MeshType mesh_type{geometry::MeshType::Unknown};
 
   RenderProxy proxy{};
   GpuRenderProxyLocalData local_data{};

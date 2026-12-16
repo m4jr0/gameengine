@@ -4,6 +4,8 @@
 
 #include "comet_data_pch.h"
 
+#include <cmath>
+
 #include "comet/data/resource/scene/scene_resource.h"
 
 #include "comet/core/container/map.h"
@@ -25,17 +27,32 @@ bool WriteEntity(A& archive, const SceneResourceEntity& entity) {
          Serialize(archive, entity.transform) &&
          Serialize(archive, GetRaw(entity.static_model_id)) &&
          Serialize(archive, GetRaw(entity.mesh_model_id)) &&
-         Serialize(archive, entity.mesh_id);
+         Serialize(archive, entity.mesh_id) &&
+         Serialize(archive, GetRaw(entity.skeleton_id)) &&
+         Serialize(archive, GetRaw(entity.skinned_model_id)) &&
+         Serialize(archive, entity.skinned_mesh_id) &&
+         Serialize(archive, entity.skeleton_index) &&
+         Serialize(archive, GetRaw(entity.animation_id)) &&
+         Serialize(archive, entity.animation_speed);
 }
 
 bool ReadEntity(BinaryReader& archive, SceneResourceEntity& entity) {
-  RawResourceId model_id{}, mesh_model_id{};
+  RawResourceId model_id{}, mesh_model_id{}, skeleton_id{}, skinned_id{}, clip_id{};
   if (!Deserialize(archive, entity.id) ||
       !Deserialize(archive, entity.parent_index) ||
       !Deserialize(archive, entity.transform) ||
       !Deserialize(archive, model_id) ||
       !Deserialize(archive, mesh_model_id) ||
-      !Deserialize(archive, entity.mesh_id)) return false;
+      !Deserialize(archive, entity.mesh_id) ||
+      !Deserialize(archive, skeleton_id) ||
+      !Deserialize(archive, skinned_id) ||
+      !Deserialize(archive, entity.skinned_mesh_id) ||
+      !Deserialize(archive, entity.skeleton_index) ||
+      !Deserialize(archive, clip_id) ||
+      !Deserialize(archive, entity.animation_speed)) return false;
+  entity.skeleton_id = SkeletonResourceId{skeleton_id};
+  entity.skinned_model_id = SkeletalModelResourceId{skinned_id};
+  entity.animation_id = animation::AnimationClipId{clip_id};
   entity.static_model_id = StaticModelResourceId{model_id};
   entity.mesh_model_id = StaticModelResourceId{mesh_model_id};
   return true;
@@ -53,7 +70,17 @@ bool ValidateEntities(const Array<SceneResourceEntity>& entities,
         !scene::IsValidSceneTransform(entity.transform) ||
         (entity.static_model_id && entity.mesh_model_id) ||
         (entity.mesh_model_id.IsValid() != (entity.mesh_id != 0)) ||
-        entity.mesh_id == kU32Max) {
+        entity.mesh_id == kU32Max ||
+        ((entity.static_model_id || entity.mesh_model_id) &&
+         (entity.skeleton_id || entity.skinned_model_id)) ||
+        (entity.skeleton_id && entity.skinned_model_id) ||
+        (entity.skinned_model_id.IsValid() != (entity.skinned_mesh_id != 0)) ||
+        entity.skinned_mesh_id == kU32Max ||
+        (entity.skinned_model_id.IsValid() != (entity.skeleton_index != kSceneRootIndex)) ||
+        (entity.skinned_model_id && (entity.skeleton_index >= entities.GetSize() ||
+                                    !entities[entity.skeleton_index].skeleton_id)) ||
+        (entity.animation_id && !entity.skeleton_id) ||
+        !std::isfinite(entity.animation_speed) || entity.animation_speed < 0.0f) {
       return false;
     }
     ids.Set(entity.id, true);
@@ -96,6 +123,31 @@ bool CookSceneResource(const scene::SceneDocument& document, SceneResourceId id,
     entity.mesh_id = entry.data.mesh_id;
   }
 
+  for (const auto& entry : document.skeletons) {
+    auto& entity{source[indices.Get(entry.entity_id)]};
+    entity.skeleton_id = GenerateResourceIdFromPath<SkeletonResource>(
+        entry.data.asset_path);
+    if (!entity.skeleton_id) return false;
+  }
+  for (const auto& entry : document.skinned_meshes) {
+    auto& entity{source[indices.Get(entry.entity_id)]};
+    entity.skinned_model_id = GenerateResourceIdFromPath<SkeletalModelResource>(
+        entry.data.asset_path);
+    if (!entity.skinned_model_id) return false;
+    entity.skinned_mesh_id = entry.data.mesh_id;
+    entity.skeleton_index = indices.Get(entry.data.skeleton_entity_id);
+  }
+  for (const auto& entry : document.animations) {
+    auto& entity{source[indices.Get(entry.entity_id)]};
+    auto qualified{TString::WithAllocator(allocator)};
+    qualified.Append(entry.data.asset_path);
+    qualified.Append(COMET_TCHAR("|"));
+    qualified.Append(entry.data.clip);
+    entity.animation_id = animation::GenerateAnimationClipId(CTStringView{qualified});
+    entity.animation_speed = entry.data.speed;
+    if (!entity.animation_id) return false;
+  }
+
   Array<u32> remap{allocator};
   remap.Resize(source.GetSize());
   for (auto& index : remap) index = kSceneRootIndex;
@@ -117,6 +169,10 @@ bool CookSceneResource(const scene::SceneDocument& document, SceneResourceId id,
       cooked.PushLast(entity);
     }
   }
+  for (auto& entity : cooked)
+    if (entity.skeleton_index != kSceneRootIndex)
+      entity.skeleton_index = remap[entity.skeleton_index];
+  if (!ValidateEntities(cooked, allocator)) return false;
   resource.entities = std::move(cooked);
   resource.id = GetRaw(id);
   resource.type_id = SceneResource::kResourceTypeId;
@@ -166,10 +222,11 @@ bool UnpackSceneResource(const ResourceFile& file,
       (file.resource_id != kInvalidRawResourceId && file.resource_id != id) ||
       !Deserialize(reader, count) || count > kMaxSceneEntityCount)
     return false;
-  // 128-bit ID, parent index, ten floats, two raw model IDs and mesh ID.
+  // 128-bit entity ID, parent index, TRS, typed resource IDs, mesh IDs,
+  // skeleton index and animation speed.
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
-                              10 * sizeof(f32) + 2 * sizeof(RawResourceId) +
-                              sizeof(u32)};
+                              11 * sizeof(f32) + 5 * sizeof(RawResourceId) +
+                              3 * sizeof(u32)};
   if (reader.GetRemainingSize() != count * kEntitySize) return false;
   Array<SceneResourceEntity> entities{scratch_allocator};
   entities.Resize(count);

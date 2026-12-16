@@ -44,8 +44,12 @@ void AnimationManager::Update(frame::FramePacket* packet) {
   auto* entity_ids{COMET_FRAME_ARRAY_WITH_CAPACITY(
       entity::EntityId, scene::SceneManager::Get().GetExpectedEntityCount())};
 
-  entity_manager.ForEachId<geometry::SkeletonComponent, AnimationComponent>(
-      [&](auto entity_id) { entity_ids->PushLast(entity_id); });
+  entity_manager.ForEach<geometry::SkeletonComponent, AnimationComponent>(
+      [&](auto entity_id, const auto& skeleton_cmp, const auto&) {
+        if (skeleton_cmp.resource_handle) {
+          entity_ids->PushLast(entity_id);
+        }
+      });
 
   const auto entity_count{entity_ids->GetSize()};
   packet->skinning_bindings->Resize(entity_count);
@@ -58,11 +62,14 @@ void AnimationManager::Update(frame::FramePacket* packet) {
 
   for (usize i{0}; i < entity_count; ++i) {
     const auto entity_id{entity_ids->Get(i)};
-
-    auto* animation_cmp{
+    const auto* animation_cmp{
         entity_manager.GetComponent<AnimationComponent>(entity_id)};
-
     if (!animation_cmp->clip_handle) {
+      // The mesh-local vertices already represent the bind pose. A zero
+      // joint count selects identity skinning without a job or GPU palette.
+      PopulateSkinningBinding(entity_id, 0, static_cast<u32>(i),
+                              packet->skinning_bindings->Get(i));
+      packet->matrix_palettes->Get(i) = {};
       continue;
     }
 
@@ -174,7 +181,7 @@ AnimationComponent AnimationManager::GenerateAnimationComponent(
         resource::AnimationClipResourceHandle::Invalid();
   }
 
-  animation_cmp.start_time = .0f;
+  animation_cmp.start_time = last_time_;
   animation_cmp.frame = 0;
   animation_cmp.speed = speed;
   animation_cmp.override_flags = kAnimationOverrideFlagBitsNone;
@@ -218,37 +225,47 @@ void AnimationManager::OnAnimationProcessing(
   auto* animation_cmp{
       entity_manager.GetComponent<AnimationComponent>(entity_id)};
 
-  const auto animation_time{time - animation_cmp->start_time};
+  auto& resource_manager{resource::ResourceManager::Get()};
+  const auto* skeleton_resource{
+      resource_manager.GetSkeletons()->Get(skeleton_cmp->resource_handle)};
+  auto& binding{skinning_bindings->Get(index)};
+  auto& matrix_palette{matrix_palettes->Get(index)};
+  binding = {};
+  matrix_palette = {};
 
-  auto* clip_resource{resource::ResourceManager::Get().GetAnimationClips()->Get(
-      animation_cmp->clip_handle)};
-
-  if (clip_resource == nullptr) {
+  if (skeleton_resource == nullptr) {
     return;
   }
 
-  auto pose{DecompressClipAndExtractPose(
-      clip_resource->clip, animation_time, animation_cmp->speed,
-      animation_cmp->override_flags, animation_cmp->is_loop)};
+  const auto& skeleton{skeleton_resource->skeleton};
+  const auto joint_count{skeleton.joints.GetSize()};
+  PopulateSkinningBinding(entity_id, 0, static_cast<u32>(index), binding);
 
-  // TODO(m4jr0): Support pose blending.
-  auto& resource_manager{resource::ResourceManager::Get()};
+  const auto* clip_resource{animation_cmp->clip_handle
+      ? resource_manager.GetAnimationClips()->Get(animation_cmp->clip_handle)
+      : nullptr};
 
-  const auto* skeleton_resource =
-      resource_manager.GetSkeletons()->Get(skeleton_cmp->resource_handle);
+  if (clip_resource != nullptr &&
+      clip_resource->clip.frame_count != 0 &&
+      clip_resource->clip.frames_per_second != 0 &&
+      clip_resource->clip.samples.GetSize() == clip_resource->clip.frame_count &&
+      clip_resource->clip.samples[0].joint_poses.GetSize() == joint_count) {
+    const auto animation_time{time - animation_cmp->start_time};
+    auto pose{DecompressClipAndExtractPose(
+        clip_resource->clip, animation_time, animation_cmp->speed,
+        animation_cmp->override_flags, animation_cmp->is_loop)};
 
-  const auto& skeleton = skeleton_resource->skeleton;
-  PopulateGlobalPose(skeleton, pose);
+    // TODO(m4jr0): Support pose blending and post-process poses.
+    if (pose.local_pose->GetSize() == joint_count) {
+      PopulateSkinningBinding(entity_id, static_cast<u32>(joint_count),
+                              static_cast<u32>(index), binding);
+      PopulateGlobalPose(skeleton, pose);
+      PopulateMatrixPalette(&skeleton, pose.global_pose, matrix_palette);
+      return;
+    }
+  }
 
-  auto& binding{skinning_bindings->Get(index)};
-  PopulateSkinningBinding(entity_id,
-                          static_cast<u32>(skeleton.joints.GetSize()),
-                          static_cast<u32>(index), binding);
-
-  // TODO(m4jr0): Support some post-process poses.
-
-  auto& matrix_palette{matrix_palettes->Get(index)};
-  PopulateMatrixPalette(&skeleton, pose.global_pose, matrix_palette);
+  // Failed or incompatible clip loads retain the identity binding.
 }
 
 void AnimationManager::PlayInternal(

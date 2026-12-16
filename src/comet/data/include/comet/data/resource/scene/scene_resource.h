@@ -6,6 +6,7 @@
 #define COMET_DATA_RESOURCE_SCENE_SCENE_RESOURCE_H_
 
 #include "comet/data/resource/model/model_resource.h"
+#include "comet/data/animation/animation_id.h"
 #include "comet/data/scene/scene_document.h"
 #include "comet/data/scene/scene_entity_id.h"
 
@@ -13,7 +14,7 @@ namespace comet {
 namespace resource {
 struct SceneResourceTag {};
 using SceneResourceId = ResourceIdT<SceneResourceTag>;
-inline constexpr u32 kSceneResourceVersion{2};
+inline constexpr u32 kSceneResourceVersion{3};
 inline constexpr u32 kSceneRootIndex{kU32Max};
 inline constexpr u32 kMaxSceneEntityCount{1000000};
 
@@ -26,6 +27,12 @@ struct SceneResourceEntity {
   StaticModelResourceId mesh_model_id{};
   // One-based source mesh ID; zero denotes no SceneMesh component.
   u32 mesh_id{0};
+  SkeletonResourceId skeleton_id{};
+  SkeletalModelResourceId skinned_model_id{};
+  u32 skinned_mesh_id{0};
+  u32 skeleton_index{kSceneRootIndex};
+  animation::AnimationClipId animation_id{};
+  f32 animation_speed{1.0f};
 };
 
 struct SceneResource : Resource {

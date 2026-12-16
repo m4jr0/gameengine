@@ -62,6 +62,7 @@ struct AddedGeometry {
   math::Mat4 transform{1.0f};
   math::Vec3 local_center{.0f};
   math::Vec3 local_max_extents{.0f};
+  geometry::MeshType mesh_type{geometry::MeshType::Unknown};
 };
 
 struct DirtyMesh {
@@ -77,6 +78,7 @@ struct DirtyMesh {
 
   DoubleFrameArray<geometry::Index>* indices{nullptr};
   DoubleFrameArray<geometry::SkinnedVertex>* vertices{nullptr};
+  geometry::MeshType mesh_type{geometry::MeshType::Unknown};
 };
 
 struct DirtyTransform {

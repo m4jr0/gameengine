@@ -249,7 +249,17 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
                   "processing model", "asset_path",
                   scene_context->asset_abs_path);
 
-  if (scene->HasAnimations()) {
+  bool has_skinning{false};
+  for (usize i{0}; i < scene->mNumMeshes; ++i) {
+    if (scene->mMeshes[i]->HasBones()) {
+      has_skinning = true;
+      break;
+    }
+  }
+
+  // Keep exporting node-only animation clips for legacy animated assets.
+  // Mesh skinning itself is determined independently for each geometry.
+  if (has_skinning || scene->HasAnimations()) {
     const auto resources{LoadSkeletalModel(scene_context->allocator, scene,
                                            scene_context->asset_path)};
 

@@ -1,0 +1,21 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.TString;
+import comet.scene.SceneEntityId;
+
+// Mesh ID is the one-based source subasset ID. The skeleton entity reference
+// is independent of the transform parent and may point forward in the scene.
+struct SceneSkinnedMesh {
+  property TString asset_path;
+  property u32 mesh_id;
+  property SceneEntityId skeleton_entity_id;
+}
+
+struct SceneSkinnedMeshEntry {
+  property SceneEntityId entity_id;
+  property SceneSkinnedMesh data;
+}

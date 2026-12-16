@@ -6,6 +6,7 @@
 
 #include "exporter/scene/scene_exporter.h"
 
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <vector>
@@ -136,7 +137,10 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
       const auto& components{raw["components"]};
       if (!HasOnlyKeys(components, {"comet.scene.Transform",
                                     "comet.scene.StaticModel",
-                                    "comet.scene.Mesh"})) return false;
+                                    "comet.scene.Mesh",
+                                    "comet.scene.Skeleton",
+                                    "comet.scene.SkinnedMesh",
+                                    "comet.scene.Animation"})) return false;
       if (components.contains("comet.scene.Transform")) {
         scene::SceneTransformEntry entry{};
         entry.entity_id = entity.id;
@@ -166,6 +170,47 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
         mesh_assets.insert(mesh["asset"].get<Json::string_t>());
         document.meshes.PushLast(std::move(entry));
       }
+      if (components.contains("comet.scene.Skeleton")) {
+        const auto& skeleton{components["comet.scene.Skeleton"]};
+        scene::SceneSkeletonEntry entry{};
+        entry.entity_id = entity.id;
+        if (!HasOnlyKeys(skeleton, {"asset"}) || !skeleton.contains("asset") ||
+            !ReadString(skeleton["asset"], entry.data.asset_path, allocator))
+          return false;
+        mesh_assets.insert(skeleton["asset"].get<Json::string_t>());
+        document.skeletons.PushLast(std::move(entry));
+      }
+      if (components.contains("comet.scene.SkinnedMesh")) {
+        const auto& mesh{components["comet.scene.SkinnedMesh"]};
+        scene::SceneSkinnedMeshEntry entry{};
+        entry.entity_id = entity.id;
+        if (!HasOnlyKeys(mesh, {"asset", "mesh_id", "skeleton"}) ||
+            !mesh.contains("asset") || !mesh.contains("mesh_id") ||
+            !mesh.contains("skeleton") ||
+            !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
+            !ReadId(mesh["skeleton"], entry.data.skeleton_entity_id) ||
+            !mesh["mesh_id"].is_number_unsigned() ||
+            mesh["mesh_id"] == 0 || mesh["mesh_id"] >= kU32Max) return false;
+        entry.data.mesh_id = mesh["mesh_id"].get<u32>();
+        mesh_assets.insert(mesh["asset"].get<Json::string_t>());
+        document.skinned_meshes.PushLast(std::move(entry));
+      }
+      if (components.contains("comet.scene.Animation")) {
+        const auto& anim{components["comet.scene.Animation"]};
+        scene::SceneAnimationEntry entry{};
+        entry.entity_id = entity.id;
+        if (!HasOnlyKeys(anim, {"asset", "clip", "speed"}) ||
+            !anim.contains("asset") || !anim.contains("clip") ||
+            !ReadString(anim["asset"], entry.data.asset_path, allocator) ||
+            !ReadString(anim["clip"], entry.data.clip, allocator)) return false;
+        if (anim.contains("speed")) {
+          if (!anim["speed"].is_number()) return false;
+          entry.data.speed = anim["speed"].get<f32>();
+        }
+        mesh_assets.insert(anim["asset"].get<Json::string_t>());
+        document.animations.PushLast(std::move(entry));
+      }
+
     }
     document.entities.PushLast(std::move(entity));
   }
@@ -174,8 +219,10 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
 
 // The scene and model exporters run independently, so validate against the
 // source instead of depending on the order in which cooked files are written.
-bool LoadStaticMeshCatalog(CTStringView path, memory::Allocator* allocator,
-                           Array<u8>& catalog) {
+bool LoadMeshCatalog(CTStringView path, memory::Allocator* allocator,
+                           Array<u8>& catalog,
+                           std::set<resource::RawResourceId>* clips = nullptr,
+                           CTStringView asset_path = {}) {
   struct Params {
     CTStringView path;
     Assimp::Importer importer{};
@@ -194,11 +241,43 @@ bool LoadStaticMeshCatalog(CTStringView path, memory::Allocator* allocator,
 
   const auto* scene{params.scene};
   if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
-      scene->mRootNode == nullptr || scene->HasAnimations()) return false;
+      scene->mRootNode == nullptr) return false;
   // Do not author skinned geometry through the static mesh path, even if a
   // source has bones but no animation clips.
+  bool has_bones{false};
   for (u32 i{0}; i < scene->mNumMeshes; ++i)
-    if (scene->mMeshes[i]->HasBones()) return false;
+    has_bones |= scene->mMeshes[i]->HasBones();
+  if (clips == nullptr ? (has_bones || scene->HasAnimations()) : !has_bones)
+    return false;
+  if (clips != nullptr) {
+    // All authored meshes sharing a palette must agree on inverse bind
+    // matrices for shared joints. The legacy format has one bind per joint.
+    Map<stringid::StringId, math::Mat4> inverse_binds{allocator};
+    for (u32 i{0}; i < scene->mNumMeshes; ++i) {
+      const auto* mesh{scene->mMeshes[i]};
+      for (u32 j{0}; j < mesh->mNumBones; ++j) {
+        const auto* bone{mesh->mBones[j]};
+        const auto id{COMET_STRING_ID(bone->mName.C_Str())};
+        const auto inverse{ToMat4x4(bone->mOffsetMatrix)};
+        const auto* previous{inverse_binds.TryGet(id)};
+        if (previous == nullptr) {
+          inverse_binds.Set(id, inverse);
+          continue;
+        }
+        for (u32 column{0}; column < 4; ++column)
+          for (u32 row{0}; row < 4; ++row)
+            if (std::abs((*previous)[column][row] - inverse[column][row]) >
+                0.0001f) return false;
+      }
+    }
+    std::set<resource::RawResourceId> ambiguous{};
+    for (u32 i{0}; i < scene->mNumAnimations; ++i) {
+      const auto id{resource::GetRaw(animation::GenerateQualifiedAnimationClipId(
+          asset_path, scene->mAnimations[i]->mName.C_Str()))};
+      if (!clips->insert(id).second) ambiguous.insert(id);
+    }
+    for (const auto id : ambiguous) clips->erase(id);
+  }
 
   catalog = Array<u8>{allocator};
   catalog.Resize(scene->mNumMeshes);
@@ -210,7 +289,7 @@ bool LoadStaticMeshCatalog(CTStringView path, memory::Allocator* allocator,
     for (u32 i{0}; i < node->mNumMeshes; ++i) {
       const auto index{node->mMeshes[i]};
       if (index >= catalog.GetSize()) return false;
-      catalog[index] = 1;
+      catalog[index] = clips == nullptr || scene->mMeshes[index]->HasBones();
     }
     for (u32 i{0}; i < node->mNumChildren; ++i)
       stack.PushLast(node->mChildren[i]);
@@ -341,7 +420,7 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
         Array<u8> loaded{context.allocator};
         if (IsModelAssetExtension(GetExtension(entry.data.asset_path)) &&
             IsFile(model_path) &&
-            LoadStaticMeshCatalog(model_path, context.allocator, loaded)) {
+            LoadMeshCatalog(model_path, context.allocator, loaded)) {
           catalogs.Set(model_id, std::move(loaded));
           catalog = catalogs.TryGet(model_id);
         }
@@ -355,6 +434,48 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
         valid = false;
         break;
       }
+    }
+  }
+
+  if (valid) {
+    struct SkinCatalog {
+      Array<u8> meshes{};
+      std::set<resource::RawResourceId> clips{};
+    };
+    Map<resource::SkeletonResourceId, SkinCatalog> catalogs{context.allocator};
+    for (const auto& entry : document.skeletons) {
+      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
+          entry.data.asset_path)};
+      if (catalogs.TryGet(id)) continue;
+      auto model_path{GetRootAssetPath()};
+      model_path.Append(COMET_TCHAR("/"));
+      model_path.Append(entry.data.asset_path);
+      SkinCatalog catalog{};
+      if (!IsModelAssetExtension(GetExtension(entry.data.asset_path)) ||
+          !IsFile(model_path) ||
+          !LoadMeshCatalog(model_path, context.allocator, catalog.meshes,
+                                 &catalog.clips, entry.data.asset_path)) {
+        valid = false; break;
+      }
+      catalogs.Set(id, std::move(catalog));
+    }
+    for (const auto& entry : document.skinned_meshes) {
+      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
+          entry.data.asset_path)};
+      const auto* catalog{catalogs.TryGet(id)};
+      if (!catalog || entry.data.mesh_id > catalog->meshes.GetSize() ||
+          !catalog->meshes[entry.data.mesh_id - 1]) { valid = false; break; }
+    }
+    for (const auto& entry : document.animations) {
+      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
+          entry.data.asset_path)};
+      const auto* catalog{catalogs.TryGet(id)};
+      auto qualified{TString::WithAllocator(context.allocator)};
+      qualified.Append(entry.data.asset_path);
+      qualified.Append(COMET_TCHAR("|"));
+      qualified.Append(entry.data.clip);
+      if (!catalog || !catalog->clips.contains(
+          resource::GetRaw(animation::GenerateAnimationClipId(CTStringView{qualified})))) { valid = false; break; }
     }
   }
 

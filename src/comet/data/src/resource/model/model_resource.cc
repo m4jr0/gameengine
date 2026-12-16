@@ -71,9 +71,7 @@ bool WriteMesh(A& archive, const Mesh& mesh) {
 
 template <typename Model>
 bool ValidateModel(const Model& model) {
-  constexpr auto type{is_same_v<Model, StaticModelResource>
-                          ? geometry::MeshType::Static
-                          : geometry::MeshType::Skinned};
+  constexpr bool is_static{is_same_v<Model, StaticModelResource>};
   if (!model.GetId() || model.type_id != Model::kResourceTypeId ||
       model.descr.version != kModelResourceVersion ||
       model.nodes.GetSize() > kU32Max || model.meshes.GetSize() > kU32Max ||
@@ -90,7 +88,8 @@ bool ValidateModel(const Model& model) {
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
     if (mesh.resource_id != model.id || mesh.internal_id != i + 1 ||
-        mesh.type != type) return false;
+        (mesh.type != geometry::MeshType::Static &&
+         (is_static || mesh.type != geometry::MeshType::Skinned))) return false;
     for (const auto index : mesh.indices)
       if (index >= mesh.vertices.GetSize()) return false;
   }
@@ -251,6 +250,28 @@ const StaticMeshResource* TryResolveStaticMesh(
   const auto& mesh{model.meshes[index]};
   if (mesh.internal_id != mesh_id ||
       mesh.type != geometry::MeshType::Static) return nullptr;
+
+  bool found{false};
+  MaterialResourceId material{};
+  for (const auto& reference : model.mesh_references) {
+    if (reference.mesh_index != index) continue;
+    if (found && material != reference.material_resource_id) return nullptr;
+    material = reference.material_resource_id;
+    found = true;
+  }
+  if (!found) return nullptr;
+  material_id = material;
+  return &mesh;
+}
+
+const SkinnedMeshResource* TryResolveSkinnedMesh(
+    const SkeletalModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id) {
+  if (mesh_id == 0 || mesh_id > model.meshes.GetSize()) return nullptr;
+  const auto index{mesh_id - 1};
+  const auto& mesh{model.meshes[index]};
+  if (mesh.internal_id != mesh_id ||
+      mesh.type != geometry::MeshType::Skinned) return nullptr;
 
   bool found{false};
   MaterialResourceId material{};

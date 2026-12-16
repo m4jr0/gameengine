@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "name": "Shared rig instances",
+  "entities": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "animated_rig.gltf",
+          "mesh_id": 1,
+          "skeleton": "00000000-0000-0000-0000-000000000004"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "animated_rig.gltf",
+          "mesh_id": 1,
+          "skeleton": "00000000-0000-0000-0000-000000000004"
+        }
+      },
+      "parent": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "components": {
+        "comet.scene.SkinnedMesh": {
+          "asset": "animated_rig.gltf",
+          "mesh_id": 1,
+          "skeleton": "00000000-0000-0000-0000-000000000005"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "components": {
+        "comet.scene.Skeleton": {
+          "asset": "animated_rig.gltf"
+        },
+        "comet.scene.Animation": {
+          "asset": "animated_rig.gltf",
+          "clip": "MoveJoint",
+          "speed": 1
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "components": {
+        "comet.scene.Skeleton": {
+          "asset": "animated_rig.gltf"
+        },
+        "comet.scene.Animation": {
+          "asset": "animated_rig.gltf",
+          "clip": "MoveJoint",
+          "speed": 2
+        }
+      }
+    }
+  ]
+}

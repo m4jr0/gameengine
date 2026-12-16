@@ -47,14 +47,14 @@ void PopulateIndexedVertices(TModelExport& model_export, const aiMesh* raw_mesh,
 }
 
 template <typename TModelExport>
-void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh,
-                      geometry::MeshType mesh_type) {
+void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh) {
   auto& model{model_export.resources->model};
   auto& mesh_resource{model.meshes.EmplaceLast()};
   mesh_resource.resource_id = model.id;
   mesh_resource.internal_id =
       static_cast<resource::RawResourceId>(model.meshes.GetSize());
-  mesh_resource.type = mesh_type;
+  mesh_resource.type = raw_mesh->HasBones() ? geometry::MeshType::Skinned
+                                            : geometry::MeshType::Static;
 
   math::Vec3 min_extents;
   math::Vec3 max_extents;
@@ -95,8 +95,7 @@ void LoadModelNode(TModelExport& model_export, const aiNode* raw_node,
 }
 
 template <typename TModelExport>
-void LoadModelHierarchy(TModelExport& model_export,
-                        geometry::MeshType mesh_type) {
+void LoadModelHierarchy(TModelExport& model_export) {
   auto& model{model_export.resources->model};
   model.nodes = Array<resource::ModelNode>{model_export.allocator};
   model.mesh_references =
@@ -105,7 +104,7 @@ void LoadModelHierarchy(TModelExport& model_export,
   // node first references them. Do not assign IDs during hierarchy traversal.
   model.meshes.Reserve(model_export.scene->mNumMeshes);
   for (u32 i{0}; i < model_export.scene->mNumMeshes; ++i) {
-    LoadMeshInternal(model_export, model_export.scene->mMeshes[i], mesh_type);
+    LoadMeshInternal(model_export, model_export.scene->mMeshes[i]);
   }
   LoadModelNode(model_export, model_export.scene->mRootNode,
                 resource::kInvalidModelNodeIndex);
@@ -170,6 +169,11 @@ void PopulateVertices(StaticModelExport& model_export, const aiMesh* raw_mesh,
 void PopulateVertices(SkeletalModelExport& model_export, const aiMesh* raw_mesh,
                       Array<geometry::SkinnedVertex>& vertices,
                       math::Vec3& min_extents, math::Vec3& max_extents) {
+  if (!raw_mesh->HasBones()) {
+    PopulateIndexedVertices(model_export, raw_mesh, nullptr, vertices,
+                            min_extents, max_extents);
+    return;
+  }
   const auto weights{GenerateMeshWeights(model_export, raw_mesh)};
   PopulateIndexedVertices(model_export, raw_mesh, &weights, vertices,
                           min_extents, max_extents);
@@ -239,9 +243,14 @@ Map<usize, ModelVertexWeights> GenerateMeshWeights(
     const auto* joint_index_ptr{
         skeleton_joint_map.TryGet(raw_bone->mName.C_Str())};
 
-    const auto joint_index{joint_index_ptr != nullptr
-                               ? *joint_index_ptr
-                               : geometry::kInvalidSkeletonJointIndex};
+    if (joint_index_ptr == nullptr) {
+      COMET_LOG_WARNING(
+          LoggerType::External, "model_exporter_utils::GenerateMeshWeights",
+          "bone has no corresponding skeleton node", "bone",
+          raw_bone->mName.C_Str(), "asset_path", model_export.path);
+      continue;
+    }
+    const auto joint_index{*joint_index_ptr};
 
     for (u32 j{0}; j < raw_bone->mNumWeights; ++j) {
       const auto& weight{raw_bone->mWeights[j]};
@@ -287,7 +296,7 @@ StaticModelResources LoadStaticModel(memory::Allocator* allocator,
   resources.model.type_id = resource::StaticModelResource::kResourceTypeId;
   resources.model.meshes = Array<resource::StaticMeshResource>{allocator};
 
-  LoadModelHierarchy(model_export, geometry::MeshType::Static);
+  LoadModelHierarchy(model_export);
   return resources;
 }
 
@@ -328,7 +337,7 @@ SkeletalModelResources LoadSkeletalModel(memory::Allocator* allocator,
   resources.model.skeleton_id = resources.skeleton.skeleton.id;
   resources.model.meshes = Array<resource::SkinnedMeshResource>{allocator};
 
-  LoadModelHierarchy(model_export, geometry::MeshType::Skinned);
+  LoadModelHierarchy(model_export);
 
   resources.animation_clips =
       LoadAnimationClips(model_export, resources.skeleton.skeleton);

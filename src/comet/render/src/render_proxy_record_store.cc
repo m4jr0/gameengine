@@ -289,6 +289,7 @@ void RenderProxyRecordStore::GenerateRenderProxies(
     record.proxy.entity_id = geometry.entity_id;
     record.proxy.model_entity_id = geometry.model_entity_id;
     record.proxy.mesh_handle = geometry.mesh_handle;
+    record.mesh_type = geometry.mesh_type;
 
     record.local_data.local_center = math::Vec4{geometry.local_center, .0f};
     record.local_data.local_max_extents =
@@ -330,6 +331,10 @@ void RenderProxyRecordStore::UpdateRenderProxies(
     }
 
     auto& record{GetRecord(*proxy_id_ptr)};
+    record.mesh_type = updated_mesh.mesh_type;
+    if (record.mesh_type != geometry::MeshType::Skinned) {
+      record.local_data.skinning_offset = kInvalidSkinningOffset;
+    }
     record.local_data.local_center = math::Vec4{updated_mesh.local_center, .0f};
     record.local_data.local_max_extents =
         math::Vec4{updated_mesh.local_max_extents, .0f};
@@ -393,8 +398,15 @@ void RenderProxyRecordStore::UpdateSkinningMatrices(
 
     for (const auto proxy_id : bindings_for_model->proxy_ids) {
       auto& record{GetRecord(proxy_id)};
-      record.local_data.skinning_offset = skinning_offset;
-      MarkDirty(proxy_id, RenderProxyDirtyFlag::Skinning);
+      if (record.mesh_type != geometry::MeshType::Skinned) {
+        continue;
+      }
+      const auto offset{binding.joint_count == 0 ? kInvalidSkinningOffset
+                                                  : skinning_offset};
+      if (record.local_data.skinning_offset != offset) {
+        record.local_data.skinning_offset = offset;
+        MarkDirty(proxy_id, RenderProxyDirtyFlag::Skinning);
+      }
     }
   }
 }

@@ -1,0 +1,21 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.TString;
+import comet.scene.SceneEntityId;
+
+// An initial clip on the entity owning SceneSkeleton. The asset must match
+// that skeleton; each entity owns its own playback clock.
+struct SceneAnimation {
+  property TString asset_path;
+  property TString clip;
+  property f32 speed = 1.0;
+}
+
+struct SceneAnimationEntry {
+  property SceneEntityId entity_id;
+  property SceneAnimation data;
+}

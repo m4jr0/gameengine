@@ -32,7 +32,7 @@ class SceneInstance {
   entity::EntityId GetEntity(SceneEntityId id) const;
 
  private:
-  enum class GeometryKind : u8 { None, Model, Mesh };
+  enum class GeometryKind : u8 { None, Model, Mesh, Skeleton, SkinnedMesh };
 
   struct Entity {
     entity::EntityId id{entity::kInvalidEntityId};

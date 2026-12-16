@@ -9,6 +9,7 @@
 #include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
+#include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 
@@ -71,6 +72,70 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     }
   }
 
+  auto& geometry_manager{geometry::GeometryManager::Get()};
+  auto& animation_manager{animation::AnimationManager::Get()};
+  auto* skeletal_models{resources.GetSkeletalModels()};
+  using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
+  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies{&allocator_};
+  Array<SkeletalHandle> skeletal_retained{&allocator_};
+  struct SkinSource {
+    const resource::SkinnedMeshResource* mesh{nullptr};
+    resource::MaterialResourceId material_id{};
+    geometry::SkeletonComponent skeleton{};
+    animation::AnimationComponent animation{};
+    entity::EntityId owner{entity::kInvalidEntityId};
+  };
+  Array<SkinSource> skin_sources{&allocator_};
+  if (valid) {
+    skin_sources.Resize(scene->entities.GetSize());
+    for (usize i{0}; i < scene->entities.GetSize(); ++i) {
+      const auto& entry{scene->entities[i]};
+      auto& source{skin_sources[i]};
+      if (entry.skeleton_id) {
+        source.skeleton = geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
+        if (!source.skeleton.resource_handle) { valid = false; break; }
+        source.animation = animation_manager.GenerateAnimationComponent(
+            entry.animation_id, entry.animation_speed);
+        const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+        source.animation.start_time = packet->time + packet->lag;
+        if (entry.animation_id) {
+          const auto* skeleton{resources.GetSkeletons()->Get(
+              source.skeleton.resource_handle)};
+          const auto* clip{source.animation.clip_handle ?
+              resources.GetAnimationClips()->Get(source.animation.clip_handle) :
+              nullptr};
+          if (!skeleton || !clip || !clip->clip.frame_count ||
+              !clip->clip.frames_per_second ||
+              clip->clip.samples.GetSize() != clip->clip.frame_count) {
+            valid = false; break;
+          }
+          for (const auto& sample : clip->clip.samples) {
+            if (sample.joint_poses.GetSize() != skeleton->skeleton.joints.GetSize()) {
+              valid = false; break;
+            }
+          }
+          if (!valid) break;
+        }
+      }
+      if (!entry.skinned_model_id) continue;
+      auto* dependency{skeletal_dependencies.TryGet(entry.skinned_model_id)};
+      if (!dependency) {
+        const auto loaded{skeletal_models->Load(entry.skinned_model_id)};
+        if (!loaded) { valid = false; break; }
+        skeletal_dependencies.Set(entry.skinned_model_id, loaded);
+        skeletal_retained.PushLast(loaded);
+        dependency = skeletal_dependencies.TryGet(entry.skinned_model_id);
+      }
+      const auto* model{skeletal_models->Get(*dependency)};
+      if (!model || model->skeleton_id != resource::GetRaw(
+              scene->entities[entry.skeleton_index].skeleton_id) ||
+          !(source.mesh = resource::TryResolveSkinnedMesh(
+              *model, entry.skinned_mesh_id, source.material_id))) {
+        valid = false; break;
+      }
+    }
+  }
+
   if (valid) {
     auto& manager{entity::EntityManager::Get()};
     auto& physics{physics::PhysicsManager::Get()};
@@ -81,6 +146,11 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     Array<math::Mat4> globals{&allocator_};
     entities_.Reserve(scene->entities.GetSize());
     if (!scene->entities.IsEmpty()) entity_ids_.Reserve(scene->entities.GetSize());
+    // Reserve skeleton entity IDs before creating any meshes. References are
+    // independent of parent-first ordering, including forward references.
+    for (usize i{0}; i < scene->entities.GetSize(); ++i)
+      if (scene->entities[i].skeleton_id)
+        skin_sources[i].owner = manager.Generate();
     roots.Reserve(scene->entities.GetSize());
     globals.Reserve(scene->entities.GetSize());
     for (usize i{0}; i < scene->entities.GetSize(); ++i) {
@@ -104,6 +174,25 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
         const auto& source{mesh_sources[i]};
         runtime_id = mesh_factory->GenerateStatic(*source.mesh, source.material_id,
                                                    parent, root, local, global);
+      } else if (entry.skinned_model_id) {
+        kind = GeometryKind::SkinnedMesh;
+        const auto& source{skin_sources[i]};
+        runtime_id = mesh_factory->GenerateSkinned(*source.mesh, source.material_id,
+            skin_sources[entry.skeleton_index].owner, parent, root, local, global);
+      } else if (entry.skeleton_id) {
+        kind = GeometryKind::Skeleton;
+        auto& source{skin_sources[i]};
+        runtime_id = source.owner;
+        const auto transform{physics.GenerateTransformComponent(
+            is_root ? runtime_id : root, parent, local, global)};
+        if (is_root)
+          manager.AddComponents(runtime_id, transform, source.skeleton,
+              source.animation, physics.GenerateTransformRootComponent());
+        else
+          manager.AddChildComponents(runtime_id, parent, transform,
+              source.skeleton, source.animation);
+        source.skeleton.resource_handle.Invalidate();
+        source.animation.clip_handle.Invalidate();
       } else {
         runtime_id = manager.Generate();
         if (is_root) {
@@ -125,12 +214,21 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       roots.PushLast(root);
       globals.PushLast(global);
     }
+    // Unused reserved IDs are not part of the rollback entity list.
+    for (usize i{entities_.GetSize()}; i < skin_sources.GetSize(); ++i)
+      if (skin_sources[i].owner != entity::kInvalidEntityId)
+        manager.Destroy(skin_sources[i].owner);
     // Factory geometry registration runs after the entity changes fence.
     rollback_ = !valid;
     fence_.Begin();
     state_ = SceneInstanceState::Loading;
   }
 
+  for (auto& source : skin_sources) {
+    geometry_manager.DestroySkeletonComponent(&source.skeleton);
+    animation_manager.DestroyAnimationComponent(&source.animation);
+  }
+  for (const auto dependency : skeletal_retained) skeletal_models->Unload(dependency);
   for (const auto dependency : retained) models->Unload(dependency);
   scenes->Unload(handle);
   return valid;
@@ -170,7 +268,17 @@ void SceneInstance::DestroyEntities() {
       factories.GetModel()->DestroyStaticImmediate(entry.id);
     else if (entry.geometry == GeometryKind::Mesh)
       factories.GetMesh()->DestroyStaticImmediate(entry.id);
-    else manager.Destroy(entry.id);
+    else if (entry.geometry == GeometryKind::SkinnedMesh)
+      factories.GetMesh()->DestroySkinnedImmediate(entry.id);
+    else {
+      if (entry.geometry == GeometryKind::Skeleton) {
+        geometry::GeometryManager::Get().DestroySkeletonComponent(
+            manager.GetComponent<geometry::SkeletonComponent>(entry.id));
+        animation::AnimationManager::Get().DestroyAnimationComponent(
+            manager.GetComponent<animation::AnimationComponent>(entry.id));
+      }
+      manager.Destroy(entry.id);
+    }
   }
   fence_.Begin();
   state_ = SceneInstanceState::Unloading;

@@ -12,7 +12,7 @@
 
 namespace comet {
 namespace entity {
-// Standalone static geometry. No model root, imported nodes or model resource
+// Standalone static or skinned geometry. No model root, imported nodes or model resource
 // handle are attached to the entity. Call on the logic update.
 class MeshHandler : public Handler {
  public:
@@ -30,6 +30,13 @@ class MeshHandler : public Handler {
                           const math::Mat4& local,
                           const math::Mat4& global) const;
 
+  EntityId GenerateSkinned(const resource::SkinnedMeshResource& mesh,
+                           resource::MaterialResourceId material_id,
+                           EntityId skeleton_id, EntityId parent_id,
+                           EntityId hierarchy_root, const math::Mat4& local,
+                           const math::Mat4& global) const;
+  void DestroySkinned(EntityId entity_id) const;
+  void DestroySkinnedImmediate(EntityId entity_id) const;
   void DestroyStatic(EntityId entity_id) const;
   // Only for committed entities; caller destroys authored children first.
   void DestroyStaticImmediate(EntityId entity_id) const;

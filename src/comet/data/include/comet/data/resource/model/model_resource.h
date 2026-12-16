@@ -31,19 +31,15 @@ struct MeshResource : InternalResource {
   math::Vec3 local_center{.0f};
   math::Vec3 local_max_extents{.0f};
   Array<geometry::Index> indices{};
-};
-
-struct StaticMeshResource : MeshResource {
   Array<geometry::SkinnedVertex> vertices{};
 };
 
-struct SkinnedMeshResource : MeshResource {
-  Array<geometry::SkinnedVertex> vertices{};
-};
+struct StaticMeshResource : MeshResource {};
+struct SkinnedMeshResource : MeshResource {};
 
 using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
-constexpr u32 kModelResourceVersion{3};
+constexpr u32 kModelResourceVersion{4};
 
 // Nodes are stored parent-first. Names are UTF-8 bytes (not terminated).
 struct ModelNode {
@@ -105,6 +101,10 @@ struct SkeletalModelResource : Resource {
 
   Id GetId() const noexcept;
 };
+
+[[nodiscard]] const SkinnedMeshResource* TryResolveSkinnedMesh(
+    const SkeletalModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id);
 
 struct SkeletonResourceDescr {
   // TODO(m4jr0): Add description.

@@ -268,6 +268,7 @@ void GeometryManager::PopulateGeometryData(MeshHandle handle,
   const auto* mesh{Get(handle)};
 
   out.mesh_handle = mesh->handle;
+  out.mesh_type = mesh->type;
   out.local_center = mesh->local_center;
   out.local_max_extents = mesh->local_max_extents;
 
@@ -286,6 +287,7 @@ void GeometryManager::PopulateGeometryData(MeshHandle handle,
   const auto* mesh{Get(handle)};
 
   out.mesh_handle = mesh->handle;
+  out.mesh_type = mesh->type;
   out.local_center = mesh->local_center;
   out.local_max_extents = mesh->local_max_extents;
 
@@ -358,10 +360,18 @@ MeshComponent GeometryManager::GenerateSkinnedMeshComponent(
 
 SkeletonComponent GeometryManager::GenerateSkeletonComponent(
     CTStringView model_path, resource::ResourceLifeSpan life_span) const {
+  return GenerateSkeletonComponent(
+      resource::GenerateResourceIdFromPath<resource::SkeletonResource>(model_path),
+      life_span);
+}
+
+SkeletonComponent GeometryManager::GenerateSkeletonComponent(
+    resource::SkeletonResourceId skeleton_id,
+    resource::ResourceLifeSpan life_span) const {
   COMET_PROFILE("GeometryManager::GenerateSkeletonComponent");
   SkeletonComponent skeleton_cmp{};
   skeleton_cmp.resource_handle =
-      resource::ResourceManager::Get().GetSkeletons()->Load(model_path,
+      resource::ResourceManager::Get().GetSkeletons()->Load(skeleton_id,
                                                             life_span);
   return skeleton_cmp;
 }
@@ -518,28 +528,11 @@ Mesh* GeometryManager::CreateMeshObject(const resource::MeshResource& resource,
 
   mesh->vertices = Array<SkinnedVertex>{&vertex_allocator_};
 
-  switch (resource.type) {
-    case MeshType::Static: {
-      const auto& static_mesh{
-          static_cast<const resource::StaticMeshResource&>(resource)};
-      mesh->vertices.PushFromRange(static_mesh.vertices);
-      break;
-    }
-
-    case MeshType::Skinned: {
-      const auto& skinned_mesh{
-          static_cast<const resource::SkinnedMeshResource&>(resource)};
-      mesh->vertices.PushFromRange(skinned_mesh.vertices);
-      break;
-    }
-
-    case MeshType::Unknown:
-    default:
-      COMET_ASSERT(false, "GeometryManager::CreateMeshObject",
-                   "unsupported mesh type", "mesh_type",
-                   GetMeshTypeLabel(resource.type));
-      break;
-  }
+  COMET_ASSERT(resource.type == MeshType::Static ||
+                   resource.type == MeshType::Skinned,
+               "GeometryManager::CreateMeshObject", "unsupported mesh type",
+               "mesh_type", GetMeshTypeLabel(resource.type));
+  mesh->vertices.PushFromRange(resource.vertices);
 
   return mesh;
 }
