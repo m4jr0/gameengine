@@ -20,15 +20,9 @@
     },
     {
       "id": "94ad40d3-1e10-5f29-b949-c37e7b5d6dd8",
-      "name": "Dancing Vampire Imported Root",
+      "name": "Dancing Vampire Mesh Group",
       "components": {
-        "comet.scene.Transform": {
-          "scale": [
-            0.01,
-            0.01,
-            0.01
-          ]
-        }
+        "comet.scene.Transform": {}
       },
       "parent": "4d4e9a2b-cd78-5191-92af-57e742a502d4"
     },

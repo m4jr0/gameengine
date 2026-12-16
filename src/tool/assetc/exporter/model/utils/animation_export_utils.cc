@@ -70,8 +70,9 @@ f32 GetKeyAlpha(const Key& first, const Key& second, f64 tick_time) {
   return static_cast<f32>((tick_time - first.mTime) / duration);
 }
 
-animation::JointPose ExtractPose(const aiNodeAnim* channel, f64 tick_time) {
-  animation::JointPose pose{};
+animation::JointPose ExtractPose(const aiNodeAnim* channel, f64 tick_time,
+                                 const animation::JointPose& bind_pose) {
+  auto pose{bind_pose};
 
   if (channel->mNumPositionKeys > 0) {
     const auto index{ResolveAnimationKeyIndex(
@@ -118,7 +119,10 @@ void PopulateMissingAnimationChannelDataNodes(
     const aiNode* node, AnimationChannelData& channel_data) {
   const auto joint_id{GenerateSkeletonJointId(node)};
 
-  if (!channel_data.IsContained(joint_id)) {
+  auto* channel_node{channel_data.TryGet(joint_id)};
+  if (channel_node != nullptr) {
+    channel_node->baked_transform = ToMat4x4(node->mTransformation);
+  } else {
     channel_data.Emplace(joint_id,
                          AnimationChannelDataNode{
                              nullptr, ToMat4x4(node->mTransformation), false});
@@ -164,7 +168,8 @@ void PopulateSample(ModelExport& model_export,
 
     if (channel_node != nullptr) {
       if (channel_node->has_channel) {
-        pose = ExtractPose(channel_node->channel, tick_time);
+        pose = ExtractPose(channel_node->channel, tick_time,
+                           ToJointPose(channel_node->baked_transform));
       } else {
         pose = ToJointPose(channel_node->baked_transform);
       }

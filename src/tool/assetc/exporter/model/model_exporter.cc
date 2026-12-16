@@ -263,6 +263,13 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
     const auto resources{LoadSkeletalModel(scene_context->allocator, scene,
                                            scene_context->asset_path)};
 
+    if (!resources.model.GetId()) {
+      // The material job may finish independently; an invalid resource
+      // ensures the complete model export is discarded.
+      scene_context->AddResourceFile({});
+      return;
+    }
+
     scene_context->AddResourceFile(resource::PackSkeletonResource(
         resources.skeleton, exporter->compression_mode_,
         scene_context->allocator));

@@ -40,7 +40,8 @@ u32 ResolveAnimationKeyIndex(const aiVectorKey* vector_keys,
 u32 ResolveAnimationKeyIndex(const aiQuatKey* quat_keys, u32 quat_key_count,
                              f64 tick_time);
 
-animation::JointPose ExtractPose(const aiNodeAnim* channel, f64 tick_time);
+animation::JointPose ExtractPose(const aiNodeAnim* channel, f64 tick_time,
+                                 const animation::JointPose& bind_pose);
 animation::JointPose ToJointPose(const math::Mat4& transform);
 
 void PopulateMissingAnimationChannelDataNodes(
@@ -51,7 +52,7 @@ AnimationChannelData GenerateAnimationChannelData(
 
 void PopulateSample(ModelExport& model_export,
                     const geometry::Skeleton& skeleton,
-                    const AnimationChannelData& channel_data, u32 tick_delta,
+                    const AnimationChannelData& channel_data, f64 tick_delta,
                     animation::FrameIndex frame,
                     animation::CompressedAnimationSample& sample);
 void PopulateAnimationClip(ModelExport& model_export,

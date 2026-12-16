@@ -47,6 +47,7 @@ struct SkeletalGenerationJobParams {
   EntityId root_entity_id{kInvalidEntityId};
   EntityId parent_id{kInvalidEntityId};
   const resource::SkinnedMeshResource* mesh{nullptr};
+  math::Mat4 local{1.0f};
   resource::MaterialResourceId material_resource_id{};
   u32 reference_index{};
 };
@@ -134,6 +135,28 @@ class ModelHandler : public Handler {
           geometry::ModelNodeComponent{root_entity_id, static_cast<u32>(i)});
     }
 
+    // A skinned mesh's vertices and palette are in model space. Its first
+    // imported node is already accounted for at cook time; repeated references
+    // retain their relative placement. Rigid meshes still use node-local data.
+    Array<math::Mat4> skin_corrections{&scratch_allocator_};
+    if constexpr (is_same_v<Params, internal::SkeletalGenerationJobParams>) {
+      Array<math::Mat4> globals{&scratch_allocator_};
+      globals.Reserve(model.nodes.GetSize());
+      for (const auto& node : model.nodes) {
+        globals.PushLast(node.parent_index == resource::kInvalidModelNodeIndex
+                             ? node.local : globals[node.parent_index] * node.local);
+      }
+      skin_corrections.Resize(model.meshes.GetSize());
+      Array<bool> seen{&scratch_allocator_};
+      seen.Resize(model.meshes.GetSize());
+      for (const auto& reference : model.mesh_references) {
+        if (model.meshes[reference.mesh_index].type != geometry::MeshType::Skinned ||
+            seen[reference.mesh_index]) continue;
+        skin_corrections[reference.mesh_index] = glm::inverse(globals[reference.node_index]);
+        seen[reference.mesh_index] = true;
+      }
+    }
+
     auto params_to_free{
         Array<Params*>::WithCapacity(&scratch_allocator_, kMaxConcurrentJobs_)};
 
@@ -163,6 +186,11 @@ class ModelHandler : public Handler {
       params->mesh = &mesh;
       params->material_resource_id = reference.material_resource_id;
       params->reference_index = static_cast<u32>(i);
+      if constexpr (is_same_v<Params, internal::SkeletalGenerationJobParams>) {
+        if (mesh.type == geometry::MeshType::Skinned) {
+          params->local = skin_corrections[reference.mesh_index];
+        }
+      }
 
 #ifdef COMET_FIBER_DEBUG_LABEL
       schar debug_label[fiber::Fiber::kDebugLabelMaxLen_ + 1]{'\0'};

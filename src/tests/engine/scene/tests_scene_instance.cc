@@ -4,6 +4,8 @@
 
 #include "comet/runtime/scene/scene_instance.h"
 
+#include <cmath>
+
 #include "catch2/catch_test_macros.hpp"
 
 #include "comet/core/file_system/file_system.h"
@@ -262,6 +264,13 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     CHECK(camera_manager.GetWidth(camera_handle) == 1280);
     CHECK(camera_manager.GetFov(camera_handle) == 60.0f);
     CHECK(camera_manager.GetFarPlane(camera_handle) == 500.0f);
+    // The parent rotates +X to +Y; extracting the inverse quaternion would
+    // instead point the camera right towards -Y.
+    const auto right{camera_manager.GetRotation(camera_handle) *
+                     math::Vec3{1.0f, .0f, .0f}};
+    CHECK(std::abs(right.x) < .0001f);
+    CHECK(std::abs(right.y - 1.0f) < .0001f);
+    CHECK(std::abs(right.z) < .0001f);
     CHECK(camera_manager.GetPosition(camera_handle) == math::Vec3{expected_global[3]});
     camera_manager.Move(camera_handle, {1.0f, 0.0f, 0.0f});
     camera_manager.Reset(camera_handle);

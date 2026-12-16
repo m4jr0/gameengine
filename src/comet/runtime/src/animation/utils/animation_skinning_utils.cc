@@ -48,6 +48,8 @@ void PopulateMatrixPalette(const geometry::Skeleton* skeleton,
 
   for (usize i{0}; i < matrix_palette.skinning_matrix_count; ++i) {
     const auto& joint{skeleton->joints[i]};
+    // Both the global joint pose and cooked inverse bind use model space.
+    // The proxy transform places the result in world space exactly once.
     skinning_matrices[i] = global_pose->Get(i) * joint.bind_pose_inv;
   }
 }

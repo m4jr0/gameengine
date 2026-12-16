@@ -151,13 +151,14 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
   const auto trace{rotation_matrix[0][0] + rotation_matrix[1][1] +
                    rotation_matrix[2][2]};
 
+  // GLM indexes matrices as [column][row], unlike the row-major formulas.
   // Case: the scalar part (w) is the largest.
   if (trace > .0f) {
     const auto s{Sqrt(trace + 1.0f) * 2.0f};
     quaternion.w = .25f * s;
-    quaternion.x = (rotation_matrix[2][1] - rotation_matrix[1][2]) / s;
-    quaternion.y = (rotation_matrix[0][2] - rotation_matrix[2][0]) / s;
-    quaternion.z = (rotation_matrix[1][0] - rotation_matrix[0][1]) / s;
+    quaternion.x = (rotation_matrix[1][2] - rotation_matrix[2][1]) / s;
+    quaternion.y = (rotation_matrix[2][0] - rotation_matrix[0][2]) / s;
+    quaternion.z = (rotation_matrix[0][1] - rotation_matrix[1][0]) / s;
   }
 
   // Other cases: either x, y or z is dominant.
@@ -166,7 +167,7 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
     const auto s{Sqrt(1.0f + rotation_matrix[0][0] - rotation_matrix[1][1] -
                       rotation_matrix[2][2]) *
                  2.0f};
-    quaternion.w = (rotation_matrix[2][1] - rotation_matrix[1][2]) / s;
+    quaternion.w = (rotation_matrix[1][2] - rotation_matrix[2][1]) / s;
     quaternion.x = .25f * s;
     quaternion.y = (rotation_matrix[0][1] + rotation_matrix[1][0]) / s;
     quaternion.z = (rotation_matrix[0][2] + rotation_matrix[2][0]) / s;
@@ -174,7 +175,7 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
     const auto s{Sqrt(1.0f + rotation_matrix[1][1] - rotation_matrix[0][0] -
                       rotation_matrix[2][2]) *
                  2.0f};
-    quaternion.w = (rotation_matrix[0][2] - rotation_matrix[2][0]) / s;
+    quaternion.w = (rotation_matrix[2][0] - rotation_matrix[0][2]) / s;
     quaternion.x = (rotation_matrix[0][1] + rotation_matrix[1][0]) / s;
     quaternion.y = .25f * s;
     quaternion.z = (rotation_matrix[1][2] + rotation_matrix[2][1]) / s;
@@ -182,7 +183,7 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
     const auto s{Sqrt(1.0f + rotation_matrix[2][2] - rotation_matrix[0][0] -
                       rotation_matrix[1][1]) *
                  2.0f};
-    quaternion.w = (rotation_matrix[1][0] - rotation_matrix[0][1]) / s;
+    quaternion.w = (rotation_matrix[0][1] - rotation_matrix[1][0]) / s;
     quaternion.x = (rotation_matrix[0][2] + rotation_matrix[2][0]) / s;
     quaternion.y = (rotation_matrix[1][2] + rotation_matrix[2][1]) / s;
     quaternion.z = .25f * s;

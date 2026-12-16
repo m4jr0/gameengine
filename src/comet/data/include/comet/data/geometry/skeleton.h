@@ -21,6 +21,7 @@ constexpr auto kInvalidSkeletonJointIndex{static_cast<SkeletonJointIndex>(-1)};
 struct SkeletonJoint {
   SkeletonJointId id{kInvalidSkeletonJointId};
   SkeletonJointIndex parent_index{kInvalidSkeletonJointIndex};
+  // Common model-space bind geometry to joint space.
   math::Mat4 bind_pose_inv{};
 };
 

@@ -10,6 +10,8 @@
 #include "comet/data/animation/utils/animation_clip_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "glm/gtc/packing.hpp"
+
 #include "comet/core/compression/compression.h"
 #include "comet/core/math/math_compression.h"
 #include "comet/core/math/math_scalar.h"
@@ -32,15 +34,17 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   compressed_pose.translation_y = static_cast<u16>(translation_y);
   compressed_pose.translation_z = static_cast<u16>(translation_z);
 
+  // The decoder reconstructs a non-negative w. Canonicalize the hemisphere
+  // before dropping w, otherwise negative-w rotations decode as their inverse.
+  const auto rotation{pose.rotation.w < .0f ? -pose.rotation : pose.rotation};
   compressed_pose.rotation_x = static_cast<u16>(
-      CompressF32Rl(pose.rotation.x, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(rotation.x, -1.0f, 1.0f, kCompressionBitCount));
   compressed_pose.rotation_y = static_cast<u16>(
-      CompressF32Rl(pose.rotation.y, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(rotation.y, -1.0f, 1.0f, kCompressionBitCount));
   compressed_pose.rotation_z = static_cast<u16>(
-      CompressF32Rl(pose.rotation.z, -1.0f, 1.0f, kCompressionBitCount));
+      CompressF32Rl(rotation.z, -1.0f, 1.0f, kCompressionBitCount));
 
-  compressed_pose.scale =
-      static_cast<u16>(CompressF32Rl(pose.scale, kCompressionBitCount));
+  compressed_pose.scale = glm::packHalf1x16(pose.scale);
 
   return compressed_pose;
 }
@@ -65,7 +69,7 @@ JointPose DecompressJointPose(const CompressedJointPose& compressed_pose) {
       math::Quat{rotation_w, rotation_vec.x, rotation_vec.y, rotation_vec.z};
   math::Normalize(pose.rotation);
 
-  pose.scale = DecompressF32Rl(compressed_pose.scale, kCompressionBitCount);
+  pose.scale = glm::unpackHalf1x16(compressed_pose.scale);
 
   return pose;
 }

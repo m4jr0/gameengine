@@ -508,4 +508,50 @@ TEST_CASE("Model factory preserves node hierarchy, transforms and sharing",
     CHECK(entities.GetEntityCount() == baseline);
   }
 
+  {
+    // Reuse the initialized managers, which do not support reinitialization.
+    packet->added_geometries->Clear();
+    packet->removed_geometries->Clear();
+    const auto path{COMET_CTSTRING_VIEW("transformed_rig.gltf")};
+    fixture.skeletal_root = factory->GenerateSkeletal(path);
+    REQUIRE(fixture.skeletal_root != entity::kInvalidEntityId);
+    fixture.Advance();
+    REQUIRE(packet->added_geometries->GetSize() == 1);
+    const auto& mesh{packet->added_geometries->Get(0)};
+    // The GLTF source node has translation, rotation and scale, but those
+    // are not applied again to its model-space skinning result.
+    CHECK(Near(mesh.transform, math::Mat4{1.0f}));
+    const auto* node_transform{entities.GetComponent<transform::TransformComponent>(
+        entities.GetParentId(mesh.entity_id))};
+    REQUIRE(node_transform != nullptr);
+    CHECK_FALSE(Near(node_transform->global, math::Mat4{1.0f}));
+
+    auto& animation_manager{animation::AnimationManager::Get()};
+    animation_manager.Update(packet);
+    animation_manager.Play(fixture.skeletal_root,
+        animation::GenerateQualifiedAnimationClipId(path, "MoveJoint"), 1.0f, false);
+    animation_manager.Update(packet);
+    REQUIRE(packet->matrix_palettes->GetSize() == 1);
+    const auto& bind{packet->matrix_palettes->Get(0)};
+    REQUIRE(bind.skinning_matrix_count == 3);
+    const math::Vec4 point{1.0f, .0f, .0f, 1.0f};
+    const auto rest{mesh.transform * bind.skinning_matrices[1] * point};
+    // Animation pose compression quantizes translation by approximately 1.5 cm.
+    CHECK(std::abs(rest.x - 1.0f) < .04f);
+    CHECK(std::abs(rest.y) < .04f);
+    CHECK(std::abs(rest.z) < .04f);
+
+    packet->time += .5;
+    animation_manager.Update(packet);
+    const auto& animated{packet->matrix_palettes->Get(0)};
+    const auto moved{mesh.transform * animated.skinning_matrices[1] * point};
+    // Joint translation +Y becomes -X under Rz(90) and root scale 2.
+    CHECK(std::abs(moved.x) < .04f);
+    CHECK(std::abs(moved.y) < .04f);
+    CHECK(std::abs(moved.z) < .04f);
+    factory->DestroySkeletalImmediate(fixture.skeletal_root);
+    fixture.skeletal_root = entity::kInvalidEntityId;
+    fixture.Advance();
+    CHECK(entities.GetEntityCount() == baseline);
+  }
 }

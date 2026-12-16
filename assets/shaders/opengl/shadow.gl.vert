@@ -34,7 +34,8 @@ layout(std140, binding = 50) uniform ShadowPushConstants { mat4 lightViewProj; }
 shadowPush;
 
 vec4 ApplySkinning(vec4 pos, uint offset) {
-  if (offset == InvalidSkinningMatrixOffset) {
+  if (offset == InvalidSkinningMatrixOffset ||
+      dot(inJointWeights, vec4(1.0)) <= 0.0) {
     return pos;
   }
 

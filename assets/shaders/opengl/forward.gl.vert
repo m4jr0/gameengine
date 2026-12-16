@@ -65,7 +65,8 @@ layout(std140, binding = 50) uniform WorldPushConstants {
 constants;
 
 mat4 ComputeSkinMatrix(uint offset) {
-  if (offset == InvalidSkinningMatrixOffset) {
+  if (offset == InvalidSkinningMatrixOffset ||
+      dot(inJointWeights, vec4(1.0)) <= 0.0) {
     return mat4(1.0);
   }
 

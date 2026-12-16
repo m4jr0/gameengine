@@ -16,8 +16,9 @@
 namespace comet {
 namespace math {
 Quat& Normalize(Quat& quaternion) {
-  auto* vector{reinterpret_cast<Vec4*>(&quaternion)};
-  Normalize(*vector);
+  Vec4 vector{quaternion.x, quaternion.y, quaternion.z, quaternion.w};
+  Normalize(vector);
+  quaternion = Quat{vector.w, vector.x, vector.y, vector.z};
   return quaternion;
 }
 

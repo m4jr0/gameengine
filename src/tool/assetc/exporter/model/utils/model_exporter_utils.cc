@@ -10,6 +10,8 @@
 #include "model_exporter_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include "exporter/assimp_utils.h"
 #include "exporter/model/model_export_label.h"
 #include "exporter/model/utils/animation_export_utils.h"
@@ -32,7 +34,7 @@ void PopulateIndexedVertices(TModelExport& model_export, const aiMesh* raw_mesh,
   vertices.Reserve(vertex_count);
 
   min_extents = math::Vec3{kF32Max};
-  max_extents = math::Vec3{kF32Min};
+  max_extents = math::Vec3{-kF32Max};
 
   for (usize index{0}; index < vertex_count; ++index) {
     auto& vertex{vertices.EmplaceLast()};
@@ -42,6 +44,53 @@ void PopulateIndexedVertices(TModelExport& model_export, const aiMesh* raw_mesh,
       PopulateVertexWeights(weights->TryGet(index), vertex);
     }
 
+    UpdateExtents(vertex, min_extents, max_extents);
+  }
+}
+
+// Assimp offsets map source mesh vertices into joint bind space. In glTF the
+// skinned mesh node transform is ignored (the joints determine its placement).
+// Other importers express the mesh bind space through its referencing node.
+void CollectMeshBindTransforms(const aiNode* node, const math::Mat4& parent,
+                               Array<math::Mat4>& transforms,
+                               Array<bool>& visited) {
+  const auto global{parent * ToMat4x4(node->mTransformation)};
+  for (u32 i{0}; i < node->mNumMeshes; ++i) {
+    const auto index{node->mMeshes[i]};
+    if (!visited[index]) {
+      transforms[index] = global;
+      visited[index] = true;
+    }
+  }
+  for (u32 i{0}; i < node->mNumChildren; ++i) {
+    CollectMeshBindTransforms(node->mChildren[i], global, transforms, visited);
+  }
+}
+
+bool AreBindMatricesEqual(const math::Mat4& a, const math::Mat4& b) {
+  for (glm::length_t col{0}; col < 4; ++col) {
+    for (glm::length_t row{0}; row < 4; ++row) {
+      const auto tolerance{.0001f * math::Max(1.0f,
+          math::Max(std::abs(a[col][row]), std::abs(b[col][row])))};
+      if (!(std::abs(a[col][row] - b[col][row]) <= tolerance)) return false;
+    }
+  }
+  return true;
+}
+
+void BakeSkinBindSpace(const math::Mat4& bind, resource::SkinnedMeshResource& mesh,
+                       math::Vec3& min_extents, math::Vec3& max_extents) {
+  if (bind == math::Mat4{1.0f}) return;
+  const math::Mat3 linear{bind};
+  const auto normal_matrix{glm::transpose(glm::inverse(linear))};
+  const auto handedness{glm::determinant(linear) < .0f ? -1.0f : 1.0f};
+  min_extents = math::Vec3{kF32Max};
+  max_extents = math::Vec3{-kF32Max};
+  for (auto& vertex : mesh.vertices) {
+    vertex.position = math::Vec3{bind * math::Vec4{vertex.position, 1.0f}};
+    vertex.normal = math::GetNormalizedCopy(normal_matrix * vertex.normal);
+    const auto tangent{math::GetNormalizedCopy(linear * math::Vec3{vertex.tangent})};
+    vertex.tangent = math::Vec4{tangent, vertex.tangent.w * handedness};
     UpdateExtents(vertex, min_extents, max_extents);
   }
 }
@@ -60,6 +109,12 @@ void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh) {
   math::Vec3 max_extents;
   PopulateVertices(model_export, raw_mesh, mesh_resource.vertices, min_extents,
                    max_extents);
+  if constexpr (is_same_v<TModelExport, SkeletalModelExport>) {
+    if (raw_mesh->HasBones()) {
+      BakeSkinBindSpace(model_export.mesh_bind_transforms[mesh_resource.internal_id - 1],
+                        mesh_resource, min_extents, max_extents);
+    }
+  }
   PopulateIndices(model_export, raw_mesh, mesh_resource.indices);
   mesh_resource.local_center = (max_extents + min_extents) * .5f;
   mesh_resource.local_max_extents = max_extents - mesh_resource.local_center;
@@ -115,17 +170,28 @@ void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
                    geometry::SkeletonJointIndex parent_index) {
   const auto* scene{model_export.scene};
   const auto* node_name{node->mName.C_Str()};
-  const aiBone* raw_bone{nullptr};
+  bool has_offset{false};
+  math::Mat4 inverse_bind{1.0f};
 
-  for (u32 i{0}; i < scene->mNumMeshes && raw_bone == nullptr; ++i) {
+  for (u32 i{0}; i < scene->mNumMeshes; ++i) {
     const auto* mesh{scene->mMeshes[i]};
 
     for (u32 j{0}; j < mesh->mNumBones; ++j) {
-      const auto* current_raw_bone{mesh->mBones[j]};
+      const auto* bone{mesh->mBones[j]};
+      if (!AreStringsEqual(bone->mName.C_Str(), node_name)) continue;
 
-      if (AreStringsEqual(current_raw_bone->mName.C_Str(), node_name)) {
-        raw_bone = current_raw_bone;
-        break;
+      // If v_model = B * v_source, the model-space inverse bind is O * B^-1.
+      const auto candidate{ToMat4x4(bone->mOffsetMatrix) *
+                           glm::inverse(model_export.mesh_bind_transforms[i])};
+      if (has_offset && !AreBindMatricesEqual(inverse_bind, candidate)) {
+        COMET_LOG_ERROR(LoggerType::External,
+                        "model_exporter_utils::RegisterJoint",
+                        "incompatible inverse binds for shared skeleton joint",
+                        "joint", node_name, "asset_path", model_export.path);
+        model_export.is_valid = false;
+      } else {
+        inverse_bind = candidate;
+        has_offset = true;
       }
     }
   }
@@ -138,8 +204,8 @@ void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
   joint.id = GenerateSkeletonJointId(node);
   joint.parent_index = parent_index;
 
-  if (raw_bone != nullptr) {
-    joint.bind_pose_inv = ToMat4x4(raw_bone->mOffsetMatrix);
+  if (has_offset) {
+    joint.bind_pose_inv = inverse_bind;
   } else {
     const auto global_bind_transform{GenerateGlobalTransform(node)};
     joint.bind_pose_inv = glm::inverse(ToMat4x4(global_bind_transform));
@@ -326,7 +392,33 @@ SkeletalModelResources LoadSkeletalModel(memory::Allocator* allocator,
   model_export.path = path.GetCTStr();
   model_export.resources = &resources;
 
+  model_export.mesh_bind_transforms = Array<math::Mat4>{allocator};
+  model_export.mesh_bind_transforms.Resize(scene->mNumMeshes);
+  for (auto& bind : model_export.mesh_bind_transforms) bind = math::Mat4{1.0f};
+  Array<bool> visited{allocator};
+  visited.Resize(scene->mNumMeshes);
+  CollectMeshBindTransforms(scene->mRootNode, math::Mat4{1.0f},
+                            model_export.mesh_bind_transforms, visited);
+
+  const auto extension{GetExtension(path)};
+  const auto is_gltf{extension == COMET_TCHAR("gltf") ||
+                     extension == COMET_TCHAR("glb")};
+  for (u32 i{0}; i < scene->mNumMeshes; ++i) {
+    if (!scene->mMeshes[i]->HasBones()) continue;
+    auto& bind{model_export.mesh_bind_transforms[i]};
+    const auto determinant{glm::determinant(bind)};
+    if (!std::isfinite(determinant) || determinant == .0f) {
+      COMET_LOG_ERROR(LoggerType::External,
+                      "model_exporter_utils::LoadSkeletalModel",
+                      "singular mesh bind transform", "asset_path",
+                      model_export.path);
+      return {};
+    }
+    if (is_gltf) bind = math::Mat4{1.0f};
+  }
+
   PopulateSkeletonJoints(model_export);
+  if (!model_export.is_valid) return {};
 
   resources.model.id =
       resource::GenerateResourceIdFromPath<resource::SkeletalModelResource>(

@@ -374,6 +374,7 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
   transform::TransformComponent transform_cmp{};
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
+  transform_cmp.local = params->local;
 
   EntityManager::Get().AddChildComponents(
       params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp,

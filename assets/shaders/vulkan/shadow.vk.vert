@@ -43,7 +43,8 @@ layout(std430, set = 2, binding = 7) readonly buffer InSkinningMatricesSsbo {
 };
 
 vec4 applySkinning(vec4 pos, uint offset) {
-  if (offset == InvalidSkinningMatrixOffset) {
+  if (offset == InvalidSkinningMatrixOffset ||
+      dot(inJointWeights, vec4(1.0)) <= 0.0) {
     return pos;
   }
 

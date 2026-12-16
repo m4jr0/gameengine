@@ -8,7 +8,7 @@ string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" test_id)
 set(test_dir "${TEST_ROOT}/run-${test_id}")
 file(MAKE_DIRECTORY "${test_dir}/assets")
 file(COPY "${FIXTURES}/hierarchy.gltf" "${FIXTURES}/rig_without_clips.gltf"
-     "${FIXTURES}/animated_rig.gltf" "${FIXTURES}/mixed_rig.gltf" "${FIXTURES}/authored_rig.cscene" "${FIXTURES}/scene_views.cscene"
+     "${FIXTURES}/animated_rig.gltf" "${FIXTURES}/transformed_rig.gltf" "${FIXTURES}/mixed_rig.gltf" "${FIXTURES}/authored_rig.cscene" "${FIXTURES}/scene_views.cscene"
      "${FIXTURES}/rig_leaf.cprefab" "${FIXTURES}/rig_nested.cprefab"
      "${FIXTURES}/prefab_scene.cscene"
      DESTINATION "${test_dir}/assets")
@@ -49,7 +49,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${model_metadata}" updated_metadata)
 string(JSON migrated_version GET "${updated_metadata}" model_resource_version)
-if(NOT migrated_version EQUAL 4)
+if(NOT migrated_version EQUAL 5)
   message(FATAL_ERROR "Outdated model metadata was not migrated")
 endif()
 # Stage 4 scenes must be recooked even if their source timestamp is unchanged.

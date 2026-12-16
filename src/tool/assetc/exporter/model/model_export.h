@@ -44,6 +44,9 @@ struct StaticModelExport : ModelExport {
 struct SkeletalModelExport : ModelExport {
   SkeletalModelResources* resources{nullptr};
   Map<const schar*, geometry::SkeletonJointIndex> skeleton_joint_map{};
+  // Transform source vertices to the common model-space bind geometry.
+  Array<math::Mat4> mesh_bind_transforms{};
+  bool is_valid{true};
 };
 }  // namespace assetc
 }  // namespace tool

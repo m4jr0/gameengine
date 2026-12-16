@@ -35,11 +35,12 @@ struct MeshResource : InternalResource {
 };
 
 struct StaticMeshResource : MeshResource {};
+// Skinned vertices are cooked in model space; rigid vertices remain node-local.
 struct SkinnedMeshResource : MeshResource {};
 
 using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
-constexpr u32 kModelResourceVersion{4};
+constexpr u32 kModelResourceVersion{5};
 
 // Nodes are stored parent-first. Names are UTF-8 bytes (not terminated).
 struct ModelNode {
@@ -107,8 +108,8 @@ struct SkeletalModelResource : Resource {
     MaterialResourceId& material_id);
 
 struct SkeletonResourceDescr {
-  // TODO(m4jr0): Add description.
-  u8 empty{0};
+  static constexpr u8 kVersion{1};
+  u8 version{kVersion};
 };
 
 struct SkeletonResource : Resource {

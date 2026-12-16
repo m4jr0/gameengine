@@ -18,7 +18,8 @@ struct AnimationClipResourceTag {};
 using AnimationClipResourceId = ResourceIdT<AnimationClipResourceTag>;
 
 struct AnimationClipResourceDescr {
-  u8 empty{0};
+  static constexpr u8 kVersion{1};
+  u8 version{kVersion};
 };
 
 struct AnimationClipResource : Resource {

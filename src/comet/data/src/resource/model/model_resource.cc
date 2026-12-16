@@ -414,7 +414,21 @@ void UnpackSkeletonResource(const ResourceFile& file,
   COMET_ASSERT(resource != nullptr, "SkeletonResourceHandler::Unpack",
                "skeleton resource is null");
 
-  UnpackPodResourceDescr<SkeletonResourceDescr>(file, resource->descr);
+  if (file.descr_size != sizeof(SkeletonResourceDescr) ||
+      file.packed_descr_size != file.descr.GetSize() ||
+      file.descr.IsEmpty()) return;
+  if (file.compression_mode == CompressionMode::Lz4) {
+    if (!TryDecompressLz4(file.descr.GetData(), file.descr.GetSize(),
+                          sizeof(resource->descr),
+                          reinterpret_cast<u8*>(&resource->descr))) return;
+  } else if (file.compression_mode == CompressionMode::None &&
+             file.descr.GetSize() == sizeof(resource->descr)) {
+    memory::CopyMemory(&resource->descr, file.descr.GetData(),
+                       sizeof(resource->descr));
+  } else {
+    return;
+  }
+  if (resource->descr.version != SkeletonResourceDescr::kVersion) return;
 
   Array<u8> data{scratch_allocator};
   UnpackResourceData(file, data);

@@ -21,30 +21,38 @@ inline T1 Lerp(T1 a, T1 b, T2 t) {
 template <typename T>
 Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
 #ifdef COMET_USE_LERP_FOR_SLERP
-  const auto result{Lerp(quat_a, quat_b, t)};
-  return Normalize(result);
+  const auto d{quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z +
+               quat_a.w * quat_b.w};
+  auto result{Lerp(quat_a, d < 0 ? -quat_b : quat_b, t)};
+  Normalize(result);
+  return result;
 #else
   auto a{1.0 - t};
   auto b{t};
   const auto d{quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z +
                quat_a.w * quat_b.w};
   auto c{Abs(d)};
+  const auto use_lerp{c >= .999};
 
-  if (c < .999) {
+  if (!use_lerp) {
     c = Acos(c);
     b = 1 / Sin(c);
     a = Sin(a * c) * b;
     b *= Sin(t * c);
-
-    if (d < 0) {
-      b = -b;
-    }
   }
 
-  return Quat{static_cast<f32>(quat_a.w * a + quat_b.w * b),
+  // The near-identical fallback must also take the shortest path (q and -q
+  // represent the same rotation).
+  if (d < 0) {
+    b = -b;
+  }
+
+  Quat result{static_cast<f32>(quat_a.w * a + quat_b.w * b),
               static_cast<f32>(quat_a.x * a + quat_b.x * b),
               static_cast<f32>(quat_a.y * a + quat_b.y * b),
               static_cast<f32>(quat_a.z * a + quat_b.z * b)};
+  if (use_lerp) Normalize(result);
+  return result;
 #endif  // COMET_USE_LERP_FOR_SLERP
 }
 }  // namespace math
