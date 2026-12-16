@@ -16,6 +16,7 @@
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet/runtime/scene/scene_manager.h"
 
 namespace {
 using namespace comet;
@@ -41,6 +42,28 @@ struct SceneFixture {
 
   TString Path(resource::RawResourceId id) const {
     return resource::internal::GenerateResourceAbsPath(directory, id);
+  }
+
+  void SaveModel() {
+    using namespace resource;
+    StaticModelResource model{};
+    model.id = GetRaw(model_id);
+    model.type_id = StaticModelResource::kResourceTypeId;
+    model.meshes = Array<StaticMeshResource>{&allocator};
+    for (u32 i{1}; i <= 2; ++i) {
+      auto& mesh{model.meshes.EmplaceLast()};
+      mesh.resource_id = model.id;
+      mesh.internal_id = i;
+      mesh.parent_id = i == 1 ? kInvalidRawResourceId : i - 1;
+      mesh.type = geometry::MeshType::Static;
+      mesh.indices = Array<geometry::Index>{&allocator};
+      mesh.vertices = Array<geometry::SkinnedVertex>{&allocator};
+      mesh.vertices.Resize(3);
+      for (geometry::Index j{0}; j < 3; ++j) mesh.indices.PushLast(j);
+    }
+    REQUIRE(SaveResourceFile(Path(model.id),
+                             PackStaticModelResource(model, CompressionMode::None,
+                                                     &allocator)));
   }
 
   void Advance() {
@@ -75,7 +98,7 @@ struct SceneFixture {
 };
 }  // namespace
 
-TEST_CASE("Cooked scenes own their entities and retain shared model resources",
+TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox transforms",
           "[comet][scene][runtime]") {
   using namespace comet;
   using namespace resource;
@@ -85,24 +108,7 @@ TEST_CASE("Cooked scenes own their entities and retain shared model resources",
   auto& manager{entity::EntityManager::Get()};
   auto* models{ResourceManager::Get().GetStaticModels()};
 
-  StaticModelResource model{};
-  model.id = GetRaw(fixture.model_id);
-  model.type_id = StaticModelResource::kResourceTypeId;
-  model.meshes = Array<StaticMeshResource>{&fixture.allocator};
-  for (u32 i{1}; i <= 2; ++i) {
-    auto& mesh{model.meshes.EmplaceLast()};
-    mesh.resource_id = model.id;
-    mesh.internal_id = i;
-    mesh.parent_id = i == 1 ? kInvalidRawResourceId : i - 1;
-    mesh.type = geometry::MeshType::Static;
-    mesh.indices = Array<geometry::Index>{&fixture.allocator};
-    mesh.vertices = Array<geometry::SkinnedVertex>{&fixture.allocator};
-    mesh.vertices.Resize(3);
-    for (geometry::Index j{0}; j < 3; ++j) mesh.indices.PushLast(j);
-  }
-  REQUIRE(SaveResourceFile(fixture.Path(model.id),
-                           PackStaticModelResource(model, CompressionMode::None,
-                                                   &fixture.allocator)));
+  fixture.SaveModel();
 
   SceneResource cooked{};
   cooked.id = GetRaw(fixture.scene_id);
@@ -201,4 +207,93 @@ TEST_CASE("Cooked scenes own their entities and retain shared model resources",
   models->Unload(external_handle);
   manager.Destroy(external_entity);
   manager.Flush();
+  fixture.external_entity = entity::kInvalidEntityId;
+
+  // Reuse the initialized runtime managers: the engine does not currently
+  // support repeated manager initialization in a single test process.
+  Remove(fixture.Path(GetRaw(fixture.scene_id)));
+  Remove(fixture.Path(GetRaw(fixture.model_id)));
+  {
+    fixture.scene_id = GenerateResourceIdFromPath<SceneResource>(
+        COMET_CTSTRING_VIEW("scenes/sandbox.cscene"));
+    fixture.model_id = GenerateResourceIdFromPath<StaticModelResource>(
+        COMET_CTSTRING_VIEW("models/sponza/Sponza.gltf"));
+    auto& entities{entity::EntityManager::Get()};
+    auto& manager{SceneManager::Get()};
+    struct ManagerScope {
+      SceneManager& manager;
+      SceneFixture& fixture;
+      ~ManagerScope() {
+        if (manager.GetSceneInstance().GetState() == SceneInstanceState::Loading) {
+          fixture.Advance();
+          manager.Update();
+        }
+        if (manager.GetSceneInstance().GetState() == SceneInstanceState::Loaded) {
+          (void)manager.UnloadSceneResource();
+        }
+        if (manager.GetSceneInstance().GetState() == SceneInstanceState::Unloading) {
+          fixture.Advance();
+          manager.Update();
+        }
+        manager.Shutdown();
+      }
+    };
+    manager.Initialize();
+    const ManagerScope scope{manager, fixture};
+
+    // A startup request is deferred and a missing asset leaves the ECS untouched.
+    const auto baseline{entities.GetEntityCount()};
+    manager.LoadScene();
+    CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+    manager.Update();
+    CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
+    CHECK(entities.GetEntityCount() == baseline);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+    fixture.SaveModel();
+    SceneResource cooked{};
+    cooked.id = GetRaw(fixture.scene_id);
+    cooked.type_id = SceneResource::kResourceTypeId;
+    cooked.entities = Array<SceneResourceEntity>{&fixture.allocator};
+    constexpr SceneEntityId kSponza{1, 1};
+    auto& model{cooked.entities.EmplaceLast()};
+    model.id = kSponza;
+    model.static_model_id = fixture.model_id;
+    model.transform.scale = math::Vec3{1.7f};
+    REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
+                             PackSceneResource(cooked, &fixture.allocator)));
+
+    REQUIRE(manager.LoadSceneResource(COMET_CTSTRING_VIEW("scenes/sandbox.cscene")));
+    CHECK_FALSE(manager.UnloadSceneResource());
+    // A duplicate startup request cannot create legacy entities during the load.
+    manager.LoadScene();
+    fixture.Advance();
+    manager.Update();
+    REQUIRE(manager.GetSceneInstance().GetState() == SceneInstanceState::Loaded);
+    const auto id{manager.GetSceneInstance().GetEntity(kSponza)};
+    REQUIRE(entities.IsEntity(id));
+    const auto* transform{
+        entities.GetComponent<transform::TransformComponent>(id)};
+    REQUIRE(transform != nullptr);
+    const auto expected{math::ComposeTransform(
+        math::Vec3{0.0f}, math::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        math::Vec3{1.7f})};
+    CHECK(transform->local == expected);
+    CHECK(transform->global == expected);
+    auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+    REQUIRE(packet->added_geometries->GetSize() == 2);
+    for (const auto& geometry : *packet->added_geometries) {
+      CHECK(geometry.model_entity_id == id);
+      CHECK(geometry.transform == expected);
+    }
+
+    REQUIRE(manager.UnloadSceneResource());
+    REQUIRE(packet->removed_geometries->GetSize() == 2);
+    fixture.Advance();
+    manager.Update();
+    CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
+    CHECK_FALSE(entities.IsEntity(id));
+    CHECK(entities.GetEntityCount() == baseline);
+  }
 }

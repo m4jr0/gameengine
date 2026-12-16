@@ -149,6 +149,42 @@ if(NOT EXISTS "${resources}/${scene_id}")
   message(FATAL_ERROR "missing scene resource was not regenerated")
 endif()
 
+# Cook the actual shipped Sandbox document with a small glTF standing in for
+# Sponza, so the smoke test does not need the full model or its textures.
+file(MAKE_DIRECTORY "${assets}/models/sponza")
+configure_file("${SANDBOX_SCENE}" "${assets}/scenes/sandbox.cscene" COPYONLY)
+file(WRITE "${assets}/models/sponza/Sponza.gltf" [=[
+{
+  "asset": {"version":"2.0"},
+  "scene": 0,
+  "scenes": [{"nodes":[0]}],
+  "nodes": [{"mesh":0}],
+  "meshes": [{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":3}]}],
+  "buffers": [{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAABAAIA","byteLength":102}],
+  "bufferViews": [
+    {"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},
+    {"buffer":0,"byteOffset":36,"byteLength":36,"target":34962},
+    {"buffer":0,"byteOffset":72,"byteLength":24,"target":34962},
+    {"buffer":0,"byteOffset":96,"byteLength":6,"target":34963}
+  ],
+  "accessors": [
+    {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+    {"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},
+    {"bufferView":2,"componentType":5126,"count":3,"type":"VEC2"},
+    {"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"}
+  ]
+}
+]=])
+run_assetc(TRUE ${asset_args})
+set(sandbox_meta "${metadata}/scenes/sandbox.cscene.meta")
+file(READ "${sandbox_meta}" sandbox_metadata)
+string(JSON sandbox_id GET "${sandbox_metadata}" resource_files 0)
+string(JSON sandbox_compression GET "${sandbox_metadata}" compression_mode)
+if(NOT EXISTS "${resources}/${sandbox_id}" OR
+   NOT sandbox_compression STREQUAL "none")
+  message(FATAL_ERROR "Sandbox scene resource or metadata is invalid")
+endif()
+
 set(bad_scene "${assets}/scenes/bad.cscene")
 file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001",

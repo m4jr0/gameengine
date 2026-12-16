@@ -31,8 +31,8 @@ class SceneManager : public Manager {
   void Update();
 
   void LoadScene();
-  // Cooked scene lifecycle, independent of the temporary Sandbox. Call these
-  // from the serialized logic update; completion is reported by the instance.
+  // Cooked scene lifecycle. Call from the serialized logic update.
+  // Unloading affects only the cooked entities, not the legacy Sandbox setup.
   [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);
   [[nodiscard]] bool LoadSceneResource(resource::SceneResourceId id);
   [[nodiscard]] bool UnloadSceneResource();
@@ -50,6 +50,7 @@ class SceneManager : public Manager {
   void UnregisterEvents();
 
   SceneInstance instance_{};
+  bool sandbox_load_requested_{false};
   event::EventListenerId scene_load_request_listener_id_{
       event::kInvalidEventListenerId};
 };

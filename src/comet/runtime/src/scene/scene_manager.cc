@@ -18,6 +18,7 @@
 
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
+#include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
 #include "comet/data/animation/animation_set.h"
 #include "comet/data/light/light.h"
@@ -55,11 +56,11 @@ constexpr bool kIsComponentStressEnabled{false};
 constexpr bool kIsCubeLoaded{false};
 constexpr bool kIsEveLoaded{true};
 constexpr bool kIsVampireLoaded{true};
-constexpr bool kIsSponzaLoaded{true};
+constexpr auto kSandboxScenePath{COMET_CTSTRING_VIEW("scenes/sandbox.cscene")};
 
 constexpr auto kSceneLifeSpan{resource::ResourceLifeSpan::Scene};
 
-constexpr usize kMaxSceneModelJobs{3};
+constexpr usize kMaxSceneModelJobs{2};
 constexpr usize kRenderProxyGridX{4};
 constexpr usize kRenderProxyGridZ{4};
 constexpr usize kMaxRenderProxyJobs{kRenderProxyGridX * kRenderProxyGridZ};
@@ -133,14 +134,11 @@ AsyncModelJob render_proxy_jobs_tmp[kMaxRenderProxyJobs]{};
 entity::EntityId cube_id_tmp{entity::kInvalidEntityId};
 entity::EntityId character_eve_id_tmp{entity::kInvalidEntityId};
 entity::EntityId character_vampire_id_tmp{entity::kInvalidEntityId};
-entity::EntityId sponza_id_tmp{entity::kInvalidEntityId};
 
 Array<entity::EntityId> stress_ids_tmp{
     Array<entity::EntityId>::WithCapacity(&tmp_allocator, kMaxRenderProxyJobs)};
 Array<math::Vec2> stress_pos_tmp{
     Array<math::Vec2>::WithCapacity(&tmp_allocator, kMaxRenderProxyJobs)};
-Array<entity::EntityId> pending_scene_model_ids_tmp{
-    Array<entity::EntityId>::WithCapacity(&tmp_allocator, kMaxSceneModelJobs)};
 
 event::EventListenerId model_loaded_listener_id{event::kInvalidEventListenerId};
 
@@ -339,15 +337,6 @@ static void FinalizeSceneModelsTmp() {
     }
   }
 
-  if (entity_manager.IsEntity(sponza_id_tmp)) {
-    auto* transform{entity_manager.GetComponent<transform::TransformComponent>(
-        sponza_id_tmp)};
-
-    if (transform != nullptr) {
-      transform::ScaleLocal(transform, 1.7f);
-    }
-  }
-
   event::EventManager::Get().FireEvent<SceneLoadedEvent>();
 }
 
@@ -363,8 +352,6 @@ static void StartSceneModelJobs() {
   entity::ThenAfterEntityChanges(
       AsyncModelGroupFence{&scene_load_group_tmp}, [] {
         scene_load_group_tmp.state = AsyncGroupState::Finalizing;
-        FinalizeSceneModelsTmp();
-        scene_load_group_tmp.state = AsyncGroupState::Loaded;
       });
 }
 
@@ -392,13 +379,10 @@ static void LoadSceneTmp() {
   ResetGroup(scene_load_group_tmp);
   ResetGroup(render_proxy_group_tmp);
 
-  pending_scene_model_ids_tmp.Clear();
-
   SetUpCameras();
 
   character_eve_id_tmp = entity::kInvalidEntityId;
   character_vampire_id_tmp = entity::kInvalidEntityId;
-  sponza_id_tmp = entity::kInvalidEntityId;
 
   stress_ids_tmp.Clear();
   stress_pos_tmp.Clear();
@@ -429,73 +413,8 @@ static void LoadSceneTmp() {
         &character_vampire_id_tmp);
   }
 
-  if constexpr (kIsSponzaLoaded) {
-    AddSceneModelJob(AsyncModelKind::Static,
-                     COMET_CTSTRING_VIEW("models/sponza/Sponza.gltf"),
-                     &sponza_id_tmp);
-  }
-
   GenerateLightsTmp();
-
-  if (scene_load_group_tmp.job_count == 0) {
-    FinalizeSceneModelsTmp();
-    scene_load_group_tmp.state = AsyncGroupState::Loaded;
-    return;
-  }
-
   StartSceneModelJobs();
-}
-
-[[maybe_unused]] static void UnloadSceneNowTmp() {
-  COMET_PROFILE("SceneManager::UnloadSceneNowTmp");
-
-  auto* model_handler{entity::EntityFactoryManager::Get().GetModel()};
-  auto& entity_manager{entity::EntityManager::Get()};
-
-  if (model_handler != nullptr) {
-    if (entity_manager.IsEntity(character_eve_id_tmp)) {
-      model_handler->DestroySkeletalImmediate(character_eve_id_tmp);
-    }
-
-    if (entity_manager.IsEntity(character_vampire_id_tmp)) {
-      model_handler->DestroySkeletalImmediate(character_vampire_id_tmp);
-    }
-
-    if (entity_manager.IsEntity(sponza_id_tmp)) {
-      model_handler->DestroyStaticImmediate(sponza_id_tmp);
-    }
-
-    for (const auto entity_id : stress_ids_tmp) {
-      if (entity_manager.IsEntity(entity_id)) {
-        model_handler->DestroySkeletalImmediate(entity_id);
-      }
-    }
-  }
-
-  character_eve_id_tmp = entity::kInvalidEntityId;
-  character_vampire_id_tmp = entity::kInvalidEntityId;
-  sponza_id_tmp = entity::kInvalidEntityId;
-  cube_id_tmp = entity::kInvalidEntityId;
-
-  stress_ids_tmp.Clear();
-  stress_pos_tmp.Clear();
-
-  are_render_proxy_tmp_spawned = false;
-  render_proxy_stress_timer = .0;
-  mesh_stress_timer = .0;
-
-  ResetGroup(scene_load_group_tmp);
-  ResetGroup(render_proxy_group_tmp);
-
-  scene_load_group_tmp.state = AsyncGroupState::Idle;
-  render_proxy_group_tmp.state = AsyncGroupState::Idle;
-
-  are_render_proxy_tmp_spawned = false;
-  render_proxy_stress_timer = .0;
-  mesh_stress_timer = .0;
-
-  stress_ids_tmp.Clear();
-  stress_pos_tmp.Clear();
 }
 
 static void FinalizeRenderProxySpawnTmp() {
@@ -737,6 +656,25 @@ void SceneManager::Update() {
   COMET_PROFILE("SceneManager::Update");
   instance_.Update();
 
+  if (sandbox_load_requested_) {
+    sandbox_load_requested_ = false;
+    if (scene_load_group_tmp.state == AsyncGroupState::Idle &&
+        instance_.GetState() == SceneInstanceState::Empty) {
+      if (LoadSceneResource(kSandboxScenePath)) {
+        LoadSceneTmp();
+      } else {
+        COMET_LOG_ERROR(LoggerType::Core, "SceneManager::Update",
+                        "failed to load the Sandbox scene resource");
+      }
+    }
+  }
+
+  if (scene_load_group_tmp.state == AsyncGroupState::Finalizing &&
+      instance_.GetState() == SceneInstanceState::Loaded) {
+    scene_load_group_tmp.state = AsyncGroupState::Loaded;
+    FinalizeSceneModelsTmp();
+  }
+
   if (scene_load_group_tmp.state != AsyncGroupState::Loaded) {
     return;
   }
@@ -768,7 +706,11 @@ void SceneManager::Update() {
 
 void SceneManager::LoadScene() {
   COMET_PROFILE("SceneManager::LoadScene");
-  LoadSceneTmp();
+  // The startup event can be dispatched before a logic update is running.
+  if (IsRunning() && scene_load_group_tmp.state == AsyncGroupState::Idle &&
+      instance_.GetState() == SceneInstanceState::Empty) {
+    sandbox_load_requested_ = true;
+  }
 }
 
 bool SceneManager::LoadSceneResource(CTStringView asset_path) {
@@ -782,6 +724,11 @@ bool SceneManager::LoadSceneResource(resource::SceneResourceId id) {
 }
 
 bool SceneManager::UnloadSceneResource() {
+  // Do not remove the cooked part while Sandbox startup is still pending.
+  if (scene_load_group_tmp.state == AsyncGroupState::AwaitingModelLoaded ||
+      scene_load_group_tmp.state == AsyncGroupState::Finalizing) {
+    return false;
+  }
   return IsRunning() && instance_.Unload();
 }
 
@@ -790,6 +737,7 @@ usize SceneManager::GetExpectedEntityCount() const { return 10000; }
 void SceneManager::OnInitialize() { RegisterEvents(); }
 
 void SceneManager::OnShutdown() {
+  sandbox_load_requested_ = false;
   instance_.ResetForShutdown();
   UnregisterEvents();
 
@@ -825,8 +773,7 @@ void SceneManager::OnEvent(const event::Event& event) {
     }
 
     if (scene_load_group_tmp.state == AsyncGroupState::AwaitingModelLoaded) {
-      if (id == character_eve_id_tmp || id == character_vampire_id_tmp ||
-          id == sponza_id_tmp || id == cube_id_tmp) {
+      if (id == character_eve_id_tmp || id == character_vampire_id_tmp) {
         scene_load_group_tmp.loaded_count.fetch_add(1,
                                                     std::memory_order_release);
       }

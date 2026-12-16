@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Sandbox",
+  "entities": [
+    {
+      "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
+      "name": "Sponza",
+      "components": {
+        "comet.scene.Transform": {
+          "scale": [1.7, 1.7, 1.7]
+        },
+        "comet.scene.StaticModel": {
+          "asset": "models/sponza/Sponza.gltf"
+        }
+      }
+    }
+  ]
+}

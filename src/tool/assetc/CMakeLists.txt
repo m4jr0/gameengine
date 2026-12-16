@@ -101,6 +101,7 @@ if(COMET_BUILD_TESTS)
   add_test(NAME comet_assetc_smoke
     COMMAND "${CMAKE_COMMAND}"
       "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
+      "-DSANDBOX_SCENE=${PROJECT_SOURCE_DIR}/assets/scenes/sandbox.cscene"
       "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/smoke-$<CONFIG>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/assetc_smoke.cmake"
   )
