@@ -2,30 +2,33 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#include "comet_runtime_pch.h"
-
 #include "comet/runtime/scene/scene_instance.h"
 
 #include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
-#include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/animation/animation_manager.h"
+#include "comet/runtime/camera/camera_manager.h"
+#include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/light/light_manager.h"
-#include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet_runtime_pch.h"
 
 namespace comet {
 namespace scene {
 bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   if (state_ != SceneInstanceState::Empty || !id ||
       !frame::FrameManager::Get().IsRunning() ||
-      frame::FrameManager::Get().GetLogicFramePacket() == nullptr) return false;
+      frame::FrameManager::Get().GetLogicFramePacket() == nullptr) {
+    return false;
+  }
 
   auto& resources{resource::ResourceManager::Get()};
   auto* scenes{resources.GetScenes()};
+
   const auto handle{scenes->Load(id)};
   if (!handle) return false;
+
   const auto* scene{scenes->Get(handle)};
   auto* models{resources.GetStaticModels()};
 
@@ -34,20 +37,25 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   using ModelHandle = resource::StaticModelResourceHandler::LoadedHandle;
   Map<resource::StaticModelResourceId, ModelHandle> dependencies{&allocator_};
   Array<ModelHandle> retained{&allocator_};
+
   struct MeshSource {
     const resource::StaticMeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
+
   Array<MeshSource> mesh_sources{&allocator_};
-  bool valid{scene != nullptr &&
+
+  bool valid{
+      scene != nullptr &&
       (scene->lights.IsEmpty() || light::LightManager::Get().IsRunning()) &&
       (scene->cameras.IsEmpty() || camera::CameraManager::Get().IsRunning())};
+
   if (valid) {
     mesh_sources.Resize(scene->entities.GetSize());
     for (usize i{0}; i < scene->entities.GetSize(); ++i) {
       const auto& entry{scene->entities[i]};
-      const auto model_id{entry.static_model_id ? entry.static_model_id :
-                                                    entry.mesh_model_id};
+      const auto model_id{entry.static_model_id ? entry.static_model_id
+                                                : entry.mesh_model_id};
       if (!model_id) continue;
       const auto* dependency{dependencies.TryGet(model_id)};
       if (dependency == nullptr) {
@@ -65,7 +73,7 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
         auto& source{mesh_sources[i]};
         if (model == nullptr ||
             (source.mesh = resource::TryResolveStaticMesh(
-                *model, entry.mesh_id, source.material_id)) == nullptr) {
+                 *model, entry.mesh_id, source.material_id)) == nullptr) {
           COMET_LOG_ERROR(LoggerType::Core, "SceneInstance::Instantiate",
                           "invalid scene mesh subasset", "model_id", model_id,
                           "mesh_id", entry.mesh_id);
@@ -80,7 +88,8 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   auto& animation_manager{animation::AnimationManager::Get()};
   auto* skeletal_models{resources.GetSkeletalModels()};
   using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
-  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies{&allocator_};
+  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies{
+      &allocator_};
   Array<SkeletalHandle> skeletal_retained{&allocator_};
   struct SkinSource {
     const resource::SkinnedMeshResource* mesh{nullptr};
@@ -96,28 +105,37 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       const auto& entry{scene->entities[i]};
       auto& source{skin_sources[i]};
       if (entry.skeleton_id) {
-        source.skeleton = geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
-        if (!source.skeleton.resource_handle) { valid = false; break; }
+        source.skeleton =
+            geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
+        if (!source.skeleton.resource_handle) {
+          valid = false;
+          break;
+        }
         source.animation = animation_manager.GenerateAnimationComponent(
             entry.animation_id, entry.animation_speed,
-            entry.animation_loop_mode == 0 ? std::nullopt :
-                std::optional<bool>{entry.animation_loop_mode == 2});
+            entry.animation_loop_mode == 0
+                ? std::nullopt
+                : std::optional<bool>{entry.animation_loop_mode == 2});
         const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
         source.animation.start_time = packet->time + packet->lag;
         if (entry.animation_id) {
-          const auto* skeleton{resources.GetSkeletons()->Get(
-              source.skeleton.resource_handle)};
-          const auto* clip{source.animation.clip_handle ?
-              resources.GetAnimationClips()->Get(source.animation.clip_handle) :
-              nullptr};
+          const auto* skeleton{
+              resources.GetSkeletons()->Get(source.skeleton.resource_handle)};
+          const auto* clip{source.animation.clip_handle
+                               ? resources.GetAnimationClips()->Get(
+                                     source.animation.clip_handle)
+                               : nullptr};
           if (!skeleton || !clip || !clip->clip.frame_count ||
               !clip->clip.frames_per_second ||
               clip->clip.samples.GetSize() != clip->clip.frame_count) {
-            valid = false; break;
+            valid = false;
+            break;
           }
           for (const auto& sample : clip->clip.samples) {
-            if (sample.joint_poses.GetSize() != skeleton->skeleton.joints.GetSize()) {
-              valid = false; break;
+            if (sample.joint_poses.GetSize() !=
+                skeleton->skeleton.joints.GetSize()) {
+              valid = false;
+              break;
             }
           }
           if (!valid) break;
@@ -127,17 +145,23 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       auto* dependency{skeletal_dependencies.TryGet(entry.skinned_model_id)};
       if (!dependency) {
         const auto loaded{skeletal_models->Load(entry.skinned_model_id)};
-        if (!loaded) { valid = false; break; }
+        if (!loaded) {
+          valid = false;
+          break;
+        }
         skeletal_dependencies.Set(entry.skinned_model_id, loaded);
         skeletal_retained.PushLast(loaded);
         dependency = skeletal_dependencies.TryGet(entry.skinned_model_id);
       }
       const auto* model{skeletal_models->Get(*dependency)};
-      if (!model || model->skeleton_id != resource::GetRaw(
-              scene->entities[entry.skeleton_index].skeleton_id) ||
+      if (!model ||
+          model->skeleton_id !=
+              resource::GetRaw(
+                  scene->entities[entry.skeleton_index].skeleton_id) ||
           !(source.mesh = resource::TryResolveSkinnedMesh(
-              *model, entry.skinned_mesh_id, source.material_id))) {
-        valid = false; break;
+                *model, entry.skinned_mesh_id, source.material_id))) {
+        valid = false;
+        break;
       }
     }
   }
@@ -151,7 +175,8 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     Array<entity::EntityId> roots{&allocator_};
     Array<math::Mat4> globals{&allocator_};
     entities_.Reserve(scene->entities.GetSize());
-    if (!scene->entities.IsEmpty()) entity_ids_.Reserve(scene->entities.GetSize());
+    if (!scene->entities.IsEmpty())
+      entity_ids_.Reserve(scene->entities.GetSize());
     // Reserve skeleton entity IDs before creating any meshes. References are
     // independent of parent-first ordering, including forward references.
     for (usize i{0}; i < scene->entities.GetSize(); ++i)
@@ -174,17 +199,20 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       if (entry.static_model_id) {
         kind = GeometryKind::Model;
         runtime_id = factory->GenerateStatic(entry.static_model_id,
-            resource::ResourceLifeSpan::Manual, parent, root, local, global);
+                                             resource::ResourceLifeSpan::Manual,
+                                             parent, root, local, global);
       } else if (entry.mesh_model_id) {
         kind = GeometryKind::Mesh;
         const auto& source{mesh_sources[i]};
-        runtime_id = mesh_factory->GenerateStatic(*source.mesh, source.material_id,
-                                                   parent, root, local, global);
+        runtime_id = mesh_factory->GenerateStatic(
+            *source.mesh, source.material_id, parent, root, local, global);
       } else if (entry.skinned_model_id) {
         kind = GeometryKind::SkinnedMesh;
         const auto& source{skin_sources[i]};
-        runtime_id = mesh_factory->GenerateSkinned(*source.mesh, source.material_id,
-            skin_sources[entry.skeleton_index].owner, parent, root, local, global);
+        runtime_id = mesh_factory->GenerateSkinned(
+            *source.mesh, source.material_id,
+            skin_sources[entry.skeleton_index].owner, parent, root, local,
+            global);
       } else if (entry.skeleton_id) {
         kind = GeometryKind::Skeleton;
         auto& source{skin_sources[i]};
@@ -193,20 +221,23 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
             is_root ? runtime_id : root, parent, local, global)};
         if (is_root)
           manager.AddComponents(runtime_id, transform, source.skeleton,
-              source.animation, physics.GenerateTransformRootComponent());
+                                source.animation,
+                                physics.GenerateTransformRootComponent());
         else
           manager.AddChildComponents(runtime_id, parent, transform,
-              source.skeleton, source.animation);
+                                     source.skeleton, source.animation);
         source.skeleton.resource_handle.Invalidate();
         source.animation.clip_handle.Invalidate();
       } else {
         runtime_id = manager.Generate();
         if (is_root) {
           manager.AddComponents(runtime_id,
-              physics.GenerateTransformComponent(runtime_id, parent, local, global),
-              physics.GenerateTransformRootComponent());
+                                physics.GenerateTransformComponent(
+                                    runtime_id, parent, local, global),
+                                physics.GenerateTransformRootComponent());
         } else {
-          manager.AddChildComponents(runtime_id, parent,
+          manager.AddChildComponents(
+              runtime_id, parent,
               physics.GenerateTransformComponent(root, parent, local, global));
         }
       }
@@ -231,15 +262,19 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
         descr.entity_id = entity.id;
         descr.props.type = static_cast<light::LightType>(data.type);
         descr.props.position = math::Vec3{transform[3]};
-        descr.props.direction = math::GetNormalizedCopy(-math::Vec3{transform[2]});
+        descr.props.direction =
+            math::GetNormalizedCopy(-math::Vec3{transform[2]});
         descr.props.color = data.color;
         descr.props.intensity = data.intensity;
         descr.props.range = data.range;
         descr.props.inner_angle = data.inner_angle;
         descr.props.outer_angle = data.outer_angle;
-        descr.shadow = {data.shadows, data.shadow_max_distance,
-                        data.shadow_bias_constant, data.shadow_bias_slope,
-                        data.cascade_count, data.cascade_lambda};
+        descr.shadow = {data.shadows,
+                        data.shadow_max_distance,
+                        data.shadow_bias_constant,
+                        data.shadow_bias_slope,
+                        data.cascade_count,
+                        data.cascade_lambda};
         entity.light = light_manager.Generate(descr);
       }
       for (const auto& entry : scene->cameras) {
@@ -271,7 +306,8 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     geometry_manager.DestroySkeletonComponent(&source.skeleton);
     animation_manager.DestroyAnimationComponent(&source.animation);
   }
-  for (const auto dependency : skeletal_retained) skeletal_models->Unload(dependency);
+  for (const auto dependency : skeletal_retained)
+    skeletal_models->Unload(dependency);
   for (const auto dependency : retained) models->Unload(dependency);
   scenes->Unload(handle);
   return valid;
@@ -280,7 +316,8 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
 bool SceneInstance::Unload() {
   if (state_ != SceneInstanceState::Loaded ||
       !frame::FrameManager::Get().IsRunning() ||
-      frame::FrameManager::Get().GetLogicFramePacket() == nullptr) return false;
+      frame::FrameManager::Get().GetLogicFramePacket() == nullptr)
+    return false;
   DestroyEntities();
   return true;
 }
@@ -288,8 +325,10 @@ bool SceneInstance::Unload() {
 void SceneInstance::Update() {
   if (state_ == SceneInstanceState::Loading && fence_.Poll()) {
     state_ = SceneInstanceState::Loaded;
-    if (rollback_) DestroyEntities();
-    else if (main_camera_) camera::CameraManager::Get().SetMainCamera(main_camera_);
+    if (rollback_)
+      DestroyEntities();
+    else if (main_camera_)
+      camera::CameraManager::Get().SetMainCamera(main_camera_);
   } else if (state_ == SceneInstanceState::Unloading && fence_.Poll()) {
     Clear();
   }
