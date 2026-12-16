@@ -73,4 +73,19 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
   add_test(NAME comet_engine_tests COMMAND ${ENGINE_TESTS_EXECUTABLE_NAME})
   set_tests_properties(comet_engine_tests PROPERTIES
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}" TIMEOUT 120)
+  # Invoked by the assetc model fixture test after cooking the source models.
+  add_executable(comet_model_factory_tests
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/tests_main_engine.cc"
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/geometry/tests_model_factory.cc"
+  )
+  target_include_directories(comet_model_factory_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/src/tests"
+            "${PROJECT_SOURCE_DIR}/src"
+  )
+  target_precompile_headers(comet_model_factory_tests
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests_pch.h"
+  )
+  target_link_libraries(comet_model_factory_tests
+    PRIVATE Catch2::Catch2 ${COMET_ENGINE_TARGET}
+  )
 endif()

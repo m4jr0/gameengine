@@ -98,6 +98,7 @@ target_link_libraries(${COMET_ASSETC_TARGET}
 )
 
 if(COMET_BUILD_TESTS)
+  find_package(Catch2 3 CONFIG REQUIRED)
   add_test(NAME comet_assetc_smoke
     COMMAND "${CMAKE_COMMAND}"
       "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
@@ -105,4 +106,25 @@ if(COMET_BUILD_TESTS)
       "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/smoke-$<CONFIG>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/assetc_smoke.cmake"
   )
+
+  add_executable(comet_model_import_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_model_import.cc"
+  )
+  target_link_libraries(comet_model_import_tests
+    PRIVATE Catch2::Catch2WithMain ${COMET_DATA_TARGET} assimp::assimp
+  )
+  set(model_factory_argument "")
+  if(TARGET comet_model_factory_tests)
+    set(model_factory_argument "-DFACTORY_TEST=$<TARGET_FILE:comet_model_factory_tests>")
+  endif()
+  add_test(NAME comet_model_import
+    COMMAND "${CMAKE_COMMAND}"
+      "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
+      "-DIMPORT_TEST=$<TARGET_FILE:comet_model_import_tests>"
+      ${model_factory_argument}
+      "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+      "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/model-$<CONFIG>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/model_import.cmake"
+  )
+  set_tests_properties(comet_model_import PROPERTIES TIMEOUT 120)
 endif()
