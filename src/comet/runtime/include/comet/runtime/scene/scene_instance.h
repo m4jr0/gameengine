@@ -23,6 +23,9 @@ class SceneInstance {
   SceneInstance(const SceneInstance&) = delete;
   SceneInstance& operator=(const SceneInstance&) = delete;
 
+  // Readiness only; the resource and its dependencies are checked by Instantiate.
+  // Call scene operations from the serialized logic update.
+  [[nodiscard]] bool CanInstantiate() const noexcept;
   [[nodiscard]] bool Instantiate(resource::SceneResourceId id);
   [[nodiscard]] bool Unload();
   void Update();
@@ -34,25 +37,35 @@ class SceneInstance {
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
-  enum class GeometryKind : u8 { None, Model, Mesh, Skeleton, SkinnedMesh };
+  enum class CleanupKind : u8 { None, Model, Mesh, Skeleton, SkinnedMesh };
 
-  struct Entity {
+  // Runtime objects owned by an authored entity, not an ECS component.
+  struct EntityRecord {
     entity::EntityId id{entity::kInvalidEntityId};
-    GeometryKind geometry{GeometryKind::None};
     camera::CameraHandle camera{};
     light::LightHandle light{};
+    CleanupKind cleanup{CleanupKind::None};
   };
+
+  struct InstantiationData;
+
+  bool CreateEntities(const resource::SceneResource& scene,
+                      InstantiationData& data);
+  void CreateLights(const resource::SceneResource& scene,
+                    const Array<math::Mat4>& globals);
+  void CreateCameras(const resource::SceneResource& scene,
+                     const Array<math::Mat4>& globals);
 
   void DestroyEntities();
   void Clear();
 
   memory::TaggedSystemAllocator allocator_{memory::kEngineMemoryTagEntity};
-  Array<Entity> entities_{&allocator_};
+  Array<EntityRecord> entities_{&allocator_};
   Map<SceneEntityId, entity::EntityId> entity_ids_{&allocator_};
   entity::EntityChangesFence fence_{};
+  camera::CameraHandle main_camera_{};
   SceneInstanceState state_{SceneInstanceState::Empty};
   bool rollback_{false};
-  camera::CameraHandle main_camera_{};
 };
 }  // namespace scene
 }  // namespace comet

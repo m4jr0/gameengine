@@ -117,7 +117,13 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   using namespace resource;
   using namespace scene;
 
+  SceneInstance offline{};
+  CHECK_FALSE(offline.CanInstantiate());
+  CHECK_FALSE(offline.Instantiate(SceneResourceId{12345}));
+
   SceneFixture fixture{};
+  CHECK(fixture.instance.CanInstantiate());
+  CHECK_FALSE(fixture.instance.Instantiate(SceneResourceId{}));
   auto& manager{entity::EntityManager::Get()};
   auto* models{ResourceManager::Get().GetStaticModels()};
 
@@ -218,10 +224,12 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   for (usize iteration{0}; iteration < 2; ++iteration) {
     REQUIRE(fixture.instance.Instantiate(fixture.scene_id));
     CHECK(fixture.instance.GetState() == SceneInstanceState::Loading);
+    CHECK_FALSE(fixture.instance.CanInstantiate());
     CHECK_FALSE(fixture.instance.Instantiate(fixture.scene_id));
     CHECK_FALSE(fixture.instance.Unload());
     fixture.Advance();
     REQUIRE(fixture.instance.GetState() == SceneInstanceState::Loaded);
+    CHECK_FALSE(fixture.instance.CanInstantiate());
     const auto root_id{fixture.instance.GetEntity(kRoot)};
     const auto child_id{fixture.instance.GetEntity(kChild)};
     const auto grandchild_id{fixture.instance.GetEntity(kGrandchild)};
@@ -306,6 +314,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
 
     REQUIRE(fixture.instance.Unload());
     CHECK(fixture.instance.GetState() == SceneInstanceState::Unloading);
+    CHECK_FALSE(fixture.instance.CanInstantiate());
     CHECK_FALSE(fixture.instance.Unload());
     CHECK(fixture.instance.GetEntity(kChild) == entity::kInvalidEntityId);
     REQUIRE(packet->removed_geometries->GetSize() == 4);
@@ -318,6 +327,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     CHECK(light_packet->removed_lights->Get(0).light_handle == light_handle);
 
     CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
+    CHECK(fixture.instance.CanInstantiate());
     CHECK_FALSE(manager.IsEntity(root_id));
     CHECK_FALSE(manager.IsEntity(child_id));
     CHECK_FALSE(manager.IsEntity(grandchild_id));
