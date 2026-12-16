@@ -23,16 +23,21 @@ bool WriteEntity(A& archive, const SceneResourceEntity& entity) {
   return Serialize(archive, entity.id) &&
          Serialize(archive, entity.parent_index) &&
          Serialize(archive, entity.transform) &&
-         Serialize(archive, GetRaw(entity.static_model_id));
+         Serialize(archive, GetRaw(entity.static_model_id)) &&
+         Serialize(archive, GetRaw(entity.mesh_model_id)) &&
+         Serialize(archive, entity.mesh_id);
 }
 
 bool ReadEntity(BinaryReader& archive, SceneResourceEntity& entity) {
-  RawResourceId model_id{};
+  RawResourceId model_id{}, mesh_model_id{};
   if (!Deserialize(archive, entity.id) ||
       !Deserialize(archive, entity.parent_index) ||
       !Deserialize(archive, entity.transform) ||
-      !Deserialize(archive, model_id)) return false;
+      !Deserialize(archive, model_id) ||
+      !Deserialize(archive, mesh_model_id) ||
+      !Deserialize(archive, entity.mesh_id)) return false;
   entity.static_model_id = StaticModelResourceId{model_id};
+  entity.mesh_model_id = StaticModelResourceId{mesh_model_id};
   return true;
 }
 
@@ -45,7 +50,10 @@ bool ValidateEntities(const Array<SceneResourceEntity>& entities,
     const auto& entity{entities[i]};
     if ((entity.parent_index != kSceneRootIndex && entity.parent_index >= i) ||
         !scene::IsValid(entity.id) || ids.TryGet(entity.id) != nullptr ||
-        !scene::IsValidSceneTransform(entity.transform)) {
+        !scene::IsValidSceneTransform(entity.transform) ||
+        (entity.static_model_id && entity.mesh_model_id) ||
+        (entity.mesh_model_id.IsValid() != (entity.mesh_id != 0)) ||
+        entity.mesh_id == kU32Max) {
       return false;
     }
     ids.Set(entity.id, true);
@@ -78,6 +86,14 @@ bool CookSceneResource(const scene::SceneDocument& document, SceneResourceId id,
         entry.data.asset_path)};
     if (!model_id) return false;
     source[indices.Get(entry.entity_id)].static_model_id = model_id;
+  }
+  for (const auto& entry : document.meshes) {
+    const auto model_id{GenerateResourceIdFromPath<StaticModelResource>(
+        entry.data.asset_path)};
+    if (!model_id) return false;
+    auto& entity{source[indices.Get(entry.entity_id)]};
+    entity.mesh_model_id = model_id;
+    entity.mesh_id = entry.data.mesh_id;
   }
 
   Array<u32> remap{allocator};
@@ -150,9 +166,10 @@ bool UnpackSceneResource(const ResourceFile& file,
       (file.resource_id != kInvalidRawResourceId && file.resource_id != id) ||
       !Deserialize(reader, count) || count > kMaxSceneEntityCount)
     return false;
-  // 128-bit ID, parent index, ten floats, and raw model ID.
+  // 128-bit ID, parent index, ten floats, two raw model IDs and mesh ID.
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
-                              10 * sizeof(f32) + sizeof(RawResourceId)};
+                              10 * sizeof(f32) + 2 * sizeof(RawResourceId) +
+                              sizeof(u32)};
   if (reader.GetRemainingSize() != count * kEntitySize) return false;
   Array<SceneResourceEntity> entities{scratch_allocator};
   entities.Resize(count);

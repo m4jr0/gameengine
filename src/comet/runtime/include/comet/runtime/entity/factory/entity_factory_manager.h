@@ -7,6 +7,7 @@
 
 #include "comet/core/essentials.h"
 #include "comet/core/memory/memory.h"
+#include "comet/runtime/entity/factory/handler/entity_mesh_handler.h"
 #include "comet/runtime/entity/factory/handler/entity_model_handler.h"
 #include "comet/runtime/entity/factory/handler/entity_primitive_handler.h"
 #include "comet/runtime/manager.h"
@@ -25,6 +26,7 @@ class EntityFactoryManager : public Manager {
   EntityFactoryManager& operator=(EntityFactoryManager&&) = delete;
   ~EntityFactoryManager() override = default;
 
+  const MeshHandler* GetMesh() const;
   const ModelHandler* GetModel() const;
   const PrimitiveHandler* GetPrimitive() const;
 
@@ -33,6 +35,7 @@ class EntityFactoryManager : public Manager {
   void OnShutdown() override;
 
  private:
+  memory::UniquePtr<MeshHandler> mesh_handler_{nullptr};
   memory::UniquePtr<ModelHandler> model_handler_{nullptr};
   memory::UniquePtr<PrimitiveHandler> primitive_handler_{nullptr};
 };

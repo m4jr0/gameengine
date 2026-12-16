@@ -67,8 +67,7 @@ void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh,
 
 template <typename TModelExport>
 void LoadModelNode(TModelExport& model_export, const aiNode* raw_node,
-                   resource::ModelNodeIndex parent_index,
-                   Array<u32>& mesh_indices, geometry::MeshType mesh_type) {
+                   resource::ModelNodeIndex parent_index) {
   auto& model{model_export.resources->model};
   const auto node_index{
       static_cast<resource::ModelNodeIndex>(model.nodes.GetSize())};
@@ -81,23 +80,17 @@ void LoadModelNode(TModelExport& model_export, const aiNode* raw_node,
 
   for (usize i{0}; i < raw_node->mNumMeshes; ++i) {
     const auto source_index{raw_node->mMeshes[i]};
-    auto& mesh_index{mesh_indices[source_index]};
     const auto* raw_mesh{model_export.scene->mMeshes[source_index]};
-    if (mesh_index == kU32Max) {
-      mesh_index = static_cast<u32>(model.meshes.GetSize());
-      LoadMeshInternal(model_export, raw_mesh, mesh_type);
-    }
     const auto* material{
         model_export.scene->mMaterials[raw_mesh->mMaterialIndex]};
     model.mesh_references.PushLast(resource::ModelMeshReference{
-        node_index, mesh_index,
+        node_index, source_index,
         resource::GenerateQualifiedMaterialId(model_export.path,
             material->GetName().C_Str(), raw_mesh->mMaterialIndex)});
   }
 
   for (usize i{0}; i < raw_node->mNumChildren; ++i) {
-    LoadModelNode(model_export, raw_node->mChildren[i], node_index,
-                  mesh_indices, mesh_type);
+    LoadModelNode(model_export, raw_node->mChildren[i], node_index);
   }
 }
 
@@ -108,11 +101,14 @@ void LoadModelHierarchy(TModelExport& model_export,
   model.nodes = Array<resource::ModelNode>{model_export.allocator};
   model.mesh_references =
       Array<resource::ModelMeshReference>{model_export.allocator};
-  Array<u32> mesh_indices{model_export.allocator};
-  mesh_indices.Resize(model_export.scene->mNumMeshes);
-  for (auto& index : mesh_indices) index = kU32Max;
+  // Subasset IDs are source mesh indices plus one, independent of which
+  // node first references them. Do not assign IDs during hierarchy traversal.
+  model.meshes.Reserve(model_export.scene->mNumMeshes);
+  for (u32 i{0}; i < model_export.scene->mNumMeshes; ++i) {
+    LoadMeshInternal(model_export, model_export.scene->mMeshes[i], mesh_type);
+  }
   LoadModelNode(model_export, model_export.scene->mRootNode,
-                resource::kInvalidModelNodeIndex, mesh_indices, mesh_type);
+                resource::kInvalidModelNodeIndex);
 }
 }  // namespace
 

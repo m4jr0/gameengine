@@ -7,6 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "assimp/matrix4x4.h"
+#include "assimp/postprocess.h"
 #include "assimp/quaternion.h"
 #include "assimp/scene.h"
 ////////////////////////////////////////////////////////////////////////////////
@@ -17,6 +18,13 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+// Use the same import settings for model cooking and scene subasset validation.
+inline constexpr unsigned kModelImportFlags{
+    aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
+    aiProcess_ImproveCacheLocality | aiProcess_LimitBoneWeights |
+    aiProcess_FindInvalidData | aiProcess_GenSmoothNormals |
+    aiProcess_CalcTangentSpace | aiProcess_FlipUVs};
+
 math::Vec3 ToVec3(const aiVector3D& assimp_vec);
 math::Quat ToQuat(const aiQuaternion& assimp_quat);
 math::Mat4x4 ToMat4x4(const aiMatrix4x4& assimp_mat);

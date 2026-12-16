@@ -9,6 +9,7 @@ import comet.TString;
 import comet.scene.SceneEntity;
 import comet.scene.SceneTransformEntry;
 import comet.scene.SceneStaticModelEntry;
+import comet.scene.SceneMeshEntry;
 
 // Store authoring data, not ECS state. An absent transform means identity.
 struct SceneDocument {
@@ -17,4 +18,5 @@ struct SceneDocument {
   property Array<SceneEntity> entities;
   property Array<SceneTransformEntry> transforms;
   property Array<SceneStaticModelEntry> static_models;
+  property Array<SceneMeshEntry> meshes;
 }

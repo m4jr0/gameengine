@@ -32,9 +32,11 @@ class SceneInstance {
   entity::EntityId GetEntity(SceneEntityId id) const;
 
  private:
+  enum class GeometryKind : u8 { None, Model, Mesh };
+
   struct Entity {
     entity::EntityId id{entity::kInvalidEntityId};
-    bool has_model{false};
+    GeometryKind geometry{GeometryKind::None};
   };
 
   void DestroyEntities();

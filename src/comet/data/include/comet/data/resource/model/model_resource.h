@@ -43,7 +43,7 @@ struct SkinnedMeshResource : MeshResource {
 
 using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
-constexpr u32 kModelResourceVersion{2};
+constexpr u32 kModelResourceVersion{3};
 
 // Nodes are stored parent-first. Names are UTF-8 bytes (not terminated).
 struct ModelNode {
@@ -77,6 +77,13 @@ struct StaticModelResource : Resource {
 
   Id GetId() const noexcept;
 };
+
+// Resolve a single static mesh and its imported material, independently of
+// the node hierarchy. The returned mesh is borrowed from the loaded model.
+// Ambiguous material bindings and unknown or unreferenced IDs are rejected.
+[[nodiscard]] const StaticMeshResource* TryResolveStaticMesh(
+    const StaticModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id);
 
 struct SkeletalModelResourceDescr {
   u32 version{kModelResourceVersion};

@@ -145,12 +145,39 @@ TEST_CASE("Model import preserves nested nodes and shared source geometry",
   for (usize i{0}; i < 6; ++i) {
     CHECK(model.mesh_references[i].node_index == node_indices[i]);
     CHECK(model.mesh_references[i].mesh_index == mesh_indices[i]);
+    MaterialResourceId material{};
+    const auto* resolved{TryResolveStaticMesh(model, mesh_indices[i] + 1, material)};
+    CHECK(resolved == &model.meshes[mesh_indices[i]]);
+    CHECK(material == model.mesh_references[i].material_resource_id);
   }
+  MaterialResourceId unused{};
+  CHECK(TryResolveStaticMesh(model, 0, unused) == nullptr);
+  CHECK(TryResolveStaticMesh(model, 4, unused) == nullptr);
   CHECK(model.mesh_references[2].material_resource_id !=
         model.mesh_references[3].material_resource_id);
   CHECK(model.mesh_references[0].material_resource_id ==
         model.mesh_references[5].material_resource_id);
 
+}
+
+TEST_CASE("Static mesh subasset IDs are independent of node traversal",
+          "[comet][model][import]") {
+  memory::SystemAllocator allocator{};
+  const auto original{ReadStatic(COMET_CTSTRING_VIEW("hierarchy.gltf"), &allocator)};
+  const auto reordered{ReadStatic(COMET_CTSTRING_VIEW("hierarchy_reordered.gltf"),
+                                  &allocator)};
+  REQUIRE(original.meshes.GetSize() == reordered.meshes.GetSize());
+  REQUIRE(reordered.mesh_references.GetSize() == 6);
+  CHECK(reordered.mesh_references[0].mesh_index == 1);
+  for (usize i{0}; i < original.meshes.GetSize(); ++i) {
+    CHECK(original.meshes[i].internal_id == reordered.meshes[i].internal_id);
+    CHECK(original.meshes[i].vertices.GetSize() == reordered.meshes[i].vertices.GetSize());
+    CHECK(original.meshes[i].indices == reordered.meshes[i].indices);
+    for (usize j{0}; j < original.meshes[i].vertices.GetSize(); ++j) {
+      CHECK(original.meshes[i].vertices[j].position ==
+            reordered.meshes[i].vertices[j].position);
+    }
+  }
 }
 
 TEST_CASE("Rig without animation clips is currently exported as static",

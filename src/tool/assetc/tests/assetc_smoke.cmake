@@ -143,6 +143,14 @@ file(READ "${scene_meta}" scene_metadata_again)
 if(NOT scene_metadata STREQUAL scene_metadata_again)
   message(FATAL_ERROR "unchanged scene was exported again")
 endif()
+string(JSON legacy_scene_metadata SET "${scene_metadata}" scene_resource_version 1)
+file(WRITE "${scene_meta}" "${legacy_scene_metadata}")
+run_assetc(TRUE ${asset_args})
+file(READ "${scene_meta}" migrated_scene_metadata)
+string(JSON migrated_scene_version GET "${migrated_scene_metadata}" scene_resource_version)
+if(NOT migrated_scene_version EQUAL 2)
+  message(FATAL_ERROR "outdated scene metadata was not migrated")
+endif()
 file(REMOVE "${resources}/${scene_id}")
 run_assetc(TRUE ${asset_args})
 if(NOT EXISTS "${resources}/${scene_id}")
@@ -175,6 +183,20 @@ file(WRITE "${assets}/models/sponza/Sponza.gltf" [=[
   ]
 }
 ]=])
+# Supply all 103 mesh subassets referenced by the authored document while
+# keeping the fixture's geometry tiny. Each primitive becomes an Assimp mesh.
+file(READ "${assets}/models/sponza/Sponza.gltf" sandbox_model)
+string(JSON primitive GET "${sandbox_model}" meshes 0 primitives 0)
+foreach(index RANGE 1 102)
+  string(JSON sandbox_model SET "${sandbox_model}" meshes 0 primitives ${index}
+         "${primitive}")
+endforeach()
+file(WRITE "${assets}/models/sponza/Sponza.gltf" "${sandbox_model}")
+file(READ "${SANDBOX_SCENE}" sandbox_document)
+string(JSON sandbox_count LENGTH "${sandbox_document}" entities)
+if(NOT sandbox_count EQUAL 105)
+  message(FATAL_ERROR "Sandbox should contain the root, imported node and 103 meshes")
+endif()
 run_assetc(TRUE ${asset_args})
 set(sandbox_meta "${metadata}/scenes/sandbox.cscene.meta")
 file(READ "${sandbox_meta}" sandbox_metadata)
@@ -184,6 +206,15 @@ if(NOT EXISTS "${resources}/${sandbox_id}" OR
    NOT sandbox_compression STREQUAL "none")
   message(FATAL_ERROR "Sandbox scene resource or metadata is invalid")
 endif()
+
+# The unchanged scene must be revalidated when a source mesh disappears.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+string(JSON incomplete_model REMOVE "${sandbox_model}" meshes 0 primitives 102)
+file(WRITE "${assets}/models/sponza/Sponza.gltf" "${incomplete_model}")
+run_assetc(FALSE ${asset_args})
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${assets}/models/sponza/Sponza.gltf" "${sandbox_model}")
+run_assetc(TRUE ${asset_args})
 
 set(bad_scene "${assets}/scenes/bad.cscene")
 file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
@@ -197,6 +228,15 @@ run_assetc(FALSE ${asset_args})
 file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001",
    "components":{"comet.scene.StaticModel":{"asset":"models/missing.obj"}}}]}]=])
+run_assetc(FALSE ${asset_args})
+foreach(invalid_mesh_id IN ITEMS 0 -1 2 4294967295 4294967296 1.5)
+  file(WRITE "${bad_scene}" "{\"version\":1,\"entities\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"components\":{\"comet.scene.Mesh\":{\"asset\":\"models/triangle.obj\",\"mesh_id\":${invalid_mesh_id}}}}]}")
+  run_assetc(FALSE ${asset_args})
+endforeach()
+file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001",
+   "components":{"comet.scene.Mesh":{"asset":"models/triangle.obj","mesh_id":1},
+                 "comet.scene.StaticModel":{"asset":"models/triangle.obj"}}}]}]=])
 run_assetc(FALSE ${asset_args})
 file(WRITE "${bad_scene}" [=[{"version":1,"version":1,"entities":[]}]=])
 run_assetc(FALSE ${asset_args})

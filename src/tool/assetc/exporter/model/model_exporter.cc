@@ -18,6 +18,7 @@
 #include "comet/core.h"
 #include "comet/core/string/tmp_tchar_buffer.h"
 #include "comet/data.h"
+#include "exporter/assimp_utils.h"
 #include "exporter/model/utils/model_exporter_utils.h"
 
 #ifdef COMET_FIBER_DEBUG_LABEL
@@ -202,11 +203,7 @@ void ModelExporter::OnSceneLoading(job::IOJobParamsHandle params_handle) {
                   "loading scene", "asset_path", scene_path);
 
   const auto* scene{scene_context->assimp_importer.ReadFile(
-      scene_path, aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
-                      aiProcess_ImproveCacheLocality |
-                      aiProcess_LimitBoneWeights | aiProcess_FindInvalidData |
-                      aiProcess_GenSmoothNormals | aiProcess_CalcTangentSpace |
-                      aiProcess_FlipUVs)};
+      scene_path, kModelImportFlags)};
 
   if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
       scene->mRootNode == nullptr) {

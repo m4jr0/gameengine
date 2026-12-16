@@ -1,0 +1,20 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.scene;
+
+import comet.TString;
+import comet.scene.SceneEntityId;
+
+// A single static mesh subasset. Its local transform belongs to the entity,
+// not to the imported model hierarchy. Zero is not a valid subasset ID.
+struct SceneMesh {
+  property TString asset_path;
+  property u32 mesh_id;
+}
+
+struct SceneMeshEntry {
+  property SceneEntityId entity_id;
+  property SceneMesh data;
+}

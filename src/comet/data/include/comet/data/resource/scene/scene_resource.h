@@ -13,7 +13,7 @@ namespace comet {
 namespace resource {
 struct SceneResourceTag {};
 using SceneResourceId = ResourceIdT<SceneResourceTag>;
-inline constexpr u32 kSceneResourceVersion{1};
+inline constexpr u32 kSceneResourceVersion{2};
 inline constexpr u32 kSceneRootIndex{kU32Max};
 inline constexpr u32 kMaxSceneEntityCount{1000000};
 
@@ -23,6 +23,9 @@ struct SceneResourceEntity {
   u32 parent_index{kSceneRootIndex};
   scene::SceneTransform transform{};
   StaticModelResourceId static_model_id{};
+  StaticModelResourceId mesh_model_id{};
+  // One-based source mesh ID; zero denotes no SceneMesh component.
+  u32 mesh_id{0};
 };
 
 struct SceneResource : Resource {

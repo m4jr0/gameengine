@@ -28,6 +28,7 @@ struct EntityState {
   VisitState visit{VisitState::Unvisited};
   bool has_transform{false};
   bool has_static_model{false};
+  bool has_mesh{false};
 };
 
 using EntityIndices = Map<SceneEntityId, usize>;
@@ -203,6 +204,35 @@ SceneValidationResult ValidateStaticModels(const SceneDocument& document,
 
   return {};
 }
+
+SceneValidationResult ValidateMeshes(const SceneDocument& document,
+                                     const EntityIndices& indices,
+                                     Array<EntityState>& states) {
+  for (const auto& entry : document.meshes) {
+    const auto* index{indices.TryGet(entry.entity_id)};
+    if (index == nullptr) {
+      return {SceneValidationError::MissingComponentEntity, entry.entity_id};
+    }
+
+    auto& state{states[*index]};
+    if (state.has_mesh) {
+      return {SceneValidationError::DuplicateMesh, entry.entity_id};
+    }
+    if (state.has_static_model) {
+      return {SceneValidationError::ConflictingGeometryComponents,
+              entry.entity_id};
+    }
+    if (!IsValidAssetPath(entry.data.asset_path)) {
+      return {SceneValidationError::InvalidAssetPath, entry.entity_id};
+    }
+    if (entry.data.mesh_id == 0 || entry.data.mesh_id == kU32Max) {
+      return {SceneValidationError::InvalidMeshId, entry.entity_id};
+    }
+
+    state.has_mesh = true;
+  }
+  return {};
+}
 }  // namespace
 
 SceneValidationResult ValidateSceneDocument(
@@ -227,7 +257,10 @@ SceneValidationResult ValidateSceneDocument(
   result = ValidateTransforms(document, indices, states);
   if (!result.IsValid()) return result;
 
-  return ValidateStaticModels(document, indices, states);
+  result = ValidateStaticModels(document, indices, states);
+  if (!result.IsValid()) return result;
+
+  return ValidateMeshes(document, indices, states);
 }
 }  // namespace scene
 }  // namespace comet

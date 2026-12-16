@@ -10,10 +10,12 @@
 #include <set>
 #include <vector>
 
+#include "assimp/Importer.hpp"
 #include "nlohmann/json.hpp"
 
 #include "asset_utils.h"
 #include "comet/core/string/unicode.h"
+#include "exporter/assimp_utils.h"
 
 namespace comet {
 namespace tool {
@@ -112,7 +114,8 @@ bool ReadTransform(const Json& value, scene::SceneTransform& transform) {
 }
 
 bool ReadDocument(const Json& value, scene::SceneDocument& document,
-                  memory::Allocator* allocator) {
+                  memory::Allocator* allocator,
+                  std::set<Json::string_t>& mesh_assets) {
   if (!HasOnlyKeys(value, {"version", "name", "entities"}) ||
       !value.contains("version") || !value["version"].is_number_unsigned() ||
       value["version"] != scene::kSceneDocumentVersion ||
@@ -132,7 +135,8 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
     if (raw.contains("components")) {
       const auto& components{raw["components"]};
       if (!HasOnlyKeys(components, {"comet.scene.Transform",
-                                    "comet.scene.StaticModel"})) return false;
+                                    "comet.scene.StaticModel",
+                                    "comet.scene.Mesh"})) return false;
       if (components.contains("comet.scene.Transform")) {
         scene::SceneTransformEntry entry{};
         entry.entity_id = entity.id;
@@ -149,8 +153,67 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
           return false;
         document.static_models.PushLast(std::move(entry));
       }
+      if (components.contains("comet.scene.Mesh")) {
+        const auto& mesh{components["comet.scene.Mesh"]};
+        scene::SceneMeshEntry entry{};
+        entry.entity_id = entity.id;
+        if (!HasOnlyKeys(mesh, {"asset", "mesh_id"}) ||
+            !mesh.contains("asset") || !mesh.contains("mesh_id") ||
+            !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
+            !mesh["mesh_id"].is_number_unsigned() ||
+            mesh["mesh_id"] == 0 || mesh["mesh_id"] >= kU32Max) return false;
+        entry.data.mesh_id = mesh["mesh_id"].get<u32>();
+        mesh_assets.insert(mesh["asset"].get<Json::string_t>());
+        document.meshes.PushLast(std::move(entry));
+      }
     }
     document.entities.PushLast(std::move(entity));
+  }
+  return true;
+}
+
+// The scene and model exporters run independently, so validate against the
+// source instead of depending on the order in which cooked files are written.
+bool LoadStaticMeshCatalog(CTStringView path, memory::Allocator* allocator,
+                           Array<u8>& catalog) {
+  struct Params {
+    CTStringView path;
+    Assimp::Importer importer{};
+    const aiScene* scene{nullptr};
+  } params{path};
+  job::CounterGuard guard{};
+  job::Scheduler::Get().KickAndWait(job::GenerateIOJobDescr(
+      [](job::IOJobParamsHandle handle) {
+        auto& params{*static_cast<Params*>(handle)};
+        const NarrowPathBuffer narrow_path{params.path};
+        if (narrow_path.GetData() != nullptr) {
+          params.scene = params.importer.ReadFile(narrow_path.GetData(),
+                                                   kModelImportFlags);
+        }
+      }, &params, guard.GetCounter()));
+
+  const auto* scene{params.scene};
+  if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
+      scene->mRootNode == nullptr || scene->HasAnimations()) return false;
+  // Do not author skinned geometry through the static mesh path, even if a
+  // source has bones but no animation clips.
+  for (u32 i{0}; i < scene->mNumMeshes; ++i)
+    if (scene->mMeshes[i]->HasBones()) return false;
+
+  catalog = Array<u8>{allocator};
+  catalog.Resize(scene->mNumMeshes);
+  for (auto& available : catalog) available = 0;
+  Array<const aiNode*> stack{allocator};
+  stack.PushLast(scene->mRootNode);
+  while (!stack.IsEmpty()) {
+    const auto* node{stack.TakeLast()};
+    for (u32 i{0}; i < node->mNumMeshes; ++i) {
+      const auto index{node->mMeshes[i]};
+      if (index >= catalog.GetSize()) return false;
+      catalog[index] = 1;
+    }
+    for (u32 i{0}; i < node->mNumChildren; ++i)
+      stack.PushLast(node->mChildren[i]);
   }
   return true;
 }
@@ -206,6 +269,7 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
   }
 
   auto document{scene::GenerateSceneDocument(context.allocator)};
+  std::set<Json::string_t> mesh_assets{};
   bool valid{false};
   if (read) {
     try {
@@ -222,7 +286,8 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
       const auto json = Json::parse(bytes.GetData(),
                                     bytes.GetData() + bytes.GetSize(),
                                     callback, false);
-      valid = !duplicate && ReadDocument(json, document, context.allocator);
+      valid = !duplicate &&
+              ReadDocument(json, document, context.allocator, mesh_assets);
       if (valid) {
         const auto result{scene::ValidateSceneDocument(document, context.allocator)};
         valid = result.IsValid();
@@ -262,6 +327,37 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
     }
   }
 
+  if (valid) {
+    Map<resource::StaticModelResourceId, Array<u8>> catalogs{context.allocator};
+    for (const auto& entry : document.meshes) {
+      const auto model_id{
+          resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+              entry.data.asset_path)};
+      const auto* catalog{catalogs.TryGet(model_id)};
+      if (catalog == nullptr) {
+        auto model_path{GetRootAssetPath()};
+        model_path.Append(COMET_TCHAR("/"));
+        model_path.Append(entry.data.asset_path);
+        Array<u8> loaded{context.allocator};
+        if (IsModelAssetExtension(GetExtension(entry.data.asset_path)) &&
+            IsFile(model_path) &&
+            LoadStaticMeshCatalog(model_path, context.allocator, loaded)) {
+          catalogs.Set(model_id, std::move(loaded));
+          catalog = catalogs.TryGet(model_id);
+        }
+      }
+      if (catalog == nullptr || entry.data.mesh_id > catalog->GetSize() ||
+          !(*catalog)[entry.data.mesh_id - 1]) {
+        COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
+                        "missing or unsupported static mesh subasset",
+                        "asset_path", path, "model_path", entry.data.asset_path,
+                        "mesh_id", entry.data.mesh_id);
+        valid = false;
+        break;
+      }
+    }
+  }
+
   resource::SceneResource cooked{};
   const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
       context.asset_descr.asset_path)};
@@ -270,6 +366,10 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
     auto file{resource::PackSceneResource(cooked, context.allocator)};
     if (file.resource_id != resource::kInvalidRawResourceId) {
       context.files.PushLast(std::move(file));
+      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneResourceVersion] =
+          resource::kSceneResourceVersion;
+      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneMeshAssets] =
+          mesh_assets;
       return;
     }
   }

@@ -37,6 +37,10 @@ static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
 static constexpr auto kCometEditorAssetMetadataKeyModelResourceVersion{
     "model_resource_version"sv};
+static constexpr auto kCometEditorAssetMetadataKeySceneResourceVersion{
+    "scene_resource_version"sv};
+static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{
+    "scene_mesh_assets"sv};
 static constexpr auto kCometEditorAssetMetadataKeyResourceFiles{
     "resource_files"sv};
 

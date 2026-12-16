@@ -55,6 +55,12 @@ SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
   model.data.asset_path = TString::WithAllocator(allocator);
   model.data.asset_path = COMET_TCHAR("models/sponza/Sponza.gltf");
 
+  auto& mesh{document.meshes.EmplaceLast()};
+  mesh.entity_id = kRootId;
+  mesh.data.asset_path = TString::WithAllocator(allocator);
+  mesh.data.asset_path = COMET_TCHAR("models/triangle.obj");
+  mesh.data.mesh_id = 1;
+
   return document;
 }
 }  // namespace
@@ -70,6 +76,8 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   static_assert(reflection::Reflected<SceneStaticModel>);
   static_assert(reflection::Reflected<SceneTransformEntry>);
   static_assert(reflection::Reflected<SceneStaticModelEntry>);
+  static_assert(reflection::Reflected<SceneMesh>);
+  static_assert(reflection::Reflected<SceneMeshEntry>);
   static_assert(reflection::Reflected<SceneDocument>);
   static_assert(!IsValid(kInvalidSceneEntityId));
   static_assert(IsValid(kRootId));
@@ -85,6 +93,7 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   CHECK(document.entities.IsEmpty());
   CHECK(document.transforms.IsEmpty());
   CHECK(document.static_models.IsEmpty());
+  CHECK(document.meshes.IsEmpty());
 }
 
 TEST_CASE("Scene validation accepts unordered entities and implicit transforms",
@@ -196,6 +205,37 @@ TEST_CASE("Scene validation rejects invalid component records",
   CHECK(ValidateSceneDocument(document, &allocator).IsValid());
 }
 
+TEST_CASE("Scene validation rejects malformed or conflicting mesh records",
+          "[comet][scene]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateTestDocument(&allocator)};
+  auto& mesh{document.meshes[0]};
+  mesh.entity_id = kMissingId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::MissingComponentEntity);
+  mesh.entity_id = kChildId;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::ConflictingGeometryComponents);
+  mesh.entity_id = kRootId;
+  mesh.data.mesh_id = 0;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidMeshId);
+  mesh.data.mesh_id = kU32Max;
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidMeshId);
+  mesh.data.mesh_id = 1;
+  mesh.data.asset_path = COMET_TCHAR("../model.obj");
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::InvalidAssetPath);
+  mesh.data.asset_path = COMET_TCHAR("models/triangle.obj");
+  const auto duplicate{mesh};
+  document.meshes.PushLast(duplicate);
+  CHECK(ValidateSceneDocument(document, &allocator).error ==
+        SceneValidationError::DuplicateMesh);
+  document.meshes.Resize(1);
+  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+}
+
 TEST_CASE("Scene model references use canonical asset-relative paths",
           "[comet][scene]") {
   memory::SystemAllocator allocator{};
@@ -271,6 +311,11 @@ TEST_CASE("Scene authoring types work with existing binary reflection",
   CHECK(output.static_models[0].entity_id == kChildId);
   CHECK(output.static_models[0].data.asset_path ==
         input.static_models[0].data.asset_path);
+
+  REQUIRE(output.meshes.GetSize() == 1);
+  CHECK(output.meshes[0].entity_id == kRootId);
+  CHECK(output.meshes[0].data.asset_path == input.meshes[0].data.asset_path);
+  CHECK(output.meshes[0].data.mesh_id == 1);
 
   SceneDocument limited_output{};
   BinaryReader limited{bytes.GetData(), size, &allocator, 4096, 32};

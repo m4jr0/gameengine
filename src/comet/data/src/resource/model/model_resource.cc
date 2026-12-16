@@ -243,6 +243,28 @@ bool UnpackModel(const ResourceFile& file, memory::Allocator* scratch_allocator,
 }
 }  // namespace
 
+const StaticMeshResource* TryResolveStaticMesh(
+    const StaticModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id) {
+  if (mesh_id == 0 || mesh_id > model.meshes.GetSize()) return nullptr;
+  const auto index{mesh_id - 1};
+  const auto& mesh{model.meshes[index]};
+  if (mesh.internal_id != mesh_id ||
+      mesh.type != geometry::MeshType::Static) return nullptr;
+
+  bool found{false};
+  MaterialResourceId material{};
+  for (const auto& reference : model.mesh_references) {
+    if (reference.mesh_index != index) continue;
+    if (found && material != reference.material_resource_id) return nullptr;
+    material = reference.material_resource_id;
+    found = true;
+  }
+  if (!found) return nullptr;
+  material_id = material;
+  return &mesh;
+}
+
 usize GetMeshSize(const StaticMeshResource& resource) {
   SizeArchive archive{};
   return WriteMesh(archive, resource) ? archive.GetOffset() : 0;

@@ -28,7 +28,10 @@ enum class SceneValidationError : u8 {
   DuplicateTransform,
   InvalidTransform,
   DuplicateStaticModel,
-  InvalidAssetPath
+  InvalidAssetPath,
+  DuplicateMesh,
+  InvalidMeshId,
+  ConflictingGeometryComponents
 };
 
 struct SceneValidationResult {

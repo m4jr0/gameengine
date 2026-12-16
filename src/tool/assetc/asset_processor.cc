@@ -159,6 +159,12 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
     return true;
   }
 
+  if (GetExtension(asset_abs_path) == COMET_TCHAR("cscene") &&
+      existing_metadata.value(kCometEditorAssetMetadataKeySceneResourceVersion,
+                              0u) != resource::kSceneResourceVersion) {
+    return true;
+  }
+
   const auto update_time{existing_metadata.value(
       kCometEditorAssetMetadataKeyUpdateTime, static_cast<f64>(-1))};
 
@@ -166,6 +172,26 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
 
   if (update_time <= modification_time) {
     return true;
+  }
+
+  // SceneMesh bindings depend on the imported mesh table. Validate them again
+  // if any referenced model source has changed or disappeared.
+  if (GetExtension(asset_abs_path) == COMET_TCHAR("cscene")) {
+    const auto assets{existing_metadata.find(
+        kCometEditorAssetMetadataKeySceneMeshAssets)};
+    if (assets == existing_metadata.end() || !assets->is_array()) return true;
+    const auto root{GetCanonicalPath(root_asset_path_)};
+    for (const auto& asset : *assets) {
+      if (!asset.is_string()) return true;
+      const auto& path{asset.get_ref<const std::string&>()};
+      if (path.empty() || path.find('\0') != std::string::npos ||
+          path.size() > kMaxPathLength) return true;
+      const auto native_path{GetPathFromUtf8(path.c_str())};
+      if (native_path.IsEmpty()) return true;
+      const auto full_path{GetCanonicalPath(root_asset_path_ / native_path)};
+      if (!IsPathWithin(full_path, root) || !IsFile(full_path) ||
+          update_time <= GetLastModificationTime(full_path)) return true;
+    }
   }
 
   if (!existing_metadata.contains(kCometEditorAssetMetadataKeyResourceFiles)) {

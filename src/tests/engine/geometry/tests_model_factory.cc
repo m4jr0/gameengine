@@ -177,6 +177,30 @@ TEST_CASE("Model factory preserves node hierarchy, transforms and sharing",
     CHECK(entities.GetComponent<geometry::MeshComponent>(nodes[instance][2]) == nullptr);
   }
 
+  // A standalone mesh borrows the same imported geometry, without a model
+  // component or imported transform hierarchy of its own.
+  const auto* mesh_factory{entity::EntityFactoryManager::Get().GetMesh()};
+  const auto model_id{resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+      COMET_CTSTRING_VIEW("hierarchy.gltf"))};
+  CHECK(mesh_factory->GenerateStatic(model_id, 999) == entity::kInvalidEntityId);
+  const auto independent{mesh_factory->GenerateStatic(model_id, 1)};
+  REQUIRE(independent != entity::kInvalidEntityId);
+  fixture.Advance();
+  auto* independent_mesh{entities.GetComponent<geometry::MeshComponent>(independent)};
+  REQUIRE(independent_mesh != nullptr);
+  CHECK(independent_mesh->mesh_handle == handles[0][0]);
+  CHECK(independent_mesh->model_entity_id == independent);
+  CHECK(entities.GetComponent<geometry::StaticModelComponent>(independent) == nullptr);
+  CHECK(geometry_manager.Get(handles[0][0])->ref_count.load() == 9);
+  REQUIRE(packet->added_geometries->GetSize() == 13);
+  mesh_factory->DestroyStatic(independent);
+  fixture.Advance();
+  fixture.Advance();
+  CHECK_FALSE(entities.IsEntity(independent));
+  CHECK(geometry_manager.Get(handles[0][0])->ref_count.load() == 8);
+  REQUIRE(packet->removed_geometries->GetSize() == 1);
+  packet->removed_geometries->Clear();
+
   // A noncommuting root transform must remain correct on a physics update.
   const auto moved{math::ToTranslateMatrix(math::Vec3{10.0f, 0.0f, 0.0f})};
   auto* root_transform{

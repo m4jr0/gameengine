@@ -17,6 +17,10 @@ EntityFactoryManager& EntityFactoryManager::Get() {
   return singleton;
 }
 
+const MeshHandler* EntityFactoryManager::GetMesh() const {
+  return mesh_handler_.get();
+}
+
 const ModelHandler* EntityFactoryManager::GetModel() const {
   return model_handler_.get();
 }
@@ -27,15 +31,20 @@ const PrimitiveHandler* EntityFactoryManager::GetPrimitive() const {
 
 void EntityFactoryManager::OnInitialize() {
   primitive_handler_ = std::make_unique<PrimitiveHandler>();
+  mesh_handler_ = std::make_unique<MeshHandler>();
   model_handler_ = std::make_unique<ModelHandler>();
   primitive_handler_->Initialize();
+  mesh_handler_->Initialize();
   model_handler_->Initialize();
 }
 
 void EntityFactoryManager::OnShutdown() {
   model_handler_->Shutdown();
+  mesh_handler_->Shutdown();
   primitive_handler_->Shutdown();
   model_handler_ = nullptr;
+  mesh_handler_ = nullptr;
+  primitive_handler_ = nullptr;
 }
 }  // namespace entity
 }  // namespace comet

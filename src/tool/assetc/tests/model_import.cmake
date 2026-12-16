@@ -11,6 +11,12 @@ file(COPY "${FIXTURES}/hierarchy.gltf" "${FIXTURES}/rig_without_clips.gltf"
      "${FIXTURES}/animated_rig.gltf"
      DESTINATION "${test_dir}/assets")
 
+# Reorder the first visible node without reordering the source mesh table.
+# Subasset IDs should not be assigned in first-reference order.
+file(READ "${test_dir}/assets/hierarchy.gltf" reordered_model)
+string(JSON reordered_model SET "${reordered_model}" scenes 0 nodes "[3,0,5]")
+file(WRITE "${test_dir}/assets/hierarchy_reordered.gltf" "${reordered_model}")
+
 function(run_checked executable)
   execute_process(
     COMMAND "${executable}" ${ARGN}
@@ -41,7 +47,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${model_metadata}" updated_metadata)
 string(JSON migrated_version GET "${updated_metadata}" model_resource_version)
-if(NOT migrated_version EQUAL 2)
+if(NOT migrated_version EQUAL 3)
   message(FATAL_ERROR "Outdated model metadata was not migrated")
 endif()
 run_checked("${IMPORT_TEST}")

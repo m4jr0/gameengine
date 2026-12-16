@@ -40,6 +40,11 @@ SceneDocument MakeDocument(memory::Allocator* allocator) {
   model.entity_id = kGrandchild;
   model.data.asset_path = TString::WithAllocator(allocator);
   model.data.asset_path = COMET_TCHAR("models/box.obj");
+  auto& mesh{document.meshes.EmplaceLast()};
+  mesh.entity_id = kChild;
+  mesh.data.asset_path = TString::WithAllocator(allocator);
+  mesh.data.asset_path = COMET_TCHAR("models/box.obj");
+  mesh.data.mesh_id = 7;
   return document;
 }
 }  // namespace
@@ -65,6 +70,10 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   CHECK(cooked.entities[2].static_model_id ==
         GenerateResourceIdFromPath<StaticModelResource>(COMET_TCHAR("models/box.obj")));
   CHECK(cooked.entities[0].static_model_id.IsInvalid());
+  CHECK(cooked.entities[1].static_model_id.IsInvalid());
+  CHECK(cooked.entities[1].mesh_model_id == cooked.entities[2].static_model_id);
+  CHECK(cooked.entities[1].mesh_id == 7);
+  CHECK(cooked.entities[2].mesh_model_id.IsInvalid());
 
   auto file{PackSceneResource(cooked, &allocator)};
   auto same_file{PackSceneResource(cooked, &allocator)};
@@ -84,6 +93,8 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
     CHECK(decoded.entities[i].transform.rotation == cooked.entities[i].transform.rotation);
     CHECK(decoded.entities[i].transform.scale == cooked.entities[i].transform.scale);
     CHECK(decoded.entities[i].static_model_id == cooked.entities[i].static_model_id);
+    CHECK(decoded.entities[i].mesh_model_id == cooked.entities[i].mesh_model_id);
+    CHECK(decoded.entities[i].mesh_id == cooked.entities[i].mesh_id);
   }
 }
 
@@ -106,7 +117,7 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   CHECK(decoded.entities.GetSize() == 3);
 
   auto file{original};
-  file.data[0] = 2;
+  file.data[0] = static_cast<u8>(kSceneResourceVersion + 1);
   CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.resource_id = 456;
@@ -150,7 +161,8 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
 
   file = original;
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
-                              10 * sizeof(f32) + sizeof(RawResourceId)};
+                              10 * sizeof(f32) + 2 * sizeof(RawResourceId) +
+                              sizeof(u32)};
   memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
                          kEntitySize,
                      file.data.GetData() + kParentOffset - 2 * sizeof(u64),
@@ -162,6 +174,21 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   REQUIRE(UnpackSceneResource(original, &allocator, &payload_allocator,
                               separate));
   CHECK(separate.entities.GetSize() == 3);
+
+  // Invalid mesh references must not be published by Pack or Unpack.
+  file = original;
+  constexpr usize kMeshIdOffset{sizeof(u32) + sizeof(RawResourceId) +
+                                 sizeof(u32) + 2 * kEntitySize - sizeof(u32)};
+  serialization::BinaryWriter mesh_writer{file.data.GetData() + kMeshIdOffset,
+                                           sizeof(u32)};
+  REQUIRE(serialization::Serialize(mesh_writer, u32{0}));
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  cooked.entities[1].mesh_id = 0;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  cooked.entities[1].mesh_id = 7;
+  cooked.entities[1].static_model_id = cooked.entities[2].static_model_id;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  cooked.entities[1].static_model_id.Invalidate();
 
   cooked.entities[1].id = cooked.entities[0].id;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);

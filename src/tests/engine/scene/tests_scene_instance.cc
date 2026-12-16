@@ -58,7 +58,8 @@ struct SceneFixture {
       mesh.internal_id = i;
       auto& node{model.nodes.EmplaceLast()};
       node.parent_index = i == 1 ? kInvalidModelNodeIndex : i - 2;
-      model.mesh_references.PushLast(ModelMeshReference{i - 1, i - 1, {}});
+      model.mesh_references.PushLast(ModelMeshReference{
+          i - 1, i - 1, MaterialResourceId{54320 + i}});
       mesh.type = geometry::MeshType::Static;
       mesh.indices = Array<geometry::Index>{&allocator};
       mesh.vertices = Array<geometry::SkinnedVertex>{&allocator};
@@ -121,6 +122,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   constexpr SceneEntityId kRoot{1, 1};
   constexpr SceneEntityId kChild{1, 2};
   constexpr SceneEntityId kGrandchild{1, 3};
+  constexpr SceneEntityId kIndependent{1, 4};
   auto& root{cooked.entities.EmplaceLast()};
   root.id = kRoot;
   root.transform.position = math::Vec3{2.0f, 0.0f, 0.0f};
@@ -134,7 +136,12 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   auto& grandchild{cooked.entities.EmplaceLast()};
   grandchild.id = kGrandchild;
   grandchild.parent_index = 1;
-  grandchild.static_model_id = fixture.model_id;
+  grandchild.mesh_model_id = fixture.model_id;
+  grandchild.mesh_id = 1;
+  auto& independent{cooked.entities.EmplaceLast()};
+  independent.id = kIndependent;
+  independent.mesh_model_id = fixture.model_id;
+  independent.mesh_id = 1;
   REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                            PackSceneResource(cooked, &fixture.allocator)));
   REQUIRE(SaveResourceFile(fixture.Path(GetRaw(fixture.wrong_id)),
@@ -150,7 +157,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   CHECK(scenes->Get(second) != nullptr);
   scenes->Unload(second);
   cooked.id = GetRaw(fixture.missing_dependency_id);
-  cooked.entities[2].static_model_id = StaticModelResourceId{987654};
+  cooked.entities[2].mesh_model_id = StaticModelResourceId{987654};
   REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                            PackSceneResource(cooked, &fixture.allocator)));
 
@@ -164,6 +171,13 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
   CHECK_FALSE(manager.HasPendingStructuralChanges());
   CHECK(manager.IsEntity(external_entity));
+  cooked.entities[2].mesh_model_id = fixture.model_id;
+  cooked.entities[2].mesh_id = 999;
+  REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
+                           PackSceneResource(cooked, &fixture.allocator)));
+  CHECK_FALSE(fixture.instance.Instantiate(fixture.missing_dependency_id));
+  CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
+  CHECK_FALSE(manager.HasPendingStructuralChanges());
 
   for (usize iteration{0}; iteration < 2; ++iteration) {
     REQUIRE(fixture.instance.Instantiate(fixture.scene_id));
@@ -175,9 +189,27 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     const auto root_id{fixture.instance.GetEntity(kRoot)};
     const auto child_id{fixture.instance.GetEntity(kChild)};
     const auto grandchild_id{fixture.instance.GetEntity(kGrandchild)};
+    const auto independent_id{fixture.instance.GetEntity(kIndependent)};
     REQUIRE(manager.IsEntity(root_id));
     REQUIRE(manager.IsEntity(child_id));
     REQUIRE(manager.IsEntity(grandchild_id));
+    REQUIRE(manager.IsEntity(independent_id));
+    const auto* standalone_mesh{
+        manager.GetComponent<geometry::MeshComponent>(grandchild_id)};
+    const auto* independent_mesh{
+        manager.GetComponent<geometry::MeshComponent>(independent_id)};
+    REQUIRE(standalone_mesh != nullptr);
+    REQUIRE(independent_mesh != nullptr);
+    const auto shared_handle{standalone_mesh->mesh_handle};
+    REQUIRE(shared_handle);
+    CHECK(independent_mesh->mesh_handle == shared_handle);
+    CHECK(standalone_mesh->material_resource_id == MaterialResourceId{54321});
+    CHECK(manager.GetComponent<geometry::StaticModelComponent>(grandchild_id) == nullptr);
+    CHECK(manager.GetComponent<geometry::ModelNodeComponent>(grandchild_id) == nullptr);
+    CHECK(manager.GetComponent<transform::TransformRootComponent>(grandchild_id) == nullptr);
+    CHECK(manager.GetComponent<transform::TransformRootComponent>(independent_id) != nullptr);
+    const auto& geometry_manager{geometry::GeometryManager::Get()};
+    CHECK(geometry_manager.Get(shared_handle)->ref_count.load() == 3);
     const auto* transform{
         manager.GetComponent<transform::TransformComponent>(child_id)};
     REQUIRE(transform != nullptr);
@@ -193,8 +225,17 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     REQUIRE(packet->added_geometries->GetSize() == 4);
     for (const auto& geometry : *packet->added_geometries) {
       CHECK((geometry.model_entity_id == child_id ||
-             geometry.model_entity_id == grandchild_id));
-      CHECK(geometry.transform == transform->global);
+             geometry.model_entity_id == grandchild_id ||
+             geometry.model_entity_id == independent_id));
+      if (geometry.model_entity_id == independent_id) {
+        CHECK(geometry.entity_id == independent_id);
+        CHECK(geometry.transform == math::Mat4{1.0f});
+      } else {
+        CHECK(geometry.transform == transform->global);
+      }
+      if (geometry.material_resource_id == MaterialResourceId{54321}) {
+        CHECK(geometry.mesh_handle == shared_handle);
+      }
     }
 
     REQUIRE(fixture.instance.Unload());
@@ -207,6 +248,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     CHECK_FALSE(manager.IsEntity(root_id));
     CHECK_FALSE(manager.IsEntity(child_id));
     CHECK_FALSE(manager.IsEntity(grandchild_id));
+    CHECK_FALSE(manager.IsEntity(independent_id));
+    CHECK(geometry_manager.TryGet(shared_handle) == nullptr);
     CHECK(manager.IsEntity(external_entity));
     CHECK(models->Get(external_handle) != nullptr);
     packet->added_geometries->Clear();
@@ -267,8 +310,14 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     constexpr SceneEntityId kSponza{1, 1};
     auto& model{cooked.entities.EmplaceLast()};
     model.id = kSponza;
-    model.static_model_id = fixture.model_id;
     model.transform.scale = math::Vec3{1.7f};
+    for (u32 i{1}; i <= 2; ++i) {
+      auto& mesh{cooked.entities.EmplaceLast()};
+      mesh.id = {1, i + 1};
+      mesh.parent_index = 0;
+      mesh.mesh_model_id = fixture.model_id;
+      mesh.mesh_id = i;
+    }
     REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                              PackSceneResource(cooked, &fixture.allocator)));
 
@@ -292,7 +341,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
     REQUIRE(packet->added_geometries->GetSize() == 2);
     for (const auto& geometry : *packet->added_geometries) {
-      CHECK(geometry.model_entity_id == id);
+      CHECK(geometry.model_entity_id == geometry.entity_id);
+      CHECK(entities.GetParentId(geometry.entity_id) == id);
       CHECK(geometry.transform == expected);
     }
 

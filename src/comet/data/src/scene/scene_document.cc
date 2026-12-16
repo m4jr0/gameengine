@@ -20,7 +20,8 @@ SceneDocument GenerateSceneDocument(memory::Allocator* allocator) {
           .name = TString::WithAllocator(allocator),
           .entities = Array<SceneEntity>{allocator},
           .transforms = Array<SceneTransformEntry>{allocator},
-          .static_models = Array<SceneStaticModelEntry>{allocator}};
+          .static_models = Array<SceneStaticModelEntry>{allocator},
+          .meshes = Array<SceneMeshEntry>{allocator}};
 }
 }  // namespace scene
 }  // namespace comet
