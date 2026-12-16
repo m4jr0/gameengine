@@ -30,6 +30,7 @@
 #include "comet/data/resource/label/common_label.h"
 #include "comet/data/resource/material/material_resource.h"
 #include "comet/data/resource/model/model_resource.h"
+#include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"

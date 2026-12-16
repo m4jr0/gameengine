@@ -15,6 +15,7 @@ class Allocator;
 
 namespace scene {
 struct SceneDocument;
+struct SceneTransform;
 
 enum class SceneValidationError : u8 {
   None = 0,
@@ -38,6 +39,8 @@ struct SceneValidationResult {
     return error == SceneValidationError::None;
   }
 };
+
+[[nodiscard]] bool IsValidSceneTransform(const SceneTransform& data);
 
 // Validate an authoring document without instantiating or mutating it.
 [[nodiscard]] SceneValidationResult ValidateSceneDocument(

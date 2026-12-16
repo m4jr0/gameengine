@@ -454,6 +454,14 @@ inline T* ResourceHandler<Tag, T>::LoadInternal(Id id,
                "resource allocation failed", "resource_id", id);
 
   Unpack(file, life_span, resource);
+  if (resource->id != id.GetValue() ||
+      resource->type_id != T::kResourceTypeId) {
+    COMET_LOG_ERROR(LoggerType::Resource, "ResourceHandler::LoadInternal",
+                    "invalid resource payload", "resource_id", id);
+    resource->~T();
+    resource_allocator_.Deallocate(resource);
+    return nullptr;
+  }
   return resource;
 }
 

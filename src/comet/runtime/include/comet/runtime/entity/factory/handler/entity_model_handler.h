@@ -63,6 +63,12 @@ class ModelHandler : public Handler {
                           resource::ResourceLifeSpan life_span =
                               resource::ResourceLifeSpan::Manual) const;
 
+  EntityId GenerateStatic(resource::StaticModelResourceId model_id,
+                          resource::ResourceLifeSpan life_span,
+                          EntityId parent_id, EntityId hierarchy_root,
+                          const math::Mat4& local,
+                          const math::Mat4& global) const;
+
   EntityId GenerateSkeletal(CTStringView model_path,
                             resource::ResourceLifeSpan life_span =
                                 resource::ResourceLifeSpan::Manual) const;
@@ -180,33 +186,31 @@ class ModelHandler : public Handler {
 
     auto children{Array<EntityId>::WithCapacity(&scratch_allocator_, 64)};
 
-    entity_manager.ForEachChild<geometry::MeshComponent>(
-        [&](auto child_entity_id, geometry::MeshComponent& mesh_cmp) {
-          if (mesh_cmp.mesh_handle) {
-            const auto* mesh{
-                static_cast<const geometry::GeometryManager&>(geometry_manager)
-                    .TryGet(mesh_cmp.mesh_handle)};
-
-            if (mesh != nullptr) {
-              packet->RegisterRemovedGeometry(
-                  child_entity_id, mesh_cmp.model_entity_id, mesh->handle);
+    Array<EntityId> stack{&scratch_allocator_};
+    stack.PushLast(root_entity_id);
+    while (!stack.IsEmpty()) {
+      const auto parent{stack.TakeLast()};
+      entity_manager.ForEachChild<geometry::MeshComponent,
+                                  transform::TransformComponent>(
+          [&](EntityId child, geometry::MeshComponent& mesh_cmp,
+              transform::TransformComponent& transform_cmp) {
+            if (mesh_cmp.model_entity_id != root_entity_id) return;
+            if (mesh_cmp.mesh_handle) {
+              const auto* mesh{
+                  static_cast<const geometry::GeometryManager&>(geometry_manager)
+                      .TryGet(mesh_cmp.mesh_handle)};
+              if (mesh != nullptr) {
+                packet->RegisterRemovedGeometry(child, mesh_cmp.model_entity_id,
+                                                mesh->handle);
+              }
             }
-          }
-
-          destroy_mesh(geometry_manager, &mesh_cmp);
-          children.PushLast(child_entity_id);
-        },
-        root_entity_id);
-
-    entity_manager.ForEachChild<transform::TransformComponent>(
-        [&](auto, transform::TransformComponent& transform_cmp) {
-          physics_manager.DestroyTransformComponent(&transform_cmp);
-        },
-        root_entity_id);
-
-    for (auto child : children) {
-      entity_manager.Destroy(child);
+            destroy_mesh(geometry_manager, &mesh_cmp);
+            physics_manager.DestroyTransformComponent(&transform_cmp);
+            children.PushLast(child);
+            stack.PushLast(child);
+          }, parent);
     }
+    while (!children.IsEmpty()) entity_manager.Destroy(children.TakeLast());
   }
 };
 }  // namespace entity

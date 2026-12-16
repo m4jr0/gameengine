@@ -39,6 +39,7 @@ add_test(NAME comet_foundation_tests COMMAND ${FOUNDATION_TESTS_EXECUTABLE_NAME}
 set(DATA_TESTS_EXECUTABLE_NAME "comet_data_tests")
 add_executable(${DATA_TESTS_EXECUTABLE_NAME}
   "${PROJECT_SOURCE_DIR}/src/tests/data/scene/tests_scene_document.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/data/scene/tests_scene_resource.cc"
 )
 target_link_libraries(${DATA_TESTS_EXECUTABLE_NAME}
   PRIVATE Catch2::Catch2WithMain ${COMET_DATA_TARGET}
@@ -57,6 +58,7 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
     "${PROJECT_SOURCE_DIR}/src/tests/engine/entity/tests_entity.cc"
     "${PROJECT_SOURCE_DIR}/src/tests/engine/entity/tests_entity.h"
     "${PROJECT_SOURCE_DIR}/src/tests/engine/resource/tests_resource_paths.cc"
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/scene/tests_scene_instance.cc"
   )
   target_include_directories(${ENGINE_TESTS_EXECUTABLE_NAME}
     PRIVATE "${PROJECT_SOURCE_DIR}/src/tests"

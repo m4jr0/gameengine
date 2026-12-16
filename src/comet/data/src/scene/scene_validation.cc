@@ -103,7 +103,9 @@ bool IsFinite(const math::Vec3& vector) {
          std::isfinite(vector.z);
 }
 
-bool IsValidTransform(const SceneTransform& data) {
+}  // namespace
+
+bool IsValidSceneTransform(const SceneTransform& data) {
   if (!IsFinite(data.position) || !IsFinite(data.scale)) return false;
 
   const auto& q{data.rotation};
@@ -118,6 +120,7 @@ bool IsValidTransform(const SceneTransform& data) {
   return std::abs(length_squared - 1.0f) <= kRotationTolerance;
 }
 
+namespace {
 bool IsValidAssetPath(const TString& path) {
   // Allow canonical, project-relative paths only.
   if (path.IsEmpty()) return false;
@@ -165,7 +168,7 @@ SceneValidationResult ValidateTransforms(const SceneDocument& document,
       return {SceneValidationError::DuplicateTransform, entry.entity_id};
     }
 
-    if (!IsValidTransform(entry.data)) {
+    if (!IsValidSceneTransform(entry.data)) {
       return {SceneValidationError::InvalidTransform, entry.entity_id};
     }
 

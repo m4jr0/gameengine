@@ -41,6 +41,32 @@ void RegisterGeneratedGeometry(EntityId root_entity_id) {
       root_entity_id);
 }
 
+void RegisterStaticGeometry(EntityId model_id) {
+  auto& manager{EntityManager::Get()};
+  auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+  if (!manager.IsEntity(model_id)) return;
+  auto* model_transform{manager.GetComponent<transform::TransformComponent>(model_id)};
+  COMET_ASSERT(model_transform != nullptr && packet != nullptr,
+               "RegisterStaticGeometry", "missing transform or packet");
+  memory::TaggedSystemAllocator allocator{memory::kEngineMemoryTagEntity};
+  Array<EntityId> stack{&allocator};
+  stack.PushLast(model_id);
+  while (!stack.IsEmpty()) {
+    const auto parent{stack.TakeLast()};
+    const auto* parent_transform{
+        manager.GetComponent<transform::TransformComponent>(parent)};
+    manager.ForEachChild<geometry::MeshComponent, transform::TransformComponent>(
+        [&](EntityId id, geometry::MeshComponent& mesh,
+            transform::TransformComponent& transform) {
+          if (mesh.model_entity_id != model_id) return;
+          transform.root_entity_id = model_transform->root_entity_id;
+          transform.global = transform.local * parent_transform->global;
+          packet->RegisterNewGeometry(id, &mesh, &transform);
+          stack.PushLast(id);
+        }, parent);
+  }
+}
+
 void FireModelLoaded(EntityId root_entity_id) {
   if (!EntityManager::Get().IsEntity(root_entity_id)) {
     return;
@@ -52,6 +78,17 @@ void FireModelLoaded(EntityId root_entity_id) {
 
 EntityId ModelHandler::GenerateStatic(
     CTStringView model_path, resource::ResourceLifeSpan life_span) const {
+  return GenerateStatic(
+      resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+          model_path), life_span, kInvalidEntityId, kInvalidEntityId,
+      math::Mat4{1.0f}, math::Mat4{1.0f});
+}
+
+EntityId ModelHandler::GenerateStatic(
+    resource::StaticModelResourceId model_id,
+    resource::ResourceLifeSpan life_span, EntityId parent_id,
+    EntityId hierarchy_root, const math::Mat4& local,
+    const math::Mat4& global) const {
   COMET_PROFILE("ModelHandler::GenerateStatic");
 
   auto& entity_manager{EntityManager::Get()};
@@ -61,7 +98,7 @@ EntityId ModelHandler::GenerateStatic(
   const auto root_entity_id{entity_manager.Generate()};
 
   auto model_cmp{geometry_manager.GenerateStaticModelComponent(
-      root_entity_id, model_path, life_span)};
+      root_entity_id, model_id, life_span)};
 
   if (!model_cmp.resource_handle) {
     entity_manager.Destroy(root_entity_id);
@@ -78,10 +115,20 @@ EntityId ModelHandler::GenerateStatic(
     return kInvalidEntityId;
   }
 
-  entity_manager.AddComponents(
-      root_entity_id,
-      physics_manager.GenerateTransformComponent(root_entity_id), model_cmp,
-      physics_manager.GenerateTransformRootComponent());
+  if (parent_id == kInvalidEntityId) {
+    hierarchy_root = root_entity_id;
+    entity_manager.AddComponents(
+        root_entity_id,
+        physics_manager.GenerateTransformComponent(hierarchy_root, parent_id,
+                                                   local, global),
+        model_cmp, physics_manager.GenerateTransformRootComponent());
+  } else {
+    entity_manager.AddChildComponents(
+        root_entity_id, parent_id,
+        physics_manager.GenerateTransformComponent(hierarchy_root, parent_id,
+                                                   local, global),
+        model_cmp);
+  }
 
   GenerateMeshChildren<resource::StaticMeshResource,
                        internal::StaticGenerationJobParams>(
@@ -89,7 +136,7 @@ EntityId ModelHandler::GenerateStatic(
       static_job_params_allocator_, OnStaticGeneration, "mesh_sta_");
 
   AfterEntityChanges([root_entity_id] {
-    RegisterGeneratedGeometry<geometry::MeshComponent>(root_entity_id);
+    RegisterStaticGeometry(root_entity_id);
     FireModelLoaded(root_entity_id);
   });
 

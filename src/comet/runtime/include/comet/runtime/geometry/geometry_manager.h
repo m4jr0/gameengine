@@ -62,6 +62,10 @@ class GeometryManager : public Manager {
       entity::EntityId entity_id, CTStringView model_path,
       resource::ResourceLifeSpan life_span =
           resource::ResourceLifeSpan::Manual) const;
+  StaticModelComponent GenerateStaticModelComponent(
+      entity::EntityId entity_id, resource::StaticModelResourceId model_id,
+      resource::ResourceLifeSpan life_span) const;
+
   SkeletalModelComponent GenerateSkeletalModelComponent(
       entity::EntityId entity_id, CTStringView model_path,
       resource::ResourceLifeSpan life_span =

@@ -301,11 +301,19 @@ void GeometryManager::PopulateGeometryData(MeshHandle handle,
 StaticModelComponent GeometryManager::GenerateStaticModelComponent(
     entity::EntityId entity_id, CTStringView model_path,
     resource::ResourceLifeSpan life_span) const {
+  return GenerateStaticModelComponent(
+      entity_id, resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+                     model_path), life_span);
+}
+
+StaticModelComponent GeometryManager::GenerateStaticModelComponent(
+    entity::EntityId entity_id, resource::StaticModelResourceId model_id,
+    resource::ResourceLifeSpan life_span) const {
   COMET_PROFILE("GeometryManager::GenerateStaticModelComponent");
   StaticModelComponent model_cmp{};
   model_cmp.entity_id = entity_id;
   model_cmp.resource_handle =
-      resource::ResourceManager::Get().GetStaticModels()->Load(model_path,
+      resource::ResourceManager::Get().GetStaticModels()->Load(model_id,
                                                                life_span);
   return model_cmp;
 }

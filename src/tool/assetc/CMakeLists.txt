@@ -36,6 +36,9 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.h"
 
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.h"
+
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/model_export.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/model_export_label.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/model_export_label.h"

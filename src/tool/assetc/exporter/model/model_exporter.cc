@@ -28,9 +28,7 @@ namespace comet {
 namespace tool {
 namespace assetc {
 bool ModelExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("obj") || extension == COMET_TCHAR("fbx") ||
-         extension == COMET_TCHAR("dae") || extension == COMET_TCHAR("gltf") ||
-         extension == COMET_TCHAR("glb");
+  return IsModelAssetExtension(extension);
 }
 
 void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {

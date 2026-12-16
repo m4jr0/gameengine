@@ -59,6 +59,7 @@ enum EngineMemoryTag : MemoryTag {
   kEngineMemoryTagDebug,
   kEngineMemoryTagMainThread,
   kEngineMemoryTagStringId,
+  kEngineMemoryTagResourceSceneHandler,
   kEngineMemoryTagUserBase = kU32Max,
   kEngineMemoryTagInvalid = kU64Max
 };

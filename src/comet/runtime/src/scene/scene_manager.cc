@@ -735,6 +735,7 @@ SceneManager& SceneManager::Get() {
 
 void SceneManager::Update() {
   COMET_PROFILE("SceneManager::Update");
+  instance_.Update();
 
   if (scene_load_group_tmp.state != AsyncGroupState::Loaded) {
     return;
@@ -770,11 +771,26 @@ void SceneManager::LoadScene() {
   LoadSceneTmp();
 }
 
+bool SceneManager::LoadSceneResource(CTStringView asset_path) {
+  if (asset_path.IsEmpty()) return false;
+  return LoadSceneResource(
+      resource::GenerateResourceIdFromPath<resource::SceneResource>(asset_path));
+}
+
+bool SceneManager::LoadSceneResource(resource::SceneResourceId id) {
+  return IsRunning() && instance_.Instantiate(id);
+}
+
+bool SceneManager::UnloadSceneResource() {
+  return IsRunning() && instance_.Unload();
+}
+
 usize SceneManager::GetExpectedEntityCount() const { return 10000; }
 
 void SceneManager::OnInitialize() { RegisterEvents(); }
 
 void SceneManager::OnShutdown() {
+  instance_.ResetForShutdown();
   UnregisterEvents();
 
   scene_load_group_tmp.state = AsyncGroupState::Idle;

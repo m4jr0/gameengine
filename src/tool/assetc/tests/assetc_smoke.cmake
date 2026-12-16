@@ -97,6 +97,75 @@ if (EXISTS "${assets}/invalid-output" OR EXISTS "${resources}/nested")
   message(FATAL_ERROR "created an output directory before validating its path")
 endif ()
 
+# Exercise the real asset discovery, scene cook and resource metadata path.
+file(MAKE_DIRECTORY "${assets}/scenes" "${assets}/models")
+file(WRITE "${assets}/models/triangle.obj" [=[
+o triangle
+v 0 0 0
+v 1 0 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 0 1
+vn 0 0 1
+f 1/1/1 2/2/1 3/3/1
+]=])
+file(WRITE "${assets}/scenes/test.cscene" [=[
+{
+  "version": 1,
+  "name": "Scene smoke",
+  "entities": [
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "parent": "00000000-0000-0000-0000-000000000001",
+      "components": {
+        "comet.scene.Transform": {
+          "position": [1, 2, 3], "rotation": [1, 0, 0, 0]
+        },
+        "comet.scene.StaticModel": {"asset": "models/triangle.obj"}
+      }
+    },
+    { "id": "00000000-0000-0000-0000-000000000001" }
+  ]
+}
+]=])
+run_assetc(TRUE ${asset_args})
+set(scene_meta "${metadata}/scenes/test.cscene.meta")
+file(READ "${scene_meta}" scene_metadata)
+string(JSON scene_id GET "${scene_metadata}" resource_files 0)
+string(JSON scene_compression GET "${scene_metadata}" compression_mode)
+if(NOT EXISTS "${resources}/${scene_id}" OR
+   NOT scene_compression STREQUAL "none")
+  message(FATAL_ERROR "scene resource or metadata is invalid")
+endif()
+run_assetc(TRUE ${asset_args})
+file(READ "${scene_meta}" scene_metadata_again)
+if(NOT scene_metadata STREQUAL scene_metadata_again)
+  message(FATAL_ERROR "unchanged scene was exported again")
+endif()
+file(REMOVE "${resources}/${scene_id}")
+run_assetc(TRUE ${asset_args})
+if(NOT EXISTS "${resources}/${scene_id}")
+  message(FATAL_ERROR "missing scene resource was not regenerated")
+endif()
+
+set(bad_scene "${assets}/scenes/bad.cscene")
+file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001",
+   "parent":"00000000-0000-0000-0000-000000000001"}]}]=])
+run_assetc(FALSE ${asset_args})
+file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001",
+   "components":{"comet.scene.Unknown":{}}}]}]=])
+run_assetc(FALSE ${asset_args})
+file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001",
+   "components":{"comet.scene.StaticModel":{"asset":"models/missing.obj"}}}]}]=])
+run_assetc(FALSE ${asset_args})
+file(WRITE "${bad_scene}" [=[{"version":1,"version":1,"entities":[]}]=])
+run_assetc(FALSE ${asset_args})
+file(REMOVE "${bad_scene}")
+
 file(WRITE "${assets}/shaders/bad.cshader" "not JSON")
 
 run_assetc(FALSE ${asset_args})

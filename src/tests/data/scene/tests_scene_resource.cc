@@ -1,0 +1,198 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#include "comet/data/resource/scene/scene_resource.h"
+
+#include <limits>
+
+#include "catch2/catch_test_macros.hpp"
+
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/serialization/serialization.h"
+
+namespace comet {
+namespace comettests {
+namespace {
+using namespace scene;
+using namespace resource;
+
+constexpr SceneResourceId kSceneId{123};
+constexpr SceneEntityId kRoot{1, 1};
+constexpr SceneEntityId kChild{1, 2};
+constexpr SceneEntityId kGrandchild{1, 3};
+
+SceneDocument MakeDocument(memory::Allocator* allocator) {
+  auto document{GenerateSceneDocument(allocator)};
+  auto& grandchild{document.entities.EmplaceLast()};
+  grandchild.id = kGrandchild;
+  grandchild.parent_id = kChild;
+  auto& child{document.entities.EmplaceLast()};
+  child.id = kChild;
+  child.parent_id = kRoot;
+  document.entities.EmplaceLast().id = kRoot;
+  auto& transform{document.transforms.EmplaceLast()};
+  transform.entity_id = kChild;
+  transform.data.position = math::Vec3{1.0f, 2.0f, 3.0f};
+  transform.data.rotation = math::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+  transform.data.scale = math::Vec3{2.0f, 3.0f, 4.0f};
+  auto& model{document.static_models.EmplaceLast()};
+  model.entity_id = kGrandchild;
+  model.data.asset_path = TString::WithAllocator(allocator);
+  model.data.asset_path = COMET_TCHAR("models/box.obj");
+  return document;
+}
+}  // namespace
+
+TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  const auto document{MakeDocument(&allocator)};
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  REQUIRE(cooked.entities.GetSize() == 3);
+  CHECK(cooked.GetId() == kSceneId);
+  CHECK(cooked.entities[0].id == kRoot);
+  CHECK(cooked.entities[0].parent_index == kSceneRootIndex);
+  CHECK(cooked.entities[0].transform.position == math::Vec3{0.0f});
+  CHECK(cooked.entities[1].id == kChild);
+  CHECK(cooked.entities[1].parent_index == 0);
+  CHECK(cooked.entities[1].transform.position == document.transforms[0].data.position);
+  CHECK(cooked.entities[1].transform.rotation == document.transforms[0].data.rotation);
+  CHECK(cooked.entities[1].transform.scale == document.transforms[0].data.scale);
+  CHECK(cooked.entities[2].id == kGrandchild);
+  CHECK(cooked.entities[2].parent_index == 1);
+  CHECK(cooked.entities[2].static_model_id ==
+        GenerateResourceIdFromPath<StaticModelResource>(COMET_TCHAR("models/box.obj")));
+  CHECK(cooked.entities[0].static_model_id.IsInvalid());
+
+  auto file{PackSceneResource(cooked, &allocator)};
+  auto same_file{PackSceneResource(cooked, &allocator)};
+  CHECK(file.data.GetSize() == same_file.data.GetSize());
+  CHECK(memory::CompareMemory(file.data.GetData(), same_file.data.GetData(),
+                              file.data.GetSize()) == 0);
+  // The ResourceFile header on disk does not contain the ID.
+  file.resource_id = kInvalidRawResourceId;
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(file, &allocator, decoded));
+  REQUIRE(decoded.entities.GetSize() == cooked.entities.GetSize());
+  CHECK(decoded.GetId() == kSceneId);
+  for (usize i{0}; i < decoded.entities.GetSize(); ++i) {
+    CHECK(decoded.entities[i].id == cooked.entities[i].id);
+    CHECK(decoded.entities[i].parent_index == cooked.entities[i].parent_index);
+    CHECK(decoded.entities[i].transform.position == cooked.entities[i].transform.position);
+    CHECK(decoded.entities[i].transform.rotation == cooked.entities[i].transform.rotation);
+    CHECK(decoded.entities[i].transform.scale == cooked.entities[i].transform.scale);
+    CHECK(decoded.entities[i].static_model_id == cooked.entities[i].static_model_id);
+  }
+}
+
+TEST_CASE("Scene resource rejects malformed binary data without publishing it",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(MakeDocument(&allocator), kSceneId, &allocator, cooked));
+  const auto original{PackSceneResource(cooked, &allocator)};
+  REQUIRE(original.resource_id == GetRaw(kSceneId));
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(original, &allocator, decoded));
+  for (usize size{0}; size < original.data_size; ++size) {
+    auto file{original};
+    file.data.Resize(size);
+    file.data_size = file.packed_data_size = size;
+    CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  }
+  CHECK(decoded.GetId() == kSceneId);
+  CHECK(decoded.entities.GetSize() == 3);
+
+  auto file{original};
+  file.data[0] = 2;
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  file = original;
+  file.resource_id = 456;
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  file = original;
+  file.resource_type_id = StaticModelResource::kResourceTypeId;
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  file = original;
+  file.compression_mode = CompressionMode::Lz4;
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  file = original;
+  file.data.PushLast(u8{0});
+  ++file.data_size;
+  ++file.packed_data_size;
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+
+  // Header: version, ID, count. First entity: persistent ID, parent index.
+  constexpr usize kParentOffset{sizeof(u32) + sizeof(RawResourceId) +
+                                sizeof(u32) + 2 * sizeof(u64)};
+  file = original;
+  serialization::BinaryWriter writer{file.data.GetData() + kParentOffset,
+                                     sizeof(u32)};
+  REQUIRE(serialization::Serialize(writer, u32{0}));
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+
+  // Oversized counts, non-finite transforms, and duplicate persistent IDs
+  // are rejected even if the outer resource header is internally consistent.
+  constexpr usize kCountOffset{sizeof(u32) + sizeof(RawResourceId)};
+  file = original;
+  serialization::BinaryWriter count_writer{file.data.GetData() + kCountOffset,
+                                           sizeof(u32)};
+  REQUIRE(serialization::Serialize(count_writer, kMaxSceneEntityCount + 1));
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+
+  file = original;
+  serialization::BinaryWriter position_writer{
+      file.data.GetData() + kParentOffset + sizeof(u32), sizeof(f32)};
+  REQUIRE(serialization::Serialize(position_writer,
+                                    std::numeric_limits<f32>::infinity()));
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+
+  file = original;
+  constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
+                              10 * sizeof(f32) + sizeof(RawResourceId)};
+  memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
+                         kEntitySize,
+                     file.data.GetData() + kParentOffset - 2 * sizeof(u64),
+                     2 * sizeof(u64));
+  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+
+  memory::SystemAllocator payload_allocator{};
+  SceneResource separate{};
+  REQUIRE(UnpackSceneResource(original, &allocator, &payload_allocator,
+                              separate));
+  CHECK(separate.entities.GetSize() == 3);
+
+  cooked.entities[1].id = cooked.entities[0].id;
+  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+}
+
+TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  SceneResource cooked{};
+  auto document{GenerateSceneDocument(&allocator)};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  auto file{PackSceneResource(cooked, &allocator)};
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK(decoded.entities.IsEmpty());
+
+  constexpr u32 kCount{4096};
+  for (u32 i{kCount}; i > 0; --i) {
+    auto& entity{document.entities.EmplaceLast()};
+    entity.id = {1, i};
+    if (i > 1) entity.parent_id = {1, i - 1};
+  }
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  REQUIRE(cooked.entities.GetSize() == kCount);
+  CHECK(cooked.entities[0].parent_index == kSceneRootIndex);
+  for (u32 i{1}; i < kCount; ++i) {
+    CHECK(cooked.entities[i].parent_index == i - 1);
+  }
+  document.entities[0].parent_id = document.entities[0].id;
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  CHECK(cooked.entities.GetSize() == kCount);
+}
+}  // namespace comettests
+}  // namespace comet

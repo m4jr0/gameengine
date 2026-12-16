@@ -28,6 +28,12 @@ const TString& ResourceManager::GetRootResourcePath() const {
   return root_resource_path_;
 }
 
+SceneResourceHandler* ResourceManager::GetScenes() {
+  COMET_ASSERT(scenes_ != nullptr, "ResourceManager::GetScenes",
+               "scene handler is null");
+  return scenes_.get();
+}
+
 MaterialResourceHandler* ResourceManager::GetMaterials() {
   COMET_ASSERT(materials_ != nullptr, "ResourceManager::GetMaterials",
                "material handler is null");
@@ -35,8 +41,8 @@ MaterialResourceHandler* ResourceManager::GetMaterials() {
 }
 
 StaticModelResourceHandler* ResourceManager::GetStaticModels() {
-  COMET_ASSERT(materials_ != nullptr, "ResourceManager::GetMaterials",
-               "material handler is null");
+  COMET_ASSERT(static_models_ != nullptr, "ResourceManager::GetStaticModels",
+               "static model handler is null");
   return static_models_.get();
 }
 
@@ -180,6 +186,10 @@ void ResourceManager::InitializeHandlers() {
   COMET_ASSERT(textures_ != nullptr, "ResourceManager::InitializeHandlers",
                "texture handler allocation failed");
 
+  descr.initial_capacity = 16;
+  descr.memory_tag = memory::kEngineMemoryTagResourceSceneHandler;
+  scenes_ = std::make_unique<SceneResourceHandler>(descr);
+  scenes_->Initialize();
   materials_->Initialize();
   static_models_->Initialize();
   skeletal_models_->Initialize();
@@ -191,6 +201,11 @@ void ResourceManager::InitializeHandlers() {
 }
 
 void ResourceManager::DestroyHandlers() {
+  if (scenes_ != nullptr) {
+    scenes_->Destroy();
+    scenes_ = nullptr;
+  }
+
   if (materials_ != nullptr) {
     materials_->Destroy();
     materials_ = nullptr;

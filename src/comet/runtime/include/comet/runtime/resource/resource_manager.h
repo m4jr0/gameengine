@@ -15,6 +15,7 @@
 #include "comet/runtime/resource/animation/animation_resource_handler.h"
 #include "comet/runtime/resource/material/material_resource_handler.h"
 #include "comet/runtime/resource/model/model_resource_handler.h"
+#include "comet/runtime/resource/scene/scene_resource_handler.h"
 #include "comet/runtime/resource/resource_allocator.h"
 #include "comet/runtime/resource/shader/shader_module_resource_handler.h"
 #include "comet/runtime/resource/shader/shader_resource_handler.h"
@@ -35,6 +36,7 @@ class ResourceManager : public Manager {
 
   const TString& GetRootResourcePath() const;
 
+  SceneResourceHandler* GetScenes();
   MaterialResourceHandler* GetMaterials();
   StaticModelResourceHandler* GetStaticModels();
   SkeletalModelResourceHandler* GetSkeletalModels();
@@ -67,6 +69,7 @@ class ResourceManager : public Manager {
       memory::kEngineMemoryTagResourceScene,
       memory::kEngineMemoryTagResourceSceneExtended};
 
+  memory::UniquePtr<SceneResourceHandler> scenes_{nullptr};
   memory::UniquePtr<MaterialResourceHandler> materials_{nullptr};
   memory::UniquePtr<StaticModelResourceHandler> static_models_{nullptr};
   memory::UniquePtr<SkeletalModelResourceHandler> skeletal_models_{nullptr};

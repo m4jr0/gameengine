@@ -92,6 +92,8 @@ const schar* GetMemoryTagLabel(MemoryTag tag) {
       return "resource_shader_module_handler";
     case memory::kEngineMemoryTagResourceShaderHandler:
       return "resource_shader_handler";
+    case memory::kEngineMemoryTagResourceSceneHandler:
+      return "resource_scene_handler";
     case memory::kEngineMemoryTagResourceTextureHandler:
       return "resource_texture_handler";
     case memory::kEngineMemoryTagResourceAnimation:

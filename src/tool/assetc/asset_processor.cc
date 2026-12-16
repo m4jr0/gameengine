@@ -14,6 +14,7 @@
 
 #include "asset_utils.h"
 #include "exporter/model/model_exporter.h"
+#include "exporter/scene/scene_exporter.h"
 #include "exporter/shader/shader_exporter.h"
 #include "exporter/shader/shader_module_exporter.h"
 #include "exporter/texture/texture_exporter.h"
@@ -41,7 +42,8 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   Clean(root_metadata_path_);
 
   exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator_};
-  exporters_.Reserve(4);
+  exporters_.Reserve(5);
+  exporters_.PushLast(memory::UniquePtr<SceneExporter>{new SceneExporter{}});
   exporters_.PushLast(memory::UniquePtr<ModelExporter>{new ModelExporter{}});
   exporters_.PushLast(memory::UniquePtr<ShaderExporter>{new ShaderExporter{}});
   exporters_.PushLast(

@@ -45,6 +45,7 @@ void EntityManager::Destroy(EntityId entity_id) {
   {
     fiber::FiberLockGuard lock{pending_mutex_};
     auto& entity{GetOrCreatePendingEntity(entity_id)};
+    if (entity.is_destroyed) return;
     entity.is_destroyed = true;
     entity.added_cmps.Release();
     entity.removed_cmps.Release();

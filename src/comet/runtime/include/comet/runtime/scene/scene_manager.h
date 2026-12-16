@@ -13,6 +13,7 @@
 #include "comet/runtime/event/event.h"
 #include "comet/runtime/event/event_manager.h"
 #include "comet/runtime/manager.h"
+#include "comet/runtime/scene/scene_instance.h"
 
 namespace comet {
 namespace scene {
@@ -30,6 +31,12 @@ class SceneManager : public Manager {
   void Update();
 
   void LoadScene();
+  // Cooked scene lifecycle, independent of the temporary Sandbox. Call these
+  // from the serialized logic update; completion is reported by the instance.
+  [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);
+  [[nodiscard]] bool LoadSceneResource(resource::SceneResourceId id);
+  [[nodiscard]] bool UnloadSceneResource();
+  const SceneInstance& GetSceneInstance() const noexcept { return instance_; }
   usize GetExpectedEntityCount() const;
 
  protected:
@@ -42,6 +49,7 @@ class SceneManager : public Manager {
   void RegisterEvents();
   void UnregisterEvents();
 
+  SceneInstance instance_{};
   event::EventListenerId scene_load_request_listener_id_{
       event::kInvalidEventListenerId};
 };
