@@ -28,11 +28,8 @@ using SkeletonResourceId = ResourceIdT<SkeletonResourceTag>;
 
 struct MeshResource : InternalResource {
   geometry::MeshType type{geometry::MeshType::Unknown};
-  MaterialResourceId material_resource_id{};
-  math::Mat4 transform{1.0f};
   math::Vec3 local_center{.0f};
   math::Vec3 local_max_extents{.0f};
-  RawResourceId parent_id{kInvalidRawResourceId};
   Array<geometry::Index> indices{};
 };
 
@@ -44,9 +41,25 @@ struct SkinnedMeshResource : MeshResource {
   Array<geometry::SkinnedVertex> vertices{};
 };
 
+using ModelNodeIndex = u32;
+constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
+constexpr u32 kModelResourceVersion{2};
+
+// Nodes are stored parent-first. Names are UTF-8 bytes (not terminated).
+struct ModelNode {
+  ModelNodeIndex parent_index{kInvalidModelNodeIndex};
+  math::Mat4 local{1.0f};
+  Array<schar> name{};
+};
+
+struct ModelMeshReference {
+  ModelNodeIndex node_index{kInvalidModelNodeIndex};
+  u32 mesh_index{kU32Max};
+  MaterialResourceId material_resource_id{};
+};
+
 struct StaticModelResourceDescr {
-  // TODO(m4jr0): Add description.
-  u8 empty{0};
+  u32 version{kModelResourceVersion};
 };
 
 struct StaticModelResource : Resource {
@@ -59,13 +72,14 @@ struct StaticModelResource : Resource {
 
   StaticModelResourceDescr descr{};
   Array<StaticMeshResource> meshes{};
+  Array<ModelNode> nodes{};
+  Array<ModelMeshReference> mesh_references{};
 
   Id GetId() const noexcept;
 };
 
 struct SkeletalModelResourceDescr {
-  // TODO(m4jr0): Add description.
-  u8 empty{0};
+  u32 version{kModelResourceVersion};
 };
 
 struct SkeletalModelResource : Resource {
@@ -79,6 +93,8 @@ struct SkeletalModelResource : Resource {
   SkeletalModelResourceDescr descr{};
   geometry::SkeletonId skeleton_id{geometry::kInvalidSkeletonId};
   Array<SkinnedMeshResource> meshes{};
+  Array<ModelNode> nodes{};
+  Array<ModelMeshReference> mesh_references{};
 
   Id GetId() const noexcept;
 };
@@ -122,12 +138,12 @@ ResourceFile PackSkeletonResource(const SkeletonResource& resource,
                                   CompressionMode compression_mode,
                                   memory::Allocator* allocator);
 
-void UnpackStaticModelResource(const ResourceFile& file,
+[[nodiscard]] bool UnpackStaticModelResource(const ResourceFile& file,
                                memory::Allocator* scratch_allocator,
                                memory::Allocator* payload_allocator,
                                StaticModelResource* resource);
 
-void UnpackSkeletalModelResource(const ResourceFile& file,
+[[nodiscard]] bool UnpackSkeletalModelResource(const ResourceFile& file,
                                  memory::Allocator* scratch_allocator,
                                  memory::Allocator* payload_allocator,
                                  SkeletalModelResource* resource);

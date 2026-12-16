@@ -61,6 +61,24 @@ void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {
   scheduler.Kick(scene_context.GenerateMaterialsProcessingJobDescr(counter));
   scheduler.Wait(counter);
   scheduler.DestroyCounter(counter);
+
+  // Do not publish partial model exports (e.g. cook validation failed).
+  bool has_model{false};
+  for (const auto& file : context.files) {
+    if (file.resource_type_id == resource::StaticModelResource::kResourceTypeId ||
+        file.resource_type_id == resource::SkeletalModelResource::kResourceTypeId)
+      has_model = true;
+    if (file.resource_id == resource::kInvalidRawResourceId) {
+      has_model = false;
+      break;
+    }
+  }
+  if (!has_model) {
+    context.files.Clear();
+    return;
+  }
+  asset_descr.metadata[kCometEditorAssetMetadataKeyModelResourceVersion] =
+      resource::kModelResourceVersion;
 }
 
 void ModelExporter::LoadMaterialTextures(CTStringView resource_path,

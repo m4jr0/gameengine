@@ -2,7 +2,9 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+#include <chrono>
 #include <cmath>
+#include <thread>
 
 #include "catch2/catch_test_macros.hpp"
 
@@ -14,6 +16,8 @@
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet/runtime/time/time_manager.h"
+#include "comet/runtime/transform/transform.h"
 
 namespace {
 using namespace comet;
@@ -22,6 +26,8 @@ struct ModelFixture {
   TString saved_path{conf::ConfManager::Get().GetTStr(conf::kResourceRootPath)};
   entity::EntityId roots[2]{entity::kInvalidEntityId, entity::kInvalidEntityId};
 
+  entity::EntityId skeletal_root{entity::kInvalidEntityId};
+
   ModelFixture() {
     conf::ConfManager::Get().SetTStr(conf::kResourceRootPath,
                                     COMET_TCHAR("resources"));
@@ -29,6 +35,8 @@ struct ModelFixture {
     geometry::GeometryManager::Get().Initialize();
     ContinuationManager::Get().Initialize();
     frame::FrameManager::Get().Initialize();
+    time::TimeManager::Get().Initialize();
+    physics::PhysicsManager::Get().Initialize();
   }
 
   void Advance() {
@@ -49,7 +57,13 @@ struct ModelFixture {
     Advance();
     Destroy(0);
     Destroy(1);
+    if (entity::EntityManager::Get().IsEntity(skeletal_root)) {
+      entity::EntityFactoryManager::Get().GetModel()->DestroySkeletalImmediate(
+          skeletal_root);
+    }
     Advance();
+    physics::PhysicsManager::Get().Shutdown();
+    time::TimeManager::Get().Shutdown();
     frame::FrameManager::Get().Shutdown();
     ContinuationManager::Get().Shutdown();
     geometry::GeometryManager::Get().Shutdown();
@@ -70,7 +84,7 @@ bool Near(const math::Mat4& a, const math::Mat4& b) {
 }
 }  // namespace
 
-TEST_CASE("Model factory preserves sharing and characterizes imported transforms",
+TEST_CASE("Model factory preserves node hierarchy, transforms and sharing",
           "[comet][model][factory]") {
   using namespace comet;
   ModelFixture fixture{};
@@ -87,80 +101,115 @@ TEST_CASE("Model factory preserves sharing and characterizes imported transforms
     REQUIRE(root != entity::kInvalidEntityId);
   }
   fixture.Advance();
-  REQUIRE(entities.GetEntityCount() == baseline + 14);
+  REQUIRE(entities.GetEntityCount() == baseline + 28);
   REQUIRE(packet->added_geometries->GetSize() == 12);
 
+  entity::EntityId nodes[2][7]{};
+  usize node_counts[2]{};
+  entities.ForEach<geometry::ModelNodeComponent>(
+      [&](entity::EntityId id, geometry::ModelNodeComponent& node) {
+        REQUIRE((node.model_entity_id == fixture.roots[0] ||
+                 node.model_entity_id == fixture.roots[1]));
+        const usize instance{node.model_entity_id == fixture.roots[0] ? 0u : 1u};
+        REQUIRE(node.node_index < 7);
+        nodes[instance][node.node_index] = id;
+        ++node_counts[instance];
+      });
+  for (usize instance{0}; instance < 2; ++instance) {
+    REQUIRE(node_counts[instance] == 7);
+    CHECK(entities.GetParentId(nodes[instance][0]) == fixture.roots[instance]);
+    const usize parents[]{0, 1, 2, 0, 4, 0};
+    for (usize i{1}; i < 7; ++i) {
+      CHECK(entities.GetParentId(nodes[instance][i]) == nodes[instance][parents[i - 1]]);
+    }
+  }
+
+  const math::Mat4 expected[]{
+      math::ToTranslateMatrix(math::Vec3{2.0f, 0.0f, 0.0f}),
+      math::Mat4{0.0f, 2.0f, 0.0f, 0.0f, -3.0f, 0.0f, 0.0f, 0.0f,
+                 0.0f, 0.0f, 1.0f, 0.0f, 2.0f, 5.0f, 0.0f, 1.0f},
+      math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 4.0f}),
+      math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 4.0f}),
+      math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 6.0f}),
+      math::ToTranslateMatrix(math::Vec3{-4.0f, 0.0f, 0.0f})};
+  const usize expected_nodes[]{1, 3, 4, 4, 5, 6};
+  const u32 expected_meshes[]{1, 1, 2, 3, 1, 1};
   geometry::MeshHandle handles[2][6]{};
   entity::EntityId mesh_entities[2][6]{};
+
   for (const auto& added : *packet->added_geometries) {
     REQUIRE((added.model_entity_id == fixture.roots[0] ||
              added.model_entity_id == fixture.roots[1]));
-    const usize instance{added.model_entity_id == fixture.roots[0] ? 0u
-                                                                   : 1u};
+    const usize instance{added.model_entity_id == fixture.roots[0] ? 0u : 1u};
     const auto* mesh{geometry_manager.TryGet(added.mesh_handle)};
     REQUIRE(mesh != nullptr);
+    const auto parent{entities.GetParentId(added.entity_id)};
     const auto internal_id{static_cast<u32>(mesh->id)};
-    REQUIRE(internal_id >= 1);
-    REQUIRE(internal_id <= 6);
-    REQUIRE_FALSE(handles[instance][internal_id - 1]);
-    handles[instance][internal_id - 1] = added.mesh_handle;
-    mesh_entities[instance][internal_id - 1] = added.entity_id;
-
+    const auto* reference_cmp{
+        entities.GetComponent<geometry::ModelMeshReferenceComponent>(added.entity_id)};
+    REQUIRE(reference_cmp != nullptr);
+    const auto reference{reference_cmp->reference_index};
+    REQUIRE(reference < 6);
+    CHECK(parent == nodes[instance][expected_nodes[reference]]);
+    CHECK(internal_id == expected_meshes[reference]);
+    REQUIRE_FALSE(handles[instance][reference]);
+    handles[instance][reference] = added.mesh_handle;
+    mesh_entities[instance][reference] = added.entity_id;
     const auto* transform{
         entities.GetComponent<transform::TransformComponent>(added.entity_id)};
     REQUIRE(transform != nullptr);
-    CHECK(Near(transform->global, added.transform));
-    if (internal_id == 2) {
-      // The fixture expects T(2,0,0) * T(0,3,0) * Rz(90) * S(2,3,1)
-      // * T(1,0,0). The importer stores that accumulated matrix as local;
-      // RegisterStaticGeometry then multiplies it by the parent again.
-      const math::Mat4 expected{0.0f, 2.0f, 0.0f, 0.0f,
-                                -3.0f, 0.0f, 0.0f, 0.0f,
-                                0.0f, 0.0f, 1.0f, 0.0f,
-                                2.0f, 5.0f, 0.0f, 1.0f};
-      auto observed{expected};
-      observed[3][1] = 9.0f;
-      CHECK(Near(transform->local, expected));
-      CHECK(Near(added.transform, observed));
-      CHECK_FALSE(Near(added.transform, expected));
-    } else {
-      const math::Vec3 expected_translations[]{
-          {2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
-          {0.0f, 0.0f, 4.0f}, {0.0f, 0.0f, 4.0f},
-          {0.0f, 0.0f, 6.0f}, {-4.0f, 0.0f, 0.0f}};
-      CHECK(Near(added.transform, math::ToTranslateMatrix(
-                                      expected_translations[internal_id - 1])));
-    }
+    CHECK(Near(transform->local, math::Mat4{1.0f}));
+    CHECK(Near(transform->global, expected[reference]));
+    CHECK(Near(added.transform, expected[reference]));
   }
 
   for (usize i{0}; i < 6; ++i) {
     REQUIRE(handles[0][i]);
     CHECK(handles[0][i] == handles[1][i]);
     CHECK(mesh_entities[0][i] != mesh_entities[1][i]);
-    CHECK(geometry_manager.Get(handles[0][i])->ref_count.load() == 2);
+    CHECK(geometry_manager.Get(handles[0][i])->ref_count.load() ==
+          (expected_meshes[i] == 1 ? 8 : 2));
   }
   for (usize instance{0}; instance < 2; ++instance) {
-    CHECK(entities.GetParentId(mesh_entities[instance][1]) ==
-          mesh_entities[instance][0]);
-    for (const usize i : {0u, 2u, 3u, 4u, 5u}) {
-      CHECK(entities.GetParentId(mesh_entities[instance][i]) ==
-            fixture.roots[instance]);
-    }
-    // Shared source geometry is duplicated within each model resource.
-    CHECK(handles[instance][0] != handles[instance][5]);
+    for (const usize i : {1u, 4u, 5u})
+      CHECK(handles[instance][0] == handles[instance][i]);
+    CHECK(handles[instance][2] != handles[instance][3]);
+    CHECK(entities.GetComponent<geometry::MeshComponent>(nodes[instance][2]) == nullptr);
   }
 
-  // Removing one whole model releases just its references to shared meshes.
+  // A noncommuting root transform must remain correct on a physics update.
+  const auto moved{math::ToTranslateMatrix(math::Vec3{10.0f, 0.0f, 0.0f})};
+  auto* root_transform{
+      entities.GetComponent<transform::TransformComponent>(fixture.roots[0])};
+  REQUIRE(root_transform != nullptr);
+  transform::SetLocalTransform(root_transform, moved);
+  auto& clock{time::TimeManager::Get()};
+  clock.SetTimeScale(1000.0f);
+  std::this_thread::sleep_for(std::chrono::milliseconds{2});
+  clock.Update();
+  REQUIRE(clock.GetDeltaTime() >= clock.GetFixedDeltaTime());
+  physics::PhysicsManager::Get().Update(packet);
+  for (usize i{0}; i < 6; ++i) {
+    const auto* first{entities.GetComponent<transform::TransformComponent>(mesh_entities[0][i])};
+    const auto* second{entities.GetComponent<transform::TransformComponent>(mesh_entities[1][i])};
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    CHECK(Near(first->global, moved * expected[i]));
+    CHECK(Near(second->global, expected[i]));
+  }
+
+  // Removing a model releases each reference, including repeated geometry.
   fixture.Destroy(0);
   REQUIRE(packet->removed_geometries->GetSize() == 6);
   fixture.Advance();
-  CHECK(entities.GetEntityCount() == baseline + 7);
+  CHECK(entities.GetEntityCount() == baseline + 14);
+  for (usize i{0}; i < 7; ++i) CHECK_FALSE(entities.IsEntity(nodes[0][i]));
   for (usize i{0}; i < 6; ++i) {
     CHECK_FALSE(entities.IsEntity(mesh_entities[0][i]));
     CHECK(entities.IsEntity(mesh_entities[1][i]));
     const auto* mesh{geometry_manager.TryGet(handles[1][i])};
     REQUIRE(mesh != nullptr);
-    CHECK(mesh->ref_count.load() == 1);
+    CHECK(mesh->ref_count.load() == (expected_meshes[i] == 1 ? 4 : 1));
   }
 
   fixture.Destroy(1);
@@ -170,4 +219,26 @@ TEST_CASE("Model factory preserves sharing and characterizes imported transforms
   for (const auto handle : handles[1]) {
     CHECK(geometry_manager.TryGet(handle) == nullptr);
   }
+
+  packet->added_geometries->Clear();
+  packet->removed_geometries->Clear();
+  fixture.skeletal_root = factory->GenerateSkeletal(COMET_CTSTRING_VIEW("animated_rig.gltf"));
+  REQUIRE(fixture.skeletal_root != entity::kInvalidEntityId);
+  fixture.Advance();
+  REQUIRE(entities.GetEntityCount() == baseline + 5);
+  REQUIRE(packet->added_geometries->GetSize() == 1);
+  const auto& added{(*packet->added_geometries)[0]};
+  CHECK(added.model_entity_id == fixture.skeletal_root);
+  const auto skinned_handle{added.mesh_handle};
+  const auto* skinned{geometry_manager.TryGet(skinned_handle)};
+  REQUIRE(skinned != nullptr);
+  CHECK(skinned->type == geometry::MeshType::Skinned);
+  CHECK(Near(added.transform, math::Mat4{1.0f}));
+  CHECK(entities.GetComponent<geometry::SkeletonComponent>(fixture.skeletal_root) != nullptr);
+  factory->DestroySkeletalImmediate(fixture.skeletal_root);
+  fixture.skeletal_root = entity::kInvalidEntityId;
+  fixture.Advance();
+  CHECK(entities.GetEntityCount() == baseline);
+  CHECK(packet->removed_geometries->GetSize() == 1);
+  CHECK(geometry_manager.TryGet(skinned_handle) == nullptr);
 }

@@ -31,7 +31,6 @@ struct Mesh {
   std::atomic<usize> ref_count{0};
   MeshId id{kInvalidMeshId};
   MeshType type{MeshType::Unknown};
-  math::Mat4 transform{1.0f};
   math::Vec3 local_center{.0f};
   math::Vec3 local_max_extents{.0f};
   Array<Index> indices{};

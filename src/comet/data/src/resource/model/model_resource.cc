@@ -11,7 +11,10 @@
 #include "comet/data/resource/model/model_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include "comet/core/id/string_id.h"
+#include "comet/core/serialization/math_serialization.h"
 
 namespace comet {
 namespace resource {
@@ -34,61 +37,230 @@ SkeletalModelResource::Id SkeletalModelResource::GetId() const noexcept {
 
 SkeletonResource::Id SkeletonResource::GetId() const noexcept { return Id{id}; }
 
-usize GetMeshSize(const StaticMeshResource& resource) {
-  const auto vertex_count{resource.vertices.GetSize()};
-  const auto index_count{resource.indices.GetSize()};
+namespace {
+using namespace serialization;
 
-  return sizeof(RawResourceId) +       // resource_id
-         sizeof(RawResourceId) +       // internal_id
-         sizeof(geometry::MeshType) +  // type
-         sizeof(MaterialResourceId) +  // material_resource_id
-         sizeof(math::Mat4) +          // transform
-         sizeof(math::Vec3) +          // local_center
-         sizeof(math::Vec3) +          // local_max_extents
-         sizeof(RawResourceId) +       // parent_id
-         sizeof(vertex_count) +        // vertex_count
-         vertex_count * sizeof(geometry::SkinnedVertex) +
-         sizeof(index_count) +  // index_count
-         index_count * sizeof(geometry::Index);
+// Keep the existing bulk vertex and index representation for cooked geometry.
+template <typename A, typename T>
+bool WriteArray(A& archive, const Array<T>& values) {
+  const auto count{values.GetSize()};
+  return count <= kU32Max && count <= kUSizeMax / sizeof(T) &&
+         Serialize(archive, static_cast<u32>(count)) &&
+         archive.WriteBytes(values.GetData(), count * sizeof(T));
 }
 
-usize GetModelSize(const StaticModelResource& resource) {
-  auto size{sizeof(RawResourceId) + sizeof(ResourceTypeId) + sizeof(usize)};
+template <typename T>
+bool ReadArray(BinaryReader& archive, memory::Allocator* allocator,
+               Array<T>& values) {
+  u32 count{};
+  if (!Deserialize(archive, count) ||
+      count > archive.GetRemainingSize() / sizeof(T)) return false;
+  values = Array<T>{allocator};
+  values.Resize(count);
+  return archive.ReadBytes(values.GetData(), count * sizeof(T));
+}
 
-  for (const auto& mesh : resource.meshes) {
-    size += GetMeshSize(mesh);
+template <typename A, typename Mesh>
+bool WriteMesh(A& archive, const Mesh& mesh) {
+  return Serialize(archive, mesh.internal_id) &&
+         Serialize(archive, mesh.type) &&
+         Serialize(archive, mesh.local_center) &&
+         Serialize(archive, mesh.local_max_extents) &&
+         WriteArray(archive, mesh.vertices) && WriteArray(archive, mesh.indices);
+}
+
+template <typename Model>
+bool ValidateModel(const Model& model) {
+  constexpr auto type{is_same_v<Model, StaticModelResource>
+                          ? geometry::MeshType::Static
+                          : geometry::MeshType::Skinned};
+  if (!model.GetId() || model.type_id != Model::kResourceTypeId ||
+      model.descr.version != kModelResourceVersion ||
+      model.nodes.GetSize() > kU32Max || model.meshes.GetSize() > kU32Max ||
+      model.mesh_references.GetSize() > kU32Max) return false;
+  for (usize i{0}; i < model.nodes.GetSize(); ++i) {
+    const auto parent{model.nodes[i].parent_index};
+    if (parent != kInvalidModelNodeIndex && parent >= i) return false;
+    for (glm::length_t col{0}; col < 4; ++col) {
+      for (glm::length_t row{0}; row < 4; ++row) {
+        if (!std::isfinite(model.nodes[i].local[col][row])) return false;
+      }
+    }
   }
+  for (usize i{0}; i < model.meshes.GetSize(); ++i) {
+    const auto& mesh{model.meshes[i]};
+    if (mesh.resource_id != model.id || mesh.internal_id != i + 1 ||
+        mesh.type != type) return false;
+    for (const auto index : mesh.indices)
+      if (index >= mesh.vertices.GetSize()) return false;
+  }
+  for (const auto& reference : model.mesh_references) {
+    if (reference.node_index >= model.nodes.GetSize() ||
+        reference.mesh_index >= model.meshes.GetSize()) return false;
+  }
+  return true;
+}
 
-  return size;
+template <typename A, typename Model>
+bool WriteModel(A& archive, const Model& model) {
+  if (!Serialize(archive, kModelResourceVersion) ||
+      !Serialize(archive, model.id)) return false;
+  if constexpr (is_same_v<Model, SkeletalModelResource>) {
+    if (!Serialize(archive, model.skeleton_id)) return false;
+  }
+  if (!Serialize(archive, static_cast<u32>(model.meshes.GetSize())) ||
+      !Serialize(archive, static_cast<u32>(model.nodes.GetSize())) ||
+      !Serialize(archive, static_cast<u32>(model.mesh_references.GetSize())))
+    return false;
+  for (const auto& mesh : model.meshes)
+    if (!WriteMesh(archive, mesh)) return false;
+  for (const auto& node : model.nodes)
+    if (!Serialize(archive, node.parent_index) ||
+        !Serialize(archive, node.local) ||
+        !WriteArray(archive, node.name)) return false;
+  for (const auto& reference : model.mesh_references)
+    if (!Serialize(archive, reference.node_index) ||
+        !Serialize(archive, reference.mesh_index) ||
+        !Serialize(archive, GetRaw(reference.material_resource_id))) return false;
+  return true;
+}
+
+template <typename Model>
+ResourceFile PackModel(const Model& model, CompressionMode compression_mode,
+                       memory::Allocator* allocator) {
+  if (!ValidateModel(model)) return {};
+  SizeArchive size{};
+  if (!WriteModel(size, model) ||
+      (compression_mode == CompressionMode::Lz4 &&
+       size.GetOffset() > static_cast<usize>(kS32Max))) return {};
+  Array<u8> data{allocator};
+  data.Resize(size.GetOffset());
+  BinaryWriter writer{data.GetData(), data.GetSize()};
+  if (!WriteModel(writer, model)) return {};
+
+  ResourceFile file{};
+  file.resource_id = model.id;
+  file.resource_type_id = Model::kResourceTypeId;
+  file.compression_mode = compression_mode;
+  file.descr = Array<u8>{allocator};
+  file.data = Array<u8>{allocator};
+  PackPodResourceDescr(model.descr, file);
+  PackResourceData(data, file);
+  if (file.data.IsEmpty() || file.descr.IsEmpty()) return {};
+  return file;
+}
+
+template <typename Model, typename Mesh>
+bool UnpackModel(const ResourceFile& file, memory::Allocator* scratch_allocator,
+                 memory::Allocator* allocator, Model* out) {
+  if (out == nullptr || file.resource_type_id != Model::kResourceTypeId ||
+      file.descr_size != sizeof(u32) ||
+      file.packed_descr_size != file.descr.GetSize() ||
+      file.packed_data_size != file.data.GetSize() ||
+      file.data_size == 0 || file.data.IsEmpty() || file.descr.IsEmpty() ||
+      (file.compression_mode != CompressionMode::None &&
+       file.compression_mode != CompressionMode::Lz4) ||
+      (file.compression_mode == CompressionMode::None &&
+       (file.descr_size != file.packed_descr_size ||
+        file.data_size != file.packed_data_size))) return false;
+
+  Model model{};
+  if (file.compression_mode == CompressionMode::Lz4) {
+    if (!TryDecompressLz4(file.descr.GetData(), file.descr.GetSize(),
+                          sizeof(model.descr),
+                          reinterpret_cast<u8*>(&model.descr))) return false;
+  } else {
+    memory::CopyMemory(&model.descr, file.descr.GetData(), sizeof(model.descr));
+  }
+  if (model.descr.version != kModelResourceVersion) return false;
+
+  Array<u8> data{scratch_allocator};
+  const u8* bytes{file.data.GetData()};
+  if (file.compression_mode == CompressionMode::Lz4) {
+    // LZ4 uses signed 32-bit sizes and cannot expand by more than 256x.
+    if (file.data_size > static_cast<usize>(kS32Max) ||
+        file.data_size / 256 > file.packed_data_size) return false;
+    data.Resize(file.data_size);
+    if (!TryDecompressLz4(bytes, file.packed_data_size, file.data_size,
+                          data.GetData())) return false;
+    bytes = data.GetData();
+  }
+  BinaryReader reader{bytes, file.data_size};
+  u32 version{}, mesh_count{}, node_count{}, reference_count{};
+  if (!Deserialize(reader, version) || version != kModelResourceVersion ||
+      !Deserialize(reader, model.id) ||
+      (file.resource_id != kInvalidRawResourceId && file.resource_id != model.id))
+    return false;
+  model.type_id = file.resource_type_id;
+  if constexpr (is_same_v<Model, SkeletalModelResource>) {
+    if (!Deserialize(reader, model.skeleton_id)) return false;
+  }
+  if (!Deserialize(reader, mesh_count) || !Deserialize(reader, node_count) ||
+      !Deserialize(reader, reference_count)) return false;
+  // Bound allocation by the minimum encoded size before reading any records.
+  constexpr usize kMeshMinSize{sizeof(RawResourceId) + sizeof(u8) +
+                              6 * sizeof(f32) + 2 * sizeof(u32)};
+  constexpr usize kNodeMinSize{2 * sizeof(u32) + 16 * sizeof(f32)};
+  constexpr usize kReferenceSize{2 * sizeof(u32) + sizeof(RawResourceId)};
+  auto remaining{reader.GetRemainingSize()};
+  if (mesh_count > remaining / kMeshMinSize) return false;
+  remaining -= mesh_count * kMeshMinSize;
+  if (node_count > remaining / kNodeMinSize) return false;
+  remaining -= node_count * kNodeMinSize;
+  if (reference_count > remaining / kReferenceSize) return false;
+
+  model.meshes = Array<Mesh>::WithCapacity(allocator, mesh_count);
+  for (u32 i{0}; i < mesh_count; ++i) {
+    auto& mesh{model.meshes.EmplaceLast()};
+    mesh.resource_id = model.id;
+    if (!Deserialize(reader, mesh.internal_id) ||
+        !Deserialize(reader, mesh.type) ||
+        !Deserialize(reader, mesh.local_center) ||
+        !Deserialize(reader, mesh.local_max_extents) ||
+        !ReadArray(reader, allocator, mesh.vertices) ||
+        !ReadArray(reader, allocator, mesh.indices)) return false;
+  }
+  model.nodes = Array<ModelNode>::WithCapacity(allocator, node_count);
+  for (u32 i{0}; i < node_count; ++i) {
+    auto& node{model.nodes.EmplaceLast()};
+    if (!Deserialize(reader, node.parent_index) ||
+        !Deserialize(reader, node.local) ||
+        !ReadArray(reader, allocator, node.name)) return false;
+  }
+  model.mesh_references =
+      Array<ModelMeshReference>::WithCapacity(allocator, reference_count);
+  for (u32 i{0}; i < reference_count; ++i) {
+    auto& reference{model.mesh_references.EmplaceLast()};
+    RawResourceId material_id{};
+    if (!Deserialize(reader, reference.node_index) ||
+        !Deserialize(reader, reference.mesh_index) ||
+        !Deserialize(reader, material_id)) return false;
+    reference.material_resource_id = MaterialResourceId{material_id};
+  }
+  if (reader.GetRemainingSize() != 0 || !ValidateModel(model)) return false;
+  *out = std::move(model);
+  return true;
+}
+}  // namespace
+
+usize GetMeshSize(const StaticMeshResource& resource) {
+  SizeArchive archive{};
+  return WriteMesh(archive, resource) ? archive.GetOffset() : 0;
 }
 
 usize GetMeshSize(const SkinnedMeshResource& resource) {
-  const auto vertex_count{resource.vertices.GetSize()};
-  const auto index_count{resource.indices.GetSize()};
+  SizeArchive archive{};
+  return WriteMesh(archive, resource) ? archive.GetOffset() : 0;
+}
 
-  return sizeof(RawResourceId) +       // resource_id
-         sizeof(RawResourceId) +       // internal_id
-         sizeof(geometry::MeshType) +  // type
-         sizeof(MaterialResourceId) +  // material_resource_id
-         sizeof(math::Mat4) +          // transform
-         sizeof(math::Vec3) +          // local_center
-         sizeof(math::Vec3) +          // local_max_extents
-         sizeof(RawResourceId) +       // parent_id
-         sizeof(vertex_count) +        // vertex_count
-         vertex_count * sizeof(geometry::SkinnedVertex) +
-         sizeof(index_count) +  // index_count
-         index_count * sizeof(geometry::Index);
+usize GetModelSize(const StaticModelResource& resource) {
+  SizeArchive archive{};
+  return WriteModel(archive, resource) ? archive.GetOffset() : 0;
 }
 
 usize GetModelSize(const SkeletalModelResource& resource) {
-  auto size{sizeof(RawResourceId) + sizeof(ResourceTypeId) +
-            sizeof(geometry::SkeletonId) + sizeof(usize)};
-
-  for (const auto& mesh : resource.meshes) {
-    size += GetMeshSize(mesh);
-  }
-
-  return size;
+  SizeArchive archive{};
+  return WriteModel(archive, resource) ? archive.GetOffset() : 0;
 }
 
 usize GetSkeletonJointSize() {
@@ -101,159 +273,17 @@ usize GetSkeletonSize(const SkeletonResource& resource) {
          sizeof(geometry::SkeletonId) + sizeof(usize) +
          resource.skeleton.joints.GetSize() * GetSkeletonJointSize();
 }
-namespace {
-template <typename MeshResourceT>
-void PackMeshResource(const MeshResourceT& mesh, u8* buffer, usize& cursor) {
-  const auto vertex_count{mesh.vertices.GetSize()};
-  const auto index_count{mesh.indices.GetSize()};
-
-  memory::CopyMemory(&buffer[cursor], &mesh.resource_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.internal_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.type, sizeof(geometry::MeshType));
-  cursor += sizeof(geometry::MeshType);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.material_resource_id,
-                     sizeof(MaterialResourceId));
-  cursor += sizeof(MaterialResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.transform, sizeof(math::Mat4));
-  cursor += sizeof(math::Mat4);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.local_center, sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.local_max_extents,
-                     sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&buffer[cursor], &mesh.parent_id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &vertex_count, sizeof(vertex_count));
-  cursor += sizeof(vertex_count);
-
-  if (vertex_count > 0) {
-    const auto vertex_total_size{sizeof(geometry::SkinnedVertex) *
-                                 vertex_count};
-    memory::CopyMemory(&buffer[cursor], mesh.vertices.GetData(),
-                       vertex_total_size);
-    cursor += vertex_total_size;
-  }
-
-  memory::CopyMemory(&buffer[cursor], &index_count, sizeof(index_count));
-  cursor += sizeof(index_count);
-
-  if (index_count > 0) {
-    const auto index_total_size{sizeof(geometry::Index) * index_count};
-    memory::CopyMemory(&buffer[cursor], mesh.indices.GetData(),
-                       index_total_size);
-    cursor += index_total_size;
-  }
-}
-}  // namespace
 
 ResourceFile PackStaticModelResource(const StaticModelResource& resource,
                                      CompressionMode compression_mode,
                                      memory::Allocator* allocator) {
-  COMET_ASSERT(allocator != nullptr, "resource::PackStaticModelResource",
-               "allocator is null");
-  COMET_ASSERT(resource.type_id == StaticModelResource::kResourceTypeId,
-               "StaticModelResourceHandler::Pack",
-               "static model resource type id is invalid", "resource_type_id",
-               resource.type_id, "expected_type_id",
-               StaticModelResource::kResourceTypeId);
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = StaticModelResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-
-  Array<u8> data{allocator};
-  data.Resize(GetModelSize(resource));
-
-  auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id,
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-
-  const auto mesh_count{resource.meshes.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &mesh_count, sizeof(mesh_count));
-  cursor += sizeof(mesh_count);
-
-  for (const auto& mesh : resource.meshes) {
-    PackMeshResource(mesh, buffer, cursor);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "StaticModelResourceHandler::Pack",
-               "packed static model size mismatch", "cursor", cursor,
-               "data_size", data.GetSize());
-
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
-  return file;
+  return PackModel(resource, compression_mode, allocator);
 }
 
 ResourceFile PackSkeletalModelResource(const SkeletalModelResource& resource,
                                        CompressionMode compression_mode,
                                        memory::Allocator* allocator) {
-  COMET_ASSERT(allocator != nullptr, "resource::PackSkeletalModelResource",
-               "allocator is null");
-  COMET_ASSERT(resource.type_id == SkeletalModelResource::kResourceTypeId,
-               "SkeletalModelResourceHandler::Pack",
-               "skeletal model resource type id is invalid", "resource_type_id",
-               resource.type_id, "expected_type_id",
-               SkeletalModelResource::kResourceTypeId);
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = SkeletalModelResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-
-  Array<u8> data{allocator};
-  data.Resize(GetModelSize(resource));
-
-  auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id,
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-
-  memory::CopyMemory(&buffer[cursor], &resource.skeleton_id,
-                     sizeof(geometry::SkeletonId));
-  cursor += sizeof(geometry::SkeletonId);
-
-  const auto mesh_count{resource.meshes.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &mesh_count, sizeof(mesh_count));
-  cursor += sizeof(mesh_count);
-
-  for (const auto& mesh : resource.meshes) {
-    PackMeshResource(mesh, buffer, cursor);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "SkeletalModelResourceHandler::Pack",
-               "packed skeletal model size mismatch", "cursor", cursor,
-               "data_size", data.GetSize());
-
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
-  return file;
+  return PackModel(resource, compression_mode, allocator);
 }
 
 ResourceFile PackSkeletonResource(const SkeletonResource& resource,
@@ -318,163 +348,20 @@ ResourceFile PackSkeletonResource(const SkeletonResource& resource,
   return file;
 }
 
-namespace {
-template <typename MeshResourceT>
-void UnpackMeshResource(const u8* buffer, usize& cursor,
-                        memory::Allocator* allocator, MeshResourceT& mesh) {
-  COMET_ASSERT(allocator != nullptr,
-               "model_resource_handler::internal::UnpackMeshResource",
-               "allocator is null");
-
-  memory::CopyMemory(&mesh.resource_id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&mesh.internal_id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&mesh.type, &buffer[cursor], sizeof(geometry::MeshType));
-  cursor += sizeof(geometry::MeshType);
-
-  memory::CopyMemory(&mesh.material_resource_id, &buffer[cursor],
-                     sizeof(MaterialResourceId));
-  cursor += sizeof(MaterialResourceId);
-
-  memory::CopyMemory(&mesh.transform, &buffer[cursor], sizeof(math::Mat4));
-  cursor += sizeof(math::Mat4);
-
-  memory::CopyMemory(&mesh.local_center, &buffer[cursor], sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&mesh.local_max_extents, &buffer[cursor],
-                     sizeof(math::Vec3));
-  cursor += sizeof(math::Vec3);
-
-  memory::CopyMemory(&mesh.parent_id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  usize vertex_count{0};
-  memory::CopyMemory(&vertex_count, &buffer[cursor], sizeof(vertex_count));
-  cursor += sizeof(vertex_count);
-
-  mesh.vertices = Array<geometry::SkinnedVertex>{allocator};
-  mesh.vertices.Resize(vertex_count);
-
-  if (vertex_count > 0) {
-    const auto vertex_total_size{sizeof(geometry::SkinnedVertex) *
-                                 vertex_count};
-    memory::CopyMemory(mesh.vertices.GetData(), &buffer[cursor],
-                       vertex_total_size);
-    cursor += vertex_total_size;
-  }
-
-  usize index_count{0};
-  memory::CopyMemory(&index_count, &buffer[cursor], sizeof(index_count));
-  cursor += sizeof(index_count);
-
-  mesh.indices = Array<geometry::Index>{allocator};
-  mesh.indices.Resize(index_count);
-
-  if (index_count > 0) {
-    const auto index_total_size{sizeof(geometry::Index) * index_count};
-    memory::CopyMemory(mesh.indices.GetData(), &buffer[cursor],
-                       index_total_size);
-    cursor += index_total_size;
-  }
-}
-}  // namespace
-
-void UnpackStaticModelResource(const ResourceFile& file,
+bool UnpackStaticModelResource(const ResourceFile& file,
                                memory::Allocator* scratch_allocator,
                                memory::Allocator* payload_allocator,
                                StaticModelResource* resource) {
-  COMET_ASSERT(resource != nullptr, "StaticModelResourceHandler::Unpack",
-               "static model resource is null");
-
-  UnpackPodResourceDescr<StaticModelResourceDescr>(file, resource->descr);
-
-  Array<u8> data{scratch_allocator};
-  UnpackResourceData(file, data);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor],
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-  COMET_ASSERT(resource->type_id == StaticModelResource::kResourceTypeId,
-               "StaticModelResourceHandler::Unpack",
-               "static model resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               StaticModelResource::kResourceTypeId);
-
-  usize mesh_count{0};
-  memory::CopyMemory(&mesh_count, &buffer[cursor], sizeof(mesh_count));
-  cursor += sizeof(mesh_count);
-
-  auto* allocator{payload_allocator};
-  resource->meshes =
-      Array<StaticMeshResource>::WithCapacity(allocator, mesh_count);
-
-  for (usize i{0}; i < mesh_count; ++i) {
-    auto& mesh{resource->meshes.EmplaceLast()};
-    UnpackMeshResource(buffer, cursor, allocator, mesh);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "StaticModelResourceHandler::Unpack",
-               "unpacked static model size mismatch", "cursor", cursor,
-               "data_size", data.GetSize());
+  return UnpackModel<StaticModelResource, StaticMeshResource>(
+      file, scratch_allocator, payload_allocator, resource);
 }
 
-void UnpackSkeletalModelResource(const ResourceFile& file,
+bool UnpackSkeletalModelResource(const ResourceFile& file,
                                  memory::Allocator* scratch_allocator,
                                  memory::Allocator* payload_allocator,
                                  SkeletalModelResource* resource) {
-  COMET_ASSERT(resource != nullptr, "SkeletalModelResourceHandler::Unpack",
-               "skeletal model resource is null");
-
-  UnpackPodResourceDescr<SkeletalModelResourceDescr>(file, resource->descr);
-
-  Array<u8> data{scratch_allocator};
-  UnpackResourceData(file, data);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor],
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-
-  memory::CopyMemory(&resource->skeleton_id, &buffer[cursor],
-                     sizeof(geometry::SkeletonId));
-  cursor += sizeof(geometry::SkeletonId);
-  COMET_ASSERT(resource->type_id == SkeletalModelResource::kResourceTypeId,
-               "SkeletalModelResourceHandler::Unpack",
-               "skeletal model resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               SkeletalModelResource::kResourceTypeId);
-
-  usize mesh_count{0};
-  memory::CopyMemory(&mesh_count, &buffer[cursor], sizeof(mesh_count));
-  cursor += sizeof(mesh_count);
-
-  auto* allocator{payload_allocator};
-  resource->meshes =
-      Array<SkinnedMeshResource>::WithCapacity(allocator, mesh_count);
-
-  for (usize i{0}; i < mesh_count; ++i) {
-    auto& mesh{resource->meshes.EmplaceLast()};
-    UnpackMeshResource(buffer, cursor, allocator, mesh);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "SkeletalModelResourceHandler::Unpack",
-               "unpacked skeletal model size mismatch", "cursor", cursor,
-               "data_size", data.GetSize());
+  return UnpackModel<SkeletalModelResource, SkinnedMeshResource>(
+      file, scratch_allocator, payload_allocator, resource);
 }
 
 void UnpackSkeletonResource(const ResourceFile& file,

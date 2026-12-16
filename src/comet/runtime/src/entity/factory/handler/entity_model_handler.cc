@@ -21,33 +21,14 @@
 namespace comet {
 namespace entity {
 namespace {
-template <typename MeshComponentType>
-void RegisterGeneratedGeometry(EntityId root_entity_id) {
-  auto& entity_manager{EntityManager::Get()};
-  auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
-
-  COMET_ASSERT(packet != nullptr, "entity::RegisterGeneratedGeometry",
-               "logic frame packet is null", "root_entity_id", root_entity_id);
-
-  if (!entity_manager.IsEntity(root_entity_id)) {
-    return;
-  }
-
-  entity_manager.ForEachChild<MeshComponentType, transform::TransformComponent>(
-      [&](EntityId entity_id, MeshComponentType& mesh_cmp,
-          transform::TransformComponent& transform_cmp) {
-        packet->RegisterNewGeometry(entity_id, &mesh_cmp, &transform_cmp);
-      },
-      root_entity_id);
-}
-
-void RegisterStaticGeometry(EntityId model_id) {
+void RegisterModelGeometry(EntityId model_id) {
   auto& manager{EntityManager::Get()};
   auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
   if (!manager.IsEntity(model_id)) return;
-  auto* model_transform{manager.GetComponent<transform::TransformComponent>(model_id)};
+  const auto* model_transform{
+      manager.GetComponent<transform::TransformComponent>(model_id)};
   COMET_ASSERT(model_transform != nullptr && packet != nullptr,
-               "RegisterStaticGeometry", "missing transform or packet");
+               "RegisterModelGeometry", "missing transform or packet");
   memory::TaggedSystemAllocator allocator{memory::kEngineMemoryTagEntity};
   Array<EntityId> stack{&allocator};
   stack.PushLast(model_id);
@@ -55,14 +36,21 @@ void RegisterStaticGeometry(EntityId model_id) {
     const auto parent{stack.TakeLast()};
     const auto* parent_transform{
         manager.GetComponent<transform::TransformComponent>(parent)};
+    manager.ForEachChild<geometry::ModelNodeComponent,
+                         transform::TransformComponent>(
+        [&](EntityId id, geometry::ModelNodeComponent& node,
+            transform::TransformComponent& transform) {
+          if (node.model_entity_id != model_id) return;
+          transform.global = parent_transform->global * transform.local;
+          stack.PushLast(id);
+        }, parent);
     manager.ForEachChild<geometry::MeshComponent, transform::TransformComponent>(
         [&](EntityId id, geometry::MeshComponent& mesh,
             transform::TransformComponent& transform) {
           if (mesh.model_entity_id != model_id) return;
           transform.root_entity_id = model_transform->root_entity_id;
-          transform.global = transform.local * parent_transform->global;
+          transform.global = parent_transform->global * transform.local;
           packet->RegisterNewGeometry(id, &mesh, &transform);
-          stack.PushLast(id);
         }, parent);
   }
 }
@@ -130,13 +118,12 @@ EntityId ModelHandler::GenerateStatic(
         model_cmp);
   }
 
-  GenerateMeshChildren<resource::StaticMeshResource,
-                       internal::StaticGenerationJobParams>(
-      root_entity_id, model_resource->meshes, life_span,
+  GenerateMeshChildren<internal::StaticGenerationJobParams>(
+      root_entity_id, hierarchy_root, *model_resource, life_span,
       static_job_params_allocator_, OnStaticGeneration, "mesh_sta_");
 
   AfterEntityChanges([root_entity_id] {
-    RegisterStaticGeometry(root_entity_id);
+    RegisterModelGeometry(root_entity_id);
     FireModelLoaded(root_entity_id);
   });
 
@@ -199,13 +186,12 @@ EntityId ModelHandler::GenerateSkeletal(
           animation::AnimationClipId::Invalid(), 1.0f, std::nullopt,
           life_span));
 
-  GenerateMeshChildren<resource::SkinnedMeshResource,
-                       internal::SkeletalGenerationJobParams>(
-      root_entity_id, model_resource->meshes, life_span,
+  GenerateMeshChildren<internal::SkeletalGenerationJobParams>(
+      root_entity_id, root_entity_id, *model_resource, life_span,
       skeletal_job_params_allocator_, OnSkeletalGeneration, "mesh_ske_");
 
   AfterEntityChanges([root_entity_id] {
-    RegisterGeneratedGeometry<geometry::MeshComponent>(root_entity_id);
+    RegisterModelGeometry(root_entity_id);
     FireModelLoaded(root_entity_id);
   });
 
@@ -349,15 +335,16 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
 
   const auto mesh_cmp{
       geometry::GeometryManager::Get().GenerateStaticMeshComponent(
-          mesh, params->id, params->root_entity_id)};
+          mesh, params->id, params->root_entity_id,
+          params->material_resource_id)};
 
   transform::TransformComponent transform_cmp{};
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
-  transform_cmp.local = mesh.transform;
 
   EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp);
+      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp,
+      geometry::ModelMeshReferenceComponent{params->reference_index});
 }
 
 void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
@@ -380,15 +367,16 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
 
   const auto mesh_cmp{
       geometry::GeometryManager::Get().GenerateSkinnedMeshComponent(
-          mesh, params->id, params->root_entity_id)};
+          mesh, params->id, params->root_entity_id,
+          params->material_resource_id)};
 
   transform::TransformComponent transform_cmp{};
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
-  transform_cmp.local = mesh.transform;
 
   EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp);
+      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp,
+      geometry::ModelMeshReferenceComponent{params->reference_index});
 }
 }  // namespace entity
 }  // namespace comet

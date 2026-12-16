@@ -47,44 +47,74 @@ void PopulateIndexedVertices(TModelExport& model_export, const aiMesh* raw_mesh,
 }
 
 template <typename TModelExport>
-resource::RawResourceId LoadMeshInternal(TModelExport& model_export,
-                                         const aiMesh* raw_mesh,
-                                         resource::RawResourceId parent_id,
-                                         const math::Mat4& transform,
-                                         geometry::MeshType mesh_type) {
+void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh,
+                      geometry::MeshType mesh_type) {
   auto& model{model_export.resources->model};
-
   auto& mesh_resource{model.meshes.EmplaceLast()};
   mesh_resource.resource_id = model.id;
   mesh_resource.internal_id =
       static_cast<resource::RawResourceId>(model.meshes.GetSize());
   mesh_resource.type = mesh_type;
-  mesh_resource.parent_id = parent_id;
-  mesh_resource.transform = transform;
-
-  auto* raw_material{model_export.scene->mMaterials[raw_mesh->mMaterialIndex]};
-  mesh_resource.material_resource_id = resource::GenerateQualifiedMaterialId(
-      model_export.path, raw_material->GetName().C_Str(),
-      raw_mesh->mMaterialIndex);
 
   math::Vec3 min_extents;
   math::Vec3 max_extents;
   PopulateVertices(model_export, raw_mesh, mesh_resource.vertices, min_extents,
                    max_extents);
   PopulateIndices(model_export, raw_mesh, mesh_resource.indices);
-
   mesh_resource.local_center = (max_extents + min_extents) * .5f;
   mesh_resource.local_max_extents = max_extents - mesh_resource.local_center;
+}
 
-  return mesh_resource.internal_id;
+template <typename TModelExport>
+void LoadModelNode(TModelExport& model_export, const aiNode* raw_node,
+                   resource::ModelNodeIndex parent_index,
+                   Array<u32>& mesh_indices, geometry::MeshType mesh_type) {
+  auto& model{model_export.resources->model};
+  const auto node_index{
+      static_cast<resource::ModelNodeIndex>(model.nodes.GetSize())};
+  auto& node{model.nodes.EmplaceLast()};
+  node.parent_index = parent_index;
+  node.local = ToMat4x4(raw_node->mTransformation);
+  node.name = Array<schar>::FromData(model_export.allocator,
+                                    raw_node->mName.C_Str(),
+                                    raw_node->mName.length);
+
+  for (usize i{0}; i < raw_node->mNumMeshes; ++i) {
+    const auto source_index{raw_node->mMeshes[i]};
+    auto& mesh_index{mesh_indices[source_index]};
+    const auto* raw_mesh{model_export.scene->mMeshes[source_index]};
+    if (mesh_index == kU32Max) {
+      mesh_index = static_cast<u32>(model.meshes.GetSize());
+      LoadMeshInternal(model_export, raw_mesh, mesh_type);
+    }
+    const auto* material{
+        model_export.scene->mMaterials[raw_mesh->mMaterialIndex]};
+    model.mesh_references.PushLast(resource::ModelMeshReference{
+        node_index, mesh_index,
+        resource::GenerateQualifiedMaterialId(model_export.path,
+            material->GetName().C_Str(), raw_mesh->mMaterialIndex)});
+  }
+
+  for (usize i{0}; i < raw_node->mNumChildren; ++i) {
+    LoadModelNode(model_export, raw_node->mChildren[i], node_index,
+                  mesh_indices, mesh_type);
+  }
+}
+
+template <typename TModelExport>
+void LoadModelHierarchy(TModelExport& model_export,
+                        geometry::MeshType mesh_type) {
+  auto& model{model_export.resources->model};
+  model.nodes = Array<resource::ModelNode>{model_export.allocator};
+  model.mesh_references =
+      Array<resource::ModelMeshReference>{model_export.allocator};
+  Array<u32> mesh_indices{model_export.allocator};
+  mesh_indices.Resize(model_export.scene->mNumMeshes);
+  for (auto& index : mesh_indices) index = kU32Max;
+  LoadModelNode(model_export, model_export.scene->mRootNode,
+                resource::kInvalidModelNodeIndex, mesh_indices, mesh_type);
 }
 }  // namespace
-
-math::Mat4 GetTransform(const math::Mat4& current_transform,
-                        const aiMatrix4x4& transform_to_combine) {
-  const auto converted_transform{ToMat4x4(transform_to_combine)};
-  return current_transform * converted_transform;
-}
 
 void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
                    geometry::SkeletonJointIndex parent_index) {
@@ -243,73 +273,6 @@ Map<usize, ModelVertexWeights> GenerateMeshWeights(
   return weights;
 }
 
-void LoadModelNode(ModelExport& model_export, const aiNode* raw_node,
-                   resource::RawResourceId parent_id,
-                   const math::Mat4& parent_transform) {
-  COMET_ASSERT(raw_node != nullptr, "model_exporter_utils::LoadModelNode",
-               "raw node is null");
-
-  bool is_static{false};
-
-  switch (model_export.type) {
-    case ModelExportType::Static:
-      is_static = true;
-      break;
-
-    case ModelExportType::Skeletal:
-      is_static = false;
-      break;
-
-    default:
-      COMET_LOG_ERROR(
-          LoggerType::External, "model_exporter_utils::LoadModelNode",
-          "model export type is invalid", "model_export_type",
-          GetModelExportTypeLabel(model_export.type), "model_export_type_value",
-          ToUnderlying(model_export.type));
-      return;
-  }
-
-  const auto transform{
-      GetTransform(parent_transform, raw_node->mTransformation)};
-  resource::RawResourceId last_mesh_id{resource::kInvalidRawResourceId};
-
-  for (usize index{0}; index < raw_node->mNumMeshes; ++index) {
-    const auto* raw_mesh{model_export.scene->mMeshes[raw_node->mMeshes[index]]};
-
-    if (is_static) {
-      last_mesh_id = LoadMesh(static_cast<StaticModelExport&>(model_export),
-                              raw_mesh, parent_id, transform);
-    } else {
-      last_mesh_id = LoadMesh(static_cast<SkeletalModelExport&>(model_export),
-                              raw_mesh, parent_id, transform);
-    }
-  }
-
-  parent_id = raw_node->mNumMeshes != 1 ? parent_id : last_mesh_id;
-
-  for (usize index{0}; index < raw_node->mNumChildren; ++index) {
-    LoadModelNode(model_export, raw_node->mChildren[index], parent_id,
-                  transform);
-  }
-}
-
-resource::RawResourceId LoadMesh(StaticModelExport& model_export,
-                                 const aiMesh* raw_mesh,
-                                 resource::RawResourceId parent_id,
-                                 const math::Mat4& transform) {
-  return LoadMeshInternal<StaticModelExport>(
-      model_export, raw_mesh, parent_id, transform, geometry::MeshType::Static);
-}
-
-resource::RawResourceId LoadMesh(SkeletalModelExport& model_export,
-                                 const aiMesh* raw_mesh,
-                                 resource::RawResourceId parent_id,
-                                 const math::Mat4& transform) {
-  return LoadMeshInternal<SkeletalModelExport>(model_export, raw_mesh,
-                                               parent_id, transform,
-                                               geometry::MeshType::Skinned);
-}
-
 StaticModelResources LoadStaticModel(memory::Allocator* allocator,
                                      const aiScene* scene, CTStringView path) {
   StaticModelResources resources{};
@@ -328,7 +291,7 @@ StaticModelResources LoadStaticModel(memory::Allocator* allocator,
   resources.model.type_id = resource::StaticModelResource::kResourceTypeId;
   resources.model.meshes = Array<resource::StaticMeshResource>{allocator};
 
-  LoadModelNode(model_export, scene->mRootNode);
+  LoadModelHierarchy(model_export, geometry::MeshType::Static);
   return resources;
 }
 
@@ -366,9 +329,10 @@ SkeletalModelResources LoadSkeletalModel(memory::Allocator* allocator,
           .GetValue();
 
   resources.model.type_id = resource::SkeletalModelResource::kResourceTypeId;
+  resources.model.skeleton_id = resources.skeleton.skeleton.id;
   resources.model.meshes = Array<resource::SkinnedMeshResource>{allocator};
 
-  LoadModelNode(model_export, scene->mRootNode);
+  LoadModelHierarchy(model_export, geometry::MeshType::Skinned);
 
   resources.animation_clips =
       LoadAnimationClips(model_export, resources.skeleton.skeleton);

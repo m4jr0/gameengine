@@ -8,6 +8,7 @@ string(RANDOM LENGTH 12 ALPHABET "0123456789abcdef" test_id)
 set(test_dir "${TEST_ROOT}/run-${test_id}")
 file(MAKE_DIRECTORY "${test_dir}/assets")
 file(COPY "${FIXTURES}/hierarchy.gltf" "${FIXTURES}/rig_without_clips.gltf"
+     "${FIXTURES}/animated_rig.gltf"
      DESTINATION "${test_dir}/assets")
 
 function(run_checked executable)
@@ -29,6 +30,20 @@ endfunction()
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
             --metadata "${test_dir}/metadata")
+# Simulate metadata from before the model layout migration. The asset must
+# recook even when its source and all listed resources still exist.
+set(model_metadata "${test_dir}/metadata/hierarchy.gltf.meta")
+file(READ "${model_metadata}" original_metadata)
+string(JSON legacy_metadata SET "${original_metadata}" model_resource_version 1)
+file(WRITE "${model_metadata}" "${legacy_metadata}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(READ "${model_metadata}" updated_metadata)
+string(JSON migrated_version GET "${updated_metadata}" model_resource_version)
+if(NOT migrated_version EQUAL 2)
+  message(FATAL_ERROR "Outdated model metadata was not migrated")
+endif()
 run_checked("${IMPORT_TEST}")
 if(DEFINED FACTORY_TEST AND NOT FACTORY_TEST STREQUAL "")
   run_checked("${FACTORY_TEST}")

@@ -12,6 +12,8 @@ namespace comet {
 void CompressLz4(const Array<u8>& src, Array<u8>& dst);
 void CompressLz4(const u8* src, usize src_size, Array<u8>& dst);
 
+[[nodiscard]] bool TryDecompressLz4(const u8* src, usize src_size, usize size,
+                                     u8* dst);
 void DecompressLz4(const u8* src, usize src_size, usize size, u8* dst);
 void DecompressLz4(const Array<u8>& src, usize size, Array<u8>& dst);
 void DecompressLz4(const u8* src, usize src_size, usize size, Array<u8>& dst);

@@ -27,9 +27,6 @@ struct ModelVertexWeights {
   f32 weights[geometry::kMaxSkeletonJointCount]{};
 };
 
-math::Mat4 GetTransform(const math::Mat4& current_transform,
-                        const aiMatrix4x4& transform_to_combine);
-
 void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
                    geometry::SkeletonJointIndex parent_index);
 
@@ -130,20 +127,6 @@ void NormalizeVertexWeights(geometry::SkinnedVertex& vertex);
 
 Map<usize, ModelVertexWeights> GenerateMeshWeights(
     SkeletalModelExport& model_export, const aiMesh* raw_mesh);
-
-void LoadModelNode(
-    ModelExport& model_export, const aiNode* raw_node,
-    resource::RawResourceId parent_id = resource::kInvalidRawResourceId,
-    const math::Mat4& parent_transform = math::Mat4{1.0f});
-
-resource::RawResourceId LoadMesh(
-    StaticModelExport& model_export, const aiMesh* raw_mesh,
-    resource::RawResourceId parent_id = resource::kInvalidRawResourceId,
-    const math::Mat4& transform = math::Mat4{1.0f});
-resource::RawResourceId LoadMesh(
-    SkeletalModelExport& model_export, const aiMesh* raw_mesh,
-    resource::RawResourceId parent_id = resource::kInvalidRawResourceId,
-    const math::Mat4& transform = math::Mat4{1.0f});
 
 StaticModelResources LoadStaticModel(memory::Allocator* allocator,
                                      const aiScene* scene, CTStringView path);

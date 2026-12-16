@@ -153,6 +153,11 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   }
 
   const auto existing_metadata = GetMetadata(metadata_file_path);
+  if (IsModelAssetExtension(GetExtension(asset_abs_path)) &&
+      existing_metadata.value(kCometEditorAssetMetadataKeyModelResourceVersion,
+                              0u) != resource::kModelResourceVersion) {
+    return true;
+  }
 
   const auto update_time{existing_metadata.value(
       kCometEditorAssetMetadataKeyUpdateTime, static_cast<f64>(-1))};

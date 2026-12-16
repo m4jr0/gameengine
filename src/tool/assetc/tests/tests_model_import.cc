@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 #include <cmath>
+#include <string_view>
 
 #include "assimp/Importer.hpp"
 #include "assimp/postprocess.h"
@@ -13,6 +14,7 @@
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/data/resource/model/model_resource.h"
+#include "comet/data/resource/animation/animation_resource.h"
 
 namespace {
 using namespace comet;
@@ -41,7 +43,7 @@ StaticModelResource ReadStatic(CTStringView asset, memory::Allocator* allocator)
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
   REQUIRE(file.resource_type_id == StaticModelResource::kResourceTypeId);
   StaticModelResource model{};
-  UnpackStaticModelResource(file, allocator, allocator, &model);
+  REQUIRE(UnpackStaticModelResource(file, allocator, allocator, &model));
   REQUIRE(model.GetId() == id);
   return model;
 }
@@ -66,7 +68,7 @@ math::Mat4 NestedWorld() {
 }
 }  // namespace
 
-TEST_CASE("Model import characterizes nested nodes and shared source geometry",
+TEST_CASE("Model import preserves nested nodes and shared source geometry",
           "[comet][model][import]") {
   Assimp::Importer importer{};
   const auto* scene{importer.ReadFile("assets/hierarchy.gltf", kImportFlags)};
@@ -94,7 +96,9 @@ TEST_CASE("Model import characterizes nested nodes and shared source geometry",
 
   memory::SystemAllocator allocator{};
   const auto model{ReadStatic(COMET_CTSTRING_VIEW("hierarchy.gltf"), &allocator)};
-  REQUIRE(model.meshes.GetSize() == 6);
+  REQUIRE(model.meshes.GetSize() == 3);
+  REQUIRE(model.nodes.GetSize() == 7);
+  REQUIRE(model.mesh_references.GetSize() == 6);
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
     CHECK(mesh.internal_id == i + 1);
@@ -104,52 +108,49 @@ TEST_CASE("Model import characterizes nested nodes and shared source geometry",
     CHECK(mesh.vertices.GetSize() == 3);
   }
 
-  const auto& cooked_parent{model.meshes[0]};
-  const auto& cooked_nested{model.meshes[1]};
-  const auto& cooked_multi_a{model.meshes[2]};
-  const auto& cooked_multi_b{model.meshes[3]};
-  const auto& cooked_after_multi{model.meshes[4]};
-  const auto& cooked_shared{model.meshes[5]};
+  const std::string_view names[]{"Parent", "Pivot", "Nested", "Multi",
+                                 "AfterMulti", "Shared"};
+  for (usize i{0}; i < 6; ++i) {
+    const auto& name{model.nodes[i + 1].name};
+    CHECK(std::string_view(name.GetData(), name.GetSize()) == names[i]);
+  }
+  CHECK(model.nodes[0].parent_index == kInvalidModelNodeIndex);
+  CHECK(model.nodes[1].parent_index == 0);
+  CHECK(model.nodes[2].parent_index == 1);
+  CHECK(model.nodes[3].parent_index == 2);
+  CHECK(model.nodes[4].parent_index == 0);
+  CHECK(model.nodes[5].parent_index == 4);
+  CHECK(model.nodes[6].parent_index == 0);
 
-  // Known limitation: transform-only nodes disappear; a single-mesh node
-  // becomes the parent, but a multi-mesh node does not.
-  CHECK(cooked_parent.parent_id == kInvalidRawResourceId);
-  CHECK(cooked_nested.parent_id == cooked_parent.internal_id);
-  CHECK(cooked_multi_a.parent_id == kInvalidRawResourceId);
-  CHECK(cooked_multi_b.parent_id == kInvalidRawResourceId);
-  CHECK(cooked_after_multi.parent_id == kInvalidRawResourceId);
-  CHECK(cooked_shared.parent_id == kInvalidRawResourceId);
-
-  CHECK(Near(cooked_parent.transform,
+  CHECK(Near(model.nodes[1].local,
              math::ToTranslateMatrix(math::Vec3{2.0f, 0.0f, 0.0f})));
-  CHECK(Near(cooked_multi_a.transform,
+  CHECK(Near(model.nodes[2].local,
+             math::Mat4{0.0f, 2.0f, 0.0f, 0.0f,
+                        -3.0f, 0.0f, 0.0f, 0.0f,
+                        0.0f, 0.0f, 1.0f, 0.0f,
+                        0.0f, 3.0f, 0.0f, 1.0f}));
+  CHECK(Near(model.nodes[3].local,
+             math::ToTranslateMatrix(math::Vec3{1.0f, 0.0f, 0.0f})));
+  CHECK(Near(model.nodes[0].local * model.nodes[1].local *
+             model.nodes[2].local * model.nodes[3].local, NestedWorld()));
+  CHECK(Near(model.nodes[4].local,
              math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 4.0f})));
-  CHECK(Near(cooked_multi_b.transform, cooked_multi_a.transform));
-  CHECK(Near(cooked_after_multi.transform,
-             math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 6.0f})));
-  CHECK(Near(cooked_shared.transform,
+  CHECK(Near(model.nodes[5].local,
+             math::ToTranslateMatrix(math::Vec3{0.0f, 0.0f, 2.0f})));
+  CHECK(Near(model.nodes[6].local,
              math::ToTranslateMatrix(math::Vec3{-4.0f, 0.0f, 0.0f})));
 
-  // Known discrepancy: the nested mesh stores its accumulated transform,
-  // rather than the local transform relative to the retained mesh parent.
-  auto expected_local{NestedWorld()};
-  expected_local[3][0] = 0.0f;
-  CHECK(Near(cooked_nested.transform, NestedWorld()));
-  CHECK_FALSE(Near(cooked_nested.transform, expected_local));
-
-  // Known limitation: two references to the same Assimp mesh become separate
-  // geometry records, even though their vertex and index data are equal.
-  CHECK(cooked_parent.internal_id != cooked_shared.internal_id);
-  REQUIRE(cooked_parent.indices.GetSize() == cooked_shared.indices.GetSize());
-  REQUIRE(cooked_parent.vertices.GetSize() == cooked_shared.vertices.GetSize());
-  REQUIRE(cooked_parent.vertices.GetSize() == cooked_parent.indices.GetSize());
-  for (usize i{0}; i < cooked_parent.vertices.GetSize(); ++i) {
-    CHECK(cooked_parent.vertices[i].position ==
-          cooked_shared.vertices[i].position);
-    CHECK(cooked_parent.indices[i] == cooked_shared.indices[i]);
+  const u32 node_indices[]{1, 3, 4, 4, 5, 6};
+  const u32 mesh_indices[]{0, 0, 1, 2, 0, 0};
+  for (usize i{0}; i < 6; ++i) {
+    CHECK(model.mesh_references[i].node_index == node_indices[i]);
+    CHECK(model.mesh_references[i].mesh_index == mesh_indices[i]);
   }
-  CHECK(cooked_multi_a.material_resource_id !=
-        cooked_multi_b.material_resource_id);
+  CHECK(model.mesh_references[2].material_resource_id !=
+        model.mesh_references[3].material_resource_id);
+  CHECK(model.mesh_references[0].material_resource_id ==
+        model.mesh_references[5].material_resource_id);
+
 }
 
 TEST_CASE("Rig without animation clips is currently exported as static",
@@ -177,4 +178,85 @@ TEST_CASE("Rig without animation clips is currently exported as static",
       GenerateResourceIdFromPath<SkeletalModelResource>(path)))));
   CHECK_FALSE(Exists(ResourcePath(GetRaw(
       GenerateResourceIdFromPath<SkeletonResource>(path)))));
+}
+
+TEST_CASE("Animated rigs preserve skinning, hierarchy and skeleton identity",
+          "[comet][model][import]") {
+  Assimp::Importer importer{};
+  const auto* scene{importer.ReadFile("assets/animated_rig.gltf", kImportFlags)};
+  INFO(importer.GetErrorString());
+  REQUIRE(scene != nullptr);
+  REQUIRE(scene->HasAnimations());
+  REQUIRE(scene->mMeshes[0]->HasBones());
+
+  memory::SystemAllocator allocator{};
+  constexpr auto path{COMET_CTSTRING_VIEW("animated_rig.gltf")};
+  const auto model_id{GenerateResourceIdFromPath<SkeletalModelResource>(path)};
+  const auto skeleton_id{GenerateResourceIdFromPath<SkeletonResource>(path)};
+  ResourceFile file{};
+  file.data = Array<u8>{&allocator};
+  file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(model_id)), file));
+  SkeletalModelResource model{};
+  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  CHECK(model.skeleton_id == GetRaw(skeleton_id));
+  REQUIRE(model.nodes.GetSize() == 3);
+  REQUIRE(model.meshes.GetSize() == 1);
+  REQUIRE(model.mesh_references.GetSize() == 1);
+  CHECK(model.mesh_references[0].node_index == 2);
+  CHECK(model.mesh_references[0].mesh_index == 0);
+  CHECK(model.meshes[0].type == geometry::MeshType::Skinned);
+  REQUIRE(model.meshes[0].vertices.GetSize() == 3);
+  for (const auto& vertex : model.meshes[0].vertices) {
+    CHECK(vertex.joint_indices[0] == 1);
+    CHECK(vertex.joint_weights[0] == 1.0f);
+  }
+  CHECK(Exists(ResourcePath(GetRaw(skeleton_id))));
+  const auto clip_id{animation::GenerateQualifiedAnimationClipId(path, "MoveJoint")};
+  ResourceFile clip_file{};
+  clip_file.data = Array<u8>{&allocator};
+  clip_file.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(clip_id)), clip_file));
+  CHECK(clip_file.resource_type_id == AnimationClipResource::kResourceTypeId);
+  AnimationClipResource clip{};
+  UnpackAnimationClipResource(clip_file, &allocator, &allocator, &clip);
+  CHECK(clip.clip.id == clip_id);
+  CHECK(clip.clip.frame_count > 0);
+}
+
+TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
+          "[comet][model][import]") {
+  memory::SystemAllocator allocator{};
+  auto model{ReadStatic(COMET_CTSTRING_VIEW("hierarchy.gltf"), &allocator)};
+  auto file{PackStaticModelResource(model, CompressionMode::None, &allocator)};
+  REQUIRE(file.resource_type_id == StaticModelResource::kResourceTypeId);
+  CHECK(file.data_size == GetModelSize(model));
+  StaticModelResource decoded{};
+  REQUIRE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK(decoded.nodes.GetSize() == model.nodes.GetSize());
+  CHECK(decoded.mesh_references.GetSize() == model.mesh_references.GetSize());
+
+  file.descr_size = 1;  // Stage 1 descriptor size.
+  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  file.descr_size = sizeof(u32);
+
+  // The final reference encodes node index, mesh index, and material ID.
+  const auto offset{file.data.GetSize() - 3 * sizeof(u32)};
+  file.data[offset] = 0xff;
+  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK(decoded.GetId() == model.GetId());
+
+  auto compressed{PackStaticModelResource(model, CompressionMode::Lz4, &allocator)};
+  REQUIRE(UnpackStaticModelResource(compressed, &allocator, &allocator, &decoded));
+  compressed.data.Resize(1);
+  compressed.packed_data_size = 1;
+  CHECK_FALSE(UnpackStaticModelResource(compressed, &allocator, &allocator, &decoded));
+
+  model.nodes[1].parent_index = 1;
+  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
+            .resource_id == kInvalidRawResourceId);
+  model.nodes[1].parent_index = 0;
+  model.mesh_references[0].mesh_index = kU32Max;
+  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
+            .resource_id == kInvalidRawResourceId);
 }

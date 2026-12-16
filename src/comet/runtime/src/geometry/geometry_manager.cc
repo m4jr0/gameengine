@@ -332,25 +332,27 @@ SkeletalModelComponent GeometryManager::GenerateSkeletalModelComponent(
 
 MeshComponent GeometryManager::GenerateStaticMeshComponent(
     const resource::StaticMeshResource& resource, entity::EntityId entity_id,
-    entity::EntityId model_entity_id) {
+    entity::EntityId model_entity_id,
+    resource::MaterialResourceId material_resource_id) {
   COMET_PROFILE("GeometryManager::GenerateStaticMeshComponent");
   MeshComponent mesh_cmp{};
   mesh_cmp.entity_id = entity_id;
   mesh_cmp.model_entity_id = model_entity_id;
   mesh_cmp.mesh_handle = GetOrGenerate(resource);
-  mesh_cmp.material_resource_id = resource.material_resource_id;
+  mesh_cmp.material_resource_id = material_resource_id;
   return mesh_cmp;
 }
 
 MeshComponent GeometryManager::GenerateSkinnedMeshComponent(
     const resource::SkinnedMeshResource& resource, entity::EntityId entity_id,
-    entity::EntityId model_entity_id) {
+    entity::EntityId model_entity_id,
+    resource::MaterialResourceId material_resource_id) {
   COMET_PROFILE("GeometryManager::GenerateSkinnedMeshComponent");
   MeshComponent mesh_cmp{};
   mesh_cmp.entity_id = entity_id;
   mesh_cmp.model_entity_id = model_entity_id;
   mesh_cmp.mesh_handle = GetOrGenerate(resource);
-  mesh_cmp.material_resource_id = resource.material_resource_id;
+  mesh_cmp.material_resource_id = material_resource_id;
   return mesh_cmp;
 }
 
@@ -507,7 +509,6 @@ Mesh* GeometryManager::CreateMeshObject(const resource::MeshResource& resource,
   mesh->handle = handle;
   mesh->id = GenerateMeshId(resource);
   mesh->type = resource.type;
-  mesh->transform = resource.transform;
   mesh->local_center = resource.local_center;
   mesh->local_max_extents = resource.local_max_extents;
   mesh->ref_count = 1;
@@ -553,7 +554,6 @@ Mesh* GeometryManager::CreateProceduralMeshObject(
   mesh->handle = handle;
   mesh->id = mesh_id;
   mesh->type = type;
-  mesh->transform = math::Mat4{1.0f};
   mesh->local_center = local_center;
   mesh->local_max_extents = local_max_extents;
   mesh->ref_count = 1;

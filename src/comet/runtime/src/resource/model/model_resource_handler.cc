@@ -29,9 +29,9 @@ ResourceFile StaticModelResourceHandler::Pack(
 void StaticModelResourceHandler::Unpack(const ResourceFile& file,
                                         ResourceLifeSpan life_span,
                                         StaticModelResource* resource) {
-  UnpackStaticModelResource(file, byte_allocator_,
-                            ResolveAllocator(byte_allocator_, life_span),
-                            resource);
+  if (!UnpackStaticModelResource(file, byte_allocator_,
+                                 ResolveAllocator(byte_allocator_, life_span),
+                                 resource)) return;
   resource->life_span = life_span;
 }
 
@@ -47,9 +47,9 @@ ResourceFile SkeletalModelResourceHandler::Pack(
 void SkeletalModelResourceHandler::Unpack(const ResourceFile& file,
                                           ResourceLifeSpan life_span,
                                           SkeletalModelResource* resource) {
-  UnpackSkeletalModelResource(file, byte_allocator_,
-                              ResolveAllocator(byte_allocator_, life_span),
-                              resource);
+  if (!UnpackSkeletalModelResource(file, byte_allocator_,
+                                   ResolveAllocator(byte_allocator_, life_span),
+                                   resource)) return;
   resource->life_span = life_span;
 }
 

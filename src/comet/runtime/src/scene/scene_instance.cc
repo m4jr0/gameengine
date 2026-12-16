@@ -63,7 +63,7 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
       const auto parent{is_root ? entity::kInvalidEntityId
                                 : entities_[entry.parent_index].id};
       auto root{is_root ? entity::kInvalidEntityId : roots[entry.parent_index]};
-      const auto global{is_root ? local : local * globals[entry.parent_index]};
+      const auto global{is_root ? local : globals[entry.parent_index] * local};
       const bool has_model{entry.static_model_id.IsValid()};
       entity::EntityId runtime_id{entity::kInvalidEntityId};
       if (has_model) {

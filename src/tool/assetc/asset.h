@@ -35,6 +35,8 @@ static constexpr auto kCometEditorAssetMetadataKeyCreationTime{
 static constexpr auto kCometEditorAssetMetadataKeyUpdateTime{"update_time"sv};
 static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
+static constexpr auto kCometEditorAssetMetadataKeyModelResourceVersion{
+    "model_resource_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyResourceFiles{
     "resource_files"sv};
 

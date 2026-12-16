@@ -50,11 +50,15 @@ struct SceneFixture {
     model.id = GetRaw(model_id);
     model.type_id = StaticModelResource::kResourceTypeId;
     model.meshes = Array<StaticMeshResource>{&allocator};
+    model.nodes = Array<ModelNode>{&allocator};
+    model.mesh_references = Array<ModelMeshReference>{&allocator};
     for (u32 i{1}; i <= 2; ++i) {
       auto& mesh{model.meshes.EmplaceLast()};
       mesh.resource_id = model.id;
       mesh.internal_id = i;
-      mesh.parent_id = i == 1 ? kInvalidRawResourceId : i - 1;
+      auto& node{model.nodes.EmplaceLast()};
+      node.parent_index = i == 1 ? kInvalidModelNodeIndex : i - 2;
+      model.mesh_references.PushLast(ModelMeshReference{i - 1, i - 1, {}});
       mesh.type = geometry::MeshType::Static;
       mesh.indices = Array<geometry::Index>{&allocator};
       mesh.vertices = Array<geometry::SkinnedVertex>{&allocator};
@@ -120,6 +124,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   auto& root{cooked.entities.EmplaceLast()};
   root.id = kRoot;
   root.transform.position = math::Vec3{2.0f, 0.0f, 0.0f};
+  const math::Quat root_rotation{0.70710678f, 0.0f, 0.0f, 0.70710678f};
+  root.transform.rotation = root_rotation;
   auto& child{cooked.entities.EmplaceLast()};
   child.id = kChild;
   child.parent_index = 0;
@@ -177,9 +183,11 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     REQUIRE(transform != nullptr);
     CHECK(transform->parent_entity_id == root_id);
     CHECK(transform->root_entity_id == root_id);
-    CHECK(transform->global == math::ComposeTransform(
-        math::Vec3{5.0f, 0.0f, 0.0f}, math::Quat{1.0f, 0.0f, 0.0f, 0.0f},
-        math::Vec3{1.0f}));
+    const auto expected_global{
+        math::ComposeTransform(math::Vec3{2.0f, 0.0f, 0.0f}, root_rotation,
+                               math::Vec3{1.0f}) *
+        math::ToTranslateMatrix(math::Vec3{3.0f, 0.0f, 0.0f})};
+    CHECK(transform->global == expected_global);
     CHECK(manager.GetComponent<transform::TransformRootComponent>(child_id) == nullptr);
     auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
     REQUIRE(packet->added_geometries->GetSize() == 4);

@@ -31,14 +31,14 @@
 namespace comet {
 namespace entity {
 namespace internal {
-using ParentEntityIds = Map<resource::RawResourceId, EntityId>;
-
 struct StaticGenerationJobParams {
   resource::ResourceLifeSpan life_span{resource::ResourceLifeSpan::Manual};
   EntityId id{kInvalidEntityId};
   EntityId root_entity_id{kInvalidEntityId};
   EntityId parent_id{kInvalidEntityId};
   const resource::StaticMeshResource* mesh{nullptr};
+  resource::MaterialResourceId material_resource_id{};
+  u32 reference_index{};
 };
 
 struct SkeletalGenerationJobParams {
@@ -47,6 +47,8 @@ struct SkeletalGenerationJobParams {
   EntityId root_entity_id{kInvalidEntityId};
   EntityId parent_id{kInvalidEntityId};
   const resource::SkinnedMeshResource* mesh{nullptr};
+  resource::MaterialResourceId material_resource_id{};
+  u32 reference_index{};
 };
 }  // namespace internal
 
@@ -107,19 +109,29 @@ class ModelHandler : public Handler {
   static void OnStaticGeneration(job::JobParamsHandle params_handle);
   static void OnSkeletalGeneration(job::JobParamsHandle params_handle);
 
-  template <typename Mesh, typename Params, typename Allocator, typename JobFn>
+  template <typename Params, typename Model, typename Allocator, typename JobFn>
   void GenerateMeshChildren(
-      EntityId root_entity_id, const Array<Mesh>& meshes,
+      EntityId root_entity_id, EntityId hierarchy_root, const Model& model,
       resource::ResourceLifeSpan life_span, Allocator& params_allocator,
       JobFn job_fn, [[maybe_unused]] const schar* debug_label_prefix) const {
     auto& entity_manager{EntityManager::Get()};
     auto& scheduler{job::Scheduler::Get()};
 
-    auto entity_ids{internal::ParentEntityIds::WithCapacity(&scratch_allocator_,
-                                                            meshes.GetSize())};
-
-    for (const auto& mesh : meshes) {
-      entity_ids.Set(mesh.internal_id, entity_manager.Generate());
+    Array<EntityId> node_ids{&scratch_allocator_};
+    node_ids.Reserve(model.nodes.GetSize());
+    for (usize i{0}; i < model.nodes.GetSize(); ++i) {
+      const auto& node{model.nodes[i]};
+      const auto parent{node.parent_index == resource::kInvalidModelNodeIndex
+                            ? root_entity_id : node_ids[node.parent_index]};
+      const auto id{entity_manager.Generate()};
+      node_ids.PushLast(id);
+      transform::TransformComponent transform_cmp{};
+      transform_cmp.root_entity_id = hierarchy_root;
+      transform_cmp.parent_entity_id = parent;
+      transform_cmp.local = node.local;
+      entity_manager.AddChildComponents(
+          id, parent, transform_cmp,
+          geometry::ModelNodeComponent{root_entity_id, static_cast<u32>(i)});
     }
 
     auto params_to_free{
@@ -139,16 +151,18 @@ class ModelHandler : public Handler {
       params_to_free.Clear();
     }};
 
-    for (const auto& mesh : meshes) {
+    for (usize i{0}; i < model.mesh_references.GetSize(); ++i) {
+      const auto& reference{model.mesh_references[i]};
+      const auto& mesh{model.meshes[reference.mesh_index]};
       auto* params{params_allocator.template AllocateOneAndPopulate<Params>()};
 
       params->life_span = life_span;
-      params->id = entity_ids.Get(mesh.internal_id);
+      params->id = entity_manager.Generate();
       params->root_entity_id = root_entity_id;
-      params->parent_id = mesh.parent_id == resource::kInvalidRawResourceId
-                              ? root_entity_id
-                              : entity_ids.Get(mesh.parent_id);
+      params->parent_id = node_ids[reference.node_index];
       params->mesh = &mesh;
+      params->material_resource_id = reference.material_resource_id;
+      params->reference_index = static_cast<u32>(i);
 
 #ifdef COMET_FIBER_DEBUG_LABEL
       schar debug_label[fiber::Fiber::kDebugLabelMaxLen_ + 1]{'\0'};
@@ -205,6 +219,14 @@ class ModelHandler : public Handler {
               }
             }
             destroy_mesh(geometry_manager, &mesh_cmp);
+            physics_manager.DestroyTransformComponent(&transform_cmp);
+            children.PushLast(child);
+          }, parent);
+      entity_manager.ForEachChild<geometry::ModelNodeComponent,
+                                  transform::TransformComponent>(
+          [&](EntityId child, geometry::ModelNodeComponent& node_cmp,
+              transform::TransformComponent& transform_cmp) {
+            if (node_cmp.model_entity_id != root_entity_id) return;
             physics_manager.DestroyTransformComponent(&transform_cmp);
             children.PushLast(child);
             stack.PushLast(child);

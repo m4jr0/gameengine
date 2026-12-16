@@ -120,6 +120,25 @@ TEST_CASE("Generated geometry components preserve their contracts",
   CHECK(mesh.material_resource_id.IsInvalid());
 }
 
+TEST_CASE("Generated model topology components preserve their contracts",
+          "[comet][component]") {
+  using Node = geometry::ModelNodeComponent;
+  using Reference = geometry::ModelMeshReferenceComponent;
+  using reflection::MakeProperty;
+  CheckComponentProperties<Node>(
+      MakeProperty<Node, entity::EntityId>("model_entity_id",
+                                           &Node::model_entity_id),
+      MakeProperty<Node, u32>("node_index", &Node::node_index));
+  CheckComponentProperties<Reference>(
+      MakeProperty<Reference, u32>("reference_index",
+                                   &Reference::reference_index));
+  constexpr Node node{};
+  constexpr Reference reference{};
+  CHECK(node.model_entity_id == entity::kInvalidEntityId);
+  CHECK(node.node_index == 0);
+  CHECK(reference.reference_index == 0);
+}
+
 TEST_CASE("Generated animation component preserves its contract",
           "[comet][component]") {
   using T = animation::AnimationComponent;

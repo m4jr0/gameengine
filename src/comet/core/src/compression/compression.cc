@@ -50,6 +50,16 @@ void CompressLz4(const u8* src, usize src_size, Array<u8>& dst) {
   dst.Resize(compressed_size);
 }
 
+bool TryDecompressLz4(const u8* src, usize src_size, usize size, u8* dst) {
+  if (src == nullptr || dst == nullptr || src_size == 0 || size == 0 ||
+      src_size > static_cast<usize>(kS32Max) ||
+      size > static_cast<usize>(kS32Max)) return false;
+  return LZ4_decompress_safe(reinterpret_cast<const schar*>(src),
+                             reinterpret_cast<schar*>(dst),
+                             static_cast<s32>(src_size),
+                             static_cast<s32>(size)) == static_cast<s32>(size);
+}
+
 void DecompressLz4(const u8* src, usize src_size, usize size, u8* dst) {
   if (src_size <= 0) {
     return;

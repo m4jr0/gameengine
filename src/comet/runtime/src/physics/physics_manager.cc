@@ -197,7 +197,7 @@ void PhysicsManager::UpdateTree(
         [&](entity::EntityId child_entity_id,
             transform::TransformComponent& transform_cmp) {
           transform_cmp.global =
-              transform_cmp.local * entry.parent_transform_cmp->global;
+              entry.parent_transform_cmp->global * transform_cmp.local;
 
           packet->RegisterDirtyTransform(child_entity_id, &transform_cmp);
           stack.PushLast(StackEntry{child_entity_id, &transform_cmp});

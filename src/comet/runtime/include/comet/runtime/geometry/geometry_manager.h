@@ -72,10 +72,12 @@ class GeometryManager : public Manager {
           resource::ResourceLifeSpan::Manual) const;
   MeshComponent GenerateStaticMeshComponent(
       const resource::StaticMeshResource& resource, entity::EntityId entity_id,
-      entity::EntityId model_entity_id);
+      entity::EntityId model_entity_id,
+      resource::MaterialResourceId material_resource_id);
   MeshComponent GenerateSkinnedMeshComponent(
       const resource::SkinnedMeshResource& resource, entity::EntityId entity_id,
-      entity::EntityId model_entity_id);
+      entity::EntityId model_entity_id,
+      resource::MaterialResourceId material_resource_id);
   SkeletonComponent GenerateSkeletonComponent(
       CTStringView model_path, resource::ResourceLifeSpan life_span =
                                    resource::ResourceLifeSpan::Manual) const;

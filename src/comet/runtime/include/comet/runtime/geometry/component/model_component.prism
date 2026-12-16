@@ -18,3 +18,12 @@ struct SkeletalModelComponent {
   property EntityId entity_id = kInvalidEntityId;
   property SkeletalModelResourceHandle resource_handle;
 }
+
+struct ModelNodeComponent {
+  property EntityId model_entity_id = kInvalidEntityId;
+  property u32 node_index;
+}
+
+struct ModelMeshReferenceComponent {
+  property u32 reference_index;
+}
