@@ -3,13 +3,11 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <algorithm>
-#include <initializer_list>
 #include <utility>
 
-#include "toml++/toml.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "cpp_binding_utils.h"
 #include "cpp_detail.h"
 namespace prism {
 namespace cpp_detail {
@@ -54,26 +52,9 @@ constexpr std::string_view kBackend{"backend"};
 constexpr std::string_view kCpp{"cpp"};
 constexpr std::string_view kComet{"comet"};
 
-bool ValidateKeys(const toml::table& table,
-                  std::initializer_list<std::string_view> keys) {
-  for (const auto& [key, node] : table) {
-    if (std::find(keys.begin(), keys.end(), key.str()) == keys.end()) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-bool IsText(std::string_view value) {
-  // Include the null character in the set of forbidden characters.
-  return !value.empty() &&
-         value.find_first_of("\r\n\0", 0, 3) == std::string_view::npos;
-}
-
-bool IsHeader(std::string_view value) {
-  return IsText(value) && value.find_first_of("\"<>") == std::string_view::npos;
-}
+using cpp_detail::IsHeader;
+using cpp_detail::IsText;
+using cpp_detail::ValidateKeys;
 
 bool ParsePrimitiveInclude(const toml::table& table, CppBindings& bindings) {
   if (!table.contains(kInclude)) return true;

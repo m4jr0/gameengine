@@ -340,3 +340,95 @@ TEST_CASE("Prism preserves binding diagnostic context", "[prism][generator]") {
   CHECK_FALSE(registry.Create("cpp", files, error));
   CHECK(error.starts_with("invalid C++ bindings file 1: 1:"));
 }
+
+TEST_CASE("Prism orders typed handlers and accounts for every collection",
+          "[prism][generator][handlers]") {
+  const auto result{prism::Compile(
+      "namespace game; extern type Array<T>; struct Document {"
+      "property u32 version; property Array<u32> nodes;"
+      "property Array<u32> transforms; property Array<u32> skins;"
+      "property Array<u32> rigs; property Array<u32> sounds; }")};
+  REQUIRE(result.Succeeded());
+  const auto registry{prism::GeneratorRegistry::Builtins()};
+  const std::string base{R"(
+document = "game.Document"
+collection = "game.Array"
+include = "runtime/handlers.h"
+namespace = "game::internal"
+alias = "SceneHandlers"
+template = "Group"
+
+[[handlers]]
+type = "Skin"
+fields = ["skins"]
+after = ["Transform", "Rig"]
+
+[[handlers]]
+type = "Transform"
+fields = ["nodes", "transforms"]
+
+[[handlers]]
+type = "Rig"
+fields = ["rigs"]
+)"};
+  std::string error{};
+  std::ostringstream output{};
+  const auto generate = [&](std::string extension) {
+    const std::string bindings[]{base, std::move(extension)};
+    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    return generator && generator->Generate(result.model, "scene.generated.h",
+                                            output, error);
+  };
+
+  SECTION("Extensions join the same dependency graph") {
+    const std::string extension{R"(
+include = "game/audio.h"
+[[handlers]]
+type = "Sound"
+fields = ["sounds"]
+after = ["Transform"]
+)"};
+    REQUIRE(generate(extension));
+    const auto code{output.str()};
+    CHECK(code.find("#include \"runtime/handlers.h\"") != std::string::npos);
+    CHECK(code.find("#include \"game/audio.h\"") != std::string::npos);
+    CHECK(code.find("namespace game::internal {") != std::string::npos);
+    CHECK(code.find("using SceneHandlers = Group<\n    Transform,\n    Rig,\n"
+                    "    Skin,\n    Sound>;") != std::string::npos);
+    output.str("");
+    REQUIRE(generate(extension));
+    CHECK(output.str() == code);
+  }
+
+  SECTION("Unregistered fields cannot silently disappear") {
+    const std::string bindings[]{base};
+    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    REQUIRE(generator);
+    CHECK_FALSE(generator->Generate(result.model, "scene.h", output, error));
+    CHECK(error.find("game.Document.sounds") != std::string::npos);
+    CHECK(output.str().empty());
+  }
+
+  SECTION("Bad bindings fail before emitting any C++") {
+    const auto reject = [&](const std::string& entry, std::string_view reason) {
+      INFO(entry);
+      CHECK_FALSE(generate("include = 'game/audio.h'\n[[handlers]]\n" + entry));
+      INFO(error);
+      CHECK(error.find(reason) != std::string::npos);
+      CHECK(output.str().empty());
+    };
+    reject("type='Sound'\nfields=['sounds','nodes']", "handled by both");
+    reject("type='Sound'\nfields=['version']", "unknown collection");
+    reject("type='Sound'\nfields=['missing']", "unknown collection");
+    reject("type='Sound'\nfields=['sounds']\nafter=['Missing']",
+           "unknown handler");
+    reject("type='Sound'\nfields=['sounds']\nafter=['Sound']", "cycle");
+    reject(
+        "type='Sound'\nfields=['sounds']\nafter=['Effect']\n"
+        "[[handlers]]\ntype='Effect'\nfields=['fx']\nafter=['Sound']",
+        "cycle");
+    reject("type='Transform'\nfields=['sounds']", "duplicate handler");
+    reject("type='class'\nfields=['sounds']", "invalid handler");
+    reject("type='Sound'\nfields=['sounds']\naftre=['Rig']", "invalid handler");
+  }
+}

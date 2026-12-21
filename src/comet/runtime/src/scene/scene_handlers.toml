@@ -1,0 +1,40 @@
+# Copyright 2026 m4jr0. All Rights Reserved.
+# Use of this source code is governed by the MIT
+# license that can be found in the LICENSE file.
+
+document = "comet.scene.SceneDocument"
+collection = "comet.Array"
+include = "scene/scene_component_handlers.h"
+namespace = "comet::scene::internal"
+alias = "SceneComponentHandlers"
+template = "ComponentHandlers"
+
+# Every document collection belongs to one handler. Dependencies order both
+# preparation and attachment. Independent handlers retain declaration order.
+[[handlers]]
+type = "TransformHandler"
+fields = ["entities", "transforms"]
+
+[[handlers]]
+type = "SkeletonHandler"
+fields = ["skeletons", "animations"]
+
+[[handlers]]
+type = "StaticGeometryHandler"
+fields = ["static_models", "meshes"]
+after = ["TransformHandler"]
+
+[[handlers]]
+type = "SkinnedMeshHandler"
+fields = ["skinned_meshes"]
+after = ["TransformHandler", "SkeletonHandler"]
+
+[[handlers]]
+type = "LightHandler"
+fields = ["lights"]
+after = ["TransformHandler"]
+
+[[handlers]]
+type = "CameraHandler"
+fields = ["cameras"]
+after = ["TransformHandler"]

@@ -11,6 +11,7 @@ endif()
 
 set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_bindings.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_handlers.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_validation.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_writer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/generator_registry.cc"
@@ -26,6 +27,7 @@ set(PRISM_COMPILER_SOURCES
 set(PRISM_COMPILER_HEADERS
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_detail.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_binding_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol_table.h"

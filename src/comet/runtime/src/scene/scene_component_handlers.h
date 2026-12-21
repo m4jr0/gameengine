@@ -112,10 +112,6 @@ class ComponentHandlers : private Handlers... {
   }
 };
 
-// Transforms provide globals and roots. Skeletons precede their meshes.
-using SceneComponentHandlers =
-    ComponentHandlers<TransformHandler, SkeletonHandler, StaticGeometryHandler,
-                      SkinnedMeshHandler, LightHandler, CameraHandler>;
 }  // namespace internal
 }  // namespace scene
 }  // namespace comet

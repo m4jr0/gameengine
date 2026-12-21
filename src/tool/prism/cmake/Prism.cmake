@@ -224,3 +224,52 @@ function(comet_generate_prism)
   target_include_directories(${PRISM_TARGET} PUBLIC
     "$<BUILD_INTERFACE:${generated_dir}>")
 endfunction()
+
+# A handler registry belongs to the consuming target, even when its schema
+# comes from another target. Keep the generated C++ out of the public API.
+function(comet_generate_prism_handlers)
+  cmake_parse_arguments(PARSE_ARGV 0 PRISM "" "TARGET;DOCUMENT;NAME" "BINDINGS;IMPORT_DIRS")
+  if(PRISM_UNPARSED_ARGUMENTS OR NOT PRISM_TARGET OR NOT PRISM_DOCUMENT OR
+      NOT PRISM_BINDINGS OR NOT PRISM_NAME MATCHES "^[a-zA-Z][a-zA-Z0-9_]*$")
+    message(FATAL_ERROR "comet_generate_prism_handlers requires TARGET, DOCUMENT, NAME and BINDINGS")
+  endif()
+
+  get_filename_component(document "${PRISM_DOCUMENT}" ABSOLUTE)
+  set(root "${CMAKE_CURRENT_BINARY_DIR}/generated/handlers/${PRISM_TARGET}/config-$<CONFIG>")
+  set(header "${root}/${PRISM_NAME}.generated.h")
+  set(stamp "${root}/${PRISM_NAME}.stamp")
+  set(arguments --input "${document}" --generator cpp-handlers --output "${header}")
+  set(inputs "${document}")
+
+  foreach(path IN LISTS PRISM_IMPORT_DIRS)
+    get_filename_component(path "${path}" ABSOLUTE)
+    list(APPEND arguments --import-dir "${path}")
+    file(GLOB_RECURSE imports CONFIGURE_DEPENDS "${path}/*.prism")
+    list(APPEND inputs ${imports})
+  endforeach()
+  foreach(path IN LISTS PRISM_BINDINGS)
+    get_filename_component(path "${path}" ABSOLUTE)
+    list(APPEND arguments --bindings "${path}")
+    list(APPEND inputs "${path}")
+  endforeach()
+
+  # Track removals and binding order as well as file modification times.
+  list(REMOVE_DUPLICATES inputs)
+  set(inventory "${root}/${PRISM_NAME}.inputs")
+  file(GENERATE OUTPUT "${inventory}" CONTENT "${arguments}\n${inputs}\n")
+  if(CMAKE_GENERATOR MATCHES "Ninja")
+    set(outputs OUTPUT "${stamp}" BYPRODUCTS "${header}")
+  else()
+    set(outputs OUTPUT "${stamp}" "${header}")
+  endif()
+  add_custom_command(${outputs}
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${root}"
+    COMMAND $<TARGET_FILE:prismc> ${arguments}
+    COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+    DEPENDS prismc "${inventory}" ${inputs}
+    VERBATIM)
+  add_custom_target(${PRISM_TARGET}_${PRISM_NAME}_generated DEPENDS "${stamp}" "${header}")
+  add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_${PRISM_NAME}_generated)
+  target_include_directories(${PRISM_TARGET} PRIVATE "${root}")
+  target_sources(${PRISM_TARGET} PRIVATE "${header}")
+endfunction()

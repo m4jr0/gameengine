@@ -9,7 +9,6 @@
 #include "cpp_detail.h"
 namespace prism {
 namespace cpp_detail {
-namespace {
 bool IsCppIdentifier(std::string_view name) {
   if (name.empty() || name.front() == '_' ||
       name.find("__") != std::string_view::npos)
@@ -66,6 +65,7 @@ bool IsCppIdentifier(std::string_view name) {
   return true;
 }
 
+namespace {
 bool ValidateIdentifier(const std::string& name, std::string& error) {
   if (IsCppIdentifier(name)) return true;
   error = "unsupported C++ identifier: " + name;

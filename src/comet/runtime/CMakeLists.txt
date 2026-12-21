@@ -225,3 +225,13 @@ comet_generate_prism(
   PUBLIC_HEADERS
   SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
+
+comet_generate_prism_handlers(
+  TARGET ${COMET_RUNTIME_TARGET}
+  NAME scene_handlers
+  DOCUMENT "${CMAKE_CURRENT_SOURCE_DIR}/../data/include/comet/data/scene/scene_document.prism"
+  IMPORT_DIRS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../data/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../prism/types"
+  BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_handlers.toml"
+)

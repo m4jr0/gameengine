@@ -60,9 +60,53 @@ comet_generate_prism(TARGET fixture PUBLIC_HEADERS
   SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/definitions"
   IMPORT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/imports"
   BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/game.toml")
+target_include_directories(fixture PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(fixture PRIVATE cxx_std_20)
+comet_generate_prism_handlers(TARGET fixture NAME actions
+  DOCUMENT "${CMAKE_CURRENT_SOURCE_DIR}/document.prism"
+  BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/handlers.toml")
 ]=])
 
-file(WRITE "${source}/dummy.cc" "void fixture() {}\n")
+set(document "${source}/document.prism")
+set(handlers "${source}/handlers.toml")
+file(WRITE "${document}" [=[
+namespace fixture;
+extern type Array<T>;
+struct Document {
+  property Array<u32> nodes;
+  property Array<u32> meshes;
+}
+]=])
+file(WRITE "${handlers}" [=[
+document = "fixture.Document"
+collection = "fixture.Array"
+include = "handlers.h"
+namespace = "fixture"
+alias = "Actions"
+template = "Group"
+
+[[handlers]]
+type = "Mesh"
+fields = ["meshes"]
+after = ["Node"]
+
+[[handlers]]
+type = "Node"
+fields = ["nodes"]
+]=])
+file(WRITE "${source}/handlers.h" [=[
+namespace fixture {
+struct Mesh {};
+struct Node {};
+template <typename... T> struct Group {};
+}
+]=])
+file(WRITE "${source}/dummy.cc" [=[
+#include "actions.generated.h"
+#include <type_traits>
+static_assert(std::is_same_v<fixture::Actions,
+                             fixture::Group<fixture::Node, fixture::Mesh>>);
+]=])
 
 set(definition "${source}/definitions/item.prism")
 set(import "${source}/imports/native.prism")
@@ -181,5 +225,36 @@ file(TIMESTAMP "${stamp}" stamp_time UTC)
 wait_for_timestamp()
 build_fixture()
 require_timestamp("${stamp}" "${stamp_time}")
+
+# Compile a real consumer, then check binding and schema invalidation.
+run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture)
+set(actions "${build}/generated/handlers/fixture/config-Debug/actions.generated.h")
+file(TIMESTAMP "${actions}" actions_time UTC)
+wait_for_timestamp()
+file(APPEND "${handlers}" "\n# No semantic change.\n")
+run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture)
+require_timestamp("${actions}" "${actions_time}")
+
+file(READ "${handlers}" content)
+string(REPLACE "after = [\"Node\"]" "" content "${content}")
+file(WRITE "${handlers}" "${content}")
+run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture_actions_generated)
+file(READ "${actions}" content)
+if(NOT content MATCHES "Mesh,[ \t\r\n]+Node>")
+  message(FATAL_ERROR "Handler dependency change did not reorder the registry")
+endif()
+
+# A new unbound collection fails the build without replacing the last good header.
+file(SHA256 "${actions}" expected)
+file(READ "${document}" content)
+string(REPLACE "}" "property Array<u32> audio; }" content "${content}")
+file(WRITE "${document}" "${content}")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target fixture_actions_generated
+  RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 60)
+file(SHA256 "${actions}" actual)
+if(status STREQUAL "0" OR NOT "${output}${errors}" MATCHES "missing handler for fixture.Document.audio"
+    OR NOT actual STREQUAL expected)
+  message(FATAL_ERROR "Invalid handler registry was accepted or published: ${output}${errors}")
+endif()
 
 file(REMOVE_RECURSE "${TEST_ROOT}")

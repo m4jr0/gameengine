@@ -12,7 +12,7 @@
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "scene_component_handlers.h"
+#include "scene_handlers.generated.h"
 
 namespace comet {
 namespace scene {

@@ -7,6 +7,8 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <iosfwd>
+#include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
@@ -15,6 +17,10 @@
 
 namespace prism {
 namespace cpp_detail {
+bool IsCppIdentifier(std::string_view name);
+std::unique_ptr<Generator> CreateHandlerGenerator(
+    std::span<const std::string> content, std::string& error);
+
 std::string QualifiedName(const DeclaredType& type);
 std::string QualifiedName(const DeclaredConstant& constant);
 

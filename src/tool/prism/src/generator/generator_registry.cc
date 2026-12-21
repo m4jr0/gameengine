@@ -8,7 +8,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/generator/cpp/cpp_generator.h"
+#include "cpp/cpp_detail.h"
 namespace prism {
 namespace {
 std::unique_ptr<Generator> CreateCppGenerator(
@@ -60,6 +60,7 @@ std::unique_ptr<Generator> GeneratorRegistry::Create(
 GeneratorRegistry GeneratorRegistry::Builtins() {
   GeneratorRegistry registry{};
   registry.Register("cpp", CreateCppGenerator);
+  registry.Register("cpp-handlers", cpp_detail::CreateHandlerGenerator);
   return registry;
 }
 }  // namespace prism
