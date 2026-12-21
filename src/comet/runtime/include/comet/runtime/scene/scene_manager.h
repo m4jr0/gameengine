@@ -14,6 +14,7 @@
 #include "comet/runtime/event/event_manager.h"
 #include "comet/runtime/manager.h"
 #include "comet/runtime/scene/scene_instance.h"
+#include "comet/runtime/scene/scene_memory_context.h"
 
 namespace comet {
 namespace scene {
@@ -49,7 +50,8 @@ class SceneManager : public Manager {
   void RegisterEvents();
   void UnregisterEvents();
 
-  SceneInstance instance_{};
+  SceneMemoryContext memory_context_{};
+  SceneInstance instance_{memory_context_.GetAllocator()};
   bool sandbox_load_requested_{false};
   bool sandbox_loading_{false};
   bool sandbox_active_{false};

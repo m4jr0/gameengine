@@ -23,7 +23,6 @@
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/geometry/mesh.h"
 #include "comet/runtime/memory/allocator/free_list_allocator.h"
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
 #include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/physics/physics_manager.h"
 #include "comet/runtime/transform/component/transform_component.h"
@@ -99,16 +98,18 @@ class ModelHandler : public Handler {
   static constexpr usize kMaxConcurrentJobs_{10};
   static constexpr usize kGenerationScratchCapacity_{4096};
 
-  mutable memory::TaggedSystemAllocator scratch_allocator_{
-      memory::kEngineMemoryTagEntity};
+  // Model jobs can overlap and suspend across frames. Their temporary
+  // arrays are returned individually once the corresponding jobs finish.
+  mutable memory::FiberFreeListAllocator scratch_allocator_{
+      256, 64, memory::kEngineMemoryTagModelScratch};
 
   mutable memory::FiberFreeListAllocator static_job_params_allocator_{
       sizeof(internal::StaticGenerationJobParams), kGenerationScratchCapacity_,
-      memory::kEngineMemoryTagEntity};
+      memory::kEngineMemoryTagStaticModelJobs};
 
   mutable memory::FiberFreeListAllocator skeletal_job_params_allocator_{
       sizeof(internal::SkeletalGenerationJobParams),
-      kGenerationScratchCapacity_, memory::kEngineMemoryTagEntity};
+      kGenerationScratchCapacity_, memory::kEngineMemoryTagSkeletalModelJobs};
 
   void DestroyStaticNow(EntityId entity_id) const;
   void DestroySkeletalNow(EntityId entity_id) const;

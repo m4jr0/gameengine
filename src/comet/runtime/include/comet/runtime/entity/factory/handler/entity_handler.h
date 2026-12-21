@@ -33,7 +33,7 @@ class Handler {
   bool IsInitialized() const noexcept;
 
  protected:
-  static bool AttachMesh(EntityId id, const geometry::MeshComponent& mesh);
+  static bool AttachMesh(EntityId id, geometry::MeshComponent mesh);
   virtual void OnInitialize();
   virtual void OnShutdown();
 

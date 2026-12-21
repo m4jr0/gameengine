@@ -21,9 +21,8 @@ namespace comet {
 namespace entity {
 namespace {
 void ReleaseMesh(EntityId id, geometry::MeshComponent& mesh,
-                 const geometry::MeshComponent* next, bool published) {
-  if (!mesh.mesh_handle || (next && mesh.mesh_handle == next->mesh_handle))
-    return;
+                 bool published) {
+  if (!mesh.mesh_handle) return;
   if (published) {
     auto& frames{frame::FrameManager::Get()};
     if (frames.IsRunning()) {
@@ -36,21 +35,19 @@ void ReleaseMesh(EntityId id, geometry::MeshComponent& mesh,
 }
 
 template <typename T, auto Destroy>
-void ReleaseResource(EntityId, T& value, const T* next, bool) {
-  if (value.resource_handle &&
-      (!next || next->resource_handle != value.resource_handle))
+void ReleaseResource(EntityId, T& value, bool) {
+  if (value.resource_handle)
     (geometry::GeometryManager::Get().*Destroy)(&value);
 }
 
-void ReleaseAnimation(EntityId, animation::AnimationComponent& value,
-                      const animation::AnimationComponent* next, bool) {
-  if (value.clip_handle && (!next || next->clip_handle != value.clip_handle))
+void ReleaseAnimation(EntityId, animation::AnimationComponent& value, bool) {
+  if (value.clip_handle)
     animation::AnimationManager::Get().DestroyAnimationComponent(&value);
 }
 
 template <typename T, typename Manager>
-void ReleaseObject(EntityId, T& value, const T* next, bool) {
-  if (!value.handle || (next && next->handle == value.handle)) return;
+void ReleaseObject(EntityId, T& value, bool) {
+  if (!value.handle) return;
   auto& manager{Manager::Get()};
   if (manager.IsAlive(value.handle)) manager.Destroy(value.handle);
 }

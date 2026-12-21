@@ -33,9 +33,9 @@ void AttachTransform(EntityId id, EntityId parent, EntityId root,
   }
 }
 
-bool Handler::AttachMesh(EntityId id, const geometry::MeshComponent& mesh) {
+bool Handler::AttachMesh(EntityId id, geometry::MeshComponent mesh) {
   if (!mesh.mesh_handle) return false;
-  EntityManager::Get().AddComponents(id, mesh);
+  EntityManager::Get().AddComponents(id, TransferComponent(mesh));
   AfterEntityChanges([id] {
     auto& manager{EntityManager::Get()};
     if (!manager.IsEntity(id)) return;

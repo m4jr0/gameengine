@@ -118,6 +118,16 @@ const schar* GetMemoryTagLabel(MemoryTag tag) {
       return "debug";
     case memory::kEngineMemoryTagMainThread:
       return "main_thread";
+    case memory::kEngineMemoryTagSceneInstance:
+      return "scene_instance";
+    case memory::kEngineMemoryTagSceneInstanceExtended:
+      return "scene_instance_extended";
+    case memory::kEngineMemoryTagModelScratch:
+      return "model_scratch";
+    case memory::kEngineMemoryTagStaticModelJobs:
+      return "static_model_jobs";
+    case memory::kEngineMemoryTagSkeletalModelJobs:
+      return "skeletal_model_jobs";
     case memory::kEngineMemoryTagUserBase:
       return "user_base (should not be used)";
     case memory::kEngineMemoryTagInvalid:

@@ -7,7 +7,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/scene/scene_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -16,6 +15,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/container/array.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"
@@ -114,18 +114,14 @@ static void ResetGroup(AsyncModelGroup& group) {
   group.entity_fence.Reset();
 }
 
-memory::TaggedSystemAllocator tmp_allocator{
-    memory::kEngineMemoryTagResourceScene};
-
-
 AsyncModelGroup render_proxy_group_tmp{};
 AsyncModelJob render_proxy_jobs_tmp[kMaxRenderProxyJobs]{};
+StaticArray<entity::EntityId, kMaxRenderProxyJobs> stress_ids_tmp{};
+StaticArray<math::Vec2, kMaxRenderProxyJobs> stress_pos_tmp{};
 
-
-Array<entity::EntityId> stress_ids_tmp{
-    Array<entity::EntityId>::WithCapacity(&tmp_allocator, kMaxRenderProxyJobs)};
-Array<math::Vec2> stress_pos_tmp{
-    Array<math::Vec2>::WithCapacity(&tmp_allocator, kMaxRenderProxyJobs)};
+void ResetStressIds() {
+  for (auto& id : stress_ids_tmp) id = entity::kInvalidEntityId;
+}
 
 event::EventListenerId model_loaded_listener_id{event::kInvalidEventListenerId};
 
@@ -267,12 +263,6 @@ static void StartRenderProxySpawnTmp() {
 
   ResetGroup(render_proxy_group_tmp);
 
-  stress_ids_tmp.Clear();
-  stress_ids_tmp.Resize(kMaxRenderProxyJobs);
-
-  stress_pos_tmp.Clear();
-  stress_pos_tmp.Resize(kMaxRenderProxyJobs);
-
   usize job_index{0};
 
   for (usize z{0}; z < kRenderProxyGridZ; ++z) {
@@ -337,8 +327,7 @@ static void DestroyRenderProxyStressTmp() {
   }
 
   if (!has_destroyed_entity) {
-    stress_ids_tmp.Clear();
-    stress_pos_tmp.Clear();
+    ResetStressIds();
     are_render_proxy_tmp_spawned = false;
     ResetGroup(render_proxy_group_tmp);
     return;
@@ -347,8 +336,7 @@ static void DestroyRenderProxyStressTmp() {
   render_proxy_group_tmp.state = AsyncGroupState::Destroying;
 
   entity::AfterEntityChanges([] {
-    stress_ids_tmp.Clear();
-    stress_pos_tmp.Clear();
+    ResetStressIds();
     are_render_proxy_tmp_spawned = false;
     ResetGroup(render_proxy_group_tmp);
   });
@@ -465,7 +453,11 @@ SceneManager& SceneManager::Get() {
 
 void SceneManager::Update() {
   COMET_PROFILE("SceneManager::Update");
+  const bool unloading{instance_.GetState() == SceneInstanceState::Unloading};
   instance_.Update();
+  if (unloading && instance_.GetState() == SceneInstanceState::Empty) {
+    memory_context_.Clear();
+  }
 
   if (sandbox_load_requested_) {
     sandbox_load_requested_ = false;
@@ -549,11 +541,16 @@ bool SceneManager::UnloadSceneResource() {
 
 usize SceneManager::GetExpectedEntityCount() const { return 10000; }
 
-void SceneManager::OnInitialize() { RegisterEvents(); }
+void SceneManager::OnInitialize() {
+  memory_context_.Initialize();
+  ResetStressIds();
+  RegisterEvents();
+}
 
 void SceneManager::OnShutdown() {
   sandbox_load_requested_ = false;
   instance_.ResetForShutdown();
+  memory_context_.Destroy();
   UnregisterEvents();
 
   sandbox_loading_ = false;
@@ -564,8 +561,7 @@ void SceneManager::OnShutdown() {
   render_proxy_stress_timer = .0;
   mesh_stress_timer = .0;
 
-  stress_ids_tmp.Clear();
-  stress_pos_tmp.Clear();
+  ResetStressIds();
 }
 
 void SceneManager::OnEvent(const event::Event& event) {

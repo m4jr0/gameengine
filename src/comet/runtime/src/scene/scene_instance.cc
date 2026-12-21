@@ -6,22 +6,17 @@
 
 #include "comet/runtime/scene/scene_instance.h"
 
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/runtime/continuation/continuation_manager.h"
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
 #include "comet/runtime/resource/resource_manager.h"
 #include "scene_component_handlers.h"
 
 namespace comet {
 namespace scene {
 namespace {
-memory::Allocator& GetSceneStorage() {
-  static memory::TaggedSystemAllocator storage{memory::kEngineMemoryTagEntity};
-  return storage;
-}
-
 bool HasLogicFrame() noexcept {
   const auto& frame_manager{frame::FrameManager::Get()};
   return frame_manager.IsRunning() &&
@@ -42,7 +37,7 @@ struct SceneLease {
 };
 }  // namespace
 
-SceneInstance::SceneInstance() : SceneInstance{GetSceneStorage()} {}
+SceneInstance::SceneInstance() : SceneInstance{memory::GetDefaultAllocator()} {}
 
 SceneInstance::SceneInstance(memory::Allocator& persistent)
     : entities_{&persistent}, entity_ids_{&persistent} {}
@@ -133,8 +128,9 @@ void SceneInstance::DestroyEntities() {
 
 void SceneInstance::Clear() {
   main_camera_.Invalidate();
-  entities_.Clear();
-  entity_ids_.Clear();
+  // Drop all capacity before the owning arena can be rewound.
+  entities_ = Array<entity::EntityId>{entities_.GetAllocator()};
+  entity_ids_ = Map<SceneEntityId, entity::EntityId>{entity_ids_.GetAllocator()};
   fence_.Reset();
   rollback_ = false;
   state_ = SceneInstanceState::Empty;
@@ -144,8 +140,6 @@ void SceneInstance::ResetForShutdown() {
   // Engine shutdown owns teardown of all ECS, geometry and resource pools.
   // No logic packet is guaranteed once the frame loop has stopped.
   Clear();
-  entities_ = Array<entity::EntityId>{entities_.GetAllocator()};
-  entity_ids_ = Map<SceneEntityId, entity::EntityId>{entity_ids_.GetAllocator()};
 }
 }  // namespace scene
 }  // namespace comet

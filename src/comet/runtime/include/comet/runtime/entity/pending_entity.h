@@ -31,8 +31,8 @@ struct DiscardedComponent {
 
 struct PendingEntity {
   DiscardedComponent* discarded{nullptr};
-  bool is_destroyed{false};
   EntityId id{kInvalidEntityId};
+  bool is_destroyed{false};
   Array<AddedComponent> added_cmps{};
   OrderedSet<EntityId> removed_cmps{};
 };

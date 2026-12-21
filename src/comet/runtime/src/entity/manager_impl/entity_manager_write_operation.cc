@@ -30,7 +30,8 @@ EntityId EntityManager::Generate() {
   auto& pending_entities{GetWritePendingEntities()};
   auto* allocator{GetWritePendingAllocator()};
 
-  auto pending{internal::PendingEntity{false, new_entity_id}};
+  internal::PendingEntity pending{};
+  pending.id = new_entity_id;
   pending.added_cmps = Array<internal::AddedComponent>{allocator};
   pending.removed_cmps = OrderedSet<EntityId>{allocator};
 

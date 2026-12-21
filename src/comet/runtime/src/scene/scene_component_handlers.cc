@@ -177,9 +177,8 @@ bool SkeletonHandler::Attach(InstantiationContext& context) {
   auto& manager{entity::EntityManager::Get()};
   for (auto& source : sources) {
     manager.AddComponents(context.entities[source.entity_index],
-                          source.skeleton, source.animation);
-    source.skeleton.resource_handle.Invalidate();
-    source.animation.clip_handle.Invalidate();
+                          entity::TransferComponent(source.skeleton),
+                          entity::TransferComponent(source.animation));
   }
   return true;
 }

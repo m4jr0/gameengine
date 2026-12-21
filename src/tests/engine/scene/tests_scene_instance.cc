@@ -351,9 +351,38 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     packet->added_geometries->Clear();
     packet->removed_geometries->Clear();
   }
-  models->Unload(external_handle);
+  // Loads of one slot return equal handles, but each transfers a distinct
+  // reference. Keep an external owner to detect both early release and leaks.
+  const auto acquire_model = [&] {
+    auto model{geometry::GeometryManager::Get().GenerateStaticModelComponent(
+        external_entity, fixture.model_id, ResourceLifeSpan::Manual)};
+    REQUIRE(model.resource_handle == external_handle);
+    manager.AddComponents(external_entity, entity::TransferComponent(model));
+    CHECK_FALSE(model.resource_handle);
+  };
+  using Model = geometry::StaticModelComponent;
+  acquire_model();
+  manager.RemoveComponents<Model>(external_entity);
+  manager.Flush();
+  CHECK(manager.GetComponent<Model>(external_entity) == nullptr);
+
+  acquire_model();
+  acquire_model();
+  manager.Flush();
+  const auto* published{manager.GetComponent<Model>(external_entity)};
+  REQUIRE(published != nullptr);
+  const auto edit{*published};
+  manager.AddComponents(external_entity, edit);
+  manager.Flush();
+  acquire_model();
+  manager.AddComponents(external_entity, edit);
+  manager.Flush();
+  acquire_model();
   manager.Destroy(external_entity);
   manager.Flush();
+  REQUIRE(models->Get(external_handle) != nullptr);
+  models->Unload(external_handle);
+  CHECK(models->Get(external_handle) == nullptr);
   fixture.external_entity = entity::kInvalidEntityId;
 
   // Reuse the initialized runtime managers: the engine does not currently

@@ -113,7 +113,7 @@ bool ModelHandler::AttachStatic(
     return false;
   }
 
-  entity_manager.AddComponents(root_entity_id, model_cmp);
+  entity_manager.AddComponents(root_entity_id, TransferComponent(model_cmp));
 
   GenerateMeshChildren<internal::StaticGenerationJobParams>(
       root_entity_id, hierarchy_root, *model_resource, life_span,
@@ -185,7 +185,7 @@ bool ModelHandler::AttachSkeletal(
 
   entity_manager.AddComponents(
       root_entity_id,
-      skeleton_cmp, model_cmp,
+      TransferComponent(skeleton_cmp), TransferComponent(model_cmp),
       animation::AnimationManager::Get().GenerateAnimationComponent(
           animation::AnimationClipId::Invalid(), 1.0f, std::nullopt,
           life_span));
@@ -219,6 +219,7 @@ void ModelHandler::DestroySkeletalImmediate(EntityId entity_id) const {
 }
 
 void ModelHandler::OnInitialize() {
+  scratch_allocator_.Initialize();
   static_job_params_allocator_.Initialize();
   skeletal_job_params_allocator_.Initialize();
 }
@@ -226,6 +227,7 @@ void ModelHandler::OnInitialize() {
 void ModelHandler::OnShutdown() {
   skeletal_job_params_allocator_.Destroy();
   static_job_params_allocator_.Destroy();
+  scratch_allocator_.Destroy();
 }
 
 void ModelHandler::DestroyStaticNow(EntityId entity_id) const {
@@ -337,7 +339,7 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
 
   const auto& mesh{*params->mesh};
 
-  const auto mesh_cmp{
+  auto mesh_cmp{
       geometry::GeometryManager::Get().GenerateStaticMeshComponent(
           mesh, params->id, params->root_entity_id,
           params->material_resource_id)};
@@ -347,7 +349,8 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
   transform_cmp.parent_entity_id = params->parent_id;
 
   EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp,
+      params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
+      transform_cmp,
       geometry::ModelMeshReferenceComponent{params->reference_index});
 }
 
@@ -369,7 +372,7 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
 
   const auto& mesh{*params->mesh};
 
-  const auto mesh_cmp{
+  auto mesh_cmp{
       geometry::GeometryManager::Get().GenerateSkinnedMeshComponent(
           mesh, params->id, params->root_entity_id,
           params->material_resource_id)};
@@ -380,7 +383,8 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
   transform_cmp.local = params->local;
 
   EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, mesh_cmp, transform_cmp,
+      params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
+      transform_cmp,
       geometry::ModelMeshReferenceComponent{params->reference_index});
 }
 }  // namespace entity

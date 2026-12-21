@@ -28,10 +28,18 @@ constexpr void CheckComponent() {
                 "ComponentType must be trivially copyable");
 }
 
+// Shared by the pending descriptor and its registered archetype metadata.
+// Release runs under the snapshot lock and must not re-enter the ECS.
+struct ComponentLifecycle {
+  void (*release)(EntityId, void*, bool);
+  bool (*same_handle)(const void*, const void*);
+};
+
 struct ComponentTypeDescr {
   EntityId id{kInvalidEntityId};
   usize size{0};
   memory::Alignment align{0};
+  const ComponentLifecycle* lifecycle{nullptr};
 };
 
 HashValue GenerateHash(const ComponentTypeDescr& descr);
@@ -74,44 +82,47 @@ class ComponentTypeDescrGetter : public ComponentIdGenerator {
     return descr_;
   }
 
+  // Configure during initialization, before queuing writes of this type.
+  static void RegisterLifecycle(const ComponentLifecycle& lifecycle) {
+    (void)Get();
+    descr_.lifecycle = &lifecycle;
+  }
+
  private:
   inline static ComponentTypeDescr descr_{};
   inline static auto is_descr_generated{false};
 };
 
-// Register before structural writes begin. Cleanup runs during Flush under
-// the snapshot lock and must never call back into the ECS. A replacement
-// retaining the same handle transfers the existing ownership.
-using ComponentCleanup = void (*)(EntityId, void*, const void*, bool);
-inline ComponentCleanup component_cleanups[kMaxComponentId]{};
-using SameOwner = bool (*)(const void*, const void*);
-inline SameOwner same_owners[kMaxComponentId]{};
-
-template <typename T, void (*Release)(EntityId, T&, const T*, bool),
-          auto HandleMember>
+template <typename T, void (*Release)(EntityId, T&, bool), auto HandleMember>
 void RegisterComponentCleanup() {
-  const auto id{ComponentTypeDescrGetter<T>::Get().id};
-  same_owners[Untag(id)] = [](const void* a, const void* b) {
-    return static_cast<const T*>(a)->*HandleMember ==
-           static_cast<const T*>(b)->*HandleMember;
-  };
-  component_cleanups[Untag(id)] = [](EntityId entity, void* value,
-                                    const void* next, bool published) {
-    Release(entity, *static_cast<T*>(value), static_cast<const T*>(next),
-            published);
-  };
+  CheckComponent<T>();
+  static constexpr ComponentLifecycle lifecycle{
+      [](EntityId id, void* value, bool published) {
+        Release(id, *static_cast<T*>(value), published);
+      },
+      [](const void* a, const void* b) {
+        return static_cast<const T*>(a)->*HandleMember ==
+               static_cast<const T*>(b)->*HandleMember;
+      }};
+  ComponentTypeDescrGetter<T>::RegisterLifecycle(lifecycle);
 }
 
-inline ComponentCleanup GetComponentCleanup(EntityId id) {
-  return GetEntityIdTag(id) == EntityIdTag::Component &&
-                 Untag(id) < kMaxComponentId
-             ? component_cleanups[Untag(id)]
-             : nullptr;
+// A newly acquired reference must be retired independently even if its
+// handle equals the current one. The queue consumes the source on enqueue.
+template <typename T>
+struct ComponentTransfer {
+  T& value;
+};
+
+template <typename T>
+[[nodiscard]] ComponentTransfer<T> TransferComponent(T& value) {
+  return {value};
 }
 
 struct ComponentDescr {
   ComponentTypeDescr type_descr{};
   u8* data{nullptr};
+  bool acquired{false};
 };
 }  // namespace entity
 }  // namespace comet

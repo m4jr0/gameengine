@@ -92,6 +92,8 @@ class EntityManager : public Manager {
   internal::FlushPlan BuildFlushPlan(
       const Map<EntityId, internal::PendingEntity>& pending_entities);
 
+  void RetireComponents(const internal::PendingEntity& pending,
+                        Archetype* archetype, usize row);
   void ReserveTargetArchetypes(const internal::FlushPlan& plan);
   void CopyIntoTargetArchetypes(const internal::FlushPlan& plan);
   void CommitIncomingRecordsToStagingRows(const internal::FlushPlan& plan);
@@ -197,6 +199,9 @@ class EntityManager : public Manager {
   EntityId Generate();
   void Destroy(EntityId entity_id);
 
+  // Ordinary writes preserve ownership for an unchanged handle. Wrap
+  // independently acquired references in TransferComponent, including
+  // replacements of the same handle. The same applies to AddChildComponents.
   template <typename... ComponentTypes>
   void AddComponents(EntityId entity_id, const ComponentTypes&... components);
 
@@ -310,7 +315,12 @@ class EntityManager : public Manager {
 
   template <typename ComponentType>
   void DeferAddingComponent(internal::PendingEntity* entity,
-                            const ComponentType& component);
+                            const ComponentType& component,
+                            bool acquired = false);
+
+  template <typename T>
+  void DeferAddingComponent(internal::PendingEntity* entity,
+                            const ComponentTransfer<T>& transfer);
 
   void DiscardPendingComponent(internal::PendingEntity* entity,
                                const ComponentDescr& descr);

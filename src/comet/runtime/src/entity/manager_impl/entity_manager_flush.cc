@@ -256,6 +256,61 @@ void EntityManager::EnsurePendingComponentTypesKnown(
   }
 }
 
+// Called before compaction. Moving unchanged rows transfers ownership.
+void EntityManager::RetireComponents(const internal::PendingEntity& pending,
+                                     Archetype* archetype, usize row) {
+  for (auto* node{pending.discarded}; node; node = node->next) {
+    const auto& value{node->descr};
+    const auto type{value.type_descr.id};
+    const auto& lifecycle{*value.type_descr.lifecycle};
+
+    // Each explicit acquisition owns one reference, even when several
+    // pending writes resolved to the same resource slot.
+    if (!value.acquired) {
+      const auto same{lifecycle.same_handle};
+      if (archetype) {
+        const auto index{archetype->entity_type.GetIndex(type)};
+        if (index != kInvalidIndex &&
+            same(value.data, archetype->components[index].elements +
+                                 row * value.type_descr.size))
+          continue;
+      }
+      const auto* next{FindAddedComponentDescr(pending.added_cmps, type)};
+      if (next && !next->acquired && same(value.data, next->data)) continue;
+
+      bool duplicate{false};
+      for (auto* other{node->next}; other; other = other->next) {
+        if (!other->descr.acquired && other->descr.type_descr.id == type &&
+            same(value.data, other->descr.data)) {
+          duplicate = true;
+          break;
+        }
+      }
+      if (duplicate) continue;
+    }
+    lifecycle.release(pending.id, value.data, false);
+  }
+
+  if (!archetype) return;
+  const auto& types{archetype->entity_type};
+  for (usize i{0}; i < types.GetSize(); ++i) {
+    const auto type{types[i]};
+    if (IsParentTag(type)) continue;
+    const auto* next{FindAddedComponentDescr(pending.added_cmps, type)};
+    if (!pending.is_destroyed && !next &&
+        !HasPendingComponentRemoval(&pending, type)) continue;
+    const auto& descr{known_component_types_.Get(type).type_descr};
+    if (!descr.lifecycle) continue;
+
+    auto* value{archetype->components[i].elements + row * descr.size};
+    const bool retained{next && descr.lifecycle->same_handle(value, next->data)};
+    if (retained && !next->acquired) continue;
+    // A replacement acquisition of the same mesh releases the old ref
+    // without publishing a removal for geometry that remains attached.
+    descr.lifecycle->release(pending.id, value, !retained);
+  }
+}
+
 internal::FlushPlan EntityManager::BuildFlushPlan(
     const Map<EntityId, internal::PendingEntity>& pending_entities) {
   COMET_PROFILE("EntityManager::BuildFlushPlan");
@@ -276,48 +331,7 @@ internal::FlushPlan EntityManager::BuildFlushPlan(
     auto* old_archetype{record.archetype};
     const auto old_row{record.row};
 
-    // Retire values before their rows can be overwritten or compacted.
-    // Moving an unchanged component between archetypes transfers ownership.
-    for (auto* node{pending.discarded}; node; node = node->next) {
-      const auto type{node->descr.type_descr.id};
-      // Repeated edits may reference the same owned handle. Leave it to
-      // the published row or the last surviving copy to release it.
-      const auto same{same_owners[Untag(type)]};
-      if (old_archetype) {
-        const auto index{old_archetype->entity_type.GetIndex(type)};
-        if (index != kInvalidIndex &&
-            same(node->descr.data, old_archetype->components[index].elements +
-                                       old_row * node->descr.type_descr.size))
-          continue;
-      }
-      bool duplicate{false};
-      for (auto* other{node->next}; other; other = other->next) {
-        if (other->descr.type_descr.id == type &&
-            same(node->descr.data, other->descr.data)) {
-          duplicate = true;
-          break;
-        }
-      }
-      if (duplicate) continue;
-      const auto* next{FindAddedComponentDescr(pending.added_cmps, type)};
-      GetComponentCleanup(type)(pending.id, node->descr.data,
-                                next ? next->data : nullptr, false);
-    }
-
-    if (old_archetype != nullptr) {
-      const auto& types{old_archetype->entity_type};
-      for (usize i{0}; i < types.GetSize(); ++i) {
-        const auto type{types[i]};
-        const auto cleanup{GetComponentCleanup(type)};
-        if (!cleanup) continue;
-        const auto* next{FindAddedComponentDescr(pending.added_cmps, type)};
-        if (!pending.is_destroyed && !next &&
-            !HasPendingComponentRemoval(&pending, type)) continue;
-        const auto size{known_component_types_.Get(type).type_descr.size};
-        auto* value{old_archetype->components[i].elements + old_row * size};
-        cleanup(pending.id, value, next ? next->data : nullptr, true);
-      }
-    }
+    RetireComponents(pending, old_archetype, old_row);
 
     if (pending.is_destroyed) {
       plan.destroyed_ids.PushLast(pending.id);

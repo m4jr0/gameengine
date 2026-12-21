@@ -115,7 +115,7 @@ EntityId EntityManager::FindPendingParentId(
 
 void EntityManager::DiscardPendingComponent(internal::PendingEntity* entity,
                                             const ComponentDescr& descr) {
-  if (!GetComponentCleanup(descr.type_descr.id)) return;
+  if (!descr.type_descr.lifecycle) return;
   auto* node{GetWritePendingAllocator()->AllocateOneAndPopulate<
       internal::DiscardedComponent>()};
   node->descr = descr;
