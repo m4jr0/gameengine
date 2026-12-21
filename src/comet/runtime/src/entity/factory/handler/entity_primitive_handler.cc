@@ -20,31 +20,22 @@ namespace comet {
 namespace entity {
 EntityId PrimitiveHandler::GenerateCube(f32 size,
                                         resource::ResourceLifeSpan) const {
-  auto& entity_manager{EntityManager::Get()};
-  auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& physics_manager{physics::PhysicsManager::Get()};
+  auto& manager{EntityManager::Get()};
+  const auto id{manager.Generate()};
+  AttachTransform(id, kInvalidEntityId, id, math::Mat4{1.0f}, math::Mat4{1.0f});
+  if (AttachCube(id, size)) return id;
+  manager.Destroy(id);
+  return kInvalidEntityId;
+}
 
-  const auto entity_id{entity_manager.Generate()};
-  const auto mesh_handle{geometry_manager.GenerateCube(size)};
-
-  geometry::MeshComponent mesh_cmp{};
-  mesh_cmp.entity_id = entity_id;
-  mesh_cmp.model_entity_id = entity_id;
-  mesh_cmp.mesh_handle = mesh_handle;
-  mesh_cmp.material_resource_id = resource::GetDefaultMaterialId();
-
-  const auto transform_root_cmp{
-      physics_manager.GenerateTransformRootComponent()};
-  const auto transform_cmp{
-      physics_manager.GenerateTransformComponent(entity_id)};
-
-  entity_manager.AddComponents(entity_id, mesh_cmp, transform_cmp,
-                               transform_root_cmp);
-
-  frame::FrameManager::Get().GetLogicFramePacket()->RegisterNewGeometry(
-      entity_id, &mesh_cmp, &transform_cmp);
-
-  return entity_id;
+bool PrimitiveHandler::AttachCube(EntityId id, f32 size) const {
+  if (!EntityManager::Get().IsEntity(id)) return false;
+  geometry::MeshComponent mesh{};
+  mesh.entity_id = id;
+  mesh.model_entity_id = id;
+  mesh.mesh_handle = geometry::GeometryManager::Get().GenerateCube(size);
+  mesh.material_resource_id = resource::GetDefaultMaterialId();
+  return AttachMesh(id, mesh);
 }
 }  // namespace entity
 }  // namespace comet

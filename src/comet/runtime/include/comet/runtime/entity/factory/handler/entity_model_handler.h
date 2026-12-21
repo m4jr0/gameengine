@@ -62,6 +62,15 @@ class ModelHandler : public Handler {
   ModelHandler& operator=(ModelHandler&&) = delete;
   ~ModelHandler() override = default;
 
+  // The caller supplies the model entity and its transform hierarchy.
+  // Imported descendants are generated under id. Attach once per model root.
+  [[nodiscard]] bool AttachStatic(EntityId id, EntityId hierarchy_root,
+                                  resource::StaticModelResourceId model_id,
+                                  resource::ResourceLifeSpan life_span) const;
+  [[nodiscard]] bool AttachSkeletal(EntityId id, EntityId hierarchy_root,
+                                    CTStringView model_path,
+                                    resource::ResourceLifeSpan life_span) const;
+
   EntityId GenerateStatic(CTStringView model_path,
                           resource::ResourceLifeSpan life_span =
                               resource::ResourceLifeSpan::Manual) const;

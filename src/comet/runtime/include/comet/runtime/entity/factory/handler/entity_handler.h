@@ -7,8 +7,17 @@
 
 #include "comet/core/essentials.h"
 
+#include "comet/core/math/matrix.h"
+#include "comet/runtime/entity/entity_id.h"
+
+#include "comet/runtime/geometry/component/mesh_component.h"
+
 namespace comet {
 namespace entity {
+// Queue the transform and hierarchy relationship in the same ECS batch.
+void AttachTransform(EntityId id, EntityId parent, EntityId root,
+                     const math::Mat4& local, const math::Mat4& global);
+
 class Handler {
  public:
   Handler() = default;
@@ -24,6 +33,7 @@ class Handler {
   bool IsInitialized() const noexcept;
 
  protected:
+  static bool AttachMesh(EntityId id, const geometry::MeshComponent& mesh);
   virtual void OnInitialize();
   virtual void OnShutdown();
 

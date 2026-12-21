@@ -54,7 +54,6 @@ struct SceneInstance::InstantiationData {
     resource::MaterialResourceId material_id{};
     geometry::SkeletonComponent skeleton{};
     animation::AnimationComponent animation{};
-    entity::EntityId owner{entity::kInvalidEntityId};
   };
 
   explicit InstantiationData(memory::Allocator* allocator)
@@ -229,94 +228,77 @@ void SceneInstance::InstantiationData::Release() {
 
 bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
                                    InstantiationData& data) {
-  bool valid{true};
   auto& manager{entity::EntityManager::Get()};
-  auto& physics{physics::PhysicsManager::Get()};
-  const auto& factories{entity::EntityFactoryManager::Get()};
-  const auto* factory{factories.GetModel()};
-  const auto* mesh_factory{factories.GetMesh()};
+  const auto count{scene.entities.GetSize()};
+  entities_.Reserve(count);
+  if (count) entity_ids_.Reserve(count);
+
+  // Every ID participates in rollback, including forward references.
+  for (const auto& entry : scene.entities) {
+    const auto id{manager.Generate()};
+    entities_.PushLast(id);
+    entity_ids_.Set(entry.id, id);
+  }
+
   Array<entity::EntityId> roots{&allocator_};
   Array<math::Mat4> globals{&allocator_};
-  entities_.Reserve(scene.entities.GetSize());
-  if (!scene.entities.IsEmpty()) entity_ids_.Reserve(scene.entities.GetSize());
-  // Reserve skeleton entity IDs before creating any meshes. References are
-  // independent of parent-first ordering, including forward references.
-  for (usize i{0}; i < scene.entities.GetSize(); ++i)
-    if (scene.entities[i].skeleton_id)
-      data.skin_sources[i].owner = manager.Generate();
-  roots.Reserve(scene.entities.GetSize());
-  globals.Reserve(scene.entities.GetSize());
-  for (usize i{0}; i < scene.entities.GetSize(); ++i) {
+  roots.Reserve(count);
+  globals.Reserve(count);
+  for (usize i{0}; i < count; ++i) {
     const auto& entry{scene.entities[i]};
+    const auto id{entities_[i]};
     const auto local{math::ComposeTransform(entry.transform.position,
                                             entry.transform.rotation,
                                             entry.transform.scale)};
     const bool is_root{entry.parent_index == resource::kSceneRootIndex};
     const auto parent{is_root ? entity::kInvalidEntityId
                               : entities_[entry.parent_index]};
-    auto root{is_root ? entity::kInvalidEntityId : roots[entry.parent_index]};
+    const auto root{is_root ? id : roots[entry.parent_index]};
     const auto global{is_root ? local : globals[entry.parent_index] * local};
-    entity::EntityId runtime_id{entity::kInvalidEntityId};
-    if (entry.static_model_id) {
-      runtime_id = factory->GenerateStatic(entry.static_model_id,
-                                           resource::ResourceLifeSpan::Manual,
-                                           parent, root, local, global);
-    } else if (entry.mesh_model_id) {
-      const auto& source{data.mesh_sources[i]};
-      runtime_id = mesh_factory->GenerateStatic(
-          *source.mesh, source.material_id, parent, root, local, global);
-    } else if (entry.skinned_model_id) {
-      const auto& source{data.skin_sources[i]};
-      runtime_id = mesh_factory->GenerateSkinned(
-          *source.mesh, source.material_id,
-          data.skin_sources[entry.skeleton_index].owner, parent, root, local,
-          global);
-    } else if (entry.skeleton_id) {
-      auto& source{data.skin_sources[i]};
-      runtime_id = source.owner;
-      const auto transform{physics.GenerateTransformComponent(
-          is_root ? runtime_id : root, parent, local, global)};
-      if (is_root)
-        manager.AddComponents(runtime_id, transform, source.skeleton,
-                              source.animation,
-                              physics.GenerateTransformRootComponent());
-      else
-        manager.AddChildComponents(runtime_id, parent, transform,
-                                   source.skeleton, source.animation);
-      source.skeleton.resource_handle.Invalidate();
-      source.animation.clip_handle.Invalidate();
-    } else {
-      runtime_id = manager.Generate();
-      if (is_root) {
-        manager.AddComponents(runtime_id,
-                              physics.GenerateTransformComponent(
-                                  runtime_id, parent, local, global),
-                              physics.GenerateTransformRootComponent());
-      } else {
-        manager.AddChildComponents(
-            runtime_id, parent,
-            physics.GenerateTransformComponent(root, parent, local, global));
-      }
-    }
-    if (runtime_id == entity::kInvalidEntityId) {
-      valid = false;
-      break;
-    }
-    if (is_root) root = runtime_id;
-    entities_.PushLast(runtime_id);
-    entity_ids_.Set(entry.id, runtime_id);
+    entity::AttachTransform(id, parent, root, local, global);
     roots.PushLast(root);
     globals.PushLast(global);
   }
-  if (valid) {
-    CreateLights(scene, globals);
-    CreateCameras(scene, globals);
+
+  if (!AttachGeometry(scene, data, roots)) return false;
+  CreateLights(scene, globals);
+  CreateCameras(scene, globals);
+  return true;
+}
+
+bool SceneInstance::AttachGeometry(const resource::SceneResource& scene,
+                                   InstantiationData& data,
+                                   const Array<entity::EntityId>& roots) {
+  const auto& factories{entity::EntityFactoryManager::Get()};
+  const auto* models{factories.GetModel()};
+  const auto* meshes{factories.GetMesh()};
+  for (usize i{0}; i < scene.entities.GetSize(); ++i) {
+    const auto& entry{scene.entities[i]};
+    const auto id{entities_[i]};
+    if (entry.skeleton_id) {
+      auto& source{data.skin_sources[i]};
+      entity::EntityManager::Get().AddComponents(id, source.skeleton,
+                                                source.animation);
+      source.skeleton.resource_handle.Invalidate();
+      source.animation.clip_handle.Invalidate();
+    }
+    if (entry.static_model_id &&
+        !models->AttachStatic(id, roots[i], entry.static_model_id,
+                              resource::ResourceLifeSpan::Manual))
+      return false;
+    if (entry.mesh_model_id) {
+      const auto& source{data.mesh_sources[i]};
+      if (!meshes->AttachStatic(id, *source.mesh, source.material_id))
+        return false;
+    }
+    if (entry.skinned_model_id) {
+      const auto& source{data.skin_sources[i]};
+      if (!meshes->AttachSkinned(id, *source.mesh, source.material_id,
+                                 entities_[entry.skeleton_index]))
+        return false;
+    }
   }
-  // Unused reserved IDs are not part of the rollback entity list.
-  for (usize i{entities_.GetSize()}; i < data.skin_sources.GetSize(); ++i)
-    if (data.skin_sources[i].owner != entity::kInvalidEntityId)
-      manager.Destroy(data.skin_sources[i].owner);
-  return valid;
+  return true;
 }
 
 void SceneInstance::CreateLights(const resource::SceneResource& scene,

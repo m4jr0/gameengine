@@ -47,50 +47,32 @@ EntityId MeshHandler::GenerateStatic(
     EntityId hierarchy_root, const math::Mat4& local,
     const math::Mat4& global) const {
   COMET_PROFILE("MeshHandler::GenerateStatic");
-  if (mesh.type != geometry::MeshType::Static ||
-      mesh.resource_id == resource::kInvalidRawResourceId ||
-      mesh.internal_id == 0 ||
-      mesh.internal_id == resource::kInvalidRawResourceId ||
-      !frame::FrameManager::Get().IsRunning() ||
-      frame::FrameManager::Get().GetLogicFramePacket() == nullptr ||
-      (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)) {
+  if (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)
     return kInvalidEntityId;
-  }
-
   auto& manager{EntityManager::Get()};
-  auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& physics{physics::PhysicsManager::Get()};
   const auto id{manager.Generate()};
-  // A standalone mesh is its own render grouping owner. It must not be
-  // registered as a child of an unrelated skeletal or static model.
-  auto mesh_cmp{
-      geometry_manager.GenerateStaticMeshComponent(mesh, id, id, material_id)};
-  if (!mesh_cmp.mesh_handle) {
+  AttachTransform(id, parent_id, hierarchy_root, local, global);
+  if (!AttachStatic(id, mesh, material_id)) {
     manager.Destroy(id);
     return kInvalidEntityId;
   }
-
-  if (parent_id == kInvalidEntityId) {
-    manager.AddComponents(id, mesh_cmp,
-        physics.GenerateTransformComponent(id, parent_id, local, global),
-        physics.GenerateTransformRootComponent());
-  } else {
-    manager.AddChildComponents(id, parent_id, mesh_cmp,
-        physics.GenerateTransformComponent(hierarchy_root, parent_id, local,
-                                           global));
-  }
-  AfterEntityChanges([id] {
-    auto& manager{EntityManager::Get()};
-    if (!manager.IsEntity(id)) return;
-    const auto* mesh{manager.GetComponent<geometry::MeshComponent>(id)};
-    const auto* transform{
-        manager.GetComponent<transform::TransformComponent>(id)};
-    auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
-    COMET_ASSERT(mesh != nullptr && transform != nullptr && packet != nullptr,
-                 "MeshHandler::GenerateStatic", "missing geometry or packet");
-    packet->RegisterNewGeometry(id, mesh, transform);
-  });
   return id;
+}
+
+bool MeshHandler::AttachStatic(
+    EntityId id, const resource::StaticMeshResource& mesh,
+    resource::MaterialResourceId material_id) const {
+  const auto& frames{frame::FrameManager::Get()};
+  if (!EntityManager::Get().IsEntity(id) ||
+      mesh.type != geometry::MeshType::Static ||
+      mesh.resource_id == resource::kInvalidRawResourceId ||
+      mesh.internal_id == 0 ||
+      mesh.internal_id == resource::kInvalidRawResourceId ||
+      !frames.IsRunning() || !frames.GetLogicFramePacket()) return false;
+
+  return AttachMesh(id, geometry::GeometryManager::Get()
+                            .GenerateStaticMeshComponent(
+                                mesh, id, id, material_id));
 }
 
 EntityId MeshHandler::GenerateSkinned(
@@ -100,51 +82,33 @@ EntityId MeshHandler::GenerateSkinned(
     EntityId hierarchy_root, const math::Mat4& local,
     const math::Mat4& global) const {
   COMET_PROFILE("MeshHandler::GenerateSkinned");
-  if (!EntityManager::Get().IsEntity(skeleton_id) ||
+  if (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)
+    return kInvalidEntityId;
+  auto& manager{EntityManager::Get()};
+  const auto id{manager.Generate()};
+  AttachTransform(id, parent_id, hierarchy_root, local, global);
+  if (!AttachSkinned(id, mesh, material_id, skeleton_id)) {
+    manager.Destroy(id);
+    return kInvalidEntityId;
+  }
+  return id;
+}
+
+bool MeshHandler::AttachSkinned(
+    EntityId id, const resource::SkinnedMeshResource& mesh,
+    resource::MaterialResourceId material_id, EntityId skeleton_id) const {
+  const auto& frames{frame::FrameManager::Get()};
+  if (!EntityManager::Get().IsEntity(id) ||
+      !EntityManager::Get().IsEntity(skeleton_id) ||
       mesh.type != geometry::MeshType::Skinned ||
       mesh.resource_id == resource::kInvalidRawResourceId ||
       mesh.internal_id == 0 ||
       mesh.internal_id == resource::kInvalidRawResourceId ||
-      !frame::FrameManager::Get().IsRunning() ||
-      frame::FrameManager::Get().GetLogicFramePacket() == nullptr ||
-      (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)) {
-    return kInvalidEntityId;
-  }
+      !frames.IsRunning() || !frames.GetLogicFramePacket()) return false;
 
-  auto& manager{EntityManager::Get()};
-  auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& physics{physics::PhysicsManager::Get()};
-  const auto id{manager.Generate()};
-  // The skeleton owner is independent of the authored transform parent.
-  auto mesh_cmp{
-      geometry_manager.GenerateSkinnedMeshComponent(
-          mesh, id, skeleton_id, material_id)};
-  if (!mesh_cmp.mesh_handle) {
-    manager.Destroy(id);
-    return kInvalidEntityId;
-  }
-
-  if (parent_id == kInvalidEntityId) {
-    manager.AddComponents(id, mesh_cmp,
-        physics.GenerateTransformComponent(id, parent_id, local, global),
-        physics.GenerateTransformRootComponent());
-  } else {
-    manager.AddChildComponents(id, parent_id, mesh_cmp,
-        physics.GenerateTransformComponent(hierarchy_root, parent_id, local,
-                                           global));
-  }
-  AfterEntityChanges([id] {
-    auto& manager{EntityManager::Get()};
-    if (!manager.IsEntity(id)) return;
-    const auto* mesh{manager.GetComponent<geometry::MeshComponent>(id)};
-    const auto* transform{
-        manager.GetComponent<transform::TransformComponent>(id)};
-    auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
-    COMET_ASSERT(mesh != nullptr && transform != nullptr && packet != nullptr,
-                 "MeshHandler::GenerateSkinned", "missing geometry or packet");
-    packet->RegisterNewGeometry(id, mesh, transform);
-  });
-  return id;
+  return AttachMesh(id, geometry::GeometryManager::Get()
+                            .GenerateSkinnedMeshComponent(
+                                mesh, id, skeleton_id, material_id));
 }
 
 void MeshHandler::DestroyStatic(EntityId entity_id) const {

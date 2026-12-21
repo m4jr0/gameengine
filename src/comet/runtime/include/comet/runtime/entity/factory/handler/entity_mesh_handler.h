@@ -16,6 +16,15 @@ namespace entity {
 // handle are attached to the entity. Call on the logic update.
 class MeshHandler : public Handler {
  public:
+  // Attach once to a live entity with a committed or queued transform.
+  // Failure leaves the caller's entity intact.
+  [[nodiscard]] bool AttachStatic(
+      EntityId id, const resource::StaticMeshResource& mesh,
+      resource::MaterialResourceId material_id) const;
+  [[nodiscard]] bool AttachSkinned(
+      EntityId id, const resource::SkinnedMeshResource& mesh,
+      resource::MaterialResourceId material_id, EntityId skeleton_id) const;
+
   EntityId GenerateStatic(resource::StaticModelResourceId model_id,
                           u32 mesh_id,
                           EntityId parent_id = kInvalidEntityId,

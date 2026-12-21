@@ -41,6 +41,9 @@ class SceneInstance {
 
   bool CreateEntities(const resource::SceneResource& scene,
                       InstantiationData& data);
+  bool AttachGeometry(const resource::SceneResource& scene,
+                      InstantiationData& data,
+                      const Array<entity::EntityId>& roots);
   void CreateLights(const resource::SceneResource& scene,
                     const Array<math::Mat4>& globals);
   void CreateCameras(const resource::SceneResource& scene,

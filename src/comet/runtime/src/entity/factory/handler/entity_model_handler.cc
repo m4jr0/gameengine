@@ -80,17 +80,28 @@ EntityId ModelHandler::GenerateStatic(
   COMET_PROFILE("ModelHandler::GenerateStatic");
 
   auto& entity_manager{EntityManager::Get()};
+  const auto id{entity_manager.Generate()};
+  if (parent_id == kInvalidEntityId) hierarchy_root = id;
+  AttachTransform(id, parent_id, hierarchy_root, local, global);
+  if (!AttachStatic(id, hierarchy_root, model_id, life_span)) {
+    entity_manager.Destroy(id);
+    return kInvalidEntityId;
+  }
+  return id;
+}
+
+bool ModelHandler::AttachStatic(
+    EntityId root_entity_id, EntityId hierarchy_root,
+    resource::StaticModelResourceId model_id, resource::ResourceLifeSpan life_span) const {
+  auto& entity_manager{EntityManager::Get()};
+  if (!entity_manager.IsEntity(root_entity_id) ||
+      !entity_manager.IsEntity(hierarchy_root)) return false;
   auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& physics_manager{physics::PhysicsManager::Get()};
-
-  const auto root_entity_id{entity_manager.Generate()};
-
   auto model_cmp{geometry_manager.GenerateStaticModelComponent(
       root_entity_id, model_id, life_span)};
 
   if (!model_cmp.resource_handle) {
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
   const auto* model_resource{
@@ -99,24 +110,10 @@ EntityId ModelHandler::GenerateStatic(
 
   if (model_resource == nullptr) {
     geometry_manager.DestroyStaticModelComponent(&model_cmp);
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
-  if (parent_id == kInvalidEntityId) {
-    hierarchy_root = root_entity_id;
-    entity_manager.AddComponents(
-        root_entity_id,
-        physics_manager.GenerateTransformComponent(hierarchy_root, parent_id,
-                                                   local, global),
-        model_cmp, physics_manager.GenerateTransformRootComponent());
-  } else {
-    entity_manager.AddChildComponents(
-        root_entity_id, parent_id,
-        physics_manager.GenerateTransformComponent(hierarchy_root, parent_id,
-                                                   local, global),
-        model_cmp);
-  }
+  entity_manager.AddComponents(root_entity_id, model_cmp);
 
   GenerateMeshChildren<internal::StaticGenerationJobParams>(
       root_entity_id, hierarchy_root, *model_resource, life_span,
@@ -127,7 +124,7 @@ EntityId ModelHandler::GenerateStatic(
     FireModelLoaded(root_entity_id);
   });
 
-  return root_entity_id;
+  return true;
 }
 
 EntityId ModelHandler::GenerateSkeletal(
@@ -135,17 +132,27 @@ EntityId ModelHandler::GenerateSkeletal(
   COMET_PROFILE("ModelHandler::GenerateSkeletal");
 
   auto& entity_manager{EntityManager::Get()};
+  const auto id{entity_manager.Generate()};
+  AttachTransform(id, kInvalidEntityId, id, math::Mat4{1.0f}, math::Mat4{1.0f});
+  if (!AttachSkeletal(id, id, model_path, life_span)) {
+    entity_manager.Destroy(id);
+    return kInvalidEntityId;
+  }
+  return id;
+}
+
+bool ModelHandler::AttachSkeletal(
+    EntityId root_entity_id, EntityId hierarchy_root,
+    CTStringView model_path, resource::ResourceLifeSpan life_span) const {
+  auto& entity_manager{EntityManager::Get()};
+  if (!entity_manager.IsEntity(root_entity_id) ||
+      !entity_manager.IsEntity(hierarchy_root)) return false;
   auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& physics_manager{physics::PhysicsManager::Get()};
-
-  const auto root_entity_id{entity_manager.Generate()};
-
   auto model_cmp{geometry_manager.GenerateSkeletalModelComponent(
       root_entity_id, model_path, life_span)};
 
   if (!model_cmp.resource_handle) {
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
   const auto* model_resource{
@@ -154,8 +161,7 @@ EntityId ModelHandler::GenerateSkeletal(
 
   if (model_resource == nullptr) {
     geometry_manager.DestroySkeletalModelComponent(&model_cmp);
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
   auto skeleton_cmp{
@@ -164,8 +170,7 @@ EntityId ModelHandler::GenerateSkeletal(
 
   if (!skeleton_cmp.resource_handle) {
     geometry_manager.DestroySkeletalModelComponent(&model_cmp);
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
   const auto* skeleton_resource{
@@ -175,20 +180,18 @@ EntityId ModelHandler::GenerateSkeletal(
   if (skeleton_resource == nullptr) {
     geometry_manager.DestroySkeletonComponent(&skeleton_cmp);
     geometry_manager.DestroySkeletalModelComponent(&model_cmp);
-    entity_manager.Destroy(root_entity_id);
-    return kInvalidEntityId;
+    return false;
   }
 
   entity_manager.AddComponents(
       root_entity_id,
-      physics_manager.GenerateTransformComponent(root_entity_id), skeleton_cmp,
-      model_cmp, physics_manager.GenerateTransformRootComponent(),
+      skeleton_cmp, model_cmp,
       animation::AnimationManager::Get().GenerateAnimationComponent(
           animation::AnimationClipId::Invalid(), 1.0f, std::nullopt,
           life_span));
 
   GenerateMeshChildren<internal::SkeletalGenerationJobParams>(
-      root_entity_id, root_entity_id, *model_resource, life_span,
+      root_entity_id, hierarchy_root, *model_resource, life_span,
       skeletal_job_params_allocator_, OnSkeletalGeneration, "mesh_ske_");
 
   AfterEntityChanges([root_entity_id] {
@@ -196,7 +199,7 @@ EntityId ModelHandler::GenerateSkeletal(
     FireModelLoaded(root_entity_id);
   });
 
-  return root_entity_id;
+  return true;
 }
 
 void ModelHandler::DestroyStatic(EntityId entity_id) const {

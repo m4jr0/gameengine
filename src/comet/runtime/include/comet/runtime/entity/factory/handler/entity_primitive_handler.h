@@ -21,6 +21,7 @@ class PrimitiveHandler : public Handler {
   PrimitiveHandler& operator=(PrimitiveHandler&&) = delete;
   ~PrimitiveHandler() override = default;
 
+  [[nodiscard]] bool AttachCube(EntityId id, f32 size) const;
   EntityId GenerateCube(f32 size, resource::ResourceLifeSpan life_span) const;
 };
 }  // namespace entity
