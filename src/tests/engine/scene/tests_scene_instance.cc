@@ -145,17 +145,17 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   auto& child{cooked.entities.EmplaceLast()};
   child.id = kChild;
   child.parent_index = 0;
-  child.static_model_id = fixture.model_id;
+  cooked.static_models = Array<SceneResourceStaticModel>{&fixture.allocator};
+  cooked.static_models.PushLast(SceneResourceStaticModel{1, fixture.model_id});
   child.transform.position = math::Vec3{3.0f, 0.0f, 0.0f};
   auto& grandchild{cooked.entities.EmplaceLast()};
   grandchild.id = kGrandchild;
   grandchild.parent_index = 1;
-  grandchild.mesh_model_id = fixture.model_id;
-  grandchild.mesh_id = 1;
+  cooked.meshes = Array<SceneResourceMesh>{&fixture.allocator};
+  cooked.meshes.PushLast(SceneResourceMesh{2, fixture.model_id, 1});
   auto& independent{cooked.entities.EmplaceLast()};
   independent.id = kIndependent;
-  independent.mesh_model_id = fixture.model_id;
-  independent.mesh_id = 1;
+  cooked.meshes.PushLast(SceneResourceMesh{3, fixture.model_id, 1});
   cooked.lights = Array<SceneResourceLight>{&fixture.allocator};
   auto& authored_light{cooked.lights.EmplaceLast()};
   authored_light.entity_index = 1;
@@ -199,7 +199,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   CHECK(scenes->Get(second) != nullptr);
   scenes->Unload(second);
   cooked.id = GetRaw(fixture.missing_dependency_id);
-  cooked.entities[2].mesh_model_id = StaticModelResourceId{987654};
+  cooked.meshes[0].model_id = StaticModelResourceId{987654};
   REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                            PackSceneResource(cooked, &fixture.allocator)));
 
@@ -213,8 +213,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
   CHECK_FALSE(manager.HasPendingStructuralChanges());
   CHECK(manager.IsEntity(external_entity));
-  cooked.entities[2].mesh_model_id = fixture.model_id;
-  cooked.entities[2].mesh_id = 999;
+  cooked.meshes[0].model_id = fixture.model_id;
+  cooked.meshes[0].mesh_id = 999;
   REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                            PackSceneResource(cooked, &fixture.allocator)));
   CHECK_FALSE(fixture.instance.Instantiate(fixture.missing_dependency_id));
@@ -432,6 +432,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     cooked.id = GetRaw(fixture.scene_id);
     cooked.type_id = SceneResource::kResourceTypeId;
     cooked.entities = Array<SceneResourceEntity>{&fixture.allocator};
+    cooked.meshes = Array<SceneResourceMesh>{&fixture.allocator};
     constexpr SceneEntityId kSponza{1, 1};
     auto& model{cooked.entities.EmplaceLast()};
     model.id = kSponza;
@@ -440,8 +441,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
       auto& mesh{cooked.entities.EmplaceLast()};
       mesh.id = {1, i + 1};
       mesh.parent_index = 0;
-      mesh.mesh_model_id = fixture.model_id;
-      mesh.mesh_id = i;
+      cooked.meshes.PushLast(SceneResourceMesh{i, fixture.model_id, i});
     }
     REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                              PackSceneResource(cooked, &fixture.allocator)));

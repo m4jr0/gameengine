@@ -141,8 +141,8 @@ AnimationChannelData GenerateAnimationChannelData(
   for (u32 c{0}; c < raw_animation->mNumChannels; ++c) {
     const auto* channel{raw_animation->mChannels[c]};
     const auto joint_id{COMET_STRING_ID(channel->mNodeName.C_Str())};
-    channel_data.Emplace(joint_id,
-                         AnimationChannelDataNode{channel, {1.0f}, true});
+    channel_data.Emplace(
+        joint_id, AnimationChannelDataNode{channel, math::Mat4{1.0f}, true});
   }
 
   PopulateMissingAnimationChannelDataNodes(model_export.scene->mRootNode,

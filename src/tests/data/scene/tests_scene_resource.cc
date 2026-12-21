@@ -2,15 +2,14 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#include "comet/data/resource/scene/scene_resource.h"
-#include "comet/data/scene/scene_validation.h"
-
 #include <limits>
 
 #include "catch2/catch_test_macros.hpp"
-
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/serialization/math_serialization.h"
 #include "comet/core/serialization/serialization.h"
+#include "comet/data/resource/scene/scene_resource.h"
+#include "comet/data/scene/scene_validation.h"
 
 namespace comet {
 namespace comettests {
@@ -68,13 +67,15 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   CHECK(cooked.entities[1].transform.scale == document.transforms[0].data.scale);
   CHECK(cooked.entities[2].id == kGrandchild);
   CHECK(cooked.entities[2].parent_index == 1);
-  CHECK(cooked.entities[2].static_model_id ==
-        GenerateResourceIdFromPath<StaticModelResource>(COMET_TCHAR("models/box.obj")));
-  CHECK(cooked.entities[0].static_model_id.IsInvalid());
-  CHECK(cooked.entities[1].static_model_id.IsInvalid());
-  CHECK(cooked.entities[1].mesh_model_id == cooked.entities[2].static_model_id);
-  CHECK(cooked.entities[1].mesh_id == 7);
-  CHECK(cooked.entities[2].mesh_model_id.IsInvalid());
+  REQUIRE(cooked.static_models.GetSize() == 1);
+  REQUIRE(cooked.meshes.GetSize() == 1);
+  CHECK(cooked.static_models[0].entity_index == 2);
+  CHECK(cooked.static_models[0].model_id ==
+        GenerateResourceIdFromPath<StaticModelResource>(
+            COMET_TCHAR("models/box.obj")));
+  CHECK(cooked.meshes[0].entity_index == 1);
+  CHECK(cooked.meshes[0].model_id == cooked.static_models[0].model_id);
+  CHECK(cooked.meshes[0].mesh_id == 7);
 
   auto file{PackSceneResource(cooked, &allocator)};
   auto same_file{PackSceneResource(cooked, &allocator)};
@@ -93,10 +94,12 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
     CHECK(decoded.entities[i].transform.position == cooked.entities[i].transform.position);
     CHECK(decoded.entities[i].transform.rotation == cooked.entities[i].transform.rotation);
     CHECK(decoded.entities[i].transform.scale == cooked.entities[i].transform.scale);
-    CHECK(decoded.entities[i].static_model_id == cooked.entities[i].static_model_id);
-    CHECK(decoded.entities[i].mesh_model_id == cooked.entities[i].mesh_model_id);
-    CHECK(decoded.entities[i].mesh_id == cooked.entities[i].mesh_id);
   }
+  REQUIRE(decoded.static_models.GetSize() == 1);
+  REQUIRE(decoded.meshes.GetSize() == 1);
+  CHECK(decoded.static_models[0].model_id == cooked.static_models[0].model_id);
+  CHECK(decoded.meshes[0].model_id == cooked.meshes[0].model_id);
+  CHECK(decoded.meshes[0].mesh_id == cooked.meshes[0].mesh_id);
 }
 
 TEST_CASE("Scene resource rejects malformed binary data without publishing it",
@@ -161,9 +164,7 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
 
   file = original;
-  constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) +
-                              11 * sizeof(f32) + 5 * sizeof(RawResourceId) +
-                              3 * sizeof(u32) + sizeof(u8)};
+  constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) + 10 * sizeof(f32)};
   memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
                          kEntitySize,
                      file.data.GetData() + kParentOffset - 2 * sizeof(u64),
@@ -178,22 +179,115 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
 
   // Invalid mesh references must not be published by Pack or Unpack.
   file = original;
-  constexpr usize kMeshIdOffset{sizeof(u32) + sizeof(RawResourceId) +
-                                 sizeof(u32) + kEntitySize + 2 * sizeof(u64) + sizeof(u32) +
-                                 10 * sizeof(f32) + 2 * sizeof(RawResourceId)};
+  // The mesh table is last in this fixture. Its final field is the mesh ID.
+  const auto kMeshIdOffset{file.data.GetSize() - sizeof(u32)};
   serialization::BinaryWriter mesh_writer{file.data.GetData() + kMeshIdOffset,
                                            sizeof(u32)};
   REQUIRE(serialization::Serialize(mesh_writer, u32{0}));
   CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
-  cooked.entities[1].mesh_id = 0;
+  cooked.meshes[0].mesh_id = 0;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
-  cooked.entities[1].mesh_id = 7;
-  cooked.entities[1].static_model_id = cooked.entities[2].static_model_id;
+  cooked.meshes[0].mesh_id = 7;
+  cooked.static_models[0].entity_index = 1;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
-  cooked.entities[1].static_model_id.Invalidate();
+  cooked.static_models[0].entity_index = 2;
 
   cooked.entities[1].id = cooked.entities[0].id;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+}
+
+TEST_CASE(
+    "Scene tables reject unknown, duplicate and malformed records atomically",
+    "[comet][scene][resource]") {
+  memory::SystemAllocator scratch{};
+  memory::SystemAllocator payload{};
+  SceneResource cooked{};
+  REQUIRE(
+      CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
+  const auto original{PackSceneResource(cooked, &scratch)};
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(original, &scratch, &payload, decoded));
+  REQUIRE(decoded.meshes.GetSize() == 1);
+  const auto* previous{decoded.meshes.GetData()};
+
+  constexpr usize entity_size{2 * sizeof(u64) + sizeof(u32) + 10 * sizeof(f32)};
+  constexpr usize first{sizeof(RawResourceId) + 3 * sizeof(u32) +
+                        3 * entity_size};
+  constexpr usize second{first + 5 * sizeof(u32) + sizeof(RawResourceId)};
+  const auto corrupt = [&](usize offset, u32 value) {
+    auto file{original};
+    REQUIRE(offset + sizeof(u32) <= file.data.GetSize());
+    serialization::BinaryWriter writer{file.data.GetData() + offset,
+                                       sizeof(u32)};
+    REQUIRE(serialization::Serialize(writer, value));
+    CHECK_FALSE(UnpackSceneResource(file, &scratch, &payload, decoded));
+    CHECK(decoded.meshes.GetData() == previous);
+    CHECK(decoded.meshes[0].mesh_id == 7);
+  };
+  corrupt(first - sizeof(u32), kU32Max);  // Table count.
+  corrupt(first, kU32Max);                // Unknown type.
+  corrupt(first + sizeof(u32), 2);        // Unsupported row version.
+  corrupt(first + 2 * sizeof(u32), 0);
+  corrupt(first + 2 * sizeof(u32), kU32Max);
+  corrupt(first + 3 * sizeof(u32), 1);  // Truncated payload.
+  corrupt(first + 3 * sizeof(u32), kU32Max);
+  corrupt(second, 1);                    // Repeated static model table.
+  corrupt(second + 4 * sizeof(u32), 3);  // Owner outside the hierarchy.
+
+  // The wire order is independent of the order in which handlers attach.
+  auto reordered{original};
+  const auto tail{original.data.GetSize() - second};
+  memory::CopyMemory(reordered.data.GetData() + first,
+                     original.data.GetData() + second, tail);
+  memory::CopyMemory(reordered.data.GetData() + first + tail,
+                     original.data.GetData() + first, second - first);
+  REQUIRE(UnpackSceneResource(reordered, &scratch, &payload, decoded));
+  CHECK(decoded.static_models[0].entity_index == 2);
+  CHECK(decoded.meshes[0].entity_index == 1);
+  const auto duplicate{cooked.meshes[0]};
+  cooked.meshes.PushLast(duplicate);
+  CHECK(PackSceneResource(cooked, &scratch).resource_id ==
+        kInvalidRawResourceId);
+}
+
+TEST_CASE("Legacy version 4 scene rows load as sparse components",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator scratch{};
+  memory::SystemAllocator payload{};
+  ResourceFile file{};
+  file.resource_type_id = SceneResource::kResourceTypeId;
+  file.resource_id = GetRaw(kSceneId);
+  file.data = Array<u8>{&scratch};
+  file.data.Resize(512);
+  serialization::BinaryWriter writer{file.data.GetData(), file.data.GetSize()};
+  const auto write = [&](const auto&... values) {
+    return (serialization::Serialize(writer, values) && ...);
+  };
+  const auto none{kInvalidRawResourceId};
+  REQUIRE(write(u32{4}, file.resource_id, u32{2}));
+  REQUIRE(write(kRoot, kSceneRootIndex, SceneTransform{}, none, none, u32{0},
+                RawResourceId{7}, none, u32{0}, kSceneRootIndex,
+                RawResourceId{8}, 1.5f, u8{2}));
+  REQUIRE(write(kChild, u32{0}, SceneTransform{}, none, none, u32{0}, none,
+                RawResourceId{9}, u32{1}, u32{0}, none, 1.0f, u8{0}));
+  REQUIRE(write(u32{0}, u32{0}));
+  file.data.Resize(writer.GetOffset());
+  file.data_size = file.packed_data_size = file.data.GetSize();
+  SceneResource decoded{};
+  REQUIRE(UnpackSceneResource(file, &scratch, &payload, decoded));
+  REQUIRE(decoded.skeletons.GetSize() == 1);
+  REQUIRE(decoded.animations.GetSize() == 1);
+  REQUIRE(decoded.skinned_meshes.GetSize() == 1);
+  CHECK(decoded.skeletons[0].skeleton_id == SkeletonResourceId{7});
+  CHECK(decoded.animations[0].clip_id == animation::AnimationClipId{8});
+  CHECK(decoded.animations[0].speed == 1.5f);
+  CHECK(decoded.animations[0].loop_mode == 2);
+  CHECK(decoded.skinned_meshes[0].entity_index == 1);
+  CHECK(decoded.skinned_meshes[0].skeleton_index == 0);
+  CHECK(decoded.skinned_meshes.GetAllocator() == &payload);
+  const auto repacked{PackSceneResource(decoded, &scratch)};
+  REQUIRE_FALSE(repacked.data.IsEmpty());
+  CHECK(repacked.data[0] == kSceneResourceVersion);
 }
 
 TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
@@ -259,6 +353,9 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
   REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &scratch),
                               &scratch, &payload, decoded));
   CHECK(decoded.entities.IsEmpty());
+  CHECK(decoded.meshes.IsEmpty());
+  CHECK(decoded.static_models.IsEmpty());
+  CHECK(decoded.meshes.GetAllocator() == &payload);
   CHECK(decoded.lights.IsEmpty());
   CHECK(decoded.cameras.IsEmpty());
 }
@@ -291,20 +388,26 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   SceneResource cooked{};
   REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
   REQUIRE(cooked.entities.GetSize() == 3);
-  CHECK(cooked.entities[0].skeleton_index == 2);
-  CHECK(cooked.entities[1].skeleton_index == 2);
+  REQUIRE(cooked.skinned_meshes.GetSize() == 2);
+  REQUIRE(cooked.skeletons.GetSize() == 1);
+  REQUIRE(cooked.animations.GetSize() == 1);
+  CHECK(cooked.skeletons[0].entity_index == 2);
+  CHECK(cooked.animations[0].entity_index == 2);
+  CHECK(cooked.skinned_meshes[0].skeleton_index == 2);
+  CHECK(cooked.skinned_meshes[1].skeleton_index == 2);
   CHECK(cooked.entities[1].parent_index == 0);
-  CHECK(cooked.entities[2].skeleton_id ==
+  CHECK(cooked.skeletons[0].skeleton_id ==
         GenerateResourceIdFromPath<SkeletonResource>(path));
-  CHECK(cooked.entities[2].animation_id ==
-        animation::GenerateAnimationClipId(COMET_TCHAR("models/rig.gltf|Walk")));
+  CHECK(
+      cooked.animations[0].clip_id ==
+      animation::GenerateAnimationClipId(COMET_TCHAR("models/rig.gltf|Walk")));
   SceneResource decoded{};
   REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &allocator),
                               &allocator, decoded));
-  CHECK(decoded.entities[0].skinned_mesh_id == 1);
-  CHECK(decoded.entities[1].skeleton_index == 2);
-  CHECK(decoded.entities[2].animation_speed == 2.0f);
-  cooked.entities[1].skeleton_index = 0;
+  CHECK(decoded.skinned_meshes[0].mesh_id == 1);
+  CHECK(decoded.skinned_meshes[1].skeleton_index == 2);
+  CHECK(decoded.animations[0].speed == 2.0f);
+  cooked.skinned_meshes[1].skeleton_index = 0;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
   document.skinned_meshes[0].data.skeleton_entity_id = kChild;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));

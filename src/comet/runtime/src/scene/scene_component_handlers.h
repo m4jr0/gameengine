@@ -57,7 +57,6 @@ class SkeletonHandler {
 
  private:
   struct Source {
-    usize entity_index{0};
     geometry::SkeletonComponent skeleton{};
     animation::AnimationComponent animation{};
   };
@@ -75,7 +74,6 @@ class SkinnedMeshHandler {
  private:
   using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
   struct SkinSource {
-    usize entity_index{0};
     const resource::SkinnedMeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
