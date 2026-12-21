@@ -25,6 +25,11 @@ void EntityManager::DeferAddingComponent(internal::PendingEntity* entity,
   for (auto& added : entity->added_cmps) {
     if (added.descr.type_descr.id == type_descr.id) {
       if (type_descr.size > 0) {
+        if (GetComponentCleanup(type_descr.id)) {
+          DiscardPendingComponent(entity, added.descr);
+          added.descr.data = static_cast<u8*>(GetWritePendingAllocator()->
+              AllocateAligned(type_descr.size, type_descr.align));
+        }
         memory::CopyMemory(added.descr.data,
                            reinterpret_cast<const u8*>(&component),
                            type_descr.size);

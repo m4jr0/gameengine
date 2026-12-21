@@ -312,6 +312,8 @@ class EntityManager : public Manager {
   void DeferAddingComponent(internal::PendingEntity* entity,
                             const ComponentType& component);
 
+  void DiscardPendingComponent(internal::PendingEntity* entity,
+                               const ComponentDescr& descr);
   void DeferRemovingComponents(internal::PendingEntity* entity,
                                const Array<EntityId>& src);
   void DeferRemovingComponent(internal::PendingEntity* entity,

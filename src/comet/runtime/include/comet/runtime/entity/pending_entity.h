@@ -24,7 +24,13 @@ struct AddedComponent {
   ComponentDescr descr{};
 };
 
+struct DiscardedComponent {
+  ComponentDescr descr{};
+  DiscardedComponent* next{nullptr};
+};
+
 struct PendingEntity {
+  DiscardedComponent* discarded{nullptr};
   bool is_destroyed{false};
   EntityId id{kInvalidEntityId};
   Array<AddedComponent> added_cmps{};

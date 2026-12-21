@@ -253,30 +253,25 @@ bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
                                             entry.transform.scale)};
     const bool is_root{entry.parent_index == resource::kSceneRootIndex};
     const auto parent{is_root ? entity::kInvalidEntityId
-                              : entities_[entry.parent_index].id};
+                              : entities_[entry.parent_index]};
     auto root{is_root ? entity::kInvalidEntityId : roots[entry.parent_index]};
     const auto global{is_root ? local : globals[entry.parent_index] * local};
-    auto kind{CleanupKind::None};
     entity::EntityId runtime_id{entity::kInvalidEntityId};
     if (entry.static_model_id) {
-      kind = CleanupKind::Model;
       runtime_id = factory->GenerateStatic(entry.static_model_id,
                                            resource::ResourceLifeSpan::Manual,
                                            parent, root, local, global);
     } else if (entry.mesh_model_id) {
-      kind = CleanupKind::Mesh;
       const auto& source{data.mesh_sources[i]};
       runtime_id = mesh_factory->GenerateStatic(
           *source.mesh, source.material_id, parent, root, local, global);
     } else if (entry.skinned_model_id) {
-      kind = CleanupKind::SkinnedMesh;
       const auto& source{data.skin_sources[i]};
       runtime_id = mesh_factory->GenerateSkinned(
           *source.mesh, source.material_id,
           data.skin_sources[entry.skeleton_index].owner, parent, root, local,
           global);
     } else if (entry.skeleton_id) {
-      kind = CleanupKind::Skeleton;
       auto& source{data.skin_sources[i]};
       runtime_id = source.owner;
       const auto transform{physics.GenerateTransformComponent(
@@ -308,7 +303,7 @@ bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
       break;
     }
     if (is_root) root = runtime_id;
-    entities_.PushLast(EntityRecord{.id = runtime_id, .cleanup = kind});
+    entities_.PushLast(runtime_id);
     entity_ids_.Set(entry.id, runtime_id);
     roots.PushLast(root);
     globals.PushLast(global);
@@ -328,11 +323,11 @@ void SceneInstance::CreateLights(const resource::SceneResource& scene,
                                  const Array<math::Mat4>& globals) {
   auto& light_manager{light::LightManager::Get()};
   for (const auto& entry : scene.lights) {
-    auto& entity{entities_[entry.entity_index]};
+    const auto owner{entities_[entry.entity_index]};
     const auto& data{entry.data};
     const auto& transform{globals[entry.entity_index]};
     light::LightDescr descr{};
-    descr.entity_id = entity.id;
+    descr.entity_id = owner;
     descr.props.type = static_cast<light::LightType>(data.type);
     descr.props.position = math::Vec3{transform[3]};
     descr.props.direction = math::GetNormalizedCopy(-math::Vec3{transform[2]});
@@ -347,7 +342,8 @@ void SceneInstance::CreateLights(const resource::SceneResource& scene,
                     data.shadow_bias_slope,
                     data.cascade_count,
                     data.cascade_lambda};
-    entity.light = light_manager.Generate(descr);
+    entity::EntityManager::Get().AddComponents(
+        owner, light::OwnedLightComponent{light_manager.Generate(descr)});
   }
 }
 
@@ -355,7 +351,7 @@ void SceneInstance::CreateCameras(const resource::SceneResource& scene,
                                   const Array<math::Mat4>& globals) {
   auto& camera_manager{camera::CameraManager::Get()};
   for (const auto& entry : scene.cameras) {
-    auto& entity{entities_[entry.entity_index]};
+    const auto owner{entities_[entry.entity_index]};
     const auto& data{entry.data};
     const auto& transform{globals[entry.entity_index]};
     camera::CameraDescr descr{};
@@ -365,8 +361,10 @@ void SceneInstance::CreateCameras(const resource::SceneResource& scene,
     descr.fov = data.fov;
     descr.z_near = data.near_plane;
     descr.z_far = data.far_plane;
-    entity.camera = camera_manager.Generate(descr);
-    if (data.is_main) main_camera_ = entity.camera;
+    const auto handle{camera_manager.Generate(descr)};
+    entity::EntityManager::Get().AddComponents(
+        owner, camera::OwnedCameraComponent{handle});
+    if (data.is_main) main_camera_ = handle;
   }
 }
 
@@ -381,7 +379,7 @@ void SceneInstance::Update() {
     state_ = SceneInstanceState::Loaded;
     if (rollback_)
       DestroyEntities();
-    else if (main_camera_)
+    else if (main_camera_ && camera::CameraManager::Get().IsAlive(main_camera_))
       camera::CameraManager::Get().SetMainCamera(main_camera_);
   } else if (state_ == SceneInstanceState::Unloading && fence_.Poll()) {
     Clear();
@@ -391,47 +389,33 @@ void SceneInstance::Update() {
 entity::EntityId SceneInstance::GetEntity(SceneEntityId id) const {
   if (state_ != SceneInstanceState::Loaded) return entity::kInvalidEntityId;
   const auto* entity{entity_ids_.TryGet(id)};
-  return entity == nullptr ? entity::kInvalidEntityId : *entity;
+  if (!entity || !entity::EntityManager::Get().IsEntity(*entity))
+    return entity::kInvalidEntityId;
+  return *entity;
 }
 
 camera::CameraHandle SceneInstance::GetCamera(SceneEntityId id) const {
-  const auto runtime_id{GetEntity(id)};
-  for (const auto& entry : entities_)
-    if (entry.id == runtime_id) return entry.camera;
-  return {};
+  const auto owner{GetEntity(id)};
+  if (owner == entity::kInvalidEntityId) return {};
+  const auto* camera{entity::EntityManager::Get()
+                         .GetComponent<camera::OwnedCameraComponent>(owner)};
+  return camera ? camera->handle : camera::CameraHandle{};
 }
 
 light::LightHandle SceneInstance::GetLight(SceneEntityId id) const {
-  const auto runtime_id{GetEntity(id)};
-  for (const auto& entry : entities_)
-    if (entry.id == runtime_id) return entry.light;
-  return {};
+  const auto owner{GetEntity(id)};
+  if (owner == entity::kInvalidEntityId) return {};
+  const auto* light{entity::EntityManager::Get()
+                        .GetComponent<light::OwnedLightComponent>(owner)};
+  return light ? light->handle : light::LightHandle{};
 }
 
 void SceneInstance::DestroyEntities() {
   auto& manager{entity::EntityManager::Get()};
-  const auto& factories{entity::EntityFactoryManager::Get()};
-  // Children before parents, including model-owned generated mesh children.
+  // The ECS retires owned components at the same flush as their entities.
   for (usize i{entities_.GetSize()}; i > 0; --i) {
-    const auto& entry{entities_[i - 1]};
-    if (entry.light) light::LightManager::Get().Destroy(entry.light);
-    if (entry.camera) camera::CameraManager::Get().Destroy(entry.camera);
-    if (!manager.IsEntity(entry.id)) continue;
-    if (entry.cleanup == CleanupKind::Model)
-      factories.GetModel()->DestroyStaticImmediate(entry.id);
-    else if (entry.cleanup == CleanupKind::Mesh)
-      factories.GetMesh()->DestroyStaticImmediate(entry.id);
-    else if (entry.cleanup == CleanupKind::SkinnedMesh)
-      factories.GetMesh()->DestroySkinnedImmediate(entry.id);
-    else {
-      if (entry.cleanup == CleanupKind::Skeleton) {
-        geometry::GeometryManager::Get().DestroySkeletonComponent(
-            manager.GetComponent<geometry::SkeletonComponent>(entry.id));
-        animation::AnimationManager::Get().DestroyAnimationComponent(
-            manager.GetComponent<animation::AnimationComponent>(entry.id));
-      }
-      manager.Destroy(entry.id);
-    }
+    const auto id{entities_[i - 1]};
+    if (manager.IsEntity(id)) manager.Destroy(id);
   }
   fence_.Begin();
   state_ = SceneInstanceState::Unloading;
@@ -450,7 +434,7 @@ void SceneInstance::ResetForShutdown() {
   // Engine shutdown owns teardown of all ECS, geometry and resource pools.
   // No logic packet is guaranteed once the frame loop has stopped.
   Clear();
-  entities_ = Array<EntityRecord>{&allocator_};
+  entities_ = Array<entity::EntityId>{&allocator_};
   entity_ids_ = Map<SceneEntityId, entity::EntityId>{&allocator_};
 }
 }  // namespace scene

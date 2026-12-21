@@ -37,16 +37,6 @@ class SceneInstance {
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
-  enum class CleanupKind : u8 { None, Model, Mesh, Skeleton, SkinnedMesh };
-
-  // Runtime objects owned by an authored entity, not an ECS component.
-  struct EntityRecord {
-    entity::EntityId id{entity::kInvalidEntityId};
-    camera::CameraHandle camera{};
-    light::LightHandle light{};
-    CleanupKind cleanup{CleanupKind::None};
-  };
-
   struct InstantiationData;
 
   bool CreateEntities(const resource::SceneResource& scene,
@@ -60,7 +50,7 @@ class SceneInstance {
   void Clear();
 
   memory::TaggedSystemAllocator allocator_{memory::kEngineMemoryTagEntity};
-  Array<EntityRecord> entities_{&allocator_};
+  Array<entity::EntityId> entities_{&allocator_};
   Map<SceneEntityId, entity::EntityId> entity_ids_{&allocator_};
   entity::EntityChangesFence fence_{};
   camera::CameraHandle main_camera_{};

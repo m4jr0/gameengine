@@ -34,6 +34,7 @@ class LightManager : public Manager {
 
   LightHandle Generate(const LightDescr& descr);
   void Destroy(LightHandle handle);
+  bool IsAlive(LightHandle handle) const { return light_pool_.IsAlive(handle); }
 
   void SetProperties(LightHandle handle, const LightProperties& props);
   void SetShadow(LightHandle handle, const LightShadow& shadow);

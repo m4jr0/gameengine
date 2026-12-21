@@ -79,6 +79,36 @@ class ComponentTypeDescrGetter : public ComponentIdGenerator {
   inline static auto is_descr_generated{false};
 };
 
+// Register before structural writes begin. Cleanup runs during Flush under
+// the snapshot lock and must never call back into the ECS. A replacement
+// retaining the same handle transfers the existing ownership.
+using ComponentCleanup = void (*)(EntityId, void*, const void*, bool);
+inline ComponentCleanup component_cleanups[kMaxComponentId]{};
+using SameOwner = bool (*)(const void*, const void*);
+inline SameOwner same_owners[kMaxComponentId]{};
+
+template <typename T, void (*Release)(EntityId, T&, const T*, bool),
+          auto HandleMember>
+void RegisterComponentCleanup() {
+  const auto id{ComponentTypeDescrGetter<T>::Get().id};
+  same_owners[Untag(id)] = [](const void* a, const void* b) {
+    return static_cast<const T*>(a)->*HandleMember ==
+           static_cast<const T*>(b)->*HandleMember;
+  };
+  component_cleanups[Untag(id)] = [](EntityId entity, void* value,
+                                    const void* next, bool published) {
+    Release(entity, *static_cast<T*>(value), static_cast<const T*>(next),
+            published);
+  };
+}
+
+inline ComponentCleanup GetComponentCleanup(EntityId id) {
+  return GetEntityIdTag(id) == EntityIdTag::Component &&
+                 Untag(id) < kMaxComponentId
+             ? component_cleanups[Untag(id)]
+             : nullptr;
+}
+
 struct ComponentDescr {
   ComponentTypeDescr type_descr{};
   u8* data{nullptr};

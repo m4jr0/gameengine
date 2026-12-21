@@ -47,6 +47,8 @@ void EntityManager::Destroy(EntityId entity_id) {
     auto& entity{GetOrCreatePendingEntity(entity_id)};
     if (entity.is_destroyed) return;
     entity.is_destroyed = true;
+    for (const auto& added : entity.added_cmps)
+      DiscardPendingComponent(&entity, added.descr);
     entity.added_cmps.Release();
     entity.removed_cmps.Release();
   }

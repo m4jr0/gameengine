@@ -12,6 +12,10 @@ namespace comet {
 namespace light {
 struct LightTag {};
 using LightHandle = Handle<LightTag>;
+
+struct OwnedLightComponent {
+  LightHandle handle{};
+};
 }  // namespace light
 }  // namespace comet
 

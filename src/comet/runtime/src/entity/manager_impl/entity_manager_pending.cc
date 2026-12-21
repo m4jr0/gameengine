@@ -113,6 +113,16 @@ EntityId EntityManager::FindPendingParentId(
   return parent_id;
 }
 
+void EntityManager::DiscardPendingComponent(internal::PendingEntity* entity,
+                                            const ComponentDescr& descr) {
+  if (!GetComponentCleanup(descr.type_descr.id)) return;
+  auto* node{GetWritePendingAllocator()->AllocateOneAndPopulate<
+      internal::DiscardedComponent>()};
+  node->descr = descr;
+  node->next = entity->discarded;
+  entity->discarded = node;
+}
+
 void EntityManager::DeferRemovingComponents(internal::PendingEntity* entity,
                                             const Array<EntityId>& src) {
   for (const auto& id : src) {
@@ -124,6 +134,7 @@ void EntityManager::DeferRemovingComponent(internal::PendingEntity* entity,
                                            const EntityId& id) {
   for (usize i{0}; i < entity->added_cmps.GetSize();) {
     if (entity->added_cmps[i].descr.type_descr.id == id) {
+      DiscardPendingComponent(entity, entity->added_cmps[i].descr);
       entity->added_cmps.RemoveFromIndex(i);
       return;  // Cancel pending add.
     }

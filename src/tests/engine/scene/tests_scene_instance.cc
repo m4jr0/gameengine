@@ -312,13 +312,26 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
       }
     }
 
+    if (iteration == 1) {
+      // Direct ECS destruction must retire owned objects exactly once.
+      manager.Destroy(grandchild_id);
+      fixture.Advance();
+      CHECK_FALSE(camera_manager.IsAlive(camera_handle));
+      CHECK_FALSE(fixture.instance.GetCamera(kGrandchild));
+      CHECK(fixture.instance.GetEntity(kGrandchild) == entity::kInvalidEntityId);
+      CHECK(geometry_manager.Get(shared_handle)->ref_count.load() == 2);
+      manager.RemoveComponents<geometry::MeshComponent>(independent_id);
+      fixture.Advance();
+      CHECK(manager.IsEntity(independent_id));
+      CHECK(geometry_manager.Get(shared_handle)->ref_count.load() == 1);
+    }
     REQUIRE(fixture.instance.Unload());
     CHECK(fixture.instance.GetState() == SceneInstanceState::Unloading);
     CHECK_FALSE(fixture.instance.CanInstantiate());
     CHECK_FALSE(fixture.instance.Unload());
     CHECK(fixture.instance.GetEntity(kChild) == entity::kInvalidEntityId);
-    REQUIRE(packet->removed_geometries->GetSize() == 4);
     fixture.Advance();
+    REQUIRE(packet->removed_geometries->GetSize() == 4);
     CHECK_FALSE(camera_manager.IsAlive(camera_handle));
     CHECK(camera_manager.GetMainCamera() == default_camera);
     CHECK(camera_manager.GetWidth(default_camera) == 1280);
@@ -430,8 +443,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     }
 
     REQUIRE(manager.UnloadSceneResource());
-    REQUIRE(packet->removed_geometries->GetSize() == 2);
     fixture.Advance();
+    REQUIRE(packet->removed_geometries->GetSize() == 2);
     manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(entities.IsEntity(id));

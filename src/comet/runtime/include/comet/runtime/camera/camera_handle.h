@@ -12,6 +12,10 @@ namespace comet {
 namespace camera {
 struct CameraTag {};
 using CameraHandle = Handle<CameraTag>;
+
+struct OwnedCameraComponent {
+  CameraHandle handle{};
+};
 }  // namespace camera
 }  // namespace comet
 
