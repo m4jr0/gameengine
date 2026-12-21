@@ -39,17 +39,7 @@ class SceneInstance {
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
-  struct InstantiationContext;
-
-  bool CreateEntities(const resource::SceneResource& scene,
-                      InstantiationContext& context);
-  bool AttachGeometry(const resource::SceneResource& scene,
-                      InstantiationContext& context);
-  void CreateLights(const resource::SceneResource& scene,
-                    const Array<math::Mat4>& globals);
-  void CreateCameras(const resource::SceneResource& scene,
-                     const Array<math::Mat4>& globals);
-
+  void ReserveEntities(const resource::SceneResource& scene);
   void DestroyEntities();
   void Clear();
 
