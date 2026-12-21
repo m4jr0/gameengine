@@ -4,7 +4,11 @@
 
 #include "comet/runtime/scene/scene_instance.h"
 
+#include <memory>
+#include <new>
+
 #include "comet/core/logger/logging.h"
+#include "comet/runtime/memory/allocator/tagged_allocator.h"
 #include "comet/core/math/geometry.h"
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/camera/camera_manager.h"
@@ -18,6 +22,68 @@
 namespace comet {
 namespace scene {
 namespace {
+memory::Allocator& GetSceneStorage() {
+  static memory::TaggedSystemAllocator storage{memory::kEngineMemoryTagEntity};
+  return storage;
+}
+
+// One load owns all pages. No frame reset or thread-local state is involved.
+// Large arrays get their own page without increasing subsequent page sizes.
+class InstantiationArena final : public memory::Allocator {
+ public:
+  InstantiationArena() = default;
+  InstantiationArena(const InstantiationArena&) = delete;
+  InstantiationArena& operator=(const InstantiationArena&) = delete;
+
+  ~InstantiationArena() override {
+    while (pages_) {
+      auto* page{pages_};
+      pages_ = page->next;
+      backing_.Deallocate(page);
+    }
+  }
+
+  void* AllocateAligned(usize size, memory::Alignment alignment) override {
+    if (available_ >= size && cursor_) {
+      if (auto* ptr{std::align(alignment, size, cursor_, available_)}) {
+        cursor_ = static_cast<u8*>(ptr) + size;
+        available_ -= size;
+        return ptr;
+      }
+    }
+
+    constexpr usize kPageSize{16 * 1024};
+    const usize padding{static_cast<usize>(alignment) - 1};
+    if (size > static_cast<usize>(-1) - sizeof(Page) - padding - alignof(Page))
+      throw std::bad_alloc{};
+    const auto required{size + padding};
+    const auto capacity{required > kPageSize ? required : kPageSize};
+    auto* storage{backing_.AllocateAligned(sizeof(Page) + capacity,
+                                           alignof(Page))};
+    pages_ = new (storage) Page{pages_};
+    void* start{pages_ + 1};
+    auto remaining{capacity};
+    auto* ptr{std::align(alignment, size, start, remaining)};
+    if (capacity == kPageSize) {
+      cursor_ = static_cast<u8*>(ptr) + size;
+      available_ = remaining - size;
+    }
+    return ptr;
+  }
+
+  void Deallocate(void*) override {}
+
+ private:
+  struct Page {
+    Page* next;
+  };
+
+  memory::TaggedSystemAllocator backing_{memory::kEngineMemoryTagResourceScene};
+  Page* pages_{nullptr};
+  void* cursor_{nullptr};
+  usize available_{0};
+};
+
 bool HasLogicFrame() noexcept {
   const auto& frame_manager{frame::FrameManager::Get()};
   return frame_manager.IsRunning() &&
@@ -40,7 +106,7 @@ bool CanCreateSceneObjects(const resource::SceneResource& scene) {
 
 // Temporary resource references and resolved sources for a single load.
 // Mesh pointers are borrowed from the retained model resources.
-struct SceneInstance::InstantiationData {
+struct SceneInstance::InstantiationContext {
   using ModelHandle = resource::StaticModelResourceHandler::LoadedHandle;
   using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
 
@@ -56,26 +122,33 @@ struct SceneInstance::InstantiationData {
     animation::AnimationComponent animation{};
   };
 
-  explicit InstantiationData(memory::Allocator* allocator)
-      : dependencies{allocator},
-        retained{allocator},
-        mesh_sources{allocator},
-        skeletal_dependencies{allocator},
-        skeletal_retained{allocator},
-        skin_sources{allocator} {}
+  using SceneHandle = resource::SceneResourceHandler::LoadedHandle;
+
+  explicit InstantiationContext(SceneHandle handle) : scene_handle{handle} {}
+  InstantiationContext(const InstantiationContext&) = delete;
+  InstantiationContext& operator=(const InstantiationContext&) = delete;
+  ~InstantiationContext();
 
   bool PrepareStaticModels(const resource::SceneResource& scene);
   bool PrepareSkeletalModels(const resource::SceneResource& scene,
                              f64 start_time);
-  void Release();
 
-  Map<resource::StaticModelResourceId, ModelHandle> dependencies;
-  Array<ModelHandle> retained;
-  Array<MeshSource> mesh_sources;
-  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies;
-  Array<SkeletalHandle> skeletal_retained;
-  Array<SkinSource> skin_sources;
+  // Declared first so all containers are destroyed before their storage.
+  InstantiationArena arena{};
+  SceneHandle scene_handle;
+  Map<resource::StaticModelResourceId, ModelHandle> dependencies{&arena};
+  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies{
+      &arena};
+  Array<MeshSource> mesh_sources{&arena};
+  Array<SkinSource> skin_sources{&arena};
+  Array<entity::EntityId> roots{&arena};
+  Array<math::Mat4> globals{&arena};
 };
+
+SceneInstance::SceneInstance() : SceneInstance{GetSceneStorage()} {}
+
+SceneInstance::SceneInstance(memory::Allocator& persistent)
+    : entities_{&persistent}, entity_ids_{&persistent} {}
 
 bool SceneInstance::CanInstantiate() const noexcept {
   return state_ == SceneInstanceState::Empty && CanMutateScene();
@@ -88,29 +161,27 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   const auto handle{scenes->Load(id)};
   if (!handle) return false;
 
+  InstantiationContext context{handle};
   const auto* scene{scenes->Get(handle)};
   const auto& frame_manager{frame::FrameManager::Get()};
   const auto* packet{frame_manager.GetLogicFramePacket()};
-  InstantiationData data{&allocator_};
 
   bool valid{scene != nullptr && CanCreateSceneObjects(*scene) &&
-             data.PrepareStaticModels(*scene) &&
-             data.PrepareSkeletalModels(*scene, packet->time + packet->lag)};
+             context.PrepareStaticModels(*scene) &&
+             context.PrepareSkeletalModels(*scene, packet->time + packet->lag)};
 
   if (valid) {
-    valid = CreateEntities(*scene, data);
+    valid = CreateEntities(*scene, context);
     // Even a partial creation must pass the fence before rollback.
     rollback_ = !valid;
     fence_.Begin();
     state_ = SceneInstanceState::Loading;
   }
 
-  data.Release();
-  scenes->Unload(handle);
   return valid;
 }
 
-bool SceneInstance::InstantiationData::PrepareStaticModels(
+bool SceneInstance::InstantiationContext::PrepareStaticModels(
     const resource::SceneResource& scene) {
   auto* models{resource::ResourceManager::Get().GetStaticModels()};
   // Hold a reference to each distinct dependency before touching the ECS.
@@ -127,7 +198,6 @@ bool SceneInstance::InstantiationData::PrepareStaticModels(
         return false;
       }
       dependencies.Set(model_id, loaded);
-      retained.PushLast(loaded);
       dependency = dependencies.TryGet(model_id);
     }
     if (entry.mesh_model_id) {
@@ -146,7 +216,7 @@ bool SceneInstance::InstantiationData::PrepareStaticModels(
   return true;
 }
 
-bool SceneInstance::InstantiationData::PrepareSkeletalModels(
+bool SceneInstance::InstantiationContext::PrepareSkeletalModels(
     const resource::SceneResource& scene, f64 start_time) {
   auto& resources{resource::ResourceManager::Get()};
   auto& geometry_manager{geometry::GeometryManager::Get()};
@@ -196,7 +266,6 @@ bool SceneInstance::InstantiationData::PrepareSkeletalModels(
         return false;
       }
       skeletal_dependencies.Set(entry.skinned_model_id, loaded);
-      skeletal_retained.PushLast(loaded);
       dependency = skeletal_dependencies.TryGet(entry.skinned_model_id);
     }
     const auto* model{skeletal_models->Get(*dependency)};
@@ -212,7 +281,7 @@ bool SceneInstance::InstantiationData::PrepareSkeletalModels(
   return true;
 }
 
-void SceneInstance::InstantiationData::Release() {
+SceneInstance::InstantiationContext::~InstantiationContext() {
   auto& resources{resource::ResourceManager::Get()};
   auto& geometry_manager{geometry::GeometryManager::Get()};
   auto& animation_manager{animation::AnimationManager::Get()};
@@ -220,14 +289,15 @@ void SceneInstance::InstantiationData::Release() {
     geometry_manager.DestroySkeletonComponent(&source.skeleton);
     animation_manager.DestroyAnimationComponent(&source.animation);
   }
-  for (const auto dependency : skeletal_retained)
-    resources.GetSkeletalModels()->Unload(dependency);
-  for (const auto dependency : retained)
-    resources.GetStaticModels()->Unload(dependency);
+  for (const auto& dependency : skeletal_dependencies)
+    resources.GetSkeletalModels()->Unload(dependency.value);
+  for (const auto& dependency : dependencies)
+    resources.GetStaticModels()->Unload(dependency.value);
+  resources.GetScenes()->Unload(scene_handle);
 }
 
 bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
-                                   InstantiationData& data) {
+                                   InstantiationContext& context) {
   auto& manager{entity::EntityManager::Get()};
   const auto count{scene.entities.GetSize()};
   entities_.Reserve(count);
@@ -240,8 +310,8 @@ bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
     entity_ids_.Set(entry.id, id);
   }
 
-  Array<entity::EntityId> roots{&allocator_};
-  Array<math::Mat4> globals{&allocator_};
+  auto& roots{context.roots};
+  auto& globals{context.globals};
   roots.Reserve(count);
   globals.Reserve(count);
   for (usize i{0}; i < count; ++i) {
@@ -260,15 +330,14 @@ bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
     globals.PushLast(global);
   }
 
-  if (!AttachGeometry(scene, data, roots)) return false;
+  if (!AttachGeometry(scene, context)) return false;
   CreateLights(scene, globals);
   CreateCameras(scene, globals);
   return true;
 }
 
 bool SceneInstance::AttachGeometry(const resource::SceneResource& scene,
-                                   InstantiationData& data,
-                                   const Array<entity::EntityId>& roots) {
+                                   InstantiationContext& context) {
   const auto& factories{entity::EntityFactoryManager::Get()};
   const auto* models{factories.GetModel()};
   const auto* meshes{factories.GetMesh()};
@@ -276,23 +345,23 @@ bool SceneInstance::AttachGeometry(const resource::SceneResource& scene,
     const auto& entry{scene.entities[i]};
     const auto id{entities_[i]};
     if (entry.skeleton_id) {
-      auto& source{data.skin_sources[i]};
+      auto& source{context.skin_sources[i]};
       entity::EntityManager::Get().AddComponents(id, source.skeleton,
                                                 source.animation);
       source.skeleton.resource_handle.Invalidate();
       source.animation.clip_handle.Invalidate();
     }
     if (entry.static_model_id &&
-        !models->AttachStatic(id, roots[i], entry.static_model_id,
+        !models->AttachStatic(id, context.roots[i], entry.static_model_id,
                               resource::ResourceLifeSpan::Manual))
       return false;
     if (entry.mesh_model_id) {
-      const auto& source{data.mesh_sources[i]};
+      const auto& source{context.mesh_sources[i]};
       if (!meshes->AttachStatic(id, *source.mesh, source.material_id))
         return false;
     }
     if (entry.skinned_model_id) {
-      const auto& source{data.skin_sources[i]};
+      const auto& source{context.skin_sources[i]};
       if (!meshes->AttachSkinned(id, *source.mesh, source.material_id,
                                  entities_[entry.skeleton_index]))
         return false;
@@ -416,8 +485,8 @@ void SceneInstance::ResetForShutdown() {
   // Engine shutdown owns teardown of all ECS, geometry and resource pools.
   // No logic packet is guaranteed once the frame loop has stopped.
   Clear();
-  entities_ = Array<entity::EntityId>{&allocator_};
-  entity_ids_ = Map<SceneEntityId, entity::EntityId>{&allocator_};
+  entities_ = Array<entity::EntityId>{entities_.GetAllocator()};
+  entity_ids_ = Map<SceneEntityId, entity::EntityId>{entity_ids_.GetAllocator()};
 }
 }  // namespace scene
 }  // namespace comet

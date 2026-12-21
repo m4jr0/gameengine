@@ -11,7 +11,7 @@
 #include "comet/runtime/entity/entity_changes_fence.h"
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/light/light_handle.h"
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
+#include "comet/core/memory/allocator/allocator.h"
 
 namespace comet {
 namespace scene {
@@ -19,7 +19,9 @@ enum class SceneInstanceState : u8 { Empty, Loading, Loaded, Unloading };
 
 class SceneInstance {
  public:
-  SceneInstance() = default;
+  SceneInstance();
+  // Borrowed storage must outlive the instance, including shutdown reset.
+  explicit SceneInstance(memory::Allocator& persistent);
   SceneInstance(const SceneInstance&) = delete;
   SceneInstance& operator=(const SceneInstance&) = delete;
 
@@ -37,13 +39,12 @@ class SceneInstance {
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
-  struct InstantiationData;
+  struct InstantiationContext;
 
   bool CreateEntities(const resource::SceneResource& scene,
-                      InstantiationData& data);
+                      InstantiationContext& context);
   bool AttachGeometry(const resource::SceneResource& scene,
-                      InstantiationData& data,
-                      const Array<entity::EntityId>& roots);
+                      InstantiationContext& context);
   void CreateLights(const resource::SceneResource& scene,
                     const Array<math::Mat4>& globals);
   void CreateCameras(const resource::SceneResource& scene,
@@ -52,9 +53,8 @@ class SceneInstance {
   void DestroyEntities();
   void Clear();
 
-  memory::TaggedSystemAllocator allocator_{memory::kEngineMemoryTagEntity};
-  Array<entity::EntityId> entities_{&allocator_};
-  Map<SceneEntityId, entity::EntityId> entity_ids_{&allocator_};
+  Array<entity::EntityId> entities_;
+  Map<SceneEntityId, entity::EntityId> entity_ids_;
   entity::EntityChangesFence fence_{};
   camera::CameraHandle main_camera_{};
   SceneInstanceState state_{SceneInstanceState::Empty};
