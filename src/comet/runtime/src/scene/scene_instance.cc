@@ -58,8 +58,11 @@ struct SceneInstance::InstantiationData {
   };
 
   explicit InstantiationData(memory::Allocator* allocator)
-      : dependencies{allocator}, retained{allocator}, mesh_sources{allocator},
-        skeletal_dependencies{allocator}, skeletal_retained{allocator},
+      : dependencies{allocator},
+        retained{allocator},
+        mesh_sources{allocator},
+        skeletal_dependencies{allocator},
+        skeletal_retained{allocator},
         skin_sources{allocator} {}
 
   bool PrepareStaticModels(const resource::SceneResource& scene);
@@ -90,9 +93,11 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   const auto& frame_manager{frame::FrameManager::Get()};
   const auto* packet{frame_manager.GetLogicFramePacket()};
   InstantiationData data{&allocator_};
+
   bool valid{scene != nullptr && CanCreateSceneObjects(*scene) &&
              data.PrepareStaticModels(*scene) &&
              data.PrepareSkeletalModels(*scene, packet->time + packet->lag)};
+
   if (valid) {
     valid = CreateEntities(*scene, data);
     // Even a partial creation must pass the fence before rollback.
@@ -100,6 +105,7 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
     fence_.Begin();
     state_ = SceneInstanceState::Loading;
   }
+
   data.Release();
   scenes->Unload(handle);
   return valid;
@@ -232,8 +238,7 @@ bool SceneInstance::CreateEntities(const resource::SceneResource& scene,
   Array<entity::EntityId> roots{&allocator_};
   Array<math::Mat4> globals{&allocator_};
   entities_.Reserve(scene.entities.GetSize());
-  if (!scene.entities.IsEmpty())
-    entity_ids_.Reserve(scene.entities.GetSize());
+  if (!scene.entities.IsEmpty()) entity_ids_.Reserve(scene.entities.GetSize());
   // Reserve skeleton entity IDs before creating any meshes. References are
   // independent of parent-first ordering, including forward references.
   for (usize i{0}; i < scene.entities.GetSize(); ++i)
@@ -330,8 +335,7 @@ void SceneInstance::CreateLights(const resource::SceneResource& scene,
     descr.entity_id = entity.id;
     descr.props.type = static_cast<light::LightType>(data.type);
     descr.props.position = math::Vec3{transform[3]};
-    descr.props.direction =
-        math::GetNormalizedCopy(-math::Vec3{transform[2]});
+    descr.props.direction = math::GetNormalizedCopy(-math::Vec3{transform[2]});
     descr.props.color = data.color;
     descr.props.intensity = data.intensity;
     descr.props.range = data.range;
