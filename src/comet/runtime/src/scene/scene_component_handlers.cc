@@ -14,6 +14,19 @@
 namespace comet {
 namespace scene {
 namespace internal {
+namespace {
+// Reserve once. Growing an array on frame scratch retains every old buffer
+// until the frame ends.
+template <auto Member>
+usize CountSources(const resource::SceneResource& scene) {
+  usize count{0};
+  for (const auto& entry : scene.entities) {
+    if (entry.*Member) ++count;
+  }
+  return count;
+}
+}  // namespace
+
 bool TransformHandler::Attach(InstantiationContext& context) {
   const auto& scene{context.scene};
   const auto count{scene.entities.GetSize()};
@@ -43,7 +56,8 @@ bool StaticGeometryHandler::Prepare(const InstantiationContext& context) {
   const auto& scene{context.scene};
   auto* models{resource::ResourceManager::Get().GetStaticModels()};
   // Hold a reference to each distinct dependency before touching the ECS.
-  mesh_sources.Resize(scene.entities.GetSize());
+  mesh_sources.Reserve(
+      CountSources<&resource::SceneResourceEntity::mesh_model_id>(scene));
   for (usize i{0}; i < scene.entities.GetSize(); ++i) {
     const auto& entry{scene.entities[i]};
     const auto model_id{entry.static_model_id ? entry.static_model_id
@@ -60,7 +74,7 @@ bool StaticGeometryHandler::Prepare(const InstantiationContext& context) {
     }
     if (entry.mesh_model_id) {
       const auto* model{models->Get(*dependency)};
-      auto& source{mesh_sources[i]};
+      auto& source{mesh_sources.EmplaceLast()};
       if (model == nullptr ||
           (source.mesh = resource::TryResolveStaticMesh(
                *model, entry.mesh_id, source.material_id)) == nullptr) {
@@ -85,6 +99,8 @@ bool StaticGeometryHandler::Attach(InstantiationContext& context) {
   const auto& factories{entity::EntityFactoryManager::Get()};
   const auto* models{factories.GetModel()};
   const auto* meshes{factories.GetMesh()};
+  // Prepare appends only mesh entries, in authored order.
+  usize mesh_index{0};
   for (usize i{0}; i < scene.entities.GetSize(); ++i) {
     const auto& entry{scene.entities[i]};
     const auto id{context.entities[i]};
@@ -93,7 +109,7 @@ bool StaticGeometryHandler::Attach(InstantiationContext& context) {
                               resource::ResourceLifeSpan::Manual))
       return false;
     if (entry.mesh_model_id) {
-      const auto& source{mesh_sources[i]};
+      const auto& source{mesh_sources[mesh_index++]};
       if (!meshes->AttachStatic(id, *source.mesh, source.material_id))
         return false;
     }
@@ -107,39 +123,40 @@ bool SkeletonHandler::Prepare(const InstantiationContext& context) {
   auto& resources{resource::ResourceManager::Get()};
   auto& geometry_manager{geometry::GeometryManager::Get()};
   auto& animation_manager{animation::AnimationManager::Get()};
-  sources.Resize(scene.entities.GetSize());
+  sources.Reserve(
+      CountSources<&resource::SceneResourceEntity::skeleton_id>(scene));
   for (usize i{0}; i < scene.entities.GetSize(); ++i) {
     const auto& entry{scene.entities[i]};
-    auto& source{sources[i]};
-    if (entry.skeleton_id) {
-      source.skeleton =
-          geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
-      if (!source.skeleton.resource_handle) {
+    if (!entry.skeleton_id) continue;
+    auto& source{sources.EmplaceLast()};
+    source.entity_index = i;
+    source.skeleton =
+        geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
+    if (!source.skeleton.resource_handle) {
+      return false;
+    }
+    source.animation = animation_manager.GenerateAnimationComponent(
+        entry.animation_id, entry.animation_speed,
+        entry.animation_loop_mode == 0
+            ? std::nullopt
+            : std::optional<bool>{entry.animation_loop_mode == 2});
+    source.animation.start_time = start_time;
+    if (entry.animation_id) {
+      const auto* skeleton{
+          resources.GetSkeletons()->Get(source.skeleton.resource_handle)};
+      const auto* clip{source.animation.clip_handle
+                           ? resources.GetAnimationClips()->Get(
+                                 source.animation.clip_handle)
+                           : nullptr};
+      if (!skeleton || !clip || !clip->clip.frame_count ||
+          !clip->clip.frames_per_second ||
+          clip->clip.samples.GetSize() != clip->clip.frame_count) {
         return false;
       }
-      source.animation = animation_manager.GenerateAnimationComponent(
-          entry.animation_id, entry.animation_speed,
-          entry.animation_loop_mode == 0
-              ? std::nullopt
-              : std::optional<bool>{entry.animation_loop_mode == 2});
-      source.animation.start_time = start_time;
-      if (entry.animation_id) {
-        const auto* skeleton{
-            resources.GetSkeletons()->Get(source.skeleton.resource_handle)};
-        const auto* clip{source.animation.clip_handle
-                             ? resources.GetAnimationClips()->Get(
-                                   source.animation.clip_handle)
-                             : nullptr};
-        if (!skeleton || !clip || !clip->clip.frame_count ||
-            !clip->clip.frames_per_second ||
-            clip->clip.samples.GetSize() != clip->clip.frame_count) {
+      for (const auto& sample : clip->clip.samples) {
+        if (sample.joint_poses.GetSize() !=
+            skeleton->skeleton.joints.GetSize()) {
           return false;
-        }
-        for (const auto& sample : clip->clip.samples) {
-          if (sample.joint_poses.GetSize() !=
-              skeleton->skeleton.joints.GetSize()) {
-            return false;
-          }
         }
       }
     }
@@ -157,17 +174,12 @@ SkeletonHandler::~SkeletonHandler() {
 }
 
 bool SkeletonHandler::Attach(InstantiationContext& context) {
-  const auto& scene{context.scene};
-  for (usize i{0}; i < scene.entities.GetSize(); ++i) {
-    const auto& entry{scene.entities[i]};
-    const auto id{context.entities[i]};
-    if (entry.skeleton_id) {
-      auto& source{sources[i]};
-      entity::EntityManager::Get().AddComponents(id, source.skeleton,
-                                                source.animation);
-      source.skeleton.resource_handle.Invalidate();
-      source.animation.clip_handle.Invalidate();
-    }
+  auto& manager{entity::EntityManager::Get()};
+  for (auto& source : sources) {
+    manager.AddComponents(context.entities[source.entity_index],
+                          source.skeleton, source.animation);
+    source.skeleton.resource_handle.Invalidate();
+    source.animation.clip_handle.Invalidate();
   }
   return true;
 }
@@ -176,11 +188,13 @@ bool SkinnedMeshHandler::Prepare(const InstantiationContext& context) {
   const auto& scene{context.scene};
   auto& resources{resource::ResourceManager::Get()};
   auto* skeletal_models{resources.GetSkeletalModels()};
-  skin_sources.Resize(scene.entities.GetSize());
+  skin_sources.Reserve(
+      CountSources<&resource::SceneResourceEntity::skinned_model_id>(scene));
   for (usize i{0}; i < scene.entities.GetSize(); ++i) {
     const auto& entry{scene.entities[i]};
-    auto& source{skin_sources[i]};
     if (!entry.skinned_model_id) continue;
+    auto& source{skin_sources.EmplaceLast()};
+    source.entity_index = i;
     auto* dependency{skeletal_dependencies.TryGet(entry.skinned_model_id)};
     if (!dependency) {
       const auto loaded{skeletal_models->Load(entry.skinned_model_id)};
@@ -213,15 +227,12 @@ bool SkinnedMeshHandler::Attach(InstantiationContext& context) {
   const auto& scene{context.scene};
   const auto& factories{entity::EntityFactoryManager::Get()};
   const auto* meshes{factories.GetMesh()};
-  for (usize i{0}; i < scene.entities.GetSize(); ++i) {
-    const auto& entry{scene.entities[i]};
-    const auto id{context.entities[i]};
-    if (entry.skinned_model_id) {
-      const auto& source{skin_sources[i]};
-      if (!meshes->AttachSkinned(id, *source.mesh, source.material_id,
-                                 context.entities[entry.skeleton_index]))
-        return false;
-    }
+  for (const auto& source : skin_sources) {
+    const auto& entry{scene.entities[source.entity_index]};
+    if (!meshes->AttachSkinned(context.entities[source.entity_index],
+                               *source.mesh, source.material_id,
+                               context.entities[entry.skeleton_index]))
+      return false;
   }
   return true;
 }

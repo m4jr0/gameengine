@@ -2,17 +2,16 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+#include "comet_runtime_pch.h"
+
 #include "comet/runtime/scene/scene_instance.h"
 
-#include <memory>
-#include <new>
-
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/runtime/continuation/continuation_manager.h"
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
+#include "comet/runtime/memory/allocator/tagged_allocator.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "comet_runtime_pch.h"
 #include "scene_component_handlers.h"
 
 namespace comet {
@@ -22,63 +21,6 @@ memory::Allocator& GetSceneStorage() {
   static memory::TaggedSystemAllocator storage{memory::kEngineMemoryTagEntity};
   return storage;
 }
-
-// One load owns all pages. No frame reset or thread-local state is involved.
-// Large arrays get their own page without increasing subsequent page sizes.
-class InstantiationArena final : public memory::Allocator {
- public:
-  InstantiationArena() = default;
-  InstantiationArena(const InstantiationArena&) = delete;
-  InstantiationArena& operator=(const InstantiationArena&) = delete;
-
-  ~InstantiationArena() override {
-    while (pages_) {
-      auto* page{pages_};
-      pages_ = page->next;
-      backing_.Deallocate(page);
-    }
-  }
-
-  void* AllocateAligned(usize size, memory::Alignment alignment) override {
-    if (available_ >= size && cursor_) {
-      if (auto* ptr{std::align(alignment, size, cursor_, available_)}) {
-        cursor_ = static_cast<u8*>(ptr) + size;
-        available_ -= size;
-        return ptr;
-      }
-    }
-
-    constexpr usize kPageSize{16 * 1024};
-    const usize padding{static_cast<usize>(alignment) - 1};
-    if (size > static_cast<usize>(-1) - sizeof(Page) - padding - alignof(Page))
-      throw std::bad_alloc{};
-    const auto required{size + padding};
-    const auto capacity{required > kPageSize ? required : kPageSize};
-    auto* storage{backing_.AllocateAligned(sizeof(Page) + capacity,
-                                           alignof(Page))};
-    pages_ = new (storage) Page{pages_};
-    void* start{pages_ + 1};
-    auto remaining{capacity};
-    auto* ptr{std::align(alignment, size, start, remaining)};
-    if (capacity == kPageSize) {
-      cursor_ = static_cast<u8*>(ptr) + size;
-      available_ = remaining - size;
-    }
-    return ptr;
-  }
-
-  void Deallocate(void*) override {}
-
- private:
-  struct Page {
-    Page* next;
-  };
-
-  memory::TaggedSystemAllocator backing_{memory::kEngineMemoryTagResourceScene};
-  Page* pages_{nullptr};
-  void* cursor_{nullptr};
-  usize available_{0};
-};
 
 bool HasLogicFrame() noexcept {
   const auto& frame_manager{frame::FrameManager::Get()};
@@ -120,12 +62,14 @@ bool SceneInstance::Instantiate(resource::SceneResourceId id) {
   const auto* scene{scenes->Get(lease.handle)};
   if (!scene) return false;
 
-  InstantiationArena arena{};
+  // The logic job completes before frame scratch resets. Only IDs and
+  // transferred component values may survive this synchronous load.
+  auto& scratch{memory::GetScratchAllocator()};
   const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
   internal::InstantiationContext context{
-      *scene, entities_, Array<entity::EntityId>{&arena},
-      Array<math::Mat4>{&arena}, main_camera_, packet->time + packet->lag};
-  internal::SceneComponentHandlers handlers{arena};
+      *scene, entities_, Array<entity::EntityId>{&scratch},
+      Array<math::Mat4>{&scratch}, main_camera_, packet->time + packet->lag};
+  internal::SceneComponentHandlers handlers{scratch};
   if (!handlers.Prepare(context)) return false;
 
   ReserveEntities(*scene);
@@ -170,10 +114,10 @@ void SceneInstance::Update() {
 
 entity::EntityId SceneInstance::GetEntity(SceneEntityId id) const {
   if (state_ != SceneInstanceState::Loaded) return entity::kInvalidEntityId;
-  const auto* entity{entity_ids_.TryGet(id)};
-  if (!entity || !entity::EntityManager::Get().IsEntity(*entity))
+  const auto* runtime_id{entity_ids_.TryGet(id)};
+  if (!runtime_id || !entity::EntityManager::Get().IsEntity(*runtime_id))
     return entity::kInvalidEntityId;
-  return *entity;
+  return *runtime_id;
 }
 
 void SceneInstance::DestroyEntities() {

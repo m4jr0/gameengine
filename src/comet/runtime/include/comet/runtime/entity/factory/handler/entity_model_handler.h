@@ -166,8 +166,7 @@ class ModelHandler : public Handler {
       }
     }
 
-    auto params_to_free{
-        Array<Params*>::WithCapacity(&scratch_allocator_, kMaxConcurrentJobs_)};
+    Params* params_to_free[kMaxConcurrentJobs_]{};
 
     job::CounterGuard guard{};
     usize job_count{0};
@@ -175,12 +174,12 @@ class ModelHandler : public Handler {
     auto flush_jobs{[&]() {
       guard.Wait();
 
-      for (auto* param : params_to_free) {
+      for (usize i{0}; i < job_count; ++i) {
+        auto* param{params_to_free[i]};
         param->~Params();
         params_allocator.Deallocate(param);
       }
-
-      params_to_free.Clear();
+      job_count = 0;
     }};
 
     for (usize i{0}; i < model.mesh_references.GetSize(); ++i) {
@@ -217,11 +216,8 @@ class ModelHandler : public Handler {
                                            params, job::JobStackSize::Normal,
                                            guard.GetCounter(), debug_label));
 
-      params_to_free.PushLast(params);
-
-      if (++job_count % kMaxConcurrentJobs_ == 0) {
-        flush_jobs();
-      }
+      params_to_free[job_count++] = params;
+      if (job_count == kMaxConcurrentJobs_) flush_jobs();
     }
 
     flush_jobs();

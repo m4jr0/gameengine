@@ -25,10 +25,13 @@ void EntityManager::DeferAddingComponent(internal::PendingEntity* entity,
   for (auto& added : entity->added_cmps) {
     if (added.descr.type_descr.id == type_descr.id) {
       if (type_descr.size > 0) {
-        if (GetComponentCleanup(type_descr.id)) {
+        // Preserve the old payload only when ownership actually changes.
+        // Repeated edits to the same handle can reuse its pending storage.
+        if (GetComponentCleanup(type_descr.id) &&
+            !same_owners[Untag(type_descr.id)](added.descr.data, &component)) {
           DiscardPendingComponent(entity, added.descr);
-          added.descr.data = static_cast<u8*>(GetWritePendingAllocator()->
-              AllocateAligned(type_descr.size, type_descr.align));
+          added.descr.data = reinterpret_cast<u8*>(
+              GetWritePendingAllocator()->AllocateOne<ComponentType>());
         }
         memory::CopyMemory(added.descr.data,
                            reinterpret_cast<const u8*>(&component),
@@ -46,8 +49,7 @@ void EntityManager::DeferAddingComponent(internal::PendingEntity* entity,
   }
 
   auto* allocator{GetWritePendingAllocator()};
-  auto* data{static_cast<u8*>(
-      allocator->AllocateAligned(type_descr.size, type_descr.align))};
+  auto* data{reinterpret_cast<u8*>(allocator->AllocateOne<ComponentType>())};
 
   memory::CopyMemory(data, reinterpret_cast<const u8*>(&component),
                      type_descr.size);

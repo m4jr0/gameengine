@@ -10,6 +10,7 @@
 #include "comet/runtime/entity/factory/handler/entity_model_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/animation/component/animation_component.h"
 #include "comet/runtime/entity/entity_changes_fence.h"
@@ -29,8 +30,7 @@ void RegisterModelGeometry(EntityId model_id) {
       manager.GetComponent<transform::TransformComponent>(model_id)};
   COMET_ASSERT(model_transform != nullptr && packet != nullptr,
                "RegisterModelGeometry", "missing transform or packet");
-  memory::TaggedSystemAllocator allocator{memory::kEngineMemoryTagEntity};
-  Array<EntityId> stack{&allocator};
+  Array<EntityId> stack{&memory::GetScratchAllocator()};
   stack.PushLast(model_id);
   while (!stack.IsEmpty()) {
     const auto parent{stack.TakeLast()};

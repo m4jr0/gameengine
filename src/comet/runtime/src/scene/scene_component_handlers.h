@@ -32,8 +32,8 @@ struct TransformHandler {
 
 class StaticGeometryHandler {
  public:
-  explicit StaticGeometryHandler(memory::Allocator& arena)
-      : dependencies{&arena}, mesh_sources{&arena} {}
+  explicit StaticGeometryHandler(memory::Allocator& scratch)
+      : dependencies{&scratch}, mesh_sources{&scratch} {}
   ~StaticGeometryHandler();
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
@@ -50,13 +50,14 @@ class StaticGeometryHandler {
 
 class SkeletonHandler {
  public:
-  explicit SkeletonHandler(memory::Allocator& arena) : sources{&arena} {}
+  explicit SkeletonHandler(memory::Allocator& scratch) : sources{&scratch} {}
   ~SkeletonHandler();
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
 
  private:
   struct Source {
+    usize entity_index{0};
     geometry::SkeletonComponent skeleton{};
     animation::AnimationComponent animation{};
   };
@@ -65,8 +66,8 @@ class SkeletonHandler {
 
 class SkinnedMeshHandler {
  public:
-  explicit SkinnedMeshHandler(memory::Allocator& arena)
-      : skeletal_dependencies{&arena}, skin_sources{&arena} {}
+  explicit SkinnedMeshHandler(memory::Allocator& scratch)
+      : skeletal_dependencies{&scratch}, skin_sources{&scratch} {}
   ~SkinnedMeshHandler();
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
@@ -74,6 +75,7 @@ class SkinnedMeshHandler {
  private:
   using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
   struct SkinSource {
+    usize entity_index{0};
     const resource::SkinnedMeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
@@ -99,7 +101,7 @@ struct CameraHandler {
 template <typename... Handlers>
 class ComponentHandlers : private Handlers... {
  public:
-  explicit ComponentHandlers(memory::Allocator& arena) : Handlers{arena}... {}
+  explicit ComponentHandlers(memory::Allocator& scratch) : Handlers{scratch}... {}
   ComponentHandlers(const ComponentHandlers&) = delete;
   ComponentHandlers& operator=(const ComponentHandlers&) = delete;
 

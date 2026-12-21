@@ -6,12 +6,12 @@
 #define COMET_RUNTIME_SCENE_SCENE_INSTANCE_H_
 
 #include "comet/core/container/map.h"
+#include "comet/core/memory/allocator/allocator.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/runtime/camera/camera_handle.h"
 #include "comet/runtime/entity/entity_changes_fence.h"
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/light/light_handle.h"
-#include "comet/core/memory/allocator/allocator.h"
 
 namespace comet {
 namespace scene {
