@@ -100,8 +100,6 @@ void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh) {
   auto& model{model_export.resources->model};
   auto& mesh_resource{model.meshes.EmplaceLast()};
   mesh_resource.resource_id = model.id;
-  mesh_resource.internal_id =
-      static_cast<resource::RawResourceId>(model.meshes.GetSize());
   mesh_resource.type = raw_mesh->HasBones() ? geometry::MeshType::Skinned
                                             : geometry::MeshType::Static;
 
@@ -111,8 +109,9 @@ void LoadMeshInternal(TModelExport& model_export, const aiMesh* raw_mesh) {
                    max_extents);
   if constexpr (is_same_v<TModelExport, SkeletalModelExport>) {
     if (raw_mesh->HasBones()) {
-      BakeSkinBindSpace(model_export.mesh_bind_transforms[mesh_resource.internal_id - 1],
-                        mesh_resource, min_extents, max_extents);
+      BakeSkinBindSpace(
+          model_export.mesh_bind_transforms[model.meshes.GetSize() - 1],
+          mesh_resource, min_extents, max_extents);
     }
   }
   PopulateIndices(model_export, raw_mesh, mesh_resource.indices);
@@ -155,8 +154,8 @@ void LoadModelHierarchy(TModelExport& model_export) {
   model.nodes = Array<resource::ModelNode>{model_export.allocator};
   model.mesh_references =
       Array<resource::ModelMeshReference>{model_export.allocator};
-  // Subasset IDs are source mesh indices plus one, independent of which
-  // node first references them. Do not assign IDs during hierarchy traversal.
+  // References use dense source indices. The exporter assigns persistent
+  // subasset IDs separately, after processing the hierarchy.
   model.meshes.Reserve(model_export.scene->mNumMeshes);
   for (u32 i{0}; i < model_export.scene->mNumMeshes; ++i) {
     LoadMeshInternal(model_export, model_export.scene->mMeshes[i]);

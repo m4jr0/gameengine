@@ -54,6 +54,7 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   for (const auto& exporter : exporters_) {
     exporter->SetRootResourcePath(root_resource_path_);
     exporter->SetRootAssetPath(root_asset_path_);
+    exporter->SetRootMetadataPath(root_metadata_path_);
   }
 
   is_initialized_ = true;
@@ -154,8 +155,9 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
 
   const auto existing_metadata = GetMetadata(metadata_file_path);
   if (IsModelAssetExtension(GetExtension(asset_abs_path)) &&
-      existing_metadata.value(kCometEditorAssetMetadataKeyModelResourceVersion,
-                              0u) != resource::kModelResourceVersion) {
+      (!existing_metadata.contains(kMeshIdentityKey) ||
+       existing_metadata.value(kCometEditorAssetMetadataKeyModelResourceVersion,
+                               0u) != resource::kModelResourceVersion)) {
     return true;
   }
 

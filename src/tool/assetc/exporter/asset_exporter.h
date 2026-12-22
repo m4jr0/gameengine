@@ -55,6 +55,8 @@ class AssetExporter {
     Clean(root_asset_path_.GetTStr(), root_asset_path_.GetLength());
   }
 
+  void SetRootMetadataPath(const TString& path) { root_metadata_path_ = path; }
+
   const TString& GetRootResourcePath() const;
   const TString& GetRootAssetPath() const;
 
@@ -63,6 +65,7 @@ class AssetExporter {
 
   resource::CompressionMode compression_mode_{resource::CompressionMode::Lz4};
   TString root_asset_path_{};
+  TString root_metadata_path_{};
   TString root_resource_path_{};
 };
 }  // namespace assetc

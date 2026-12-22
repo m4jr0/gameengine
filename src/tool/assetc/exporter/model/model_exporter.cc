@@ -19,6 +19,7 @@
 #include "comet/core/string/tmp_tchar_buffer.h"
 #include "comet/data.h"
 #include "exporter/assimp_utils.h"
+#include "exporter/model/mesh_identity.h"
 #include "exporter/model/utils/model_exporter_utils.h"
 
 #ifdef COMET_FIBER_DEBUG_LABEL
@@ -49,6 +50,15 @@ void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {
   scheduler.DestroyCounter(io_job_descr.counter);
 
   if (scene_context.scene == nullptr) {
+    return;
+  }
+
+  scene_context.mesh_ids = Array<u32>{context.allocator};
+  if (!ResolveMeshIds(*scene_context.scene, asset_descr.metadata,
+                      scene_context.mesh_ids)) {
+    COMET_LOG_ERROR(LoggerType::External, "ModelExporter::PopulateFiles",
+                    "invalid mesh identity metadata", "path",
+                    asset_descr.metadata_path);
     return;
   }
 
@@ -260,8 +270,8 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
   // Keep exporting node-only animation clips for legacy animated assets.
   // Mesh skinning itself is determined independently for each geometry.
   if (has_skinning || scene->HasAnimations()) {
-    const auto resources{LoadSkeletalModel(scene_context->allocator, scene,
-                                           scene_context->asset_path)};
+    auto resources{LoadSkeletalModel(scene_context->allocator, scene,
+                                     scene_context->asset_path)};
 
     if (!resources.model.GetId()) {
       // The material job may finish independently; an invalid resource
@@ -274,6 +284,8 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
         resources.skeleton, exporter->compression_mode_,
         scene_context->allocator));
 
+    for (usize i{0}; i < resources.model.meshes.GetSize(); ++i)
+      resources.model.meshes[i].internal_id = scene_context->mesh_ids[i];
     scene_context->AddResourceFile(resource::PackSkeletalModelResource(
         resources.model, exporter->compression_mode_,
         scene_context->allocator));
@@ -284,9 +296,11 @@ void ModelExporter::OnModelProcessing(job::JobParamsHandle params_handle) {
     }
 
   } else {
-    const auto resources{LoadStaticModel(scene_context->allocator, scene,
-                                         scene_context->asset_path)};
+    auto resources{LoadStaticModel(scene_context->allocator, scene,
+                                   scene_context->asset_path)};
 
+    for (usize i{0}; i < resources.model.meshes.GetSize(); ++i)
+      resources.model.meshes[i].internal_id = scene_context->mesh_ids[i];
     scene_context->AddResourceFile(resource::PackStaticModelResource(
         resources.model, exporter->compression_mode_,
         scene_context->allocator));

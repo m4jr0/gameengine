@@ -48,6 +48,7 @@ class ModelExporter : public AssetExporter {
     Assimp::Importer assimp_importer{};
     const ModelExporter* exporter{nullptr};
     const aiScene* scene{nullptr};
+    Array<u32> mesh_ids{};
     const tchar* asset_abs_path{nullptr};
     const tchar* asset_path{nullptr};
     memory::Allocator* allocator{nullptr};
