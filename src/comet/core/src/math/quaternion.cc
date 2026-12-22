@@ -10,15 +10,22 @@
 #include "comet/core/math/quaternion.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <cmath>
+
 #include "comet/core/math/geometry.h"
-#include "comet/core/math/vector.h"
+#include "comet/core/math/math_scalar.h"
 
 namespace comet {
 namespace math {
 Quat& Normalize(Quat& quaternion) {
-  Vec4 vector{quaternion.x, quaternion.y, quaternion.z, quaternion.w};
-  Normalize(vector);
-  quaternion = Quat{vector.w, vector.x, vector.y, vector.z};
+  constexpr f32 kMinSquaredLength{1e-8f};
+  const auto squared_length{Dot(quaternion, quaternion)};
+  if (!std::isfinite(squared_length) || squared_length <= kMinSquaredLength) {
+    COMET_ASSERT(false, "math::Normalize", "invalid rotation quaternion");
+    quaternion = Quat{1.0f, .0f, .0f, .0f};
+  } else {
+    quaternion *= 1.0f / Sqrt(squared_length);
+  }
   return quaternion;
 }
 

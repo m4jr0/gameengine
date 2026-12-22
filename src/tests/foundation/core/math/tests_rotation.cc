@@ -68,3 +68,13 @@ TEST_CASE("Quaternion interpolation takes the shortest path even for antipodes",
   CheckVector(math::Slerp(q, -q, .5f) * axis, expected);
   CheckVector(math::Slerp(-q, q, .25f) * axis, expected);
 }
+
+TEST_CASE("Nlerp uses the shortest arc and produces a unit quaternion",
+          "[comet][math][rotation]") {
+  using namespace comet;
+  const math::Quat a{1.f, 0.f, 0.f, 0.f};
+  const math::Quat b{.5f, 0.f, 0.f, std::sqrt(.75f)};
+  const auto q{math::Nlerp(a, -b, .5f)};
+  CHECK(std::abs(math::Dot(q, q) - 1.f) < .00001f);
+  CheckVector(q * math::Vec3{1.f, 0.f, 0.f}, {.5f, std::sqrt(.75f), 0.f});
+}

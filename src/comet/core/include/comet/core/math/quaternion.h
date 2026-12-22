@@ -18,6 +18,10 @@ namespace math {
 // Use aliases before implementing custom library.
 using Quat = glm::quat;
 
+inline f32 Dot(const Quat& a, const Quat& b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+}
+
 Quat& Normalize(Quat& quaternion);
 
 Quat GetNormalizedCopy(const Quat& quaternion);

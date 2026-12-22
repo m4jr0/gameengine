@@ -17,45 +17,29 @@ inline T1 Lerp(T1 a, T1 b, T2 t) {
   return a + (b - a) * t;
 }
 
-// https://gitlab.com/bztsrc/slerp-opt
+inline Quat Nlerp(const Quat& a, const Quat& b, f32 t) {
+  const auto end{Dot(a, b) < .0f ? -b : b};
+  return GetNormalizedCopy(Lerp(a, end, t));
+}
+
 template <typename T>
 Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
 #ifdef COMET_USE_LERP_FOR_SLERP
-  const auto d{quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z +
-               quat_a.w * quat_b.w};
-  auto result{Lerp(quat_a, d < 0 ? -quat_b : quat_b, t)};
-  Normalize(result);
-  return result;
+  return Nlerp(quat_a, quat_b, static_cast<f32>(t));
 #else
-  auto a{1.0 - t};
-  auto b{t};
-  const auto d{quat_a.x * quat_b.x + quat_a.y * quat_b.y + quat_a.z * quat_b.z +
-               quat_a.w * quat_b.w};
-  auto c{Abs(d)};
-  const auto use_lerp{c >= .999};
-
-  if (!use_lerp) {
-    c = Acos(c);
-    b = 1 / Sin(c);
-    a = Sin(a * c) * b;
-    b *= Sin(t * c);
+  const auto d{Dot(quat_a, quat_b)};
+  const auto end{d < .0f ? -quat_b : quat_b};
+  const auto cosine{Abs(d)};
+  if (cosine >= .999f) {
+    return GetNormalizedCopy(Lerp(quat_a, end, static_cast<f32>(t)));
   }
 
-  if (d < 0) {
-    b = -b;
-  }
-
-  Quat result{static_cast<f32>(quat_a.w * a + quat_b.w * b),
-              static_cast<f32>(quat_a.x * a + quat_b.x * b),
-              static_cast<f32>(quat_a.y * a + quat_b.y * b),
-              static_cast<f32>(quat_a.z * a + quat_b.z * b)};
-
-  if (use_lerp) {
-    Normalize(result);
-  }
-
-  return result;
-#endif  // COMET_USE_LERP_FOR_SLERP
+  const auto angle{Acos(cosine)};
+  const auto inv_sine{1.0f / Sin(angle)};
+  const auto a{Sin((1.0f - static_cast<f32>(t)) * angle) * inv_sine};
+  const auto b{Sin(static_cast<f32>(t) * angle) * inv_sine};
+  return quat_a * a + end * b;
+#endif
 }
 }  // namespace math
 }  // namespace comet
