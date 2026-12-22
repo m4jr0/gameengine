@@ -41,8 +41,6 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
     b *= Sin(t * c);
   }
 
-  // The near-identical fallback must also take the shortest path (q and -q
-  // represent the same rotation).
   if (d < 0) {
     b = -b;
   }
@@ -51,7 +49,11 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
               static_cast<f32>(quat_a.x * a + quat_b.x * b),
               static_cast<f32>(quat_a.y * a + quat_b.y * b),
               static_cast<f32>(quat_a.z * a + quat_b.z * b)};
-  if (use_lerp) Normalize(result);
+
+  if (use_lerp) {
+    Normalize(result);
+  }
+
   return result;
 #endif  // COMET_USE_LERP_FOR_SLERP
 }

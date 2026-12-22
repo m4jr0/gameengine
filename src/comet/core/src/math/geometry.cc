@@ -151,7 +151,6 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
   const auto trace{rotation_matrix[0][0] + rotation_matrix[1][1] +
                    rotation_matrix[2][2]};
 
-  // GLM indexes matrices as [column][row], unlike the row-major formulas.
   // Case: the scalar part (w) is the largest.
   if (trace > .0f) {
     const auto s{Sqrt(trace + 1.0f) * 2.0f};

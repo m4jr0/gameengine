@@ -399,8 +399,6 @@ class Array : public internal::BaseArray<T> {
 
   void PushFromRange(const T* src, usize src_size, usize count = kInvalidIndex,
                      usize dst_offset = kInvalidIndex, usize src_offset = 0) {
-    // An empty array may have no backing storage. No copy is needed in
-    // that case; non-empty sources must still provide valid storage.
     COMET_ASSERT(src != nullptr || src_size == 0, "Array::PushFromRange",
                  "source array is null");
     COMET_ASSERT(src_offset <= src_size, "Array::PushFromRange",

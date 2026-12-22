@@ -35,18 +35,17 @@ struct MeshResource : InternalResource {
 };
 
 struct StaticMeshResource : MeshResource {};
-// Skinned vertices are cooked in model space; rigid vertices remain node-local.
+
 struct SkinnedMeshResource : MeshResource {};
 
 using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
 constexpr u32 kModelResourceVersion{5};
 
-// Nodes are stored parent-first. Names are UTF-8 bytes (not terminated).
 struct ModelNode {
   ModelNodeIndex parent_index{kInvalidModelNodeIndex};
   math::Mat4 local{1.0f};
-  Array<schar> name{};
+  Array<schar> name{};  // Unterminated.
 };
 
 struct ModelMeshReference {
@@ -75,9 +74,6 @@ struct StaticModelResource : Resource {
   Id GetId() const noexcept;
 };
 
-// Resolve a single static mesh and its imported material, independently of
-// the node hierarchy. The returned mesh is borrowed from the loaded model.
-// Ambiguous material bindings and unknown or unreferenced IDs are rejected.
 [[nodiscard]] const StaticMeshResource* TryResolveStaticMesh(
     const StaticModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id);
@@ -146,15 +142,13 @@ ResourceFile PackSkeletonResource(const SkeletonResource& resource,
                                   CompressionMode compression_mode,
                                   memory::Allocator* allocator);
 
-[[nodiscard]] bool UnpackStaticModelResource(const ResourceFile& file,
-                               memory::Allocator* scratch_allocator,
-                               memory::Allocator* payload_allocator,
-                               StaticModelResource* resource);
+[[nodiscard]] bool UnpackStaticModelResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, StaticModelResource* resource);
 
-[[nodiscard]] bool UnpackSkeletalModelResource(const ResourceFile& file,
-                                 memory::Allocator* scratch_allocator,
-                                 memory::Allocator* payload_allocator,
-                                 SkeletalModelResource* resource);
+[[nodiscard]] bool UnpackSkeletalModelResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, SkeletalModelResource* resource);
 
 void UnpackSkeletonResource(const ResourceFile& file,
                             memory::Allocator* scratch_allocator,
