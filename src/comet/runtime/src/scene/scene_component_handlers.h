@@ -5,10 +5,11 @@
 #ifndef COMET_RUNTIME_SRC_SCENE_SCENE_COMPONENT_HANDLERS_H_
 #define COMET_RUNTIME_SRC_SCENE_SCENE_COMPONENT_HANDLERS_H_
 
-#include "comet/runtime/scene/scene_instance.h"
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet/runtime/scene/scene_instance.h"
+#include "scene_load_batch.h"
 
 namespace comet {
 namespace scene {
@@ -33,25 +34,26 @@ struct TransformHandler {
 class StaticGeometryHandler {
  public:
   explicit StaticGeometryHandler(memory::Allocator& scratch)
-      : dependencies{&scratch}, mesh_sources{&scratch} {}
-  ~StaticGeometryHandler();
+      : dependencies{scratch}, mesh_sources{&scratch} {}
+  void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
 
  private:
-  using ModelHandle = resource::StaticModelResourceHandler::LoadedHandle;
   struct MeshSource {
     const resource::StaticMeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
-  Map<resource::StaticModelResourceId, ModelHandle> dependencies;
+  SceneDependencies<resource::StaticModelResourceHandler> dependencies;
   Array<MeshSource> mesh_sources;
 };
 
 class SkeletonHandler {
  public:
-  explicit SkeletonHandler(memory::Allocator& scratch) : sources{&scratch} {}
+  explicit SkeletonHandler(memory::Allocator& scratch)
+      : skeletons{scratch}, clips{scratch}, sources{&scratch} {}
   ~SkeletonHandler();
+  void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
 
@@ -60,24 +62,25 @@ class SkeletonHandler {
     geometry::SkeletonComponent skeleton{};
     animation::AnimationComponent animation{};
   };
+  SceneDependencies<resource::SkeletonResourceHandler> skeletons;
+  SceneDependencies<resource::AnimationClipResourceHandler> clips;
   Array<Source> sources;
 };
 
 class SkinnedMeshHandler {
  public:
   explicit SkinnedMeshHandler(memory::Allocator& scratch)
-      : skeletal_dependencies{&scratch}, skin_sources{&scratch} {}
-  ~SkinnedMeshHandler();
+      : dependencies{scratch}, skin_sources{&scratch} {}
+  void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
   bool Prepare(const InstantiationContext& context);
   bool Attach(InstantiationContext& context);
 
  private:
-  using SkeletalHandle = resource::SkeletalModelResourceHandler::LoadedHandle;
   struct SkinSource {
     const resource::SkinnedMeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
-  Map<resource::SkeletalModelResourceId, SkeletalHandle> skeletal_dependencies;
+  SceneDependencies<resource::SkeletalModelResourceHandler> dependencies;
   Array<SkinSource> skin_sources;
 };
 
@@ -99,17 +102,31 @@ struct CameraHandler {
 template <typename... Handlers>
 class ComponentHandlers : private Handlers... {
  public:
-  explicit ComponentHandlers(memory::Allocator& scratch) : Handlers{scratch}... {}
+  explicit ComponentHandlers(memory::Allocator& scratch)
+      : Handlers{scratch}..., batch_{scratch} {}
   ComponentHandlers(const ComponentHandlers&) = delete;
   ComponentHandlers& operator=(const ComponentHandlers&) = delete;
 
   bool Prepare(const InstantiationContext& context) {
-    return (Handlers::Prepare(context) && ...);
+    // Only independent resource reads may run ahead of the generated order.
+    (CollectDependencies<Handlers>(context.scene), ...);
+    return batch_.Run() && (Handlers::Prepare(context) && ...);
   }
 
   bool Attach(InstantiationContext& context) {
     return (Handlers::Attach(context) && ...);
   }
+
+ private:
+  template <typename Handler>
+  void CollectDependencies(const resource::SceneResource& scene) {
+    auto& handler{static_cast<Handler&>(*this)};
+    if constexpr (requires { handler.Collect(scene, batch_); }) {
+      handler.Collect(scene, batch_);
+    }
+  }
+
+  SceneLoadBatch batch_;
 };
 
 }  // namespace internal

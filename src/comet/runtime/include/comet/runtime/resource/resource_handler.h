@@ -82,6 +82,7 @@ class ResourceHandler {
   static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
 
   using Id = ResourceIdT<Tag>;
+  using ResourceType = T;
   using LoadedHandle = LoadedResourceHandle<Tag>;
 
   explicit ResourceHandler(const ResourceHandlerDescr& descr);

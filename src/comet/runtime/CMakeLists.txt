@@ -187,6 +187,7 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/texture/texture_resource_handler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_event.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_component_handlers.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_load_batch.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_component_handlers.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_instance.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_manager.cc"

@@ -11,6 +11,7 @@
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/runtime/conf/config_keys.h"
 #include "comet/runtime/continuation/continuation_manager.h"
@@ -34,6 +35,11 @@ struct SceneFixture {
   resource::SceneResourceId missing_dependency_id{12346};
   resource::StaticModelResourceId model_id{12347};
   resource::SceneResourceId wrong_id{12348};
+  resource::StaticModelResourceId second_model_id{12349};
+  resource::StaticModelResourceId third_model_id{12350};
+  resource::SkeletonResourceId skeleton_id{12351};
+  animation::AnimationClipId clip_id{12352};
+  resource::SkeletalModelResourceId skin_model_id{12353};
   entity::EntityId external_entity{entity::kInvalidEntityId};
 
   SceneFixture() {
@@ -50,12 +56,12 @@ struct SceneFixture {
     return resource::internal::GenerateResourceAbsPath(directory, id);
   }
 
-  void SaveModel() {
+  template <typename Model>
+  void PopulateModel(Model& model, typename Model::Id id, geometry::MeshType type) {
     using namespace resource;
-    StaticModelResource model{};
-    model.id = GetRaw(model_id);
-    model.type_id = StaticModelResource::kResourceTypeId;
-    model.meshes = Array<StaticMeshResource>{&allocator};
+    model.id = GetRaw(id);
+    model.type_id = Model::kResourceTypeId;
+    model.meshes = decltype(model.meshes){&allocator};
     model.nodes = Array<ModelNode>{&allocator};
     model.mesh_references = Array<ModelMeshReference>{&allocator};
     for (u32 i{1}; i <= 2; ++i) {
@@ -66,15 +72,31 @@ struct SceneFixture {
       node.parent_index = i == 1 ? kInvalidModelNodeIndex : i - 2;
       model.mesh_references.PushLast(ModelMeshReference{
           i - 1, i - 1, MaterialResourceId{54320 + i}});
-      mesh.type = geometry::MeshType::Static;
+      mesh.type = type;
       mesh.indices = Array<geometry::Index>{&allocator};
       mesh.vertices = Array<geometry::SkinnedVertex>{&allocator};
       mesh.vertices.Resize(3);
       for (geometry::Index j{0}; j < 3; ++j) mesh.indices.PushLast(j);
     }
+  }
+
+  void SaveModel(resource::StaticModelResourceId id) {
+    using namespace resource;
+    StaticModelResource model{};
+    PopulateModel(model, id, geometry::MeshType::Static);
     REQUIRE(SaveResourceFile(Path(model.id),
                              PackStaticModelResource(model, CompressionMode::None,
                                                      &allocator)));
+  }
+
+  void SaveSkinModel() {
+    using namespace resource;
+    SkeletalModelResource model{};
+    PopulateModel(model, skin_model_id, geometry::MeshType::Skinned);
+    model.skeleton_id = GetRaw(skeleton_id);
+    REQUIRE(SaveResourceFile(Path(model.id),
+                             PackSkeletalModelResource(
+                                 model, CompressionMode::Lz4, &allocator)));
   }
 
   void Advance() {
@@ -106,9 +128,155 @@ struct SceneFixture {
     Remove(Path(resource::GetRaw(missing_dependency_id)));
     Remove(Path(resource::GetRaw(model_id)));
     Remove(Path(resource::GetRaw(wrong_id)));
+    Remove(Path(resource::GetRaw(second_model_id)));
+    Remove(Path(resource::GetRaw(third_model_id)));
+    Remove(Path(resource::GetRaw(skeleton_id)));
+    Remove(Path(resource::GetRaw(clip_id)));
+    Remove(Path(resource::GetRaw(skin_model_id)));
     Remove(directory);
   }
 };
+
+void CheckBatchedScene(SceneFixture& fixture) {
+  using namespace resource;
+  auto& entities{entity::EntityManager::Get()};
+  auto& instance{fixture.instance};
+  auto& allocator{fixture.allocator};
+  const auto baseline{entities.GetEntityCount()};
+  const StaticModelResourceId models[]{fixture.model_id, fixture.second_model_id,
+                                       fixture.third_model_id};
+  fixture.SaveModel(fixture.second_model_id);
+  fixture.SaveModel(fixture.third_model_id);
+  fixture.SaveSkinModel();
+
+  SkeletonResource skeleton{};
+  skeleton.id = GetRaw(fixture.skeleton_id);
+  skeleton.type_id = SkeletonResource::kResourceTypeId;
+  skeleton.skeleton.id = skeleton.id;
+  skeleton.skeleton.joints = Array<geometry::SkeletonJoint>{&allocator};
+  skeleton.skeleton.joints.EmplaceLast();
+  REQUIRE(SaveResourceFile(fixture.Path(skeleton.id),
+                           PackSkeletonResource(skeleton, CompressionMode::Lz4,
+                                                &allocator)));
+
+  SceneResource cooked{};
+  cooked.id = GetRaw(fixture.missing_dependency_id);
+  cooked.type_id = SceneResource::kResourceTypeId;
+  cooked.entities = Array<SceneResourceEntity>{&allocator};
+  cooked.meshes = Array<SceneResourceMesh>{&allocator};
+  cooked.skeletons = Array<SceneResourceSkeleton>{&allocator};
+  cooked.skinned_meshes = Array<SceneResourceSkinnedMesh>{&allocator};
+  cooked.animations = Array<SceneResourceAnimation>{&allocator};
+  // Several batches, with a partial final batch and shared dependencies.
+  constexpr u32 kMeshCount{135};
+  for (u32 i{0}; i < kMeshCount; ++i) {
+    cooked.entities.EmplaceLast().id = {2, i + 1};
+    cooked.meshes.PushLast(SceneResourceMesh{i, models[i % 3], 1});
+  }
+  for (u32 i{0}; i < 2; ++i) {
+    cooked.entities.EmplaceLast().id = {3, i + 1};
+    cooked.skeletons.PushLast(
+        SceneResourceSkeleton{kMeshCount + i, fixture.skeleton_id});
+    cooked.animations.PushLast(SceneResourceAnimation{
+        kMeshCount + i, fixture.clip_id, i ? 2.0f : 1.0f});
+  }
+
+  constexpr u32 kSkinCount{65};
+  for (u32 i{0}; i < kSkinCount; ++i) {
+    cooked.entities.EmplaceLast().id = {4, i + 1};
+    cooked.skinned_meshes.PushLast(SceneResourceSkinnedMesh{
+        kMeshCount + 2 + i, fixture.skin_model_id, 1, kMeshCount + i % 2});
+  }
+
+  const auto save = [&] {
+    REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
+                             PackSceneResource(cooked, &allocator)));
+  };
+  const auto reject = [&] {
+    CHECK_FALSE(instance.Instantiate(fixture.missing_dependency_id));
+    CHECK(instance.CanInstantiate());
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+    CHECK(entities.GetEntityCount() == baseline);
+  };
+  // Fail while loading dependencies, then during mesh resolution.
+  Remove(fixture.Path(GetRaw(fixture.clip_id)));
+  save();
+  reject();
+  AnimationClipResource clip{};
+  clip.id = GetRaw(fixture.clip_id);
+  clip.type_id = AnimationClipResource::kResourceTypeId;
+  clip.clip.id = fixture.clip_id;
+  clip.clip.frame_count = 1;
+  clip.clip.frames_per_second = 30;
+  clip.clip.samples = Array<animation::CompressedAnimationSample>{&allocator};
+  auto& sample{clip.clip.samples.EmplaceLast()};
+  sample.joint_poses = Array<animation::CompressedJointPose>{&allocator};
+  sample.joint_poses.EmplaceLast();
+  REQUIRE(SaveResourceFile(fixture.Path(clip.id),
+                           PackAnimationClipResource(clip, CompressionMode::Lz4,
+                                                     &allocator)));
+  cooked.meshes[kMeshCount - 1].mesh_id = 999;
+  save();
+  reject();
+
+  cooked.meshes[kMeshCount - 1].mesh_id = 1;
+  save();
+  REQUIRE(instance.Instantiate(fixture.missing_dependency_id));
+  fixture.Advance();
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
+  const auto& geometry_manager{geometry::GeometryManager::Get()};
+  geometry::MeshHandle handles[3]{};
+  for (u32 i{0}; i < kMeshCount; ++i) {
+    const auto* mesh{entities.GetComponent<geometry::MeshComponent>(
+        instance.GetEntity({2, i + 1}))};
+    REQUIRE(mesh != nullptr);
+    if (i < 3) handles[i] = mesh->mesh_handle;
+    CHECK(mesh->mesh_handle == handles[i % 3]);
+  }
+  for (const auto handle : handles)
+    CHECK(geometry_manager.Get(handle)->ref_count.load() == kMeshCount / 3);
+
+  const auto first{instance.GetEntity({3, 1})};
+  const auto second{instance.GetEntity({3, 2})};
+  geometry::MeshHandle shared_skin{};
+  for (u32 i{0}; i < kSkinCount; ++i) {
+    const auto* skin{entities.GetComponent<geometry::MeshComponent>(
+        instance.GetEntity({4, i + 1}))};
+    REQUIRE(skin != nullptr);
+    if (!i) shared_skin = skin->mesh_handle;
+    CHECK(skin->mesh_handle == shared_skin);
+    CHECK(skin->model_entity_id == (i % 2 ? second : first));
+  }
+  CHECK(geometry_manager.Get(shared_skin)->ref_count.load() == kSkinCount);
+  const auto* a{entities.GetComponent<animation::AnimationComponent>(first)};
+  const auto* b{entities.GetComponent<animation::AnimationComponent>(second)};
+  REQUIRE(a != nullptr);
+  REQUIRE(b != nullptr);
+  REQUIRE(a->clip_handle);
+  CHECK(a->clip_handle == b->clip_handle);
+  CHECK(a->speed == 1.0f);
+  CHECK(b->speed == 2.0f);
+  const auto clip_handle{a->clip_handle};
+  const auto* rig{entities.GetComponent<geometry::SkeletonComponent>(first)};
+  REQUIRE(rig != nullptr);
+  const auto skeleton_handle{rig->resource_handle};
+  auto& resources{ResourceManager::Get()};
+  for (u32 i{0}; i < kSkinCount; i += 2)
+    entities.Destroy(instance.GetEntity({4, i + 1}));
+  entities.Destroy(first);
+  fixture.Advance();
+  CHECK(geometry_manager.Get(shared_skin)->ref_count.load() == kSkinCount / 2);
+  CHECK(resources.GetSkeletons()->Get(skeleton_handle) != nullptr);
+  CHECK(resources.GetAnimationClips()->Get(clip_handle) != nullptr);
+  REQUIRE(instance.Unload());
+  fixture.Advance();
+  CHECK(geometry_manager.TryGet(shared_skin) == nullptr);
+  CHECK(resources.GetSkeletons()->Get(skeleton_handle) == nullptr);
+  CHECK(resources.GetAnimationClips()->Get(clip_handle) == nullptr);
+  for (const auto handle : handles)
+    CHECK(geometry_manager.TryGet(handle) == nullptr);
+  CHECK(entities.GetEntityCount() == baseline);
+}
 }  // namespace
 
 TEST_CASE("Cooked scenes own entities, retain resources and preserve authored transforms",
@@ -127,7 +295,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
   auto& manager{entity::EntityManager::Get()};
   auto* models{ResourceManager::Get().GetStaticModels()};
 
-  fixture.SaveModel();
+  fixture.SaveModel(fixture.model_id);
 
   SceneResource cooked{};
   cooked.id = GetRaw(fixture.scene_id);
@@ -428,7 +596,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     CHECK(entities.GetEntityCount() == baseline);
     CHECK_FALSE(entities.HasPendingStructuralChanges());
 
-    fixture.SaveModel();
+    fixture.SaveModel(fixture.model_id);
     SceneResource cooked{};
     cooked.id = GetRaw(fixture.scene_id);
     cooked.type_id = SceneResource::kResourceTypeId;
@@ -482,4 +650,5 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     CHECK_FALSE(entities.IsEntity(id));
     CHECK(entities.GetEntityCount() == baseline);
   }
+  CheckBatchedScene(fixture);
 }
