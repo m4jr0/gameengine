@@ -175,14 +175,16 @@ bool ValidateScene(const SceneResource& resource,
   for (const auto& row : resource.static_models)
     if (!claim(row.entity_index) || !row.model_id) return false;
   for (const auto& row : resource.meshes)
-    if (!claim(row.entity_index) || !row.model_id || !row.mesh_id ||
-        row.mesh_id == kU32Max)
+    if (!claim(row.entity_index) ||
+        !row.model_id ||
+        !IsValidMeshSubassetId(row.mesh_id))
       return false;
   for (const auto& row : resource.skeletons)
     if (!claim(row.entity_index) || !row.skeleton_id) return false;
   for (const auto& row : resource.skinned_meshes)
-    if (!claim(row.entity_index) || !row.model_id || !row.mesh_id ||
-        row.mesh_id == kU32Max ||
+    if (!claim(row.entity_index) ||
+        !row.model_id ||
+        !IsValidMeshSubassetId(row.mesh_id) ||
         !FindSceneComponent(resource.skeletons, row.skeleton_index))
       return false;
   for (const auto& row : resource.animations)
@@ -488,15 +490,16 @@ ResourceFile PackSceneResource(const SceneResource& resource,
   return file;
 }
 
-bool UnpackSceneResource(const ResourceFile& file,
-                         memory::Allocator* scratch_allocator,
-                         memory::Allocator* payload_allocator,
-                         SceneResource& resource) {
-  if (file.resource_type_id != SceneResource::kResourceTypeId ||
-      file.compression_mode != CompressionMode::None || file.descr_size != 0 ||
-      file.packed_descr_size != 0 || !file.descr.IsEmpty() ||
-      file.data_size != file.data.GetSize() ||
-      file.packed_data_size != file.data_size)
+bool TryUnpackSceneResource(const ResourceFile& file,
+                            memory::Allocator* scratch_allocator,
+                            memory::Allocator* payload_allocator,
+                            SceneResource& resource) {
+  if (!scratch_allocator ||
+      !payload_allocator ||
+      !ValidateResourceFile(file) ||
+      file.resource_type_id != SceneResource::kResourceTypeId ||
+      file.compression_mode != CompressionMode::None ||
+      file.descr_size)
     return false;
   BinaryReader reader{file.data.GetData(), file.data.GetSize()};
   u32 version{}, count{};

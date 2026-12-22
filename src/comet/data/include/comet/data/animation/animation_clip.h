@@ -10,6 +10,7 @@
 #include "comet/core/math/quaternion.h"
 #include "comet/core/math/vector.h"
 #include "comet/data/animation/animation_id.h"
+#include "comet/data/animation/compressed_clip.generated.h"
 
 namespace comet {
 namespace animation {
@@ -21,24 +22,8 @@ struct JointPose {
   f32 scale{1.0f};
 };
 
-struct CompressedJointPose {
-  u16 rotation_x{0};
-  u16 rotation_y{0};
-  u16 rotation_z{0};
-
-  u16 translation_x{0};
-  u16 translation_y{0};
-  u16 translation_z{0};
-
-  u16 scale{0};
-};
-
 struct AnimationSample {
   Array<JointPose> joint_poses{};
-};
-
-struct CompressedAnimationSample {
-  Array<CompressedJointPose> joint_poses{};
 };
 
 struct AnimationClip {
@@ -46,14 +31,6 @@ struct AnimationClip {
   FrameIndex frames_per_second{0};
   FrameIndex frame_count{0};
   Array<AnimationSample> samples{};
-  bool is_loop{false};
-};
-
-struct CompressedAnimationClip {
-  AnimationClipId id{};
-  FrameIndex frames_per_second{0};
-  FrameIndex frame_count{0};
-  Array<CompressedAnimationSample> samples{};
   bool is_loop{false};
 };
 

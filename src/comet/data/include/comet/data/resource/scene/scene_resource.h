@@ -107,15 +107,15 @@ template <typename Row>
                                      SceneResource& resource);
 [[nodiscard]] ResourceFile PackSceneResource(const SceneResource& resource,
                                              memory::Allocator* allocator);
-[[nodiscard]] bool UnpackSceneResource(const ResourceFile& file,
-                                       memory::Allocator* scratch_allocator,
-                                       memory::Allocator* payload_allocator,
-                                       SceneResource& resource);
+[[nodiscard]] bool TryUnpackSceneResource(const ResourceFile& file,
+                                          memory::Allocator* scratch_allocator,
+                                          memory::Allocator* payload_allocator,
+                                          SceneResource& resource);
 
-inline bool UnpackSceneResource(const ResourceFile& file,
-                                memory::Allocator* allocator,
-                                SceneResource& resource) {
-  return UnpackSceneResource(file, allocator, allocator, resource);
+inline bool TryUnpackSceneResource(const ResourceFile& file,
+                                   memory::Allocator* allocator,
+                                   SceneResource& resource) {
+  return TryUnpackSceneResource(file, allocator, allocator, resource);
 }
 }  // namespace resource
 }  // namespace comet

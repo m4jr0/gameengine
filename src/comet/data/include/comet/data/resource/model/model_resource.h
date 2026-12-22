@@ -6,12 +6,15 @@
 #define COMET_DATA_RESOURCE_MODEL_MODEL_RESOURCE_H_
 
 #include "comet/core/container/array.h"
+#include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/math/matrix.h"
 #include "comet/core/math/vector.h"
 #include "comet/data/geometry/mesh.h"
 #include "comet/data/geometry/skeleton.h"
 #include "comet/data/resource/material/material_resource.h"
+#include "comet/data/resource/model/mesh_subasset_id.h"
+#include "comet/data/resource/model/model_data.generated.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"
@@ -42,17 +45,16 @@ using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
 constexpr u32 kModelResourceVersion{5};
 
-struct ModelNode {
-  ModelNodeIndex parent_index{kInvalidModelNodeIndex};
-  math::Mat4 local{1.0f};
-  Array<schar> name{};  // Unterminated.
+// Derived once from the cooked mesh and reference tables. Indices address
+// arrays inside this import only. IDs are local to the source asset.
+struct ModelMeshBinding {
+  u32 mesh_index{kU32Max};
+  MaterialResourceId material{};
+  bool referenced{false};
+  bool ambiguous{false};
 };
 
-struct ModelMeshReference {
-  ModelNodeIndex node_index{kInvalidModelNodeIndex};
-  u32 mesh_index{kU32Max};
-  MaterialResourceId material_resource_id{};
-};
+using ModelMeshLookup = Map<u32, ModelMeshBinding>;
 
 struct StaticModelResourceDescr {
   u32 version{kModelResourceVersion};
@@ -70,6 +72,7 @@ struct StaticModelResource : Resource {
   Array<StaticMeshResource> meshes{};
   Array<ModelNode> nodes{};
   Array<ModelMeshReference> mesh_references{};
+  ModelMeshLookup mesh_lookup{};
 
   Id GetId() const noexcept;
 };
@@ -95,6 +98,7 @@ struct SkeletalModelResource : Resource {
   Array<SkinnedMeshResource> meshes{};
   Array<ModelNode> nodes{};
   Array<ModelMeshReference> mesh_references{};
+  ModelMeshLookup mesh_lookup{};
 
   Id GetId() const noexcept;
 };
@@ -142,18 +146,17 @@ ResourceFile PackSkeletonResource(const SkeletonResource& resource,
                                   CompressionMode compression_mode,
                                   memory::Allocator* allocator);
 
-[[nodiscard]] bool UnpackStaticModelResource(
+[[nodiscard]] bool TryUnpackStaticModelResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, StaticModelResource* resource);
 
-[[nodiscard]] bool UnpackSkeletalModelResource(
+[[nodiscard]] bool TryUnpackSkeletalModelResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, SkeletalModelResource* resource);
 
-void UnpackSkeletonResource(const ResourceFile& file,
-                            memory::Allocator* scratch_allocator,
-                            memory::Allocator* payload_allocator,
-                            SkeletonResource* resource);
+[[nodiscard]] bool TryUnpackSkeletonResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, SkeletonResource* resource);
 }  // namespace resource
 }  // namespace comet
 

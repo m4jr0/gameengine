@@ -3,7 +3,6 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet/core/memory/memory_utils.h"
 #include "comet_data_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -14,7 +13,7 @@
 #include <cmath>
 
 #include "comet/core/id/string_id.h"
-#include "comet/core/serialization/math_serialization.h"
+#include "comet/data/resource/resource_archive.h"
 
 namespace comet {
 namespace resource {
@@ -90,7 +89,8 @@ bool ValidateModel(const Model& model) {
   }
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
-    if (mesh.resource_id != model.id || mesh.internal_id != i + 1 ||
+    if (mesh.resource_id != model.id ||
+        !IsValidMeshSubassetId(mesh.internal_id) ||
         (mesh.type != geometry::MeshType::Static &&
          (is_static || mesh.type != geometry::MeshType::Skinned)))
       return false;
@@ -113,28 +113,46 @@ bool WriteModel(A& archive, const Model& model) {
   if constexpr (is_same_v<Model, SkeletalModelResource>) {
     if (!Serialize(archive, model.skeleton_id)) return false;
   }
-  if (!Serialize(archive, static_cast<u32>(model.meshes.GetSize())) ||
-      !Serialize(archive, static_cast<u32>(model.nodes.GetSize())) ||
-      !Serialize(archive, static_cast<u32>(model.mesh_references.GetSize())))
-    return false;
+  const ModelCounts counts{static_cast<u32>(model.meshes.GetSize()),
+                           static_cast<u32>(model.nodes.GetSize()),
+                           static_cast<u32>(model.mesh_references.GetSize())};
+  if (!Serialize(archive, counts)) return false;
   for (const auto& mesh : model.meshes)
     if (!WriteMesh(archive, mesh)) return false;
   for (const auto& node : model.nodes)
-    if (!Serialize(archive, node.parent_index) ||
-        !Serialize(archive, node.local) || !WriteArray(archive, node.name))
-      return false;
+    if (!Serialize(archive, node)) return false;
   for (const auto& reference : model.mesh_references)
-    if (!Serialize(archive, reference.node_index) ||
-        !Serialize(archive, reference.mesh_index) ||
-        !Serialize(archive, GetRaw(reference.material_resource_id)))
-      return false;
+    if (!Serialize(archive, reference)) return false;
+  return true;
+}
+
+template <typename Model>
+bool BuildMeshLookup(const Model& model, memory::Allocator* allocator,
+                     ModelMeshLookup& lookup) {
+  lookup = ModelMeshLookup{allocator};
+  if (model.meshes.IsEmpty()) return true;
+  lookup.Reserve(model.meshes.GetSize());
+  for (u32 i{0}; i < model.meshes.GetSize(); ++i) {
+    const auto id{model.meshes[i].internal_id};
+    if (lookup.TryGet(id)) return false;
+    lookup.Set(id, ModelMeshBinding{i});
+  }
+  for (const auto& ref : model.mesh_references) {
+    auto& binding{lookup.Get(model.meshes[ref.mesh_index].internal_id)};
+    if (binding.referenced && binding.material != ref.material_resource_id)
+      binding.ambiguous = true;
+    binding.material = ref.material_resource_id;
+    binding.referenced = true;
+  }
   return true;
 }
 
 template <typename Model>
 ResourceFile PackModel(const Model& model, CompressionMode compression_mode,
                        memory::Allocator* allocator) {
-  if (!ValidateModel(model)) return {};
+  if (!allocator || !ValidateModel(model)) return {};
+  ModelMeshLookup lookup{};
+  if (!BuildMeshLookup(model, allocator, lookup)) return {};
   SizeArchive size{};
   if (!WriteModel(size, model) ||
       (compression_mode == CompressionMode::Lz4 &&
@@ -151,100 +169,49 @@ ResourceFile PackModel(const Model& model, CompressionMode compression_mode,
   file.compression_mode = compression_mode;
   file.descr = Array<u8>{allocator};
   file.data = Array<u8>{allocator};
-  PackPodResourceDescr(model.descr, file);
-  PackResourceData(data, file);
-  if (file.data.IsEmpty() || file.descr.IsEmpty()) return {};
+  if (!TryPackResourceBlocks(file, model.descr, data)) return {};
   return file;
 }
 
-template <typename Model, typename Mesh>
-bool UnpackModel(const ResourceFile& file, memory::Allocator* scratch_allocator,
-                 memory::Allocator* allocator, Model* out) {
-  if (out == nullptr || file.resource_type_id != Model::kResourceTypeId ||
-      file.descr_size != sizeof(u32) ||
-      file.packed_descr_size != file.descr.GetSize() ||
-      file.packed_data_size != file.data.GetSize() || file.data_size == 0 ||
-      file.data.IsEmpty() || file.descr.IsEmpty() ||
-      (file.compression_mode != CompressionMode::None &&
-       file.compression_mode != CompressionMode::Lz4) ||
-      (file.compression_mode == CompressionMode::None &&
-       (file.descr_size != file.packed_descr_size ||
-        file.data_size != file.packed_data_size))) {
+bool CountsFitPayload(const ModelCounts& counts, usize remaining) {
+  // Check minimum wire sizes before reserving any persistent storage.
+  constexpr usize kMeshBytes{
+      sizeof(RawResourceId) + sizeof(u8) + 6 * sizeof(f32) + 2 * sizeof(u32)};
+  constexpr usize kNodeBytes{2 * sizeof(u32) + 16 * sizeof(f32)};
+  constexpr usize kReferenceBytes{2 * sizeof(u32) + sizeof(RawResourceId)};
+  if (counts.meshes > remaining / kMeshBytes) return false;
+  remaining -= counts.meshes * kMeshBytes;
+  if (counts.nodes > remaining / kNodeBytes) return false;
+  remaining -= counts.nodes * kNodeBytes;
+  return counts.references <= remaining / kReferenceBytes;
+}
+
+template <typename Model>
+bool TryReadModelHeader(BinaryReader& reader, const ResourceFile& file,
+                        Model& model, ModelCounts& counts) {
+  u32 version{};
+  if (!Deserialize(reader, version) ||
+      version != kModelResourceVersion ||
+      !Deserialize(reader, model.id))
     return false;
-  }
-
-  Model model{};
-  if (file.compression_mode == CompressionMode::Lz4) {
-    if (!TryDecompressLz4(file.descr.GetData(), file.descr.GetSize(),
-                          sizeof(model.descr),
-                          reinterpret_cast<u8*>(&model.descr))) {
-      return false;
-    }
-  } else {
-    memory::CopyMemory(&model.descr, file.descr.GetData(), sizeof(model.descr));
-  }
-
-  if (model.descr.version != kModelResourceVersion) return false;
-
-  Array<u8> data{scratch_allocator};
-  const u8* bytes{file.data.GetData()};
-
-  if (file.compression_mode == CompressionMode::Lz4) {
-    // LZ4 uses signed 32-bit sizes and cannot expand by more than 256x.
-    if (file.data_size > static_cast<usize>(kS32Max) ||
-        file.data_size / 256 > file.packed_data_size) {
-      return false;
-    }
-
-    data.Resize(file.data_size);
-    if (!TryDecompressLz4(bytes, file.packed_data_size, file.data_size,
-                          data.GetData())) {
-      return false;
-    }
-
-    bytes = data.GetData();
-  }
-
-  BinaryReader reader{bytes, file.data_size};
-  u32 version{}, mesh_count{}, node_count{}, reference_count{};
-  if (!Deserialize(reader, version) || version != kModelResourceVersion ||
-      !Deserialize(reader, model.id) ||
-      (file.resource_id != kInvalidRawResourceId &&
-       file.resource_id != model.id)) {
+  if (file.resource_id != kInvalidRawResourceId && file.resource_id != model.id)
     return false;
-  }
-
   model.type_id = file.resource_type_id;
   if constexpr (is_same_v<Model, SkeletalModelResource>) {
     if (!Deserialize(reader, model.skeleton_id)) return false;
   }
+  return Deserialize(reader, counts) &&
+         CountsFitPayload(counts, reader.GetRemainingSize());
+}
 
-  if (!Deserialize(reader, mesh_count) || !Deserialize(reader, node_count) ||
-      !Deserialize(reader, reference_count)) {
-    return false;
-  }
-
-  // Bound allocation by the minimum encoded size before reading any records.
-  constexpr usize kMeshMinSize{sizeof(RawResourceId) + sizeof(u8) +
-                               6 * sizeof(f32) + 2 * sizeof(u32)};
-  constexpr usize kNodeMinSize{2 * sizeof(u32) + 16 * sizeof(f32)};
-  constexpr usize kReferenceSize{2 * sizeof(u32) + sizeof(RawResourceId)};
-
-  auto remaining{reader.GetRemainingSize()};
-  if (mesh_count > remaining / kMeshMinSize) return false;
-
-  remaining -= mesh_count * kMeshMinSize;
-  if (node_count > remaining / kNodeMinSize) return false;
-
-  remaining -= node_count * kNodeMinSize;
-  if (reference_count > remaining / kReferenceSize) return false;
-
-  model.meshes = Array<Mesh>::WithCapacity(allocator, mesh_count);
-
-  for (u32 i{0}; i < mesh_count; ++i) {
-    auto& mesh{model.meshes.EmplaceLast()};
-    mesh.resource_id = model.id;
-
+template <typename Mesh>
+bool TryReadMeshes(BinaryReader& reader, RawResourceId id, u32 count,
+                   Array<Mesh>& meshes) {
+  auto* allocator{reader.GetAllocator()};
+  meshes = Array<Mesh>::WithCapacity(allocator, count);
+  for (u32 i{0}; i < count; ++i) {
+    auto& mesh{meshes.EmplaceLast()};
+    mesh.resource_id = id;
     if (!Deserialize(reader, mesh.internal_id) ||
         !Deserialize(reader, mesh.type) ||
         !Deserialize(reader, mesh.local_center) ||
@@ -253,94 +220,82 @@ bool UnpackModel(const ResourceFile& file, memory::Allocator* scratch_allocator,
         !ReadArray(reader, allocator, mesh.indices))
       return false;
   }
+  return true;
+}
 
-  model.nodes = Array<ModelNode>::WithCapacity(allocator, node_count);
-  for (u32 i{0}; i < node_count; ++i) {
-    auto& node{model.nodes.EmplaceLast()};
-    if (!Deserialize(reader, node.parent_index) ||
-        !Deserialize(reader, node.local) ||
-        !ReadArray(reader, allocator, node.name)) {
-      return false;
-    }
-  }
+template <typename T>
+bool TryReadRecords(BinaryReader& reader, u32 count, Array<T>& records) {
+  records = Array<T>::WithCapacity(reader.GetAllocator(), count);
+  for (u32 i{0}; i < count; ++i)
+    if (!Deserialize(reader, records.EmplaceLast())) return false;
+  return true;
+}
 
-  model.mesh_references =
-      Array<ModelMeshReference>::WithCapacity(allocator, reference_count);
+template <typename Model>
+bool TryReadModel(BinaryReader& reader, const ResourceFile& file,
+                  Model& model) {
+  ModelCounts counts{};
+  if (!TryReadModelHeader(reader, file, model, counts)) return false;
+  if (!TryReadMeshes(reader, model.id, counts.meshes, model.meshes))
+    return false;
+  if (!TryReadRecords(reader, counts.nodes, model.nodes)) return false;
+  if (!TryReadRecords(reader, counts.references, model.mesh_references))
+    return false;
+  return reader.GetRemainingSize() == 0 && ValidateModel(model);
+}
 
-  for (u32 i{0}; i < reference_count; ++i) {
-    auto& reference{model.mesh_references.EmplaceLast()};
-    RawResourceId material_id{};
+template <typename Model>
+bool TryUnpackModel(const ResourceFile& file, memory::Allocator* scratch,
+                    memory::Allocator* allocator, Model* out) {
+  if (!out ||
+      !scratch ||
+      !allocator ||
+      file.resource_type_id != Model::kResourceTypeId)
+    return false;
+  Model model{};
+  if (!TryReadResourceDescriptor(file, model.descr) ||
+      model.descr.version != kModelResourceVersion)
+    return false;
 
-    if (!Deserialize(reader, reference.node_index) ||
-        !Deserialize(reader, reference.mesh_index) ||
-        !Deserialize(reader, material_id)) {
-      return false;
-    }
-
-    reference.material_resource_id = MaterialResourceId{material_id};
-  }
-
-  if (reader.GetRemainingSize() != 0 || !ValidateModel(model)) return false;
-
+  ResourcePayload data{scratch};
+  if (!data.TryRead(file)) return false;
+  BinaryReader reader{data.GetData(), data.GetSize(), allocator, data.GetSize(),
+                      data.GetSize()};
+  if (!TryReadModel(reader, file, model)) return false;
+  if (!BuildMeshLookup(model, allocator, model.mesh_lookup)) return false;
   *out = std::move(model);
   return true;
+}
+
+template <typename Mesh, typename Model>
+const Mesh* TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
+                           MaterialResourceId& material) {
+  if (!IsValidMeshSubassetId(id)) return nullptr;
+  const auto* binding{model.mesh_lookup.TryGet(id)};
+  if (!binding ||
+      !binding->referenced ||
+      binding->ambiguous ||
+      binding->mesh_index >= model.meshes.GetSize())
+    return nullptr;
+  const auto& mesh{model.meshes[binding->mesh_index]};
+  if (mesh.type != type || mesh.internal_id != id) return nullptr;
+  material = binding->material;
+  return &mesh;
 }
 }  // namespace
 
 const StaticMeshResource* TryResolveStaticMesh(
     const StaticModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  if (mesh_id == 0 || mesh_id > model.meshes.GetSize()) return nullptr;
-
-  const auto index{mesh_id - 1};
-  const auto& mesh{model.meshes[index]};
-  if (mesh.internal_id != mesh_id || mesh.type != geometry::MeshType::Static) {
-    return nullptr;
-  }
-
-  bool found{false};
-  MaterialResourceId material{};
-
-  for (const auto& reference : model.mesh_references) {
-    if (reference.mesh_index != index) continue;
-    if (found && material != reference.material_resource_id) return nullptr;
-
-    material = reference.material_resource_id;
-    found = true;
-  }
-
-  if (!found) return nullptr;
-
-  material_id = material;
-  return &mesh;
+  return TryResolveMesh<StaticMeshResource>(
+      model, mesh_id, geometry::MeshType::Static, material_id);
 }
 
 const SkinnedMeshResource* TryResolveSkinnedMesh(
     const SkeletalModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  if (mesh_id == 0 || mesh_id > model.meshes.GetSize()) return nullptr;
-
-  const auto index{mesh_id - 1};
-  const auto& mesh{model.meshes[index]};
-  if (mesh.internal_id != mesh_id || mesh.type != geometry::MeshType::Skinned) {
-    return nullptr;
-  }
-
-  bool found{false};
-  MaterialResourceId material{};
-
-  for (const auto& reference : model.mesh_references) {
-    if (reference.mesh_index != index) continue;
-    if (found && material != reference.material_resource_id) return nullptr;
-
-    material = reference.material_resource_id;
-    found = true;
-  }
-
-  if (!found) return nullptr;
-
-  material_id = material;
-  return &mesh;
+  return TryResolveMesh<SkinnedMeshResource>(
+      model, mesh_id, geometry::MeshType::Skinned, material_id);
 }
 
 usize GetMeshSize(const StaticMeshResource& resource) {
@@ -364,14 +319,12 @@ usize GetModelSize(const SkeletalModelResource& resource) {
 }
 
 usize GetSkeletonJointSize() {
-  return sizeof(geometry::SkeletonJointId) +
-         sizeof(geometry::SkeletonJointIndex) + sizeof(math::Mat4);
+  SizeArchive size{};
+  return Serialize(size, geometry::SkeletonJoint{}) ? size.GetOffset() : 0;
 }
 
 usize GetSkeletonSize(const SkeletonResource& resource) {
-  return sizeof(RawResourceId) + sizeof(ResourceTypeId) +
-         sizeof(geometry::SkeletonId) + sizeof(usize) +
-         resource.skeleton.joints.GetSize() * GetSkeletonJointSize();
+  return internal::RecordSize(resource, resource.skeleton);
 }
 
 ResourceFile PackStaticModelResource(const StaticModelResource& resource,
@@ -386,157 +339,47 @@ ResourceFile PackSkeletalModelResource(const SkeletalModelResource& resource,
   return PackModel(resource, compression_mode, allocator);
 }
 
+namespace {
+bool ValidateSkeleton(const SkeletonResource& resource) {
+  const auto& joints{resource.skeleton.joints};
+  if (joints.GetSize() > geometry::kInvalidSkeletonJointIndex) return false;
+  for (usize i{0}; i < joints.GetSize(); ++i) {
+    const auto parent{joints[i].parent_index};
+    if (parent != geometry::kInvalidSkeletonJointIndex && parent >= i)
+      return false;
+  }
+  return true;
+}
+}  // namespace
+
 ResourceFile PackSkeletonResource(const SkeletonResource& resource,
-                                  CompressionMode compression_mode,
+                                  CompressionMode mode,
                                   memory::Allocator* allocator) {
-  COMET_ASSERT(allocator != nullptr, "resource::PackSkeletonResource",
-               "allocator is null");
-  COMET_ASSERT(resource.type_id == SkeletonResource::kResourceTypeId,
-               "SkeletonResourceHandler::Pack",
-               "skeleton resource type id is invalid", "resource_type_id",
-               resource.type_id, "expected_type_id",
-               SkeletonResource::kResourceTypeId);
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = SkeletonResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-
-  Array<u8> data{allocator};
-  data.Resize(GetSkeletonSize(resource));
-
-  auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id,
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-
-  memory::CopyMemory(&buffer[cursor], &resource.skeleton.id,
-                     sizeof(geometry::SkeletonId));
-  cursor += sizeof(geometry::SkeletonId);
-
-  const auto joint_count{resource.skeleton.joints.GetSize()};
-  memory::CopyMemory(&buffer[cursor], &joint_count, sizeof(joint_count));
-  cursor += sizeof(joint_count);
-
-  for (const auto& joint : resource.skeleton.joints) {
-    memory::CopyMemory(&buffer[cursor], &joint.id,
-                       sizeof(geometry::SkeletonJointId));
-    cursor += sizeof(geometry::SkeletonJointId);
-
-    memory::CopyMemory(&buffer[cursor], &joint.parent_index,
-                       sizeof(geometry::SkeletonJointIndex));
-    cursor += sizeof(geometry::SkeletonJointIndex);
-
-    memory::CopyMemory(&buffer[cursor], &joint.bind_pose_inv,
-                       sizeof(math::Mat4));
-    cursor += sizeof(math::Mat4);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "SkeletonResourceHandler::Pack",
-               "packed skeleton size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
-
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
-  return file;
+  if (!ValidateSkeleton(resource)) return {};
+  return internal::PackRecord(resource, resource.skeleton, mode, allocator);
 }
 
-bool UnpackStaticModelResource(const ResourceFile& file,
-                               memory::Allocator* scratch_allocator,
-                               memory::Allocator* payload_allocator,
-                               StaticModelResource* resource) {
-  return UnpackModel<StaticModelResource, StaticMeshResource>(
-      file, scratch_allocator, payload_allocator, resource);
+bool TryUnpackStaticModelResource(const ResourceFile& file,
+                                  memory::Allocator* scratch_allocator,
+                                  memory::Allocator* payload_allocator,
+                                  StaticModelResource* resource) {
+  return TryUnpackModel(file, scratch_allocator, payload_allocator, resource);
 }
 
-bool UnpackSkeletalModelResource(const ResourceFile& file,
-                                 memory::Allocator* scratch_allocator,
-                                 memory::Allocator* payload_allocator,
-                                 SkeletalModelResource* resource) {
-  return UnpackModel<SkeletalModelResource, SkinnedMeshResource>(
-      file, scratch_allocator, payload_allocator, resource);
+bool TryUnpackSkeletalModelResource(const ResourceFile& file,
+                                    memory::Allocator* scratch_allocator,
+                                    memory::Allocator* payload_allocator,
+                                    SkeletalModelResource* resource) {
+  return TryUnpackModel(file, scratch_allocator, payload_allocator, resource);
 }
 
-void UnpackSkeletonResource(const ResourceFile& file,
-                            memory::Allocator* scratch_allocator,
-                            memory::Allocator* payload_allocator,
-                            SkeletonResource* resource) {
-  COMET_ASSERT(resource != nullptr, "SkeletonResourceHandler::Unpack",
-               "skeleton resource is null");
-
-  if (file.descr_size != sizeof(SkeletonResourceDescr) ||
-      file.packed_descr_size != file.descr.GetSize() || file.descr.IsEmpty())
-    return;
-  if (file.compression_mode == CompressionMode::Lz4) {
-    if (!TryDecompressLz4(file.descr.GetData(), file.descr.GetSize(),
-                          sizeof(resource->descr),
-                          reinterpret_cast<u8*>(&resource->descr)))
-      return;
-  } else if (file.compression_mode == CompressionMode::None &&
-             file.descr.GetSize() == sizeof(resource->descr)) {
-    memory::CopyMemory(&resource->descr, file.descr.GetData(),
-                       sizeof(resource->descr));
-  } else {
-    return;
-  }
-  if (resource->descr.version != SkeletonResourceDescr::kVersion) return;
-
-  Array<u8> data{scratch_allocator};
-  UnpackResourceData(file, data);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], sizeof(RawResourceId));
-  cursor += sizeof(RawResourceId);
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor],
-                     sizeof(ResourceTypeId));
-  cursor += sizeof(ResourceTypeId);
-  COMET_ASSERT(resource->type_id == SkeletonResource::kResourceTypeId,
-               "SkeletonResourceHandler::Unpack",
-               "skeleton resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               SkeletonResource::kResourceTypeId);
-
-  memory::CopyMemory(&resource->skeleton.id, &buffer[cursor],
-                     sizeof(geometry::SkeletonId));
-  cursor += sizeof(geometry::SkeletonId);
-
-  usize joint_count{0};
-  memory::CopyMemory(&joint_count, &buffer[cursor], sizeof(joint_count));
-  cursor += sizeof(joint_count);
-
-  auto* allocator{payload_allocator};
-  resource->skeleton.joints =
-      Array<geometry::SkeletonJoint>::WithCapacity(allocator, joint_count);
-
-  for (usize i{0}; i < joint_count; ++i) {
-    auto& joint{resource->skeleton.joints.EmplaceLast()};
-
-    memory::CopyMemory(&joint.id, &buffer[cursor],
-                       sizeof(geometry::SkeletonJointId));
-    cursor += sizeof(geometry::SkeletonJointId);
-
-    memory::CopyMemory(&joint.parent_index, &buffer[cursor],
-                       sizeof(geometry::SkeletonJointIndex));
-    cursor += sizeof(geometry::SkeletonJointIndex);
-
-    memory::CopyMemory(&joint.bind_pose_inv, &buffer[cursor],
-                       sizeof(math::Mat4));
-    cursor += sizeof(math::Mat4);
-  }
-
-  COMET_ASSERT(cursor == data.GetSize(), "SkeletonResourceHandler::Unpack",
-               "unpacked skeleton size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
+bool TryUnpackSkeletonResource(const ResourceFile& file,
+                               memory::Allocator* scratch,
+                               memory::Allocator* allocator,
+                               SkeletonResource* out) {
+  return internal::TryUnpackRecord(file, scratch, allocator, out,
+                                   &SkeletonResource::skeleton,
+                                   ValidateSkeleton);
 }
 }  // namespace resource
 }  // namespace comet

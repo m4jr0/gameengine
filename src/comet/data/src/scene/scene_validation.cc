@@ -16,6 +16,7 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
+#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/scene/scene_document.h"
 
 namespace comet {
@@ -229,7 +230,7 @@ SceneValidationResult ValidateMeshes(const SceneDocument& document,
     if (!IsValidAssetPath(entry.data.asset_path)) {
       return {SceneValidationError::InvalidAssetPath, entry.entity_id};
     }
-    if (entry.data.mesh_id == 0 || entry.data.mesh_id == kU32Max) {
+    if (!resource::IsValidMeshSubassetId(entry.data.mesh_id)) {
       return {SceneValidationError::InvalidMeshId, entry.entity_id};
     }
 
@@ -260,7 +261,7 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
       return {SceneValidationError::ConflictingGeometryComponents, entry.entity_id};
     if (!IsValidAssetPath(entry.data.asset_path))
       return {SceneValidationError::InvalidAssetPath, entry.entity_id};
-    if (!entry.data.mesh_id || entry.data.mesh_id == kU32Max)
+    if (!resource::IsValidMeshSubassetId(entry.data.mesh_id))
       return {SceneValidationError::InvalidMeshId, entry.entity_id};
     const auto* skeleton{indices.TryGet(entry.data.skeleton_entity_id)};
     if (!skeleton || !states[*skeleton].skeleton_asset ||

@@ -146,8 +146,7 @@ ResourceFile PackMaterialResource(const MaterialResource& resource,
                "packed material size mismatch", "cursor", cursor, "data_size",
                data.GetSize());
 
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
+  if (!TryPackResourceBlocks(file, resource.descr, data)) return {};
   return file;
 }
 
@@ -155,42 +154,25 @@ usize GetMaterialResourceSize(const MaterialResource&) {
   return sizeof(RawResourceId) + sizeof(ResourceTypeId);
 }
 
-void UnpackMaterialResource(const ResourceFile& file,
-                            memory::Allocator* scratch_allocator,
-                            memory::Allocator* payload_allocator,
-                            MaterialResource* resource) {
-  COMET_ASSERT(resource != nullptr, "MaterialResourceHandler::Unpack",
-               "material resource is null");
-
-  UnpackPodResourceDescr<MaterialResourceDescr>(file, resource->descr);
-
+bool TryUnpackMaterialResource(const ResourceFile& file,
+                               memory::Allocator* scratch_allocator,
+                               memory::Allocator* payload_allocator,
+                               MaterialResource* resource) {
+  if (!resource ||
+      !scratch_allocator ||
+      file.resource_type_id != MaterialResource::kResourceTypeId)
+    return false;
+  MaterialResource decoded{};
+  ResourcePayload data{scratch_allocator};
+  constexpr usize kHeaderSize{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
+  if (!TryReadResourceDescriptor(file, decoded.descr)) return false;
+  if (file.data_size != kHeaderSize) return false;
+  if (!data.TryRead(file) || !TryReadResourceIdentity(file, data, decoded.id))
+    return false;
+  decoded.type_id = file.resource_type_id;
   (void)payload_allocator;
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-  constexpr auto kDataSize{kResourceIdSize + kResourceTypeIdSize};
-  COMET_ASSERT(scratch_allocator != nullptr, "resource::UnpackMaterialResource",
-               "scratch allocator is null");
-  Array<u8> data{scratch_allocator};
-  data.Resize(kDataSize);
-  UnpackResourceData(file, data, kDataSize);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor], kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-  COMET_ASSERT(resource->type_id == MaterialResource::kResourceTypeId,
-               "MaterialResourceHandler::Unpack",
-               "material resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               MaterialResource::kResourceTypeId);
-
-  COMET_ASSERT(cursor == data.GetSize(), "MaterialResourceHandler::Unpack",
-               "unpacked material size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
+  *resource = std::move(decoded);
+  return true;
 }
 }  // namespace resource
 }  // namespace comet

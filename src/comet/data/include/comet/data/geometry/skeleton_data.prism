@@ -1,0 +1,19 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.geometry;
+
+import comet.Array;
+import comet.math.Mat4;
+
+struct SkeletonJoint {
+  property u32 id = 4294967295;
+  property u16 parent_index = 65535;
+  property Mat4 bind_pose_inv;
+}
+
+struct Skeleton {
+  property u32 id = 4294967295;
+  property Array<SkeletonJoint> joints;
+}

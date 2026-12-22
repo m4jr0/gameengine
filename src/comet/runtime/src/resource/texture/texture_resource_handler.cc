@@ -28,8 +28,10 @@ ResourceFile TextureResourceHandler::Pack(const TextureResource& resource,
 void TextureResourceHandler::Unpack(const ResourceFile& file,
                                     ResourceLifeSpan life_span,
                                     TextureResource* resource) {
-  UnpackTextureResource(file, byte_allocator_,
-                        ResolveAllocator(byte_allocator_, life_span), resource);
+  if (!TryUnpackTextureResource(file, byte_allocator_,
+                                ResolveAllocator(byte_allocator_, life_span),
+                                resource))
+    return;
   resource->life_span = life_span;
 }
 

@@ -17,9 +17,9 @@ ResourceFile SceneResourceHandler::Pack(const SceneResource& resource,
 void SceneResourceHandler::Unpack(const ResourceFile& file,
                                   ResourceLifeSpan life_span,
                                   SceneResource* resource) {
-  if (UnpackSceneResource(file, byte_allocator_,
-                          ResolveAllocator(byte_allocator_, life_span),
-                          *resource)) {
+  if (TryUnpackSceneResource(file, byte_allocator_,
+                             ResolveAllocator(byte_allocator_, life_span),
+                             *resource)) {
     resource->life_span = life_span;
   }
 }

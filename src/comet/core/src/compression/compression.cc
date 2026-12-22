@@ -14,84 +14,60 @@
 #include "lz4.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/math/math_scalar.h"
+
 namespace comet {
-void CompressLz4(const Array<u8>& src, Array<u8>& dst) {
-  dst.Clear();
-
-  if (src.GetSize() <= 0) {
-    return;
-  }
-
-  const auto compress_staging{
-      LZ4_compressBound(static_cast<s32>(src.GetSize()))};
-  dst.Resize(compress_staging);
-
-  const auto compressed_size{
-      LZ4_compress_default(reinterpret_cast<const schar*>(src.GetData()),
-                           reinterpret_cast<schar*>(dst.GetData()),
-                           static_cast<s32>(src.GetSize()), compress_staging)};
-  dst.Resize(compressed_size);
+bool AreValidLz4BlockSizes(usize packed_size, usize unpacked_size) {
+  // A match length extension encodes up to 255 additional bytes per byte.
+  constexpr usize kMaxExpansionRatio{256};
+  return packed_size > 0 &&
+         unpacked_size > 0 &&
+         packed_size <= static_cast<usize>(kS32Max) &&
+         unpacked_size <= static_cast<usize>(kS32Max) &&
+         math::DivideRoundUp(unpacked_size, kMaxExpansionRatio) <= packed_size;
 }
 
-void CompressLz4(const u8* src, usize src_size, Array<u8>& dst) {
-  dst.Clear();
+bool TryCompressLz4(const Array<u8>& src, Array<u8>& dst) {
+  return TryCompressLz4(src.GetData(), src.GetSize(), dst);
+}
 
-  if (src_size <= 0) {
-    return;
-  }
+bool TryCompressLz4(const u8* src, usize src_size, Array<u8>& dst) {
+  if (!src || !src_size || src_size > LZ4_MAX_INPUT_SIZE) return false;
+  const auto size{static_cast<s32>(src_size)};
+  const auto bound{LZ4_compressBound(size)};
+  if (bound <= 0) return false;
 
-  const auto compress_staging{LZ4_compressBound(static_cast<s32>(src_size))};
-  dst.Resize(compress_staging);
-
-  const auto compressed_size{
-      LZ4_compress_default(reinterpret_cast<const schar*>(src),
-                           reinterpret_cast<schar*>(dst.GetData()),
-                           static_cast<s32>(src_size), compress_staging)};
-  dst.Resize(compressed_size);
+  Array<u8> buffer{dst.GetAllocator()};
+  buffer.Resize(bound);
+  const auto written{LZ4_compress_default(
+      reinterpret_cast<const schar*>(src),
+      reinterpret_cast<schar*>(buffer.GetData()), size, bound)};
+  if (written <= 0) return false;
+  buffer.Resize(written);
+  dst = std::move(buffer);
+  return true;
 }
 
 bool TryDecompressLz4(const u8* src, usize src_size, usize size, u8* dst) {
-  if (src == nullptr || dst == nullptr || src_size == 0 || size == 0 ||
-      src_size > static_cast<usize>(kS32Max) ||
-      size > static_cast<usize>(kS32Max)) {
-    return false;
-  }
-
+  if (!src || !dst || !AreValidLz4BlockSizes(src_size, size)) return false;
   return LZ4_decompress_safe(reinterpret_cast<const schar*>(src),
                              reinterpret_cast<schar*>(dst),
                              static_cast<s32>(src_size),
                              static_cast<s32>(size)) == static_cast<s32>(size);
 }
 
-void DecompressLz4(const u8* src, usize src_size, usize size, u8* dst) {
-  if (src_size <= 0) {
-    return;
-  }
-
-  LZ4_decompress_safe(reinterpret_cast<const schar*>(src),
-                      reinterpret_cast<schar*>(dst), static_cast<s32>(src_size),
-                      static_cast<s32>(size));
+bool TryDecompressLz4(const Array<u8>& src, usize size, Array<u8>& dst) {
+  return TryDecompressLz4(src.GetData(), src.GetSize(), size, dst);
 }
 
-void DecompressLz4(const Array<u8>& src, usize size, Array<u8>& dst) {
-  if (src.GetSize() <= 0) {
-    return;
-  }
-
-  dst.Resize(size);
-  DecompressLz4(src.GetData(), src.GetSize(), size, dst.GetData());
-}
-
-void DecompressLz4(const u8* src, usize src_size, usize size, Array<u8>& dst) {
-  if (src_size <= 0) {
-    return;
-  }
-
-  dst.Resize(size);
-
-  LZ4_decompress_safe(reinterpret_cast<const schar*>(src),
-                      reinterpret_cast<schar*>(dst.GetData()),
-                      static_cast<s32>(src_size), static_cast<s32>(size));
+bool TryDecompressLz4(const u8* src, usize src_size, usize size,
+                      Array<u8>& dst) {
+  if (!src || !AreValidLz4BlockSizes(src_size, size)) return false;
+  Array<u8> buffer{dst.GetAllocator()};
+  buffer.Resize(size);
+  if (!TryDecompressLz4(src, src_size, size, buffer.GetData())) return false;
+  dst = std::move(buffer);
+  return true;
 }
 
 u32 CompressF32Rl(f32 f, u32 bit_count) {

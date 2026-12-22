@@ -9,6 +9,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/id/string_id.h"
 #include "comet/core/math/matrix.h"
+#include "comet/data/geometry/skeleton_data.generated.h"
 
 namespace comet {
 namespace geometry {
@@ -18,19 +19,8 @@ constexpr auto kInvalidSkeletonJointId{stringid::kInvalidStringId};
 using SkeletonJointIndex = u16;
 constexpr auto kInvalidSkeletonJointIndex{static_cast<SkeletonJointIndex>(-1)};
 
-struct SkeletonJoint {
-  SkeletonJointId id{kInvalidSkeletonJointId};
-  SkeletonJointIndex parent_index{kInvalidSkeletonJointIndex};
-  math::Mat4 bind_pose_inv{};
-};
-
 using SkeletonId = u32;
 constexpr auto kInvalidSkeletonId{static_cast<SkeletonId>(-1)};
-
-struct Skeleton {
-  SkeletonId id{kInvalidSkeletonId};
-  Array<SkeletonJoint> joints{};
-};
 
 constexpr SkeletonJointIndex kMaxSkeletonJointCount{4};
 

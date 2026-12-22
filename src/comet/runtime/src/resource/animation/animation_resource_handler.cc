@@ -38,9 +38,10 @@ ResourceFile AnimationClipResourceHandler::Pack(
 void AnimationClipResourceHandler::Unpack(const ResourceFile& file,
                                           ResourceLifeSpan life_span,
                                           AnimationClipResource* resource) {
-  UnpackAnimationClipResource(file, byte_allocator_,
-                              ResolveAllocator(&anim_allocator_, life_span),
-                              resource);
+  if (!TryUnpackAnimationClipResource(
+          file, byte_allocator_, ResolveAllocator(&anim_allocator_, life_span),
+          resource))
+    return;
   resource->life_span = life_span;
 }
 }  // namespace resource

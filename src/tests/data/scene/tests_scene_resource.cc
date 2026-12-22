@@ -85,7 +85,7 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   // The ResourceFile header on disk does not contain the ID.
   file.resource_id = kInvalidRawResourceId;
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(file, &allocator, decoded));
+  REQUIRE(TryUnpackSceneResource(file, &allocator, decoded));
   REQUIRE(decoded.entities.GetSize() == cooked.entities.GetSize());
   CHECK(decoded.GetId() == kSceneId);
   for (usize i{0}; i < decoded.entities.GetSize(); ++i) {
@@ -110,33 +110,33 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   const auto original{PackSceneResource(cooked, &allocator)};
   REQUIRE(original.resource_id == GetRaw(kSceneId));
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(original, &allocator, decoded));
+  REQUIRE(TryUnpackSceneResource(original, &allocator, decoded));
   for (usize size{0}; size < original.data_size; ++size) {
     auto file{original};
     file.data.Resize(size);
     file.data_size = file.packed_data_size = size;
-    CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+    CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   }
   CHECK(decoded.GetId() == kSceneId);
   CHECK(decoded.entities.GetSize() == 3);
 
   auto file{original};
   file.data[0] = static_cast<u8>(kSceneResourceVersion + 1);
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.resource_id = 456;
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.resource_type_id = StaticModelResource::kResourceTypeId;
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.compression_mode = CompressionMode::Lz4;
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.data.PushLast(u8{0});
   ++file.data_size;
   ++file.packed_data_size;
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
   // Header: version, ID, count. First entity: persistent ID, parent index.
   constexpr usize kParentOffset{sizeof(u32) + sizeof(RawResourceId) +
@@ -145,7 +145,7 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   serialization::BinaryWriter writer{file.data.GetData() + kParentOffset,
                                      sizeof(u32)};
   REQUIRE(serialization::Serialize(writer, u32{0}));
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
   // Oversized counts, non-finite transforms, and duplicate persistent IDs
   // are rejected even if the outer resource header is internally consistent.
@@ -154,14 +154,14 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   serialization::BinaryWriter count_writer{file.data.GetData() + kCountOffset,
                                            sizeof(u32)};
   REQUIRE(serialization::Serialize(count_writer, kMaxSceneEntityCount + 1));
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
   file = original;
   serialization::BinaryWriter position_writer{
       file.data.GetData() + kParentOffset + sizeof(u32), sizeof(f32)};
   REQUIRE(serialization::Serialize(position_writer,
                                     std::numeric_limits<f32>::infinity()));
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
   file = original;
   constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) + 10 * sizeof(f32)};
@@ -169,12 +169,12 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
                          kEntitySize,
                      file.data.GetData() + kParentOffset - 2 * sizeof(u64),
                      2 * sizeof(u64));
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
   memory::SystemAllocator payload_allocator{};
   SceneResource separate{};
-  REQUIRE(UnpackSceneResource(original, &allocator, &payload_allocator,
-                              separate));
+  REQUIRE(TryUnpackSceneResource(original, &allocator, &payload_allocator,
+                                 separate));
   CHECK(separate.entities.GetSize() == 3);
 
   // Invalid mesh references must not be published by Pack or Unpack.
@@ -184,7 +184,7 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   serialization::BinaryWriter mesh_writer{file.data.GetData() + kMeshIdOffset,
                                            sizeof(u32)};
   REQUIRE(serialization::Serialize(mesh_writer, u32{0}));
-  CHECK_FALSE(UnpackSceneResource(file, &allocator, decoded));
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   cooked.meshes[0].mesh_id = 0;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
   cooked.meshes[0].mesh_id = 7;
@@ -206,7 +206,7 @@ TEST_CASE(
       CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
   const auto original{PackSceneResource(cooked, &scratch)};
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(original, &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(original, &scratch, &payload, decoded));
   REQUIRE(decoded.meshes.GetSize() == 1);
   const auto* previous{decoded.meshes.GetData()};
 
@@ -220,7 +220,7 @@ TEST_CASE(
     serialization::BinaryWriter writer{file.data.GetData() + offset,
                                        sizeof(u32)};
     REQUIRE(serialization::Serialize(writer, value));
-    CHECK_FALSE(UnpackSceneResource(file, &scratch, &payload, decoded));
+    CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
     CHECK(decoded.meshes.GetData() == previous);
     CHECK(decoded.meshes[0].mesh_id == 7);
   };
@@ -241,7 +241,7 @@ TEST_CASE(
                      original.data.GetData() + second, tail);
   memory::CopyMemory(reordered.data.GetData() + first + tail,
                      original.data.GetData() + first, second - first);
-  REQUIRE(UnpackSceneResource(reordered, &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(reordered, &scratch, &payload, decoded));
   CHECK(decoded.static_models[0].entity_index == 2);
   CHECK(decoded.meshes[0].entity_index == 1);
   const auto duplicate{cooked.meshes[0]};
@@ -274,7 +274,7 @@ TEST_CASE("Legacy version 4 scene rows load as sparse components",
   file.data.Resize(writer.GetOffset());
   file.data_size = file.packed_data_size = file.data.GetSize();
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(file, &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
   REQUIRE(decoded.skeletons.GetSize() == 1);
   REQUIRE(decoded.animations.GetSize() == 1);
   REQUIRE(decoded.skinned_meshes.GetSize() == 1);
@@ -298,7 +298,7 @@ TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
   REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
   auto file{PackSceneResource(cooked, &allocator)};
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(file, &allocator, decoded));
+  REQUIRE(TryUnpackSceneResource(file, &allocator, decoded));
   CHECK(decoded.entities.IsEmpty());
 
   constexpr u32 kCount{4096};
@@ -337,8 +337,8 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
     }
     SceneResource cooked{};
     REQUIRE(CookSceneResource(document, kSceneId, &scratch, cooked));
-    REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &scratch),
-                                &scratch, &payload, decoded));
+    REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
+                                   &scratch, &payload, decoded));
     CHECK(decoded.entities.GetSize() == 3);
     CHECK(decoded.lights.GetSize() == ((mask & 1u) ? 1u : 0u));
     CHECK(decoded.cameras.GetSize() == ((mask & 2u) ? 1u : 0u));
@@ -350,8 +350,8 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
   auto empty{GenerateSceneDocument(&scratch)};
   SceneResource cooked{};
   REQUIRE(CookSceneResource(empty, kSceneId, &scratch, cooked));
-  REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &scratch),
-                              &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch), &scratch,
+                                 &payload, decoded));
   CHECK(decoded.entities.IsEmpty());
   CHECK(decoded.meshes.IsEmpty());
   CHECK(decoded.static_models.IsEmpty());
@@ -402,8 +402,8 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
       cooked.animations[0].clip_id ==
       animation::GenerateAnimationClipId(COMET_TCHAR("models/rig.gltf|Walk")));
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(PackSceneResource(cooked, &allocator),
-                              &allocator, decoded));
+  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &allocator),
+                                 &allocator, decoded));
   CHECK(decoded.skinned_meshes[0].mesh_id == 1);
   CHECK(decoded.skinned_meshes[1].skeleton_index == 2);
   CHECK(decoded.animations[0].speed == 2.0f);
@@ -443,7 +443,7 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   REQUIRE(file.resource_id == GetRaw(kSceneId));
   memory::SystemAllocator payload{};
   SceneResource decoded{};
-  REQUIRE(UnpackSceneResource(file, &allocator, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(file, &allocator, &payload, decoded));
   REQUIRE(decoded.lights.GetSize() == 1);
   REQUIRE(decoded.cameras.GetSize() == 1);
   CHECK(decoded.lights[0].data.intensity == 6.0f);

@@ -235,6 +235,7 @@ file(APPEND "${handlers}" "\n# No semantic change.\n")
 run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture)
 require_timestamp("${actions}" "${actions_time}")
 
+wait_for_timestamp()
 file(READ "${handlers}" content)
 string(REPLACE "after = [\"Node\"]" "" content "${content}")
 file(WRITE "${handlers}" "${content}")
@@ -246,6 +247,7 @@ endif()
 
 # A new unbound collection fails the build without replacing the last good header.
 file(SHA256 "${actions}" expected)
+wait_for_timestamp()
 file(READ "${document}" content)
 string(REPLACE "}" "property Array<u32> audio; }" content "${content}")
 file(WRITE "${document}" "${content}")

@@ -44,7 +44,7 @@ StaticModelResource ReadStatic(CTStringView asset, memory::Allocator* allocator)
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
   REQUIRE(file.resource_type_id == StaticModelResource::kResourceTypeId);
   StaticModelResource model{};
-  REQUIRE(UnpackStaticModelResource(file, allocator, allocator, &model));
+  REQUIRE(TryUnpackStaticModelResource(file, allocator, allocator, &model));
   REQUIRE(model.GetId() == id);
   return model;
 }
@@ -203,7 +203,7 @@ TEST_CASE("Rig without animation clips is exported as skeletal",
   file.descr = Array<u8>{&allocator};
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(model_id)), file));
   SkeletalModelResource model{};
-  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  REQUIRE(TryUnpackSkeletalModelResource(file, &allocator, &allocator, &model));
   CHECK(model.skeleton_id == GetRaw(skeleton_id));
   REQUIRE(model.meshes.GetSize() == 1);
   CHECK(model.meshes[0].type == geometry::MeshType::Skinned);
@@ -215,7 +215,7 @@ TEST_CASE("Rig without animation clips is exported as skeletal",
 
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(skeleton_id)), file));
   SkeletonResource skeleton{};
-  UnpackSkeletonResource(file, &allocator, &allocator, &skeleton);
+  REQUIRE(TryUnpackSkeletonResource(file, &allocator, &allocator, &skeleton));
   CHECK(skeleton.skeleton.id == GetRaw(skeleton_id));
   REQUIRE(skeleton.skeleton.joints.GetSize() == 3);
   CHECK(skeleton.skeleton.joints[0].parent_index ==
@@ -248,7 +248,7 @@ TEST_CASE("Animated rigs preserve skinning, hierarchy and skeleton identity",
   file.descr = Array<u8>{&allocator};
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(model_id)), file));
   SkeletalModelResource model{};
-  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  REQUIRE(TryUnpackSkeletalModelResource(file, &allocator, &allocator, &model));
   CHECK(model.skeleton_id == GetRaw(skeleton_id));
   REQUIRE(model.nodes.GetSize() == 3);
   REQUIRE(model.meshes.GetSize() == 1);
@@ -269,7 +269,8 @@ TEST_CASE("Animated rigs preserve skinning, hierarchy and skeleton identity",
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(clip_id)), clip_file));
   CHECK(clip_file.resource_type_id == AnimationClipResource::kResourceTypeId);
   AnimationClipResource clip{};
-  UnpackAnimationClipResource(clip_file, &allocator, &allocator, &clip);
+  REQUIRE(
+      TryUnpackAnimationClipResource(clip_file, &allocator, &allocator, &clip));
   CHECK(clip.clip.id == clip_id);
   CHECK(clip.clip.frame_count > 0);
 }
@@ -284,7 +285,7 @@ TEST_CASE("Skeletal resources preserve rigid geometry and shared references",
   file.descr = Array<u8>{&allocator};
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
   SkeletalModelResource model{};
-  REQUIRE(UnpackSkeletalModelResource(file, &allocator, &allocator, &model));
+  REQUIRE(TryUnpackSkeletalModelResource(file, &allocator, &allocator, &model));
   REQUIRE(model.meshes.GetSize() == 2);
   REQUIRE(model.mesh_references.GetSize() == 3);
   REQUIRE(model.nodes.GetSize() == 5);
@@ -303,10 +304,35 @@ TEST_CASE("Skeletal resources preserve rigid geometry and shared references",
   }
   auto packed{PackSkeletalModelResource(model, CompressionMode::Lz4, &allocator)};
   SkeletalModelResource decoded{};
-  REQUIRE(UnpackSkeletalModelResource(packed, &allocator, &allocator, &decoded));
+  REQUIRE(
+      TryUnpackSkeletalModelResource(packed, &allocator, &allocator, &decoded));
   CHECK(decoded.meshes[1].type == geometry::MeshType::Static);
   model.meshes[1].type = geometry::MeshType::Unknown;
   CHECK(PackSkeletalModelResource(model, CompressionMode::None, &allocator)
+            .resource_id == kInvalidRawResourceId);
+}
+
+TEST_CASE("Sparse mesh IDs resolve only unambiguous material bindings",
+          "[comet][model][import]") {
+  memory::SystemAllocator allocator{};
+  auto model{ReadStatic(COMET_CTSTRING_VIEW("hierarchy.gltf"), &allocator)};
+  constexpr u32 kSparseId{4097};
+  model.meshes[0].internal_id = kSparseId;
+  auto file{PackStaticModelResource(model, CompressionMode::None, &allocator)};
+  StaticModelResource decoded{};
+  REQUIRE(TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  MaterialResourceId material{};
+  CHECK(TryResolveStaticMesh(decoded, 1, material) == nullptr);
+  CHECK(TryResolveStaticMesh(decoded, kSparseId, material) ==
+        &decoded.meshes[0]);
+  CHECK(material == model.mesh_references[0].material_resource_id);
+
+  model.mesh_references[0].material_resource_id = {};
+  file = PackStaticModelResource(model, CompressionMode::None, &allocator);
+  REQUIRE(TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK(TryResolveStaticMesh(decoded, kSparseId, material) == nullptr);
+  model.meshes[1].internal_id = kSparseId;
+  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
             .resource_id == kInvalidRawResourceId);
 }
 
@@ -318,28 +344,33 @@ TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
   REQUIRE(file.resource_type_id == StaticModelResource::kResourceTypeId);
   CHECK(file.data_size == GetModelSize(model));
   StaticModelResource decoded{};
-  REQUIRE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  REQUIRE(TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   CHECK(decoded.nodes.GetSize() == model.nodes.GetSize());
   CHECK(decoded.mesh_references.GetSize() == model.mesh_references.GetSize());
 
   file.descr[0] = 2;  // Stage 2 descriptor version.
-  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK_FALSE(
+      TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   file.descr[0] = static_cast<u8>(kModelResourceVersion);
   file.descr_size = 1;  // Stage 1 descriptor size.
-  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK_FALSE(
+      TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   file.descr_size = sizeof(u32);
 
   // The final reference encodes node index, mesh index, and material ID.
   const auto offset{file.data.GetSize() - 3 * sizeof(u32)};
   file.data[offset] = 0xff;
-  CHECK_FALSE(UnpackStaticModelResource(file, &allocator, &allocator, &decoded));
+  CHECK_FALSE(
+      TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   CHECK(decoded.GetId() == model.GetId());
 
   auto compressed{PackStaticModelResource(model, CompressionMode::Lz4, &allocator)};
-  REQUIRE(UnpackStaticModelResource(compressed, &allocator, &allocator, &decoded));
+  REQUIRE(TryUnpackStaticModelResource(compressed, &allocator, &allocator,
+                                       &decoded));
   compressed.data.Resize(1);
   compressed.packed_data_size = 1;
-  CHECK_FALSE(UnpackStaticModelResource(compressed, &allocator, &allocator, &decoded));
+  CHECK_FALSE(TryUnpackStaticModelResource(compressed, &allocator, &allocator,
+                                           &decoded));
 
   model.nodes[1].parent_index = 1;
   CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
@@ -360,7 +391,7 @@ TEST_CASE("Scene cooker preserves camera and all light types",
   file.descr = Array<u8>{&allocator};
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
   SceneResource scene{};
-  REQUIRE(UnpackSceneResource(file, &allocator, scene));
+  REQUIRE(TryUnpackSceneResource(file, &allocator, scene));
   REQUIRE(scene.entities.GetSize() == 4);
   REQUIRE(scene.cameras.GetSize() == 1);
   REQUIRE(scene.lights.GetSize() == 3);
@@ -387,7 +418,7 @@ TEST_CASE("Nested prefab instances flatten into stable independent rigs",
   file.descr = Array<u8>{&allocator};
   REQUIRE(ReadResourceFile(ResourcePath(GetRaw(id)), file));
   SceneResource scene{};
-  REQUIRE(UnpackSceneResource(file, &allocator, scene));
+  REQUIRE(TryUnpackSceneResource(file, &allocator, scene));
   REQUIRE(scene.entities.GetSize() == 9);
   REQUIRE(scene.lights.GetSize() == 2);
   const auto& a{scene.entities[1]};

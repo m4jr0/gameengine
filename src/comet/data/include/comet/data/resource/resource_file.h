@@ -6,6 +6,7 @@
 #define COMET_DATA_RESOURCE_RESOURCE_FILE_H_
 
 #include <iosfwd>
+#include <type_traits>
 
 #include "comet/core/compression/compression.h"
 #include "comet/core/container/array.h"
@@ -31,59 +32,56 @@ struct ResourceFile {
   Array<u8> data{};
 };
 
-void PackBytes(const u8* bytes, usize bytes_size,
-               CompressionMode compression_mode, Array<u8>* packed_bytes,
-               usize* packed_bytes_size);
-void PackBytes(const Array<u8>& bytes, CompressionMode compression_mode,
-               Array<u8>* packed_bytes, usize* packed_bytes_size);
-void PackResourceData(const Array<u8>& data, ResourceFile& file);
+// Shared envelope checks precede any allocation based on external sizes.
+[[nodiscard]] bool ValidateResourceFile(const ResourceFile& file);
+[[nodiscard]] bool TryPackResourceBlocks(ResourceFile& file, const u8* descr,
+                                         usize descr_size,
+                                         const Array<u8>& data);
 
-template <typename ResourceDescrType>
-void PackPodResourceDescr(const ResourceDescrType& descr, ResourceFile& file) {
-  file.descr_size = sizeof(descr);
-  PackBytes(reinterpret_cast<const u8*>(&descr), file.descr_size,
-            file.compression_mode, &file.descr, &file.packed_descr_size);
+template <typename T>
+[[nodiscard]] bool TryPackResourceBlocks(ResourceFile& file, const T& descr,
+                                         const Array<u8>& data) {
+  static_assert(std::is_trivially_copyable_v<T>);
+  return TryPackResourceBlocks(file, reinterpret_cast<const u8*>(&descr),
+                               sizeof(T), data);
 }
 
 template <typename T>
-void UnpackBytes(CompressionMode compression_mode, const u8* packed_bytes,
-                 usize packed_bytes_size, T& data) {
-  constexpr auto kDecompressedSize{sizeof(T)};
-
-  switch (compression_mode) {
-    case CompressionMode::Lz4: {
-      DecompressLz4(packed_bytes, packed_bytes_size, kDecompressedSize,
-                    reinterpret_cast<u8*>(&data));
-      break;
-    }
-    case CompressionMode::None: {
-      memory::CopyMemory(&data, packed_bytes, kDecompressedSize);
-      break;
-    }
-    default: {
-      COMET_ASSERT(false, "resource::UnpackBytes", "unknown compression mode",
-                   "compression_mode",
-                   GetCompressionModeLabel(compression_mode),
-                   "compression_mode_value", ToUnderlying(compression_mode));
-    }
+[[nodiscard]] bool TryReadResourceDescriptor(const ResourceFile& file, T& out) {
+  static_assert(std::is_trivially_copyable_v<T>);
+  if (!ValidateResourceFile(file) || file.descr_size != sizeof(T)) return false;
+  if (file.compression_mode == CompressionMode::None) {
+    memory::CopyMemory(&out, file.descr.GetData(), sizeof(T));
+    return true;
   }
+  T decoded{};
+  if (!TryDecompressLz4(file.descr.GetData(), file.packed_descr_size, sizeof(T),
+                        reinterpret_cast<u8*>(&decoded)))
+    return false;
+  out = decoded;
+  return true;
 }
 
-void UnpackBytes(CompressionMode compression_mode, const u8* packed_bytes,
-                 usize packed_bytes_size, usize decompressed_size,
-                 Array<u8>& data);
-void UnpackBytes(CompressionMode compression_mode,
-                 const Array<u8>& packed_bytes, usize decompressed_size,
-                 Array<u8>& data);
-void UnpackResourceData(const ResourceFile& file, Array<u8>& data,
-                        usize max_data_size = kInvalidSize);
+// Uncompressed data borrows file storage. Compressed data lives in scratch.
+// In either case the returned view is valid only for this decode operation.
+class ResourcePayload {
+ public:
+  explicit ResourcePayload(memory::Allocator* scratch) : storage_{scratch} {}
+  ResourcePayload(const ResourcePayload&) = delete;
+  ResourcePayload& operator=(const ResourcePayload&) = delete;
+  [[nodiscard]] bool TryRead(const ResourceFile& file);
+  const u8* GetData() const { return bytes_; }
+  usize GetSize() const { return size_; }
 
-template <typename ResourceDescrType>
-void UnpackPodResourceDescr(const ResourceFile& file,
-                            ResourceDescrType& descr) {
-  UnpackBytes(file.compression_mode, file.descr.GetData(),
-              file.packed_descr_size, descr);
-}
+ private:
+  Array<u8> storage_;
+  const u8* bytes_{nullptr};
+  usize size_{0};
+};
+
+[[nodiscard]] bool TryReadResourceIdentity(const ResourceFile& file,
+                                           const ResourcePayload& payload,
+                                           RawResourceId& id);
 
 [[nodiscard]] bool SaveResourceFile(CTStringView path,
                                     const ResourceFile& file);

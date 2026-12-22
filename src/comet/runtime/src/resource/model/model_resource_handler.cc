@@ -29,9 +29,10 @@ ResourceFile StaticModelResourceHandler::Pack(
 void StaticModelResourceHandler::Unpack(const ResourceFile& file,
                                         ResourceLifeSpan life_span,
                                         StaticModelResource* resource) {
-  if (!UnpackStaticModelResource(file, byte_allocator_,
-                                 ResolveAllocator(byte_allocator_, life_span),
-                                 resource)) return;
+  if (!TryUnpackStaticModelResource(
+          file, byte_allocator_, ResolveAllocator(byte_allocator_, life_span),
+          resource))
+    return;
   resource->life_span = life_span;
 }
 
@@ -47,9 +48,10 @@ ResourceFile SkeletalModelResourceHandler::Pack(
 void SkeletalModelResourceHandler::Unpack(const ResourceFile& file,
                                           ResourceLifeSpan life_span,
                                           SkeletalModelResource* resource) {
-  if (!UnpackSkeletalModelResource(file, byte_allocator_,
-                                   ResolveAllocator(byte_allocator_, life_span),
-                                   resource)) return;
+  if (!TryUnpackSkeletalModelResource(
+          file, byte_allocator_, ResolveAllocator(byte_allocator_, life_span),
+          resource))
+    return;
   resource->life_span = life_span;
 }
 
@@ -65,9 +67,10 @@ ResourceFile SkeletonResourceHandler::Pack(const SkeletonResource& resource,
 void SkeletonResourceHandler::Unpack(const ResourceFile& file,
                                      ResourceLifeSpan life_span,
                                      SkeletonResource* resource) {
-  UnpackSkeletonResource(file, byte_allocator_,
-                         ResolveAllocator(byte_allocator_, life_span),
-                         resource);
+  if (!TryUnpackSkeletonResource(file, byte_allocator_,
+                                 ResolveAllocator(byte_allocator_, life_span),
+                                 resource))
+    return;
   resource->life_span = life_span;
 }
 }  // namespace resource

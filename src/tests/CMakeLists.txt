@@ -10,6 +10,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/dummies/dummy_object.h"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/tests_main_foundation.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/job/tests_scheduler_config.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/tests_compression.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/math/tests_rotation.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/reflection/tests_reflection.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_command_line.cc"
@@ -39,6 +40,7 @@ add_test(NAME comet_foundation_tests COMMAND ${FOUNDATION_TESTS_EXECUTABLE_NAME}
 
 set(DATA_TESTS_EXECUTABLE_NAME "comet_data_tests")
 add_executable(${DATA_TESTS_EXECUTABLE_NAME}
+  "${PROJECT_SOURCE_DIR}/src/tests/data/tests_shader_resource.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/animation/tests_animation_pose.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/scene/tests_scene_document.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/scene/tests_scene_resource.cc"

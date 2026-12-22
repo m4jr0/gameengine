@@ -30,7 +30,9 @@ ResourceFile MaterialResourceHandler::Pack(const MaterialResource& resource,
 void MaterialResourceHandler::Unpack(const ResourceFile& file,
                                      ResourceLifeSpan life_span,
                                      MaterialResource* resource) {
-  UnpackMaterialResource(file, byte_allocator_, byte_allocator_, resource);
+  if (!TryUnpackMaterialResource(file, byte_allocator_, byte_allocator_,
+                                 resource))
+    return;
   resource->life_span = life_span;
 }
 

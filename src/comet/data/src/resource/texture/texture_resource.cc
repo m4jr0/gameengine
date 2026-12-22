@@ -3,7 +3,6 @@
 // license that can be found in the LICENSE file.
 
 // Precompiled. ////////////////////////////////////////////////////////////////
-#include "comet/core/memory/memory_utils.h"
 #include "comet_data_pch.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -12,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/id/string_id.h"
+#include "comet/core/memory/memory_utils.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/render/label/texture_label.h"
 
@@ -85,56 +85,34 @@ ResourceFile PackTextureResource(const TextureResource& resource,
                "packed texture size mismatch", "cursor", cursor, "data_size",
                data.GetSize());
 
-  PackPodResourceDescr(resource.descr, file);
-  PackResourceData(data, file);
+  if (!TryPackResourceBlocks(file, resource.descr, data)) return {};
   return file;
 }
 
-void UnpackTextureResource(const ResourceFile& file,
-                           memory::Allocator* scratch_allocator,
-                           memory::Allocator* payload_allocator,
-                           TextureResource* resource) {
-  COMET_ASSERT(payload_allocator != nullptr, "resource::UnpackTextureResource",
-               "payload allocator is null");
-  COMET_ASSERT(resource != nullptr, "TextureResourceHandler::Unpack",
-               "texture resource is null");
-
-  UnpackPodResourceDescr<TextureResourceDescr>(file, resource->descr);
-
-  Array<u8> data{scratch_allocator};
-  UnpackResourceData(file, data);
-
-  const auto* buffer{data.GetData()};
-  usize cursor{0};
-
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-
-  COMET_ASSERT(data.GetSize() >= kResourceIdSize + kResourceTypeIdSize,
-               "TextureResourceHandler::Unpack", "texture data is too small",
-               "data_size", data.GetSize());
-  const auto payload_size{data.GetSize() - kResourceIdSize -
-                          kResourceTypeIdSize};
-
-  memory::CopyMemory(&resource->id, &buffer[cursor], kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&resource->type_id, &buffer[cursor], kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-  COMET_ASSERT(resource->type_id == TextureResource::kResourceTypeId,
-               "TextureResourceHandler::Unpack",
-               "texture resource type id is invalid", "resource_type_id",
-               resource->type_id, "expected_type_id",
-               TextureResource::kResourceTypeId);
-
-  resource->data = Array<u8>{payload_allocator};
-  resource->data.Resize(payload_size);
-  memory::CopyMemory(resource->data.GetData(), &buffer[cursor], payload_size);
-  cursor += payload_size;
-
-  COMET_ASSERT(cursor == data.GetSize(), "TextureResourceHandler::Unpack",
-               "unpacked texture size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
+bool TryUnpackTextureResource(const ResourceFile& file,
+                              memory::Allocator* scratch_allocator,
+                              memory::Allocator* payload_allocator,
+                              TextureResource* resource) {
+  if (!resource ||
+      !scratch_allocator ||
+      !payload_allocator ||
+      file.resource_type_id != TextureResource::kResourceTypeId)
+    return false;
+  TextureResource decoded{};
+  ResourcePayload data{scratch_allocator};
+  constexpr usize kHeaderSize{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
+  if (!TryReadResourceDescriptor(file, decoded.descr)) return false;
+  if (!data.TryRead(file) || !TryReadResourceIdentity(file, data, decoded.id))
+    return false;
+  decoded.type_id = file.resource_type_id;
+  const auto size{data.GetSize() - kHeaderSize};
+  if (!size || decoded.descr.size != size) return false;
+  decoded.data = Array<u8>{payload_allocator};
+  decoded.data.Resize(size);
+  memory::CopyMemory(decoded.data.GetData(), data.GetData() + kHeaderSize,
+                     size);
+  *resource = std::move(decoded);
+  return true;
 }
 }  // namespace resource
 }  // namespace comet

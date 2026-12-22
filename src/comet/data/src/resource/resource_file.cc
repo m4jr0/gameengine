@@ -25,108 +25,74 @@
 
 namespace comet {
 namespace resource {
-void PackBytes(const u8* bytes, usize bytes_size,
-               CompressionMode compression_mode, Array<u8>* packed_bytes,
-               usize* packed_bytes_size) {
-  COMET_PROFILE("resource::PackBytes");
-  COMET_ASSERT(bytes_size == 0 || bytes != nullptr, "resource::PackBytes",
-               "bytes are null for non-zero size", "bytes_size", bytes_size);
-  COMET_ASSERT(packed_bytes != nullptr, "resource::PackBytes",
-               "packed bytes output is null");
-  COMET_ASSERT(packed_bytes_size != nullptr, "resource::PackBytes",
-               "packed bytes size output is null");
-
-  switch (compression_mode) {
-    case CompressionMode::Lz4: {
-      CompressLz4(bytes, bytes_size, *packed_bytes);
-      *packed_bytes_size = packed_bytes->GetSize();
-      break;
-    }
-    case CompressionMode::None: {
-      packed_bytes->Resize(bytes_size);
-      memory::CopyMemory(packed_bytes->GetData(), bytes, bytes_size);
-      *packed_bytes_size = bytes_size;
-      break;
-    }
-    default: {
-      COMET_ASSERT(false, "resource::PackBytes", "unknown compression mode",
-                   "compression_mode",
-                   GetCompressionModeLabel(compression_mode),
-                   "compression_mode_value", ToUnderlying(compression_mode));
-      return;
-    }
-  }
+namespace {
+bool ValidateBlock(CompressionMode mode, usize packed, usize size) {
+  if (mode == CompressionMode::None) return packed == size;
+  if (mode != CompressionMode::Lz4) return false;
+  if (!packed && !size) return true;
+  return AreValidLz4BlockSizes(packed, size);
 }
 
-void PackBytes(const Array<u8>& bytes, CompressionMode compression_mode,
-               Array<u8>* packed_bytes, usize* packed_bytes_size) {
-  PackBytes(bytes.GetData(), bytes.GetSize(), compression_mode, packed_bytes,
-            packed_bytes_size);
+bool ValidateHeader(const ResourceFile& file) {
+  return file.resource_type_id != kInvalidResourceTypeId &&
+         file.data_size != 0 &&
+         ValidateBlock(file.compression_mode, file.packed_descr_size,
+                       file.descr_size) &&
+         ValidateBlock(file.compression_mode, file.packed_data_size,
+                       file.data_size);
 }
 
-void PackResourceData(const Array<u8>& data, ResourceFile& file) {
-  COMET_PROFILE("resource::PackResourceData");
+bool TryPackBlock(CompressionMode mode, const u8* src, usize size,
+                  Array<u8>& out) {
+  if (mode == CompressionMode::Lz4) return TryCompressLz4(src, size, out);
+  if (mode != CompressionMode::None || !src || !size) return false;
+  out.Resize(size);
+  memory::CopyMemory(out.GetData(), src, size);
+  return true;
+}
+}  // namespace
+
+bool ValidateResourceFile(const ResourceFile& file) {
+  return file.packed_descr_size == file.descr.GetSize() &&
+         file.packed_data_size == file.data.GetSize() &&
+         ValidateHeader(file);
+}
+
+bool TryPackResourceBlocks(ResourceFile& file, const u8* descr,
+                           usize descr_size, const Array<u8>& data) {
+  if (!TryPackBlock(file.compression_mode, descr, descr_size, file.descr) ||
+      !TryPackBlock(file.compression_mode, data.GetData(), data.GetSize(),
+                    file.data))
+    return false;
+  file.descr_size = descr_size;
   file.data_size = data.GetSize();
-  PackBytes(data, file.compression_mode, &file.data, &file.packed_data_size);
+  file.packed_descr_size = file.descr.GetSize();
+  file.packed_data_size = file.data.GetSize();
+  return true;
 }
 
-void UnpackBytes(CompressionMode compression_mode, const u8* packed_bytes,
-                 usize packed_bytes_size, usize decompressed_size,
-                 Array<u8>& data) {
-  COMET_PROFILE("resource::UnpackBytes");
-  COMET_ASSERT(packed_bytes_size == 0 || packed_bytes != nullptr,
-               "resource::UnpackBytes",
-               "packed bytes are null for non-zero size", "packed_bytes_size",
-               packed_bytes_size);
-  COMET_ASSERT(decompressed_size == 0 || packed_bytes != nullptr,
-               "resource::UnpackBytes",
-               "packed bytes are null for non-zero decompressed size",
-               "decompressed_size", decompressed_size);
-
-  switch (compression_mode) {
-    case CompressionMode::Lz4: {
-      DecompressLz4(packed_bytes, packed_bytes_size, decompressed_size, data);
-      break;
-    }
-    case CompressionMode::None: {
-      data.Resize(decompressed_size);
-      memory::CopyMemory(data.GetData(), packed_bytes, decompressed_size);
-      break;
-    }
-    default: {
-      COMET_ASSERT(false, "resource::UnpackBytes", "unknown compression mode",
-                   "compression_mode",
-                   GetCompressionModeLabel(compression_mode),
-                   "compression_mode_value", ToUnderlying(compression_mode));
-      return;
-    }
+bool ResourcePayload::TryRead(const ResourceFile& file) {
+  if (!ValidateResourceFile(file) || file.data.IsEmpty()) return false;
+  if (file.compression_mode == CompressionMode::Lz4) {
+    if (!TryDecompressLz4(file.data, file.data_size, storage_)) return false;
+    bytes_ = storage_.GetData();
+  } else {
+    bytes_ = file.data.GetData();
   }
+  size_ = file.data_size;
+  return true;
 }
 
-void UnpackBytes(CompressionMode compression_mode,
-                 const Array<u8>& packed_bytes, usize decompressed_size,
-                 Array<u8>& data) {
-  UnpackBytes(compression_mode, packed_bytes.GetData(), packed_bytes.GetSize(),
-              decompressed_size, data);
-}
-
-void UnpackResourceData(const ResourceFile& file, Array<u8>& data,
-                        usize max_data_size) {
-  COMET_PROFILE("resource::UnpackResourceData");
-  COMET_ASSERT(max_data_size == kInvalidSize || max_data_size <= file.data_size,
-               "resource::UnpackResourceData",
-               "max data size exceeds file data size", "max_data_size",
-               max_data_size, "file_data_size", file.data_size);
-  COMET_ASSERT(file.packed_data_size == 0 || file.data.GetData() != nullptr,
-               "resource::UnpackResourceData",
-               "packed file data is null for non-zero size", "packed_data_size",
-               file.packed_data_size);
-
-  const auto data_size{max_data_size != kInvalidSize
-                           ? math::Min(max_data_size, file.data_size)
-                           : file.data_size};
-
-  UnpackBytes(file.compression_mode, file.data, data_size, data);
+bool TryReadResourceIdentity(const ResourceFile& file,
+                             const ResourcePayload& payload,
+                             RawResourceId& id) {
+  if (payload.GetSize() < sizeof(id) + sizeof(ResourceTypeId)) return false;
+  ResourceTypeId type{};
+  memory::CopyMemory(&id, payload.GetData(), sizeof(id));
+  memory::CopyMemory(&type, payload.GetData() + sizeof(id), sizeof(type));
+  return type == file.resource_type_id &&
+         id != kInvalidRawResourceId &&
+         (file.resource_id == kInvalidRawResourceId || file.resource_id == id);
 }
 
 bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
@@ -141,6 +107,7 @@ bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
                "data payload is null for non-zero size", "packed_data_size",
                file.packed_data_size);
 
+  if (!ValidateResourceFile(file)) return false;
   std::ofstream out_file;
 
   if (!OpenFileToWriteTo(path, out_file, false, true) || !out_file) {
@@ -231,10 +198,11 @@ bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
 
   const auto payload_size{static_cast<usize>(file_end - payload_start)};
 
-  if (file.packed_descr_size > payload_size ||
+  if (!ValidateHeader(file) ||
+      file.packed_descr_size > payload_size ||
       file.packed_data_size > payload_size - file.packed_descr_size) {
     COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
-                    "resource payload is shorter than its header declares",
+                    "invalid resource header or truncated payload",
                     "path", path);
     CloseFile(in_file);
     return false;

@@ -30,7 +30,7 @@ ResourceFile ShaderResourceHandler::Pack(const ShaderResource& resource,
 void ShaderResourceHandler::Unpack(const ResourceFile& file,
                                    ResourceLifeSpan life_span,
                                    ShaderResource* resource) {
-  UnpackShaderResource(file, byte_allocator_, resource);
+  if (!TryUnpackShaderResource(file, byte_allocator_, resource)) return;
   resource->life_span = life_span;
 }
 }  // namespace resource

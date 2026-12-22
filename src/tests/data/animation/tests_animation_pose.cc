@@ -60,10 +60,25 @@ TEST_CASE("Legacy cooked skeleton and animation encodings require recooking",
     AnimationClipResource decoded_animation{};
     auto packed_skeleton{PackSkeletonResource(skeleton, compression, &allocator)};
     auto packed_animation{PackAnimationClipResource(animation, compression, &allocator)};
-    UnpackSkeletonResource(packed_skeleton, &allocator, &allocator, &decoded_skeleton);
-    UnpackAnimationClipResource(packed_animation, &allocator, &allocator, &decoded_animation);
+    REQUIRE(TryUnpackSkeletonResource(packed_skeleton, &allocator, &allocator,
+                                      &decoded_skeleton));
+    REQUIRE(TryUnpackAnimationClipResource(packed_animation, &allocator,
+                                           &allocator, &decoded_animation));
     CHECK(decoded_skeleton.id == skeleton.id);
     CHECK(decoded_animation.id == animation.id);
+
+    // A truncated block can still have consistent outer file lengths.
+    for (auto* file : {&packed_skeleton, &packed_animation}) {
+      file->data.Resize(--file->packed_data_size);
+      if (compression == CompressionMode::None) --file->data_size;
+    }
+    CHECK_FALSE(TryUnpackSkeletonResource(packed_skeleton, &allocator,
+                                          &allocator, &decoded_skeleton));
+    CHECK_FALSE(TryUnpackAnimationClipResource(packed_animation, &allocator,
+                                               &allocator, &decoded_animation));
+    CHECK(decoded_skeleton.skeleton.joints.GetSize() == 1);
+    REQUIRE(decoded_animation.clip.samples.GetSize() == 1);
+    CHECK(decoded_animation.clip.samples[0].joint_poses.GetSize() == 1);
 
     // Prior resources used a zero-filled descriptor of the same size.
     skeleton.descr.version = 0;
@@ -72,8 +87,10 @@ TEST_CASE("Legacy cooked skeleton and animation encodings require recooking",
     packed_animation = PackAnimationClipResource(animation, compression, &allocator);
     SkeletonResource legacy_skeleton{};
     AnimationClipResource legacy_animation{};
-    UnpackSkeletonResource(packed_skeleton, &allocator, &allocator, &legacy_skeleton);
-    UnpackAnimationClipResource(packed_animation, &allocator, &allocator, &legacy_animation);
+    CHECK_FALSE(TryUnpackSkeletonResource(packed_skeleton, &allocator,
+                                          &allocator, &legacy_skeleton));
+    CHECK_FALSE(TryUnpackAnimationClipResource(packed_animation, &allocator,
+                                               &allocator, &legacy_animation));
     CHECK_FALSE(legacy_skeleton.GetId());
     CHECK_FALSE(legacy_animation.GetId());
   }

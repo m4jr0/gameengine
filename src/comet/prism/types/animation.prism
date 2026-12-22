@@ -4,6 +4,7 @@
 
 namespace comet.animation;
 
+extern type AnimationClipId;
 extern type FrameIndex;
 extern type AnimationOverrideFlags;
 extern const AnimationOverrideFlags kAnimationOverrideFlagBitsNone;

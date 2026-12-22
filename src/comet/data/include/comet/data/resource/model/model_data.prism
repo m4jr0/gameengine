@@ -1,0 +1,27 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.math.Mat4;
+import comet.resource.ModelNodeName;
+import comet.resource.MaterialResourceId;
+
+struct ModelNode {
+  property u32 parent_index = 4294967295;
+  property Mat4 local = Mat4(1.0);
+  property ModelNodeName name;
+}
+
+struct ModelMeshReference {
+  property u32 node_index = 4294967295;
+  property u32 mesh_index = 4294967295;
+  property MaterialResourceId material_resource_id;
+}
+
+struct ModelCounts {
+  property u32 meshes;
+  property u32 nodes;
+  property u32 references;
+}

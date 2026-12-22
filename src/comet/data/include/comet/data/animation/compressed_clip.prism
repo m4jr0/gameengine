@@ -1,0 +1,30 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.animation;
+
+import comet.Array;
+import comet.animation.AnimationClipId;
+
+struct CompressedJointPose {
+  property u16 rotation_x;
+  property u16 rotation_y;
+  property u16 rotation_z;
+  property u16 translation_x;
+  property u16 translation_y;
+  property u16 translation_z;
+  property u16 scale;
+}
+
+struct CompressedAnimationSample {
+  property Array<CompressedJointPose> joint_poses;
+}
+
+struct CompressedAnimationClip {
+  property AnimationClipId id;
+  property u32 frames_per_second;
+  property u32 frame_count;
+  property Array<CompressedAnimationSample> samples;
+  property bool is_loop;
+}

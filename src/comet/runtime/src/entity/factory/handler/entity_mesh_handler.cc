@@ -21,7 +21,8 @@ EntityId MeshHandler::GenerateStatic(resource::StaticModelResourceId model_id,
                                      EntityId hierarchy_root,
                                      const math::Mat4& local,
                                      const math::Mat4& global) const {
-  if (!model_id || mesh_id == 0 || mesh_id == kU32Max ||
+  if (!model_id ||
+      !resource::IsValidMeshSubassetId(mesh_id) ||
       !frame::FrameManager::Get().IsRunning() ||
       frame::FrameManager::Get().GetLogicFramePacket() == nullptr) {
     return kInvalidEntityId;
@@ -66,9 +67,10 @@ bool MeshHandler::AttachStatic(
   if (!EntityManager::Get().IsEntity(id) ||
       mesh.type != geometry::MeshType::Static ||
       mesh.resource_id == resource::kInvalidRawResourceId ||
-      mesh.internal_id == 0 ||
-      mesh.internal_id == resource::kInvalidRawResourceId ||
-      !frames.IsRunning() || !frames.GetLogicFramePacket()) return false;
+      !resource::IsValidMeshSubassetId(mesh.internal_id) ||
+      !frames.IsRunning() ||
+      !frames.GetLogicFramePacket())
+    return false;
 
   return AttachMesh(id, geometry::GeometryManager::Get()
                             .GenerateStaticMeshComponent(
@@ -102,9 +104,10 @@ bool MeshHandler::AttachSkinned(
       !EntityManager::Get().IsEntity(skeleton_id) ||
       mesh.type != geometry::MeshType::Skinned ||
       mesh.resource_id == resource::kInvalidRawResourceId ||
-      mesh.internal_id == 0 ||
-      mesh.internal_id == resource::kInvalidRawResourceId ||
-      !frames.IsRunning() || !frames.GetLogicFramePacket()) return false;
+      !resource::IsValidMeshSubassetId(mesh.internal_id) ||
+      !frames.IsRunning() ||
+      !frames.GetLogicFramePacket())
+    return false;
 
   return AttachMesh(id, geometry::GeometryManager::Get()
                             .GenerateSkinnedMeshComponent(
