@@ -40,7 +40,12 @@ class EngineFrameManager : public Manager {
                            job::Counter* counter);
   void PrepareLogicPacket(frame::FramePacket* packet);
 
-  void KickLogicUpdate(frame::FramePacket* packet);
+  struct LogicUpdate {
+    frame::FramePacket* packet;
+    EngineClient& client;
+  };
+
+  void KickLogicUpdate(LogicUpdate& update);
   void WaitFrameJobs(job::CounterGuard& guard, frame::FramePacket* logic_packet,
                      frame::FramePacket* render_packet, f64& lag);
   void EndFrame(frame::FrameManager& frame_manager);

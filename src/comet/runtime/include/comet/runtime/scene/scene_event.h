@@ -11,20 +11,6 @@
 
 namespace comet {
 namespace scene {
-class SceneLoadRequestEvent : public event::Event {
- public:
-  const static stringid::StringId kStaticType_;
-
-  explicit SceneLoadRequestEvent() = default;
-  SceneLoadRequestEvent(const SceneLoadRequestEvent&) = default;
-  SceneLoadRequestEvent(SceneLoadRequestEvent&&) noexcept = default;
-  SceneLoadRequestEvent& operator=(const SceneLoadRequestEvent&) = default;
-  SceneLoadRequestEvent& operator=(SceneLoadRequestEvent&&) noexcept = default;
-  ~SceneLoadRequestEvent() override = default;
-
-  stringid::StringId GetType() const noexcept override;
-};
-
 class SceneLoadedEvent : public event::Event {
  public:
   const static stringid::StringId kStaticType_;

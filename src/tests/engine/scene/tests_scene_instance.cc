@@ -111,7 +111,7 @@ struct SceneFixture {
 };
 }  // namespace
 
-TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox transforms",
+TEST_CASE("Cooked scenes own entities, retain resources and preserve authored transforms",
           "[comet][scene][runtime]") {
   using namespace comet;
   using namespace resource;
@@ -391,9 +391,9 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
   Remove(fixture.Path(GetRaw(fixture.model_id)));
   {
     fixture.scene_id = GenerateResourceIdFromPath<SceneResource>(
-        COMET_CTSTRING_VIEW("scenes/sandbox.cscene"));
+        COMET_CTSTRING_VIEW("scenes/fixture.cscene"));
     fixture.model_id = GenerateResourceIdFromPath<StaticModelResource>(
-        COMET_CTSTRING_VIEW("models/sponza/Sponza.gltf"));
+        COMET_CTSTRING_VIEW("models/fixture.gltf"));
     auto& entities{entity::EntityManager::Get()};
     auto& manager{SceneManager::Get()};
     struct ManagerScope {
@@ -417,11 +417,12 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     manager.Initialize();
     const ManagerScope scope{manager, fixture};
 
-    // A startup request is deferred and a missing asset leaves the ECS untouched.
+    // The engine has no implicit startup scene.
     const auto baseline{entities.GetEntityCount()};
-    manager.LoadScene();
+    manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(entities.HasPendingStructuralChanges());
+    CHECK_FALSE(manager.LoadSceneResource(fixture.scene_id));
     manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK(entities.GetEntityCount() == baseline);
@@ -433,9 +434,9 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     cooked.type_id = SceneResource::kResourceTypeId;
     cooked.entities = Array<SceneResourceEntity>{&fixture.allocator};
     cooked.meshes = Array<SceneResourceMesh>{&fixture.allocator};
-    constexpr SceneEntityId kSponza{1, 1};
+    constexpr SceneEntityId kModelRoot{1, 1};
     auto& model{cooked.entities.EmplaceLast()};
-    model.id = kSponza;
+    model.id = kModelRoot;
     model.transform.scale = math::Vec3{1.7f};
     for (u32 i{1}; i <= 2; ++i) {
       auto& mesh{cooked.entities.EmplaceLast()};
@@ -446,14 +447,16 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve Sandbox tra
     REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                              PackSceneResource(cooked, &fixture.allocator)));
 
-    REQUIRE(manager.LoadSceneResource(COMET_CTSTRING_VIEW("scenes/sandbox.cscene")));
+    // Even a valid scene needs an explicit client request.
+    manager.Update();
+    CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
+    REQUIRE(manager.LoadSceneResource(COMET_CTSTRING_VIEW("scenes/fixture.cscene")));
     CHECK_FALSE(manager.UnloadSceneResource());
-    // A duplicate startup request cannot create legacy entities during the load.
-    manager.LoadScene();
+    CHECK_FALSE(manager.LoadSceneResource(fixture.scene_id));
     fixture.Advance();
     manager.Update();
     REQUIRE(manager.GetSceneInstance().GetState() == SceneInstanceState::Loaded);
-    const auto id{manager.GetSceneInstance().GetEntity(kSponza)};
+    const auto id{manager.GetSceneInstance().GetEntity(kModelRoot)};
     REQUIRE(entities.IsEntity(id));
     const auto* transform{
         entities.GetComponent<transform::TransformComponent>(id)};

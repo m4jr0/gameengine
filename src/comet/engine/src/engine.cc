@@ -57,7 +57,6 @@
 #include "comet/runtime/physics/physics_manager.h"
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "comet/runtime/scene/scene_event.h"
 #include "comet/runtime/scene/scene_manager.h"
 #include "comet/runtime/time/time_manager.h"
 
@@ -151,8 +150,7 @@ void Engine::RunLoop() {
     is_running_ = true;
     time::TimeManager::Get().Initialize();
 
-    auto& scene_manager{scene::SceneManager::Get()};
-    scene_manager.Initialize();
+    scene::SceneManager::Get().Initialize();
     auto& environment_manager{environment::EnvironmentManager::Get()};
     environment_manager.SetSunShadowSettings(
         render::RenderManager::Get().GetShadowSettings());
@@ -161,8 +159,6 @@ void Engine::RunLoop() {
 
     did_start_client = true;
     client_.OnInitialize();
-
-    event::EventManager::Get().FireEvent<scene::SceneLoadRequestEvent>();
 
     // To catch up time taken to render.
     f64 lag{.0};

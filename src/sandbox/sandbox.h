@@ -7,9 +7,8 @@
 
 #include "camera_handler.h"
 #include "comet/core/essentials.h"
-#include "comet/core/memory/memory.h"
 #include "comet/engine/engine_client.h"
-#include "comet/runtime/memory/memory_tag.h"
+#include "scene_stress.h"
 
 namespace comet {
 namespace sandbox {
@@ -24,14 +23,17 @@ class Sandbox : public EngineClient {
 
   void OnInitialize() override;
   void OnUpdate(f64 delta_time) override;
+  void OnLogicUpdate(f64 delta_time) override;
   void OnShutdown() override;
 
  private:
-  void LoadSandboxScene();
-  void UpdateSandboxScene(f64 delta_time);
-  void UnloadSandboxScene();
+  enum class SceneState : u8 { Pending, Loading, Active, Inactive };
 
-  memory::UniquePtr<CameraHandler> camera_handler_{nullptr};
+  void OnSceneReady();
+
+  CameraHandler camera_handler_{};
+  SceneStress stress_{};
+  SceneState scene_state_{SceneState::Inactive};
 };
 }  // namespace sandbox
 }  // namespace comet

@@ -21,10 +21,10 @@
 #include "comet/runtime/animation/utils/animation_pose_utils.h"
 #include "comet/runtime/animation/utils/animation_skinning_utils.h"
 #include "comet/runtime/entity/entity_manager.h"
+#include "comet/runtime/frame/frame_packet.h"
 #include "comet/runtime/geometry/component/skeleton_component.h"
 #include "comet/runtime/profiler/profiler.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "comet/runtime/scene/scene_manager.h"
 
 namespace comet {
 namespace animation {
@@ -42,7 +42,7 @@ void AnimationManager::Update(frame::FramePacket* packet) {
 
   auto& entity_manager{entity::EntityManager::Get()};
   auto* entity_ids{COMET_FRAME_ARRAY_WITH_CAPACITY(
-      entity::EntityId, scene::SceneManager::Get().GetExpectedEntityCount())};
+      entity::EntityId, frame::kInitialEntityCapacity)};
 
   entity_manager.ForEach<geometry::SkeletonComponent, AnimationComponent>(
       [&](auto entity_id, const auto& skeleton_cmp, const auto&) {

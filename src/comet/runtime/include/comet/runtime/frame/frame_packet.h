@@ -42,6 +42,8 @@ struct StageTimes {
 
 constexpr usize kFrameStageCount{4};
 constexpr usize kMaxCameraViewCount{2};
+// Initial reserve for per-frame entity lists. These grow on demand.
+constexpr usize kInitialEntityCapacity{10000};
 
 #ifdef COMET_DEBUG
 using FramePacketDebugId = usize;

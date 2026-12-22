@@ -19,6 +19,8 @@ set(COMET_SANDBOX_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/sandbox.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/sandbox.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/scene_stress.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/scene_stress.h"
 )
 
 target_sources(${COMET_SANDBOX_TARGET}

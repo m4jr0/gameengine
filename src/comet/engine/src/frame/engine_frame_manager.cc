@@ -51,7 +51,9 @@ void EngineFrameManager::RunFrame(f64& lag, EngineClient& client) {
 
   PrepareFramePackets(logic_packet, render_packet, lag, guard.GetCounter());
 
-  KickLogicUpdate(logic_packet);
+  // WaitFrameJobs joins the logic job before these parameters leave scope.
+  LogicUpdate update{logic_packet, client};
+  KickLogicUpdate(update);
   render::RenderManager::Get().Update(render_packet);
 
   WaitFrameJobs(guard, logic_packet, render_packet, lag);
@@ -124,21 +126,18 @@ void EngineFrameManager::PrepareLogicPacket(frame::FramePacket* packet) {
   packet->has_debug_camera = packet->camera_views->GetSize() > 1;
 #endif  // COMET_DEBUG
 
-  const auto expected_entity_count{
-      scene::SceneManager::Get().GetExpectedEntityCount()};
-
-  packet->added_geometries->Reserve(expected_entity_count);
-  packet->dirty_meshes->Reserve(expected_entity_count);
-  packet->dirty_transforms->Reserve(expected_entity_count);
-  packet->removed_geometries->Reserve(expected_entity_count);
+  packet->added_geometries->Reserve(frame::kInitialEntityCapacity);
+  packet->dirty_meshes->Reserve(frame::kInitialEntityCapacity);
+  packet->dirty_transforms->Reserve(frame::kInitialEntityCapacity);
+  packet->removed_geometries->Reserve(frame::kInitialEntityCapacity);
 
   packet->is_populated = true;
 }
 
-void EngineFrameManager::KickLogicUpdate(frame::FramePacket* packet) {
+void EngineFrameManager::KickLogicUpdate(LogicUpdate& update) {
   COMET_PROFILE("EngineFrameManager::KickLogicUpdate");
 
-  COMET_ASSERT(packet != nullptr, "EngineFrameManager::KickLogicUpdate",
+  COMET_ASSERT(update.packet != nullptr, "EngineFrameManager::KickLogicUpdate",
                "frame packet is null");
 
   ContinuationManager::Get().Poll(ContinuationPhase::BeforeLogic);
@@ -149,11 +148,13 @@ void EngineFrameManager::KickLogicUpdate(frame::FramePacket* packet) {
       [](job::JobParamsHandle params_handle) {
         COMET_PROFILE("EngineFrameManager::LogicUpdateJob");
 
-        auto* packet{reinterpret_cast<frame::FramePacket*>(params_handle)};
+        auto& logic{*reinterpret_cast<LogicUpdate*>(params_handle)};
+        auto* packet{logic.packet};
         COMET_ASSERT(packet != nullptr, "EngineFrameManager::LogicUpdateJob",
                      "frame packet is null");
 
         scene::SceneManager::Get().Update();
+        logic.client.OnLogicUpdate(time::TimeManager::Get().GetDeltaTime());
         light::LightManager::Get().Update(packet);
         environment::EnvironmentManager::Get().Update(packet);
         physics::PhysicsManager::Get().Update(packet);
@@ -165,7 +166,7 @@ void EngineFrameManager::KickLogicUpdate(frame::FramePacket* packet) {
 
         ContinuationManager::Get().Poll(ContinuationPhase::AfterLogic);
       },
-      packet, job::JobStackSize::Large, packet->counter, "logic_update"));
+      &update, job::JobStackSize::Large, update.packet->counter, "logic_update"));
 }
 
 void EngineFrameManager::WaitFrameJobs(job::CounterGuard& guard,

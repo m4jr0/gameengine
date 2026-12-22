@@ -12,13 +12,6 @@
 
 namespace comet {
 namespace scene {
-const stringid::StringId SceneLoadRequestEvent::kStaticType_{
-    COMET_STRING_ID("event_scene_load_request")};
-
-stringid::StringId SceneLoadRequestEvent::GetType() const noexcept {
-  return kStaticType_;
-}
-
 const stringid::StringId SceneLoadedEvent::kStaticType_{
     COMET_STRING_ID("event_scene_loaded_event")};
 

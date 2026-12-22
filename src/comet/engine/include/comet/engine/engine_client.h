@@ -24,6 +24,10 @@ class EngineClient {
   // Update once per frame before building the frame packets; use seconds.
   virtual void OnUpdate([[maybe_unused]] f64 delta_time) {}
 
+  // Runs in the logic job after scene fences advance and before simulation.
+  // Use this callback for scene and ECS writes that need a live logic packet.
+  virtual void OnLogicUpdate([[maybe_unused]] f64 delta_time) {}
+
   // Finish client jobs and release resources before the scheduler stops.
   // Allow for incomplete initialization if OnInitialize throws.
   virtual void OnShutdown() {}
