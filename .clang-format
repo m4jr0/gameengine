@@ -1,3 +1,7 @@
 BasedOnStyle: Google
 BreakBeforeBinaryOperators: None
 BreakBinaryOperations: RespectPrecedence
+
+AlignAfterOpenBracket: AlwaysBreak
+BinPackArguments: true
+AllowAllArgumentsOnNextLine: true

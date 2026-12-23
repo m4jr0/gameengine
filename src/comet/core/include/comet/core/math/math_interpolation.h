@@ -38,6 +38,7 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
   const auto d{Dot(quat_a, quat_b)};
   const auto end{d < .0f ? -quat_b : quat_b};
   const auto cosine{Abs(d)};
+
   if (cosine >= .999f) {
     return internal::NlerpAligned(quat_a, end, static_cast<f32>(t));
   }
@@ -46,6 +47,7 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
   const auto inv_sine{1.0f / Sin(angle)};
   const auto a{Sin((1.0f - static_cast<f32>(t)) * angle) * inv_sine};
   const auto b{Sin(static_cast<f32>(t) * angle) * inv_sine};
+
   return quat_a * a + end * b;
 #endif
 }

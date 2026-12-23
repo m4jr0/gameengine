@@ -26,29 +26,35 @@ using namespace serialization;
 // A table has one fixed row schema per version. Empty tables are omitted.
 template <typename Visit>
 bool VisitTables(Visit visit) {
-  return visit(1u, 1u, &SceneResource::static_models,
-               &SceneResourceStaticModel::model_id) &&
-         visit(2u, 1u, &SceneResource::meshes, &SceneResourceMesh::model_id,
-               &SceneResourceMesh::mesh_id) &&
-         visit(3u, 1u, &SceneResource::skeletons,
-               &SceneResourceSkeleton::skeleton_id) &&
-         visit(4u, 1u, &SceneResource::skinned_meshes,
-               &SceneResourceSkinnedMesh::model_id,
-               &SceneResourceSkinnedMesh::mesh_id,
-               &SceneResourceSkinnedMesh::skeleton_index) &&
-         visit(5u, 1u, &SceneResource::animations,
-               &SceneResourceAnimation::clip_id, &SceneResourceAnimation::speed,
-               &SceneResourceAnimation::loop_mode) &&
+  return visit(
+             1u, 1u, &SceneResource::static_models,
+             &SceneResourceStaticModel::model_id) &&
+         visit(
+             2u, 1u, &SceneResource::meshes, &SceneResourceMesh::model_id,
+             &SceneResourceMesh::mesh_id) &&
+         visit(
+             3u, 1u, &SceneResource::skeletons,
+             &SceneResourceSkeleton::skeleton_id) &&
+         visit(
+             4u, 1u, &SceneResource::skinned_meshes,
+             &SceneResourceSkinnedMesh::model_id,
+             &SceneResourceSkinnedMesh::mesh_id,
+             &SceneResourceSkinnedMesh::skeleton_index) &&
+         visit(
+             5u, 1u, &SceneResource::animations,
+             &SceneResourceAnimation::clip_id, &SceneResourceAnimation::speed,
+             &SceneResourceAnimation::loop_mode) &&
          visit(6u, 1u, &SceneResource::lights, &SceneResourceLight::data) &&
          visit(7u, 1u, &SceneResource::cameras, &SceneResourceCamera::data);
 }
 
 template <typename A, typename T>
 bool Field(A& archive, T& value) {
-  if constexpr (std::is_same_v<A, BinaryReader>)
+  if constexpr (std::is_same_v<A, BinaryReader>) {
     return Deserialize(archive, value);
-  else
+  } else {
     return Serialize(archive, value);
+  }
 }
 
 template <typename A, typename Tag>
@@ -60,6 +66,7 @@ template <typename Tag>
 bool Field(BinaryReader& archive, ResourceIdT<Tag>& id) {
   RawResourceId raw{};
   if (!Deserialize(archive, raw)) return false;
+
   id = ResourceIdT<Tag>{raw};
   return true;
 }
@@ -81,45 +88,65 @@ bool Row(A& archive, T& row, Members... members) {
 template <typename T>
 void OrderRows(Array<T>& table) {
   if (table.GetSize() < 2) return;
-  Sort(table.GetData(), table.GetData() + table.GetSize(),
-       [](const T& a, const T& b) { return a.entity_index < b.entity_index; });
+
+  Sort(
+      table.GetData(), table.GetData() + table.GetSize(),
+      [](const T& a, const T& b) { return a.entity_index < b.entity_index; });
 }
 
-bool ValidateViews(const SceneResource& resource,
-                   memory::Allocator* allocator) {
+bool ValidateViews(
+    const SceneResource& resource, memory::Allocator* allocator) {
   bool has_main{false};
-  for (const auto& row : resource.lights)
+  for (const auto& row : resource.lights) {
     if (!scene::IsValidSceneLight(row.data)) return false;
+  }
+
   for (const auto& row : resource.cameras) {
-    if (!scene::IsValidSceneCamera(row.data) || (row.data.is_main && has_main))
+    if (!scene::IsValidSceneCamera(row.data) ||
+        (row.data.is_main && has_main)) {
       return false;
+    }
+
     has_main |= row.data.is_main;
   }
 
   if (resource.lights.IsEmpty() && resource.cameras.IsEmpty()) return true;
+
   Array<math::Mat4> globals{allocator};
   globals.Reserve(resource.entities.GetSize());
+
   for (const auto& entry : resource.entities) {
-    const auto local{math::ComposeTransform(entry.transform.position,
-                                            entry.transform.rotation,
-                                            entry.transform.scale)};
-    globals.PushLast(entry.parent_index == kSceneRootIndex
-                         ? local
-                         : globals[entry.parent_index] * local);
+    const auto local{math::ComposeTransform(
+        entry.transform.position, entry.transform.rotation,
+        entry.transform.scale)};
+
+    globals.PushLast(
+        entry.parent_index == kSceneRootIndex
+            ? local
+            : globals[entry.parent_index] * local);
   }
+
   const auto valid_pose = [&](u32 index, bool camera) {
     const auto& global{globals[index]};
-    for (u32 column{0}; column < 4; ++column)
-      for (u32 row{0}; row < 4; ++row)
-        if (!math::IsFinite(global[column][row])) return false;
+    for (u32 column{0}; column < 4; ++column) {
+      for (u32 row{0}; row < 4; ++row) {
+        if (!math::IsFinite(global[column][row])) {
+          return false;
+        }
+      }
+    }
+
     const auto scale{math::ExtractScale(global)};
     if (!math::IsFinite(scale.z) || scale.z <= 0.000001f) return false;
     if (!camera) return true;
+
     if (!math::IsFinite(scale.x) ||
         !math::IsFinite(scale.y) ||
         scale.x <= 0.000001f ||
-        scale.y <= 0.000001f)
+        scale.y <= 0.000001f) {
       return false;
+    }
+
     // Cameras require a proper rotation basis (not a sheared or mirrored
     // transform). Scale itself is ignored when deriving the initial pose.
     const auto x{math::Vec3{global[0]} / scale.x};
@@ -138,8 +165,8 @@ bool ValidateViews(const SceneResource& resource,
   return true;
 }
 
-bool ValidateScene(const SceneResource& resource,
-                   memory::Allocator* allocator) {
+bool ValidateScene(
+    const SceneResource& resource, memory::Allocator* allocator) {
   const auto& entities{resource.entities};
   const auto count{entities.GetSize()};
   if (count > kMaxSceneEntityCount) return false;
@@ -148,7 +175,8 @@ bool ValidateScene(const SceneResource& resource,
   for (usize i{0}; i < count; ++i) {
     const auto& entity{entities[i]};
     if ((entity.parent_index != kSceneRootIndex && entity.parent_index >= i) ||
-        !scene::IsValid(entity.id) || ids.TryGet(entity.id) ||
+        !scene::IsValid(entity.id) ||
+        ids.TryGet(entity.id) ||
         !scene::IsValidSceneTransform(entity.transform))
       return false;
     ids.Set(entity.id, true);
@@ -208,8 +236,8 @@ usize RowSize(Members... members) {
 }
 
 template <typename T, typename... Members>
-bool ReadRows(BinaryReader& reader, u32 count, Array<T>& table,
-              Members... members) {
+bool ReadRows(
+    BinaryReader& reader, u32 count, Array<T>& table, Members... members) {
   const auto stride{RowSize<T>(members...)};
   if (!stride || count > reader.GetRemainingSize() / stride) return false;
   table.Resize(count);
@@ -226,17 +254,19 @@ bool WriteTables(A& archive, const SceneResource& resource) {
     return true;
   });
   if (!Serialize(archive, count)) return false;
-  return VisitTables([&]<typename T>(u32 id, u32 version,
-                                     Array<T> SceneResource::* member,
-                                     auto... members) {
+  return VisitTables([&]<typename T>(
+                         u32 id, u32 version, Array<T> SceneResource::* member,
+                         auto... members) {
     const auto& table{resource.*member};
     if (table.IsEmpty()) return true;
     const auto stride{RowSize<T>(members...)};
     if (!stride || table.GetSize() > kU32Max / stride) return false;
     const auto rows{static_cast<u32>(table.GetSize())};
     const auto bytes{static_cast<u32>(rows * stride)};
-    if (!Serialize(archive, id) || !Serialize(archive, version) ||
-        !Serialize(archive, rows) || !Serialize(archive, bytes))
+    if (!Serialize(archive, id) ||
+        !Serialize(archive, version) ||
+        !Serialize(archive, rows) ||
+        !Serialize(archive, bytes))
       return false;
     for (const auto& row : table)
       if (!Row(archive, row, members...)) return false;
@@ -249,8 +279,10 @@ bool ReadTables(BinaryReader& reader, SceneResource& resource) {
   if (!Deserialize(reader, count)) return false;
   for (u32 i{0}; i < count; ++i) {
     u32 id{}, version{}, rows{}, bytes{};
-    if (!FieldsOf(reader, id, version, rows, bytes) || !rows ||
-        rows > resource.entities.GetSize() || bytes > reader.GetRemainingSize())
+    if (!FieldsOf(reader, id, version, rows, bytes) ||
+        !rows ||
+        rows > resource.entities.GetSize() ||
+        bytes > reader.GetRemainingSize())
       return false;
     const u8* data{};
     if (!reader.ReadView(data, bytes)) return false;
@@ -258,13 +290,14 @@ bool ReadTables(BinaryReader& reader, SceneResource& resource) {
     // All tables are required when present. Reject unknown schemas instead
     // of silently dropping a component from the scene.
     bool found{false};
-    if (!VisitTables([&]<typename T>(u32 type, u32 expected_version,
-                                     Array<T> SceneResource::* member,
-                                     auto... members) {
+    if (!VisitTables([&]<typename T>(
+                         u32 type, u32 expected_version,
+                         Array<T> SceneResource::* member, auto... members) {
           if (type != id) return true;
           found = true;
           auto& table{resource.*member};
-          return version == expected_version && table.IsEmpty() &&
+          return version == expected_version &&
+                 table.IsEmpty() &&
                  ReadRows(payload, rows, table, members...) &&
                  payload.GetRemainingSize() == 0;
         }) ||
@@ -277,8 +310,12 @@ bool ReadTables(BinaryReader& reader, SceneResource& resource) {
 // Version 4 stored every geometry and playback field inline. Translate at
 // the loading boundary so handlers only ever see typed, sparse tables.
 bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
-  const auto stride{RowSize<SceneResourceEntity>() + 5 * sizeof(RawResourceId) +
-                    3 * sizeof(u32) + sizeof(f32) + sizeof(u8)};
+  const auto stride{
+      RowSize<SceneResourceEntity>() +
+      5 * sizeof(RawResourceId) +
+      3 * sizeof(u32) +
+      sizeof(f32) +
+      sizeof(u8)};
   if (count > reader.GetRemainingSize() / stride) return false;
   scene.entities.Resize(count);
   for (u32 i{0}; i < count; ++i) {
@@ -290,8 +327,9 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
     f32 speed{};
     u8 loop{};
     if (!Row(reader, scene.entities[i]) ||
-        !FieldsOf(reader, model, mesh_model, mesh, skeleton, skin_model, skin,
-                  owner, clip, speed, loop) ||
+        !FieldsOf(
+            reader, model, mesh_model, mesh, skeleton, skin_model, skin, owner,
+            clip, speed, loop) ||
         (!mesh_model && mesh) ||
         (!skin_model && (skin || owner != kSceneRootIndex)) ||
         !math::IsFinite(speed) ||
@@ -310,7 +348,8 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
   }
   const auto views = [&]<typename T>(Array<T>& table) {
     u32 rows{};
-    if (!Deserialize(reader, rows) || rows > count ||
+    if (!Deserialize(reader, rows) ||
+        rows > count ||
         !ReadRows(reader, rows, table, &T::data))
       return false;
     OrderRows(table);
@@ -320,8 +359,8 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
 }
 
 template <typename T>
-void PublishRows(Array<T>& target, Array<T>& source,
-                 memory::Allocator* allocator) {
+void PublishRows(
+    Array<T>& target, Array<T>& source, memory::Allocator* allocator) {
   if (source.GetAllocator() == allocator) {
     target = std::move(source);
   } else {
@@ -330,8 +369,9 @@ void PublishRows(Array<T>& target, Array<T>& source,
   }
 }
 
-void Publish(SceneResource& target, SceneResource& source,
-             memory::Allocator* allocator, RawResourceId id) {
+void Publish(
+    SceneResource& target, SceneResource& source, memory::Allocator* allocator,
+    RawResourceId id) {
   PublishRows(target.entities, source.entities, allocator);
   VisitTables([&](u32, u32, auto member, auto...) {
     PublishRows(target.*member, source.*member, allocator);
@@ -354,9 +394,9 @@ SceneResource MakeScene(memory::Allocator* allocator) {
 
 using SceneIndices = Map<scene::SceneEntityId, u32>;
 
-void CookHierarchy(const scene::SceneDocument& document,
-                   memory::Allocator* allocator, SceneIndices& indices,
-                   Array<SceneResourceEntity>& cooked) {
+void CookHierarchy(
+    const scene::SceneDocument& document, memory::Allocator* allocator,
+    SceneIndices& indices, Array<SceneResourceEntity>& cooked) {
   if (!document.entities.IsEmpty())
     indices.Reserve(document.entities.GetSize());
   Array<SceneResourceEntity> source{allocator};
@@ -395,36 +435,42 @@ void CookHierarchy(const scene::SceneDocument& document,
   for (u32 i{0}; i < cooked.GetSize(); ++i) indices.Set(cooked[i].id, i);
 }
 
-void CookTables(const scene::SceneDocument& document,
-                memory::Allocator* allocator, const SceneIndices& indices,
-                SceneResource& payload) {
+void CookTables(
+    const scene::SceneDocument& document, memory::Allocator* allocator,
+    const SceneIndices& indices, SceneResource& payload) {
   payload.static_models.Reserve(document.static_models.GetSize());
   for (const auto& entry : document.static_models) {
-    payload.static_models.PushLast(SceneResourceStaticModel{
-        indices.Get(entry.entity_id),
-        GenerateResourceIdFromPath<StaticModelResource>(
-            entry.data.asset_path)});
+    payload.static_models.PushLast(
+        SceneResourceStaticModel{
+            indices.Get(entry.entity_id),
+            GenerateResourceIdFromPath<StaticModelResource>(
+                entry.data.asset_path)});
   }
   payload.meshes.Reserve(document.meshes.GetSize());
   for (const auto& entry : document.meshes) {
-    payload.meshes.PushLast(SceneResourceMesh{
-        indices.Get(entry.entity_id),
-        GenerateResourceIdFromPath<StaticModelResource>(entry.data.asset_path),
-        entry.data.mesh_id});
+    payload.meshes.PushLast(
+        SceneResourceMesh{
+            indices.Get(entry.entity_id),
+            GenerateResourceIdFromPath<StaticModelResource>(
+                entry.data.asset_path),
+            entry.data.mesh_id});
   }
   payload.skeletons.Reserve(document.skeletons.GetSize());
   for (const auto& entry : document.skeletons) {
-    payload.skeletons.PushLast(SceneResourceSkeleton{
-        indices.Get(entry.entity_id),
-        GenerateResourceIdFromPath<SkeletonResource>(entry.data.asset_path)});
+    payload.skeletons.PushLast(
+        SceneResourceSkeleton{
+            indices.Get(entry.entity_id),
+            GenerateResourceIdFromPath<SkeletonResource>(
+                entry.data.asset_path)});
   }
   payload.skinned_meshes.Reserve(document.skinned_meshes.GetSize());
   for (const auto& entry : document.skinned_meshes) {
-    payload.skinned_meshes.PushLast(SceneResourceSkinnedMesh{
-        indices.Get(entry.entity_id),
-        GenerateResourceIdFromPath<SkeletalModelResource>(
-            entry.data.asset_path),
-        entry.data.mesh_id, indices.Get(entry.data.skeleton_entity_id)});
+    payload.skinned_meshes.PushLast(
+        SceneResourceSkinnedMesh{
+            indices.Get(entry.entity_id),
+            GenerateResourceIdFromPath<SkeletalModelResource>(
+                entry.data.asset_path),
+            entry.data.mesh_id, indices.Get(entry.data.skeleton_entity_id)});
   }
   payload.animations.Reserve(document.animations.GetSize());
   for (const auto& entry : document.animations) {
@@ -432,10 +478,11 @@ void CookTables(const scene::SceneDocument& document,
     qualified.Append(entry.data.asset_path);
     qualified.Append(COMET_TCHAR("|"));
     qualified.Append(entry.data.clip);
-    payload.animations.PushLast(SceneResourceAnimation{
-        indices.Get(entry.entity_id),
-        animation::GenerateAnimationClipId(CTStringView{qualified}),
-        entry.data.speed, entry.data.loop_mode});
+    payload.animations.PushLast(
+        SceneResourceAnimation{
+            indices.Get(entry.entity_id),
+            animation::GenerateAnimationClipId(CTStringView{qualified}),
+            entry.data.speed, entry.data.loop_mode});
   }
   payload.lights.Reserve(document.lights.GetSize());
   for (const auto& entry : document.lights)
@@ -453,9 +500,11 @@ void CookTables(const scene::SceneDocument& document,
 
 }  // namespace
 
-bool CookSceneResource(const scene::SceneDocument& document, SceneResourceId id,
-                       memory::Allocator* allocator, SceneResource& resource) {
-  if (!id || document.entities.GetSize() > kMaxSceneEntityCount ||
+bool CookSceneResource(
+    const scene::SceneDocument& document, SceneResourceId id,
+    memory::Allocator* allocator, SceneResource& resource) {
+  if (!id ||
+      document.entities.GetSize() > kMaxSceneEntityCount ||
       !scene::ValidateSceneDocument(document, allocator).IsValid())
     return false;
 
@@ -468,16 +517,18 @@ bool CookSceneResource(const scene::SceneDocument& document, SceneResourceId id,
   return true;
 }
 
-ResourceFile PackSceneResource(const SceneResource& resource,
-                               memory::Allocator* allocator) {
+ResourceFile PackSceneResource(
+    const SceneResource& resource, memory::Allocator* allocator) {
   ResourceFile file{};
-  if (!resource.GetId() || resource.type_id != SceneResource::kResourceTypeId ||
+  if (!resource.GetId() ||
+      resource.type_id != SceneResource::kResourceTypeId ||
       !ValidateScene(resource, allocator))
     return file;
   const auto count{static_cast<u32>(resource.entities.GetSize())};
   const auto write = [&](auto& archive) {
     if (!Serialize(archive, kSceneResourceVersion) ||
-        !Serialize(archive, resource.id) || !Serialize(archive, count))
+        !Serialize(archive, resource.id) ||
+        !Serialize(archive, count))
       return false;
     for (const auto& entity : resource.entities)
       if (!Row(archive, entity)) return false;
@@ -496,10 +547,9 @@ ResourceFile PackSceneResource(const SceneResource& resource,
   return file;
 }
 
-bool TryUnpackSceneResource(const ResourceFile& file,
-                            memory::Allocator* scratch_allocator,
-                            memory::Allocator* payload_allocator,
-                            SceneResource& resource) {
+bool TryUnpackSceneResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, SceneResource& resource) {
   if (!scratch_allocator ||
       !payload_allocator ||
       !ValidateResourceFile(file) ||
@@ -512,15 +562,18 @@ bool TryUnpackSceneResource(const ResourceFile& file,
   RawResourceId id{kInvalidRawResourceId};
   if (!Deserialize(reader, version) ||
       (version != kSceneResourceVersion && version != 4) ||
-      !Deserialize(reader, id) || id == kInvalidRawResourceId ||
+      !Deserialize(reader, id) ||
+      id == kInvalidRawResourceId ||
       (file.resource_id != kInvalidRawResourceId && file.resource_id != id) ||
-      !Deserialize(reader, count) || count > kMaxSceneEntityCount)
+      !Deserialize(reader, count) ||
+      count > kMaxSceneEntityCount)
     return false;
   auto decoded{MakeScene(scratch_allocator)};
   if (version == 4) {
     if (!ReadLegacyScene(reader, count, decoded)) return false;
-  } else if (!ReadRows(reader, count, decoded.entities) ||
-             !ReadTables(reader, decoded)) {
+  } else if (
+      !ReadRows(reader, count, decoded.entities) ||
+      !ReadTables(reader, decoded)) {
     return false;
   }
   if (reader.GetRemainingSize() || !ValidateScene(decoded, scratch_allocator))

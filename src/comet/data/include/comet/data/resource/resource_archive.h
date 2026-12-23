@@ -29,60 +29,82 @@ usize RecordSize(const R& resource, const T& value) {
 }
 
 template <typename R, typename T>
-ResourceFile PackRecord(const R& resource, const T& value, CompressionMode mode,
-                        memory::Allocator* allocator) {
-  if (!allocator || resource.type_id != R::kResourceTypeId || !resource.GetId())
+ResourceFile PackRecord(
+    const R& resource, const T& value, CompressionMode mode,
+    memory::Allocator* allocator) {
+  if (!allocator ||
+      resource.type_id != R::kResourceTypeId ||
+      !resource.GetId()) {
     return {};
+  }
+
   const auto size{RecordSize(resource, value)};
   if (!size) return {};
+
   Array<u8> data{allocator};
   data.Resize(size);
   serialization::BinaryWriter writer{data.GetData(), size};
   if (!WriteRecord(writer, resource, value)) return {};
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = resource.type_id;
-  file.compression_mode = mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-  if (!TryPackResourceBlocks(file, resource.descr, data)) return {};
+
+  ResourceFile file{
+      .resource_id = resource.id,
+      .resource_type_id = resource.type_id,
+      .compression_mode = mode,
+      .descr = Array<u8>{allocator},
+      .data = Array<u8>{allocator},
+  };
+
+  if (!TryPackResourceBlocks(file, resource.descr, data)) {
+    return {};
+  }
+
   return file;
 }
 
 template <typename R, typename T, typename Validate>
-bool TryUnpackRecord(const ResourceFile& file, memory::Allocator* scratch,
-                     memory::Allocator* allocator, R* out, T R::* member,
-                     Validate validate) {
+bool TryUnpackRecord(
+    const ResourceFile& file, memory::Allocator* scratch,
+    memory::Allocator* allocator, R* out, T R::* member, Validate validate) {
   if (!out ||
       !scratch ||
       !allocator ||
-      file.resource_type_id != R::kResourceTypeId)
+      file.resource_type_id != R::kResourceTypeId) {
     return false;
+  }
+
   R decoded{};
   if (!TryReadResourceDescriptor(file, decoded.descr) ||
-      decoded.descr.version != decoded.descr.kVersion)
+      decoded.descr.version != decoded.descr.kVersion) {
     return false;
+  }
 
   ResourcePayload data{scratch};
   if (!data.TryRead(file)) return false;
+
   // A sample owns an Array for each encoded u64 count. Bound nested array
   // storage even when the stream lies about a collection length.
   constexpr usize kStorageFactor{8};
   if (data.GetSize() > kUSizeMax / kStorageFactor) return false;
-  serialization::BinaryReader reader{data.GetData(), data.GetSize(), allocator,
-                                     data.GetSize() * kStorageFactor,
-                                     data.GetSize()};
+
+  serialization::BinaryReader reader{
+      data.GetData(), data.GetSize(), allocator,
+      data.GetSize() * kStorageFactor, data.GetSize()};
+
   if (!serialization::Deserialize(reader, decoded.id) ||
       !serialization::Deserialize(reader, decoded.type_id) ||
       decoded.type_id != file.resource_type_id ||
       !decoded.GetId() ||
       (file.resource_id != kInvalidRawResourceId &&
-       file.resource_id != decoded.id))
+       file.resource_id != decoded.id)) {
     return false;
+  }
+
   if (!serialization::Deserialize(reader, decoded.*member) ||
       reader.GetRemainingSize() ||
-      !validate(decoded))
+      !validate(decoded)) {
     return false;
+  }
+
   *out = std::move(decoded);
   return true;
 }

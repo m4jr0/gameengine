@@ -10,9 +10,8 @@
 
 namespace comet {
 namespace resource {
-// Unterminated UTF-8 bytes with the original 32-bit wire length.
 struct ModelNodeName : Array<schar> {
-  using Array<schar>::operator=;
+  using Array::operator=;  // Unterminated.
 };
 }  // namespace resource
 
@@ -28,14 +27,18 @@ struct SerializationTraits<resource::ModelNodeName> {
 
   static bool Read(BinaryReader& reader, resource::ModelNodeName& name) {
     u32 count{};
+
     if (!Deserialize(reader, count) ||
         count > reader.GetRemainingSize() ||
         !reader.GetAllocator() ||
-        !reader.ClaimCollection(count, sizeof(schar)))
+        !reader.ClaimCollection(count, sizeof(schar))) {
       return false;
+    }
+
     Array<schar> bytes{reader.GetAllocator()};
     bytes.Resize(count);
     if (!reader.ReadBytes(bytes.GetData(), count)) return false;
+
     name = std::move(bytes);
     return true;
   }

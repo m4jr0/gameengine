@@ -18,6 +18,7 @@ namespace math {
 Quat& Normalize(Quat& quaternion) {
   constexpr f32 kMinSquaredLength{1e-8f};
   const auto squared_length{Dot(quaternion, quaternion)};
+
   if (!IsFinite(squared_length) || squared_length <= kMinSquaredLength) {
     COMET_ASSERT(false, "math::Normalize", "invalid rotation quaternion");
     quaternion = Quat{1.0f, .0f, .0f, .0f};
@@ -38,8 +39,9 @@ Quat GetQuaternionRotation(f32 angle, const Vec3& axis) {
   const auto theta{angle / 2};
   const auto sin_theta{Sin(theta)};
 
-  Quat quaternion{Cos(theta), axis.x * sin_theta, axis.y * sin_theta,
-                  axis.z * sin_theta};
+  Quat quaternion{
+      Cos(theta), axis.x * sin_theta, axis.y * sin_theta, axis.z * sin_theta};
+
   return quaternion;
 }
 }  // namespace math

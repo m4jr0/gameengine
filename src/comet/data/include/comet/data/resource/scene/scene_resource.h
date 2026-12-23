@@ -81,40 +81,43 @@ struct SceneResource : Resource {
   Array<SceneResourceAnimation> animations{};
   Array<SceneResourceLight> lights{};
   Array<SceneResourceCamera> cameras{};
+
   Id GetId() const noexcept { return Id{id}; }
 };
 
 template <typename Row>
-[[nodiscard]] const Row* FindSceneComponent(const Array<Row>& table,
-                                            u32 entity_index) noexcept {
+[[nodiscard]] const Row* FindSceneComponent(
+    const Array<Row>& table, u32 entity_index) noexcept {
   usize first{0};
   usize last{table.GetSize()};
+
   while (first < last) {
     const auto mid{first + (last - first) / 2};
-    if (table[mid].entity_index < entity_index)
+
+    if (table[mid].entity_index < entity_index) {
       first = mid + 1;
-    else
+    } else {
       last = mid;
+    }
   }
+
   return first < table.GetSize() && table[first].entity_index == entity_index
              ? &table[first]
              : nullptr;
 }
 
-[[nodiscard]] bool CookSceneResource(const scene::SceneDocument& document,
-                                     SceneResourceId id,
-                                     memory::Allocator* allocator,
-                                     SceneResource& resource);
-[[nodiscard]] ResourceFile PackSceneResource(const SceneResource& resource,
-                                             memory::Allocator* allocator);
-[[nodiscard]] bool TryUnpackSceneResource(const ResourceFile& file,
-                                          memory::Allocator* scratch_allocator,
-                                          memory::Allocator* payload_allocator,
-                                          SceneResource& resource);
+[[nodiscard]] bool CookSceneResource(
+    const scene::SceneDocument& document, SceneResourceId id,
+    memory::Allocator* allocator, SceneResource& resource);
+[[nodiscard]] ResourceFile PackSceneResource(
+    const SceneResource& resource, memory::Allocator* allocator);
+[[nodiscard]] bool TryUnpackSceneResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, SceneResource& resource);
 
-inline bool TryUnpackSceneResource(const ResourceFile& file,
-                                   memory::Allocator* allocator,
-                                   SceneResource& resource) {
+inline bool TryUnpackSceneResource(
+    const ResourceFile& file, memory::Allocator* allocator,
+    SceneResource& resource) {
   return TryUnpackSceneResource(file, allocator, allocator, resource);
 }
 }  // namespace resource

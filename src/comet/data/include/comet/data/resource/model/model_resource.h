@@ -8,12 +8,10 @@
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
-#include "comet/core/math/matrix.h"
 #include "comet/core/math/vector.h"
 #include "comet/data/geometry/mesh.h"
 #include "comet/data/geometry/skeleton.h"
 #include "comet/data/resource/material/material_resource.h"
-#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/model/model_data.generated.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
@@ -45,8 +43,9 @@ using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
 constexpr u32 kModelResourceVersion{5};
 
-// Derived once from the cooked mesh and reference tables. Indices address
-// arrays inside this import only. IDs are local to the source asset.
+// Derived once from the cooked mesh and reference tables.
+// Indices address arrays inside this import only.
+// IDs are local to the source asset.
 struct ModelMeshBinding {
   u32 mesh_index{kU32Max};
   MaterialResourceId material{};
@@ -134,17 +133,18 @@ usize GetModelSize(const SkeletalModelResource& resource);
 
 usize GetSkeletonJointSize();
 usize GetSkeletonSize(const SkeletonResource& resource);
-ResourceFile PackStaticModelResource(const StaticModelResource& resource,
-                                     CompressionMode compression_mode,
-                                     memory::Allocator* allocator);
 
-ResourceFile PackSkeletalModelResource(const SkeletalModelResource& resource,
-                                       CompressionMode compression_mode,
-                                       memory::Allocator* allocator);
+ResourceFile PackStaticModelResource(
+    const StaticModelResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
-ResourceFile PackSkeletonResource(const SkeletonResource& resource,
-                                  CompressionMode compression_mode,
-                                  memory::Allocator* allocator);
+ResourceFile PackSkeletalModelResource(
+    const SkeletalModelResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
+
+ResourceFile PackSkeletonResource(
+    const SkeletonResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
 [[nodiscard]] bool TryUnpackStaticModelResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,

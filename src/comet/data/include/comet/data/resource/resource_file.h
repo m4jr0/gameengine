@@ -13,9 +13,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/memory/memory.h"
 #include "comet/core/string/tstring.h"
-#include "comet/core/type_trait.h"
 #include "comet/data/resource/common.h"
-#include "comet/data/resource/label/common_label.h"
 #include "comet/data/resource/resource_id.h"
 
 namespace comet {
@@ -34,30 +32,35 @@ struct ResourceFile {
 
 // Shared envelope checks precede any allocation based on external sizes.
 [[nodiscard]] bool ValidateResourceFile(const ResourceFile& file);
-[[nodiscard]] bool TryPackResourceBlocks(ResourceFile& file, const u8* descr,
-                                         usize descr_size,
-                                         const Array<u8>& data);
+[[nodiscard]] bool TryPackResourceBlocks(
+    ResourceFile& file, const u8* descr, usize descr_size,
+    const Array<u8>& data);
 
 template <typename T>
-[[nodiscard]] bool TryPackResourceBlocks(ResourceFile& file, const T& descr,
-                                         const Array<u8>& data) {
+[[nodiscard]] bool TryPackResourceBlocks(
+    ResourceFile& file, const T& descr, const Array<u8>& data) {
   static_assert(std::is_trivially_copyable_v<T>);
-  return TryPackResourceBlocks(file, reinterpret_cast<const u8*>(&descr),
-                               sizeof(T), data);
+  return TryPackResourceBlocks(
+      file, reinterpret_cast<const u8*>(&descr), sizeof(T), data);
 }
 
 template <typename T>
 [[nodiscard]] bool TryReadResourceDescriptor(const ResourceFile& file, T& out) {
   static_assert(std::is_trivially_copyable_v<T>);
   if (!ValidateResourceFile(file) || file.descr_size != sizeof(T)) return false;
+
   if (file.compression_mode == CompressionMode::None) {
     memory::CopyMemory(&out, file.descr.GetData(), sizeof(T));
     return true;
   }
+
   T decoded{};
-  if (!TryDecompressLz4(file.descr.GetData(), file.packed_descr_size, sizeof(T),
-                        reinterpret_cast<u8*>(&decoded)))
+  if (!TryDecompressLz4(
+          file.descr.GetData(), file.packed_descr_size, sizeof(T),
+          reinterpret_cast<u8*>(&decoded))) {
     return false;
+  }
+
   out = decoded;
   return true;
 }
@@ -68,8 +71,11 @@ class ResourcePayload {
  public:
   explicit ResourcePayload(memory::Allocator* scratch) : storage_{scratch} {}
   ResourcePayload(const ResourcePayload&) = delete;
+
   ResourcePayload& operator=(const ResourcePayload&) = delete;
+
   [[nodiscard]] bool TryRead(const ResourceFile& file);
+
   const u8* GetData() const { return bytes_; }
   usize GetSize() const { return size_; }
 
@@ -79,23 +85,21 @@ class ResourcePayload {
   usize size_{0};
 };
 
-[[nodiscard]] bool TryReadResourceIdentity(const ResourceFile& file,
-                                           const ResourcePayload& payload,
-                                           RawResourceId& id);
+[[nodiscard]] bool TryReadResourceIdentity(
+    const ResourceFile& file, const ResourcePayload& payload,
+    RawResourceId& id);
 
-[[nodiscard]] bool SaveResourceFile(CTStringView path,
-                                    const ResourceFile& file);
+[[nodiscard]] bool SaveResourceFile(
+    CTStringView path, const ResourceFile& file);
 [[nodiscard]] bool ReadResourceFile(CTStringView path, ResourceFile& file);
 
-// On success the stream remains open, positioned at the payload. Resize the
-// two buffers before reading it; this lets callers choose where allocation
-// runs.
-[[nodiscard]] bool ReadResourceFileHeader(CTStringView path,
-                                          std::ifstream& in_file,
-                                          ResourceFile& file);
-[[nodiscard]] bool ReadResourceFilePayload(CTStringView path,
-                                           std::ifstream& in_file,
-                                           ResourceFile& file);
+// On success the stream remains open, positioned at the payload.
+// Resize the two buffers before reading it.
+// This lets callers choose where allocation runs.
+[[nodiscard]] bool ReadResourceFileHeader(
+    CTStringView path, std::ifstream& in_file, ResourceFile& file);
+[[nodiscard]] bool ReadResourceFilePayload(
+    CTStringView path, std::ifstream& in_file, ResourceFile& file);
 }  // namespace resource
 }  // namespace comet
 
