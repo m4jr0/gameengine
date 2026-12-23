@@ -4,12 +4,12 @@
 
 #include "comet/data/resource/scene/scene_resource.h"
 
-#include <cmath>
 #include <type_traits>
 
 #include "comet/core/algorithm/sort.h"
 #include "comet/core/container/map.h"
 #include "comet/core/math/geometry.h"
+#include "comet/core/math/math_scalar.h"
 #include "comet/core/serialization/math_serialization.h"
 #include "comet/data/scene/scene_validation.h"
 #include "comet_data_pch.h"
@@ -111,12 +111,14 @@ bool ValidateViews(const SceneResource& resource,
     const auto& global{globals[index]};
     for (u32 column{0}; column < 4; ++column)
       for (u32 row{0}; row < 4; ++row)
-        if (!std::isfinite(global[column][row])) return false;
+        if (!math::IsFinite(global[column][row])) return false;
     const auto scale{math::ExtractScale(global)};
-    if (!std::isfinite(scale.z) || scale.z <= 0.000001f) return false;
+    if (!math::IsFinite(scale.z) || scale.z <= 0.000001f) return false;
     if (!camera) return true;
-    if (!std::isfinite(scale.x) || !std::isfinite(scale.y) ||
-        scale.x <= 0.000001f || scale.y <= 0.000001f)
+    if (!math::IsFinite(scale.x) ||
+        !math::IsFinite(scale.y) ||
+        scale.x <= 0.000001f ||
+        scale.y <= 0.000001f)
       return false;
     // Cameras require a proper rotation basis (not a sheared or mirrored
     // transform). Scale itself is ignored when deriving the initial pose.
@@ -124,9 +126,9 @@ bool ValidateViews(const SceneResource& resource,
     const auto y{math::Vec3{global[1]} / scale.y};
     const auto z{math::Vec3{global[2]} / scale.z};
     constexpr f32 tolerance{0.001f};
-    return std::abs(math::Dot(x, y)) <= tolerance &&
-           std::abs(math::Dot(x, z)) <= tolerance &&
-           std::abs(math::Dot(y, z)) <= tolerance &&
+    return math::Abs(math::Dot(x, y)) <= tolerance &&
+           math::Abs(math::Dot(x, z)) <= tolerance &&
+           math::Abs(math::Dot(y, z)) <= tolerance &&
            math::Dot(math::Cross(x, y), z) >= 1.0f - tolerance;
   };
   for (const auto& entry : resource.lights)
@@ -189,7 +191,9 @@ bool ValidateScene(const SceneResource& resource,
       return false;
   for (const auto& row : resource.animations)
     if (!FindSceneComponent(resource.skeletons, row.entity_index) ||
-        !row.clip_id || !std::isfinite(row.speed) || row.speed < 0.0f ||
+        !row.clip_id ||
+        !math::IsFinite(row.speed) ||
+        row.speed < 0.0f ||
         row.loop_mode > 2)
       return false;
 
@@ -290,7 +294,9 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
                   owner, clip, speed, loop) ||
         (!mesh_model && mesh) ||
         (!skin_model && (skin || owner != kSceneRootIndex)) ||
-        !std::isfinite(speed) || speed < 0.0f || loop > 2)
+        !math::IsFinite(speed) ||
+        speed < 0.0f ||
+        loop > 2)
       return false;
     if (model) scene.static_models.PushLast(SceneResourceStaticModel{i, model});
     if (mesh_model)

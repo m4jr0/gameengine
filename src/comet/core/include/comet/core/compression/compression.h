@@ -9,6 +9,9 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
+// LZ4 takes signed int byte counts. Compression also has a smaller input limit.
+inline constexpr usize kLz4MaxIntSize{static_cast<usize>(kS32Max)};
+
 [[nodiscard]] bool AreValidLz4BlockSizes(usize packed_size,
                                          usize unpacked_size);
 [[nodiscard]] bool TryCompressLz4(const Array<u8>& src, Array<u8>& dst);

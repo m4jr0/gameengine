@@ -10,9 +10,10 @@
 #include "comet/data/resource/model/model_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <cmath>
-
+#include "comet/core/compression/compression.h"
 #include "comet/core/id/string_id.h"
+#include "comet/core/math/math_scalar.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/resource/resource_archive.h"
 
 namespace comet {
@@ -86,7 +87,7 @@ bool ValidateModel(const Model& model) {
     if (parent != kInvalidModelNodeIndex && parent >= i) return false;
     for (glm::length_t col{0}; col < 4; ++col) {
       for (glm::length_t row{0}; row < 4; ++row) {
-        if (!std::isfinite(model.nodes[i].local[col][row])) return false;
+        if (!math::IsFinite(model.nodes[i].local[col][row])) return false;
       }
     }
   }
@@ -157,9 +158,8 @@ ResourceFile PackModel(const Model& model, CompressionMode compression_mode,
   ModelMeshLookup lookup{};
   if (!BuildMeshLookup(model, allocator, lookup)) return {};
   SizeArchive size{};
-  if (!WriteModel(size, model) ||
-      (compression_mode == CompressionMode::Lz4 &&
-       size.GetOffset() > static_cast<usize>(kS32Max)))
+  if (!WriteModel(size, model) || (compression_mode == CompressionMode::Lz4 &&
+                                   size.GetOffset() > kLz4MaxIntSize))
     return {};
   Array<u8> data{allocator};
   data.Resize(size.GetOffset());
@@ -270,9 +270,14 @@ bool TryUnpackModel(const ResourceFile& file, memory::Allocator* scratch,
   return true;
 }
 
-template <typename Mesh, typename Model>
-const Mesh* TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
-                           MaterialResourceId& material) {
+template <typename Model>
+  requires(is_same_v<Model, StaticModelResource> ||
+           is_same_v<Model, SkeletalModelResource>)
+auto TryResolveMesh(const Model& model, u32 id, MaterialResourceId& material)
+    -> decltype(model.meshes.GetData()) {
+  constexpr auto kType{is_same_v<Model, StaticModelResource>
+                           ? geometry::MeshType::Static
+                           : geometry::MeshType::Skinned};
   if (!IsValidMeshSubassetId(id)) return nullptr;
 
   const auto* binding{model.mesh_lookup.TryGet(id)};
@@ -284,7 +289,7 @@ const Mesh* TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
   }
 
   const auto& mesh{model.meshes[binding->mesh_index]};
-  if (mesh.type != type || mesh.internal_id != id) return nullptr;
+  if (mesh.type != kType || mesh.internal_id != id) return nullptr;
 
   material = binding->material;
   return &mesh;
@@ -294,15 +299,13 @@ const Mesh* TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
 const StaticMeshResource* TryResolveStaticMesh(
     const StaticModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  return TryResolveMesh<StaticMeshResource>(
-      model, mesh_id, geometry::MeshType::Static, material_id);
+  return TryResolveMesh(model, mesh_id, material_id);
 }
 
 const SkinnedMeshResource* TryResolveSkinnedMesh(
     const SkeletalModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  return TryResolveMesh<SkinnedMeshResource>(
-      model, mesh_id, geometry::MeshType::Skinned, material_id);
+  return TryResolveMesh(model, mesh_id, material_id);
 }
 
 usize GetMeshSize(const StaticMeshResource& resource) {

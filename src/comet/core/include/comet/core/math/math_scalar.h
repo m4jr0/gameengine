@@ -10,9 +10,16 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace math {
+template <typename T>
+  requires is_floating_point_v<T>
+[[nodiscard]] inline bool IsFinite(T value) {
+  return std::isfinite(value);
+}
+
 template <typename T>
 constexpr T SearchSqrt(T x, T low, T high) {
   if (low == high) {

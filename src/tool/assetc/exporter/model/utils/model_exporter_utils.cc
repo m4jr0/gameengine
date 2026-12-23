@@ -10,8 +10,7 @@
 #include "model_exporter_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <cmath>
-
+#include "comet/core/math/math_scalar.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/model_export_label.h"
 #include "exporter/model/utils/animation_export_utils.h"
@@ -70,9 +69,10 @@ void CollectMeshBindTransforms(const aiNode* node, const math::Mat4& parent,
 bool AreBindMatricesEqual(const math::Mat4& a, const math::Mat4& b) {
   for (glm::length_t col{0}; col < 4; ++col) {
     for (glm::length_t row{0}; row < 4; ++row) {
-      const auto tolerance{.0001f * math::Max(1.0f,
-          math::Max(std::abs(a[col][row]), std::abs(b[col][row])))};
-      if (!(std::abs(a[col][row] - b[col][row]) <= tolerance)) return false;
+      const auto tolerance{.0001f *
+                           math::Max(1.0f, math::Max(math::Abs(a[col][row]),
+                                                     math::Abs(b[col][row])))};
+      if (!(math::Abs(a[col][row] - b[col][row]) <= tolerance)) return false;
     }
   }
   return true;
@@ -406,7 +406,7 @@ SkeletalModelResources LoadSkeletalModel(memory::Allocator* allocator,
     if (!scene->mMeshes[i]->HasBones()) continue;
     auto& bind{model_export.mesh_bind_transforms[i]};
     const auto determinant{glm::determinant(bind)};
-    if (!std::isfinite(determinant) || determinant == .0f) {
+    if (!math::IsFinite(determinant) || determinant == .0f) {
       COMET_LOG_ERROR(LoggerType::External,
                       "model_exporter_utils::LoadSkeletalModel",
                       "singular mesh bind transform", "asset_path",

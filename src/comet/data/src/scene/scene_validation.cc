@@ -10,12 +10,9 @@
 #include "comet/data/scene/scene_validation.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <cmath>
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
+#include "comet/core/math/math_scalar.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/scene/scene_document.h"
 
@@ -105,8 +102,9 @@ SceneValidationResult ValidateHierarchy(const SceneDocument& document,
 }
 
 bool IsFinite(const math::Vec3& vector) {
-  return std::isfinite(vector.x) && std::isfinite(vector.y) &&
-         std::isfinite(vector.z);
+  return math::IsFinite(vector.x) &&
+         math::IsFinite(vector.y) &&
+         math::IsFinite(vector.z);
 }
 
 }  // namespace
@@ -116,14 +114,16 @@ bool IsValidSceneTransform(const SceneTransform& data) {
 
   const auto& q{data.rotation};
 
-  if (!std::isfinite(q.x) || !std::isfinite(q.y) ||
-      !std::isfinite(q.z) || !std::isfinite(q.w)) {
+  if (!math::IsFinite(q.x) ||
+      !math::IsFinite(q.y) ||
+      !math::IsFinite(q.z) ||
+      !math::IsFinite(q.w)) {
     return false;
   }
 
   constexpr f32 kRotationTolerance{0.001f};
   const auto length_squared{q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w};
-  return std::abs(length_squared - 1.0f) <= kRotationTolerance;
+  return math::Abs(length_squared - 1.0f) <= kRotationTolerance;
 }
 
 namespace {
@@ -275,9 +275,12 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
     auto& state{states[*index]};
     if (state.has_animation)
       return {SceneValidationError::DuplicateAnimation, entry.entity_id};
-    if (!state.skeleton_asset || *state.skeleton_asset != entry.data.asset_path ||
-        entry.data.clip.IsEmpty() || !std::isfinite(entry.data.speed) ||
-        entry.data.speed < 0.0f || entry.data.loop_mode > 2)
+    if (!state.skeleton_asset ||
+        *state.skeleton_asset != entry.data.asset_path ||
+        entry.data.clip.IsEmpty() ||
+        !math::IsFinite(entry.data.speed) ||
+        entry.data.speed < 0.0f ||
+        entry.data.loop_mode > 2)
       return {SceneValidationError::InvalidAnimation, entry.entity_id};
     state.has_animation = true;
   }
@@ -313,25 +316,39 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
 
 bool IsValidSceneLight(const SceneLight& data) {
   const auto nonnegative = [](f32 value) {
-    return std::isfinite(value) && value >= 0.0f;
+    return math::IsFinite(value) && value >= 0.0f;
   };
-  return data.type >= 1 && data.type <= 3 &&
-      nonnegative(data.color.x) && nonnegative(data.color.y) &&
-      nonnegative(data.color.z) && nonnegative(data.intensity) &&
-      std::isfinite(data.range) && data.range > 0.0f &&
-      nonnegative(data.inner_angle) && nonnegative(data.outer_angle) &&
-      data.inner_angle <= data.outer_angle && data.outer_angle < 1.570796327f &&
-      (data.type != 2 || data.outer_angle > 0.0f) &&
-      std::isfinite(data.shadow_max_distance) && data.shadow_max_distance > 0.0f &&
-      nonnegative(data.shadow_bias_constant) && nonnegative(data.shadow_bias_slope) &&
-      data.cascade_count >= 1 && data.cascade_count <= 4 &&
-      nonnegative(data.cascade_lambda) && data.cascade_lambda <= 1.0f;
+  return data.type >= 1 &&
+         data.type <= 3 &&
+         nonnegative(data.color.x) &&
+         nonnegative(data.color.y) &&
+         nonnegative(data.color.z) &&
+         nonnegative(data.intensity) &&
+         math::IsFinite(data.range) &&
+         data.range > 0.0f &&
+         nonnegative(data.inner_angle) &&
+         nonnegative(data.outer_angle) &&
+         data.inner_angle <= data.outer_angle &&
+         data.outer_angle < 1.570796327f &&
+         (data.type != 2 || data.outer_angle > 0.0f) &&
+         math::IsFinite(data.shadow_max_distance) &&
+         data.shadow_max_distance > 0.0f &&
+         nonnegative(data.shadow_bias_constant) &&
+         nonnegative(data.shadow_bias_slope) &&
+         data.cascade_count >= 1 &&
+         data.cascade_count <= 4 &&
+         nonnegative(data.cascade_lambda) &&
+         data.cascade_lambda <= 1.0f;
 }
 
 bool IsValidSceneCamera(const SceneCamera& data) {
-  return std::isfinite(data.fov) && data.fov >= 1.0f && data.fov <= 179.0f &&
-      std::isfinite(data.near_plane) && data.near_plane >= 0.001f &&
-      std::isfinite(data.far_plane) && data.far_plane > data.near_plane;
+  return math::IsFinite(data.fov) &&
+         data.fov >= 1.0f &&
+         data.fov <= 179.0f &&
+         math::IsFinite(data.near_plane) &&
+         data.near_plane >= 0.001f &&
+         math::IsFinite(data.far_plane) &&
+         data.far_plane > data.near_plane;
 }
 
 SceneValidationResult ValidateSceneDocument(

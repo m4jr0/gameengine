@@ -17,9 +17,17 @@ inline T1 Lerp(T1 a, T1 b, T2 t) {
   return a + (b - a) * t;
 }
 
+namespace internal {
+// The caller has already chosen the quaternion hemisphere.
+inline Quat NlerpAligned(const Quat& a, const Quat& b, f32 t) {
+  auto result{Lerp(a, b, t)};
+  Normalize(result);
+  return result;
+}
+}  // namespace internal
+
 inline Quat Nlerp(const Quat& a, const Quat& b, f32 t) {
-  const auto end{Dot(a, b) < .0f ? -b : b};
-  return GetNormalizedCopy(Lerp(a, end, t));
+  return internal::NlerpAligned(a, Dot(a, b) < .0f ? -b : b, t);
 }
 
 template <typename T>
@@ -31,7 +39,7 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
   const auto end{d < .0f ? -quat_b : quat_b};
   const auto cosine{Abs(d)};
   if (cosine >= .999f) {
-    return GetNormalizedCopy(Lerp(quat_a, end, static_cast<f32>(t)));
+    return internal::NlerpAligned(quat_a, end, static_cast<f32>(t));
   }
 
   const auto angle{Acos(cosine)};

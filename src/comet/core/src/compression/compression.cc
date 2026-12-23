@@ -22,8 +22,8 @@ bool AreValidLz4BlockSizes(usize packed_size, usize unpacked_size) {
   constexpr usize kMaxExpansionRatio{256};
   return packed_size > 0 &&
          unpacked_size > 0 &&
-         packed_size <= static_cast<usize>(kS32Max) &&
-         unpacked_size <= static_cast<usize>(kS32Max) &&
+         packed_size <= kLz4MaxIntSize &&
+         unpacked_size <= kLz4MaxIntSize &&
          math::DivideRoundUp(unpacked_size, kMaxExpansionRatio) <= packed_size;
 }
 

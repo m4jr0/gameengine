@@ -21,5 +21,7 @@ TEST_CASE("Checked LZ4 blocks publish only exact results",
   for (usize i{0}; i < sizeof(input); ++i) CHECK(decoded[i] == input[i]);
   CHECK(AreValidLz4BlockSizes(1, 256));
   CHECK_FALSE(AreValidLz4BlockSizes(1, 257));
-  CHECK_FALSE(AreValidLz4BlockSizes(static_cast<usize>(kS32Max) + 1, 1));
+  CHECK(AreValidLz4BlockSizes(kLz4MaxIntSize, kLz4MaxIntSize));
+  CHECK_FALSE(AreValidLz4BlockSizes(kLz4MaxIntSize + 1, 1));
+  CHECK_FALSE(AreValidLz4BlockSizes(kLz4MaxIntSize, kLz4MaxIntSize + 1));
 }
