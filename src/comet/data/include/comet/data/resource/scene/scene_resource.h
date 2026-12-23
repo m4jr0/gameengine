@@ -6,6 +6,7 @@
 #define COMET_DATA_RESOURCE_SCENE_SCENE_RESOURCE_H_
 
 #include "comet/data/animation/animation_id.h"
+#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/scene/scene_document.h"
 #include "comet/data/scene/scene_entity_id.h"
@@ -20,7 +21,7 @@ inline constexpr u32 kMaxSceneEntityCount{1000000};
 
 // Dense, parent-first layout. No authoring paths or runtime handles.
 struct SceneResourceEntity {
-  scene::SceneEntityId id{};
+  scene::SceneEntityId id{scene::kInvalidSceneEntityId};
   u32 parent_index{kSceneRootIndex};
   scene::SceneTransform transform{};
 };
@@ -35,7 +36,7 @@ struct SceneResourceStaticModel {
 struct SceneResourceMesh {
   u32 entity_index{kSceneRootIndex};
   StaticModelResourceId model_id{};
-  u32 mesh_id{0};
+  u32 mesh_id{kInvalidMeshSubassetId};
 };
 
 struct SceneResourceSkeleton {
@@ -46,7 +47,7 @@ struct SceneResourceSkeleton {
 struct SceneResourceSkinnedMesh {
   u32 entity_index{kSceneRootIndex};
   SkeletalModelResourceId model_id{};
-  u32 mesh_id{0};
+  u32 mesh_id{kInvalidMeshSubassetId};
   u32 skeleton_index{kSceneRootIndex};
 };
 
@@ -82,7 +83,7 @@ struct SceneResource : Resource {
   Array<SceneResourceLight> lights{};
   Array<SceneResourceCamera> cameras{};
 
-  Id GetId() const noexcept { return Id{id}; }
+  [[nodiscard]] Id GetId() const noexcept { return Id{id}; }
 };
 
 template <typename Row>
@@ -101,9 +102,9 @@ template <typename Row>
     }
   }
 
-  return first < table.GetSize() && table[first].entity_index == entity_index
-             ? &table[first]
-             : nullptr;
+  const bool found{
+      first < table.GetSize() && table[first].entity_index == entity_index};
+  return found ? &table[first] : nullptr;
 }
 
 [[nodiscard]] bool CookSceneResource(
@@ -115,7 +116,7 @@ template <typename Row>
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, SceneResource& resource);
 
-inline bool TryUnpackSceneResource(
+[[nodiscard]] inline bool TryUnpackSceneResource(
     const ResourceFile& file, memory::Allocator* allocator,
     SceneResource& resource) {
   return TryUnpackSceneResource(file, allocator, allocator, resource);

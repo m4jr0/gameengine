@@ -76,27 +76,27 @@ bool List(BinaryReader& reader, Array<T>& values, Visit visit) {
 // Text buffers store only their used prefix in the resource.
 template <typename A, typename Descriptor>
 bool VisitDescriptor(A& archive, Descriptor& descr) {
-  const auto field = [&](auto& value) {
+  const auto field{[&](auto& value) {
     return Text(archive, value.name, value.name_len) &&
            Fields(archive, value.type, value.array_count);
-  };
-  const auto binding = [&](auto& value) {
+  }};
+  const auto binding{[&](auto& value) {
     return Text(archive, value.name, value.name_len) &&
            Fields(archive, value.type, value.scope, value.layout, value.set,
                   value.binding, value.descriptor_count, value.image_semantic,
                   value.stages) &&
            List(archive, value.fields, field);
-  };
-  const auto push_constant = [&](auto& value) {
+  }};
+  const auto push_constant{[&](auto& value) {
     return Text(archive, value.name, value.name_len) &&
            Fields(archive, value.stages) &&
            List(archive, value.fields, field);
-  };
-  const auto define = [&](auto& value) {
+  }};
+  const auto define{[&](auto& value) {
     return Text(archive, value.name, value.name_len) &&
            Text(archive, value.value, value.value_len);
-  };
-  const auto module = [&](auto& id) { return Fields(archive, id); };
+  }};
+  const auto module{[&](auto& id) { return Fields(archive, id); }};
   return Fields(archive, descr.rasterizer.is_wireframe,
                 descr.rasterizer.is_depth_bias, descr.rasterizer.cull_mode,
                 descr.depth_stencil.is_depth_test,

@@ -44,7 +44,7 @@ constexpr T ISqrt(T x) {
 
 template <typename T>
 constexpr T Sqrt(T x) {
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (is_floating_point_v<T>) {
     return static_cast<T>(std::sqrt(x));
   } else {
     return ISqrt(x);
@@ -88,7 +88,7 @@ constexpr T Clamp(const T& x, const T& min, const T& max) {
   return Min(Max(x, min), max);
 }
 
-template <class T, typename = std::enable_if_t<std::is_integral_v<T>>>
+template <class T, typename = enable_if_t<is_integral_v<T>>>
 constexpr T Floor(T x) {
   return x;
 }
@@ -97,7 +97,7 @@ constexpr s32 Floor(f32 x) { return static_cast<s32>(x); }
 
 constexpr s64 Floor(f64 x) { return static_cast<s64>(x); }
 
-template <class T, typename = std::enable_if_t<std::is_integral_v<T>>>
+template <class T, typename = enable_if_t<is_integral_v<T>>>
 constexpr T Ceil(T x) {
   return x;
 }
@@ -125,7 +125,7 @@ constexpr T Log2(T x, T i = 0) {
 
 template <typename T>
 constexpr T Trunc(T x) {
-  static_assert(std::is_floating_point_v<T>,
+  static_assert(is_floating_point_v<T>,
                 "Trunc requires a floating-point type");
 
   return (x < T{0}) ? -static_cast<T>(static_cast<u64>(-x))
@@ -134,7 +134,7 @@ constexpr T Trunc(T x) {
 
 template <typename T>
 constexpr T Fmod(T x, T y) {
-  static_assert(std::is_floating_point_v<T>,
+  static_assert(is_floating_point_v<T>,
                 "Fmod requires a floating-point type");
 
   if (y == T{0}) {
@@ -146,7 +146,7 @@ constexpr T Fmod(T x, T y) {
 
 template <typename T>
 constexpr T Wrap(T value, T period) {
-  static_assert(std::is_floating_point_v<T>,
+  static_assert(is_floating_point_v<T>,
                 "Wrap requires a floating-point type");
 
   if (period <= T{0}) {
@@ -163,23 +163,23 @@ constexpr T Wrap(T value, T period) {
 }
 
 template <typename T, typename Exp,
-          typename = std::enable_if_t<std::is_integral_v<Exp>>>
+          typename = enable_if_t<is_integral_v<Exp>>>
 constexpr T Pow(T base, Exp exp) {
-  if constexpr (std::is_signed_v<Exp>) {
+  if constexpr (is_signed_v<Exp>) {
     if (exp < 0) {
-      static_assert(std::is_floating_point_v<T>,
+      static_assert(is_floating_point_v<T>,
                     "Negative exponents require a floating-point base");
 
       if (base == T{0}) {
         return T{0};
       }
 
-      return T{1} / Pow(base, static_cast<std::make_unsigned_t<Exp>>(-exp));
+      return T{1} / Pow(base, static_cast<make_unsigned_t<Exp>>(-exp));
     }
   }
 
   using UExp =
-      std::conditional_t<std::is_signed_v<Exp>, std::make_unsigned_t<Exp>, Exp>;
+      conditional_t<is_signed_v<Exp>, make_unsigned_t<Exp>, Exp>;
 
   UExp e{static_cast<UExp>(exp)};
   T result{1};
@@ -199,8 +199,8 @@ constexpr T Pow(T base, Exp exp) {
 }
 
 template <typename Base, typename Exp,
-          typename = std::enable_if_t<std::is_floating_point_v<Base> ||
-                                      std::is_floating_point_v<Exp>>>
+          typename = enable_if_t<is_floating_point_v<Base> ||
+                                      is_floating_point_v<Exp>>>
 auto Pow(Base base, Exp exp) {
   return std::pow(base, exp);
 }

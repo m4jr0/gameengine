@@ -4,13 +4,12 @@
 
 #include "comet/data/resource/scene/scene_resource.h"
 
-#include <type_traits>
-
 #include "comet/core/algorithm/sort.h"
 #include "comet/core/container/map.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/serialization/math_serialization.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/scene/scene_validation.h"
 #include "comet_data_pch.h"
 
@@ -22,35 +21,60 @@ const SceneResource::TypeId SceneResource::kResourceTypeId{
 namespace {
 using namespace serialization;
 
-// IDs are persistent wire values, independent of ECS registration order.
-// A table has one fixed row schema per version. Empty tables are omitted.
+// Serialized table IDs must remain stable when registration order changes.
+constexpr u32 kStaticModelTableId{1};
+constexpr u32 kMeshTableId{2};
+constexpr u32 kSkeletonTableId{3};
+constexpr u32 kSkinnedMeshTableId{4};
+constexpr u32 kAnimationTableId{5};
+constexpr u32 kLightTableId{6};
+constexpr u32 kCameraTableId{7};
+constexpr u32 kInitialTableVersion{1};
+constexpr u32 kLegacySceneVersion{4};
+
 template <typename Visit>
 bool VisitTables(Visit visit) {
+  if (!visit(
+          kStaticModelTableId, kInitialTableVersion,
+          &SceneResource::static_models, &SceneResourceStaticModel::model_id)) {
+    return false;
+  }
+  if (!visit(
+          kMeshTableId, kInitialTableVersion, &SceneResource::meshes,
+          &SceneResourceMesh::model_id, &SceneResourceMesh::mesh_id)) {
+    return false;
+  }
+  if (!visit(
+          kSkeletonTableId, kInitialTableVersion, &SceneResource::skeletons,
+          &SceneResourceSkeleton::skeleton_id)) {
+    return false;
+  }
+  if (!visit(
+          kSkinnedMeshTableId, kInitialTableVersion,
+          &SceneResource::skinned_meshes, &SceneResourceSkinnedMesh::model_id,
+          &SceneResourceSkinnedMesh::mesh_id,
+          &SceneResourceSkinnedMesh::skeleton_index)) {
+    return false;
+  }
+  if (!visit(
+          kAnimationTableId, kInitialTableVersion, &SceneResource::animations,
+          &SceneResourceAnimation::clip_id, &SceneResourceAnimation::speed,
+          &SceneResourceAnimation::loop_mode)) {
+    return false;
+  }
+  if (!visit(
+          kLightTableId, kInitialTableVersion, &SceneResource::lights,
+          &SceneResourceLight::data)) {
+    return false;
+  }
   return visit(
-             1u, 1u, &SceneResource::static_models,
-             &SceneResourceStaticModel::model_id) &&
-         visit(
-             2u, 1u, &SceneResource::meshes, &SceneResourceMesh::model_id,
-             &SceneResourceMesh::mesh_id) &&
-         visit(
-             3u, 1u, &SceneResource::skeletons,
-             &SceneResourceSkeleton::skeleton_id) &&
-         visit(
-             4u, 1u, &SceneResource::skinned_meshes,
-             &SceneResourceSkinnedMesh::model_id,
-             &SceneResourceSkinnedMesh::mesh_id,
-             &SceneResourceSkinnedMesh::skeleton_index) &&
-         visit(
-             5u, 1u, &SceneResource::animations,
-             &SceneResourceAnimation::clip_id, &SceneResourceAnimation::speed,
-             &SceneResourceAnimation::loop_mode) &&
-         visit(6u, 1u, &SceneResource::lights, &SceneResourceLight::data) &&
-         visit(7u, 1u, &SceneResource::cameras, &SceneResourceCamera::data);
+      kCameraTableId, kInitialTableVersion, &SceneResource::cameras,
+      &SceneResourceCamera::data);
 }
 
 template <typename A, typename T>
 bool Field(A& archive, T& value) {
-  if constexpr (std::is_same_v<A, BinaryReader>) {
+  if constexpr (is_same_v<A, BinaryReader>) {
     return Deserialize(archive, value);
   } else {
     return Serialize(archive, value);
@@ -78,7 +102,7 @@ bool FieldsOf(A& archive, Fields&... fields) {
 
 template <typename A, typename T, typename... Members>
 bool Row(A& archive, T& row, Members... members) {
-  if constexpr (std::is_same_v<std::remove_const_t<T>, SceneResourceEntity>) {
+  if constexpr (is_same_v<remove_const_t<T>, SceneResourceEntity>) {
     return FieldsOf(archive, row.id, row.parent_index, row.transform);
   } else {
     return FieldsOf(archive, row.entity_index, row.*members...);
@@ -126,42 +150,13 @@ bool ValidateViews(
             : globals[entry.parent_index] * local);
   }
 
-  const auto valid_pose = [&](u32 index, bool camera) {
-    const auto& global{globals[index]};
-    for (u32 column{0}; column < 4; ++column) {
-      for (u32 row{0}; row < 4; ++row) {
-        if (!math::IsFinite(global[column][row])) {
-          return false;
-        }
-      }
-    }
-
-    const auto scale{math::ExtractScale(global)};
-    if (!math::IsFinite(scale.z) || scale.z <= 0.000001f) return false;
-    if (!camera) return true;
-
-    if (!math::IsFinite(scale.x) ||
-        !math::IsFinite(scale.y) ||
-        scale.x <= 0.000001f ||
-        scale.y <= 0.000001f) {
+  for (const auto& entry : resource.lights) {
+    if (!math::HasValidForwardAxis(globals[entry.entity_index])) return false;
+  }
+  for (const auto& entry : resource.cameras) {
+    if (!math::HasProperRotationBasis(globals[entry.entity_index]))
       return false;
-    }
-
-    // Cameras require a proper rotation basis (not a sheared or mirrored
-    // transform). Scale itself is ignored when deriving the initial pose.
-    const auto x{math::Vec3{global[0]} / scale.x};
-    const auto y{math::Vec3{global[1]} / scale.y};
-    const auto z{math::Vec3{global[2]} / scale.z};
-    constexpr f32 tolerance{0.001f};
-    return math::Abs(math::Dot(x, y)) <= tolerance &&
-           math::Abs(math::Dot(x, z)) <= tolerance &&
-           math::Abs(math::Dot(y, z)) <= tolerance &&
-           math::Dot(math::Cross(x, y), z) >= 1.0f - tolerance;
-  };
-  for (const auto& entry : resource.lights)
-    if (!valid_pose(entry.entity_index, false)) return false;
-  for (const auto& entry : resource.cameras)
-    if (!valid_pose(entry.entity_index, true)) return false;
+  }
   return true;
 }
 
@@ -197,11 +192,11 @@ bool ValidateScene(
   // and a mesh can reference any skeleton, including a later entity.
   Array<u8> occupied{allocator};
   occupied.Resize(count);
-  const auto claim = [&](u32 index) {
+  const auto claim{[&](u32 index) {
     if (occupied[index]) return false;
     occupied[index] = 1;
     return true;
-  };
+  }};
   for (const auto& row : resource.static_models)
     if (!claim(row.entity_index) || !row.model_id) return false;
   for (const auto& row : resource.meshes)
@@ -278,7 +273,10 @@ bool ReadTables(BinaryReader& reader, SceneResource& resource) {
   u32 count{};
   if (!Deserialize(reader, count)) return false;
   for (u32 i{0}; i < count; ++i) {
-    u32 id{}, version{}, rows{}, bytes{};
+    u32 id{0};
+    u32 version{kInvalidResourceVersion};
+    u32 rows{0};
+    u32 bytes{0};
     if (!FieldsOf(reader, id, version, rows, bytes) ||
         !rows ||
         rows > resource.entities.GetSize() ||
@@ -346,7 +344,7 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
     if (clip)
       scene.animations.PushLast(SceneResourceAnimation{i, clip, speed, loop});
   }
-  const auto views = [&]<typename T>(Array<T>& table) {
+  const auto views{[&]<typename T>(Array<T>& table) {
     u32 rows{};
     if (!Deserialize(reader, rows) ||
         rows > count ||
@@ -354,7 +352,7 @@ bool ReadLegacyScene(BinaryReader& reader, u32 count, SceneResource& scene) {
       return false;
     OrderRows(table);
     return true;
-  };
+  }};
   return views(scene.lights) && views(scene.cameras);
 }
 
@@ -525,7 +523,7 @@ ResourceFile PackSceneResource(
       !ValidateScene(resource, allocator))
     return file;
   const auto count{static_cast<u32>(resource.entities.GetSize())};
-  const auto write = [&](auto& archive) {
+  const auto write{[&](auto& archive) {
     if (!Serialize(archive, kSceneResourceVersion) ||
         !Serialize(archive, resource.id) ||
         !Serialize(archive, count))
@@ -533,7 +531,7 @@ ResourceFile PackSceneResource(
     for (const auto& entity : resource.entities)
       if (!Row(archive, entity)) return false;
     return WriteTables(archive, resource);
-  };
+  }};
   SizeArchive size{};
   if (!write(size)) return file;
   file.data = Array<u8>{allocator};
@@ -558,18 +556,18 @@ bool TryUnpackSceneResource(
       file.descr_size)
     return false;
   BinaryReader reader{file.data.GetData(), file.data.GetSize()};
-  u32 version{}, count{};
-  RawResourceId id{kInvalidRawResourceId};
-  if (!Deserialize(reader, version) ||
-      (version != kSceneResourceVersion && version != 4) ||
-      !Deserialize(reader, id) ||
-      id == kInvalidRawResourceId ||
-      (file.resource_id != kInvalidRawResourceId && file.resource_id != id) ||
-      !Deserialize(reader, count) ||
-      count > kMaxSceneEntityCount)
+  u32 version{kInvalidResourceVersion};
+  if (!Deserialize(reader, version)) return false;
+  if (version != kSceneResourceVersion && version != kLegacySceneVersion)
     return false;
+
+  RawResourceId id{kInvalidRawResourceId};
+  if (!Deserialize(reader, id) || !MatchesResourceId(file, id)) return false;
+  u32 count{0};
+  if (!Deserialize(reader, count) || count > kMaxSceneEntityCount) return false;
+
   auto decoded{MakeScene(scratch_allocator)};
-  if (version == 4) {
+  if (version == kLegacySceneVersion) {
     if (!ReadLegacyScene(reader, count, decoded)) return false;
   } else if (
       !ReadRows(reader, count, decoded.entities) ||

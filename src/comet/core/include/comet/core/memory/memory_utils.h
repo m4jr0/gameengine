@@ -6,12 +6,12 @@
 #define COMET_CORE_MEMORY_MEMORY_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
 #include "comet/core/memory/memory.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace memory {
@@ -91,11 +91,11 @@ template <typename T, typename... Targs>
 T* Populate(void* memory, memory::Allocator* allocator, Targs&&... args) {
   COMET_ASSERT(memory != nullptr, "memory_utils::Populate", "memory is null");
 
-  if constexpr (!std::is_aggregate_v<T> && sizeof...(Targs) == 0 &&
-                std::is_constructible_v<T, memory::Allocator*>) {
+  if constexpr (!is_aggregate_v<T> && sizeof...(Targs) == 0 &&
+                is_constructible_v<T, memory::Allocator*>) {
     return new (memory) T(allocator);
-  } else if constexpr (!std::is_aggregate_v<T> &&
-                       std::is_constructible_v<T, memory::Allocator*,
+  } else if constexpr (!is_aggregate_v<T> &&
+                       is_constructible_v<T, memory::Allocator*,
                                                Targs...>) {
     return new (memory) T(allocator, std::forward<Targs>(args)...);
   } else {

@@ -9,7 +9,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/id/string_id.h"
 #include "comet/core/math/matrix.h"
-#include "comet/data/geometry/skeleton_data.generated.h"
+#include "comet/data/geometry/skeleton_data.h"
 
 namespace comet {
 namespace geometry {

@@ -20,13 +20,15 @@ struct MaterialResourceTag {};
 
 using MaterialResourceId = ResourceIdT<MaterialResourceTag>;
 
-MaterialResourceId GenerateMaterialId(const schar* qualified_name);
-MaterialResourceId GenerateMaterialId(const wchar* qualified_name);
-MaterialResourceId GenerateMaterialId(CTStringView qualified_name);
+[[nodiscard]] MaterialResourceId GenerateMaterialId(
+    const schar* qualified_name);
+[[nodiscard]] MaterialResourceId GenerateMaterialId(
+    const wchar* qualified_name);
+[[nodiscard]] MaterialResourceId GenerateMaterialId(
+    CTStringView qualified_name);
 
-MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
-                                               const schar* material_name,
-                                               u32 material_index);
+[[nodiscard]] MaterialResourceId GenerateQualifiedMaterialId(
+    CTStringView file_path, const schar* material_name, u32 material_index);
 
 struct TextureMapResource {
   TextureResourceId texture_resource_id{};
@@ -57,19 +59,20 @@ struct MaterialResource : Resource {
 
   MaterialResourceDescr descr{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
-inline constexpr MaterialResource::Id GetDefaultMaterialId() noexcept {
+[[nodiscard]] inline constexpr MaterialResource::Id
+GetDefaultMaterialId() noexcept {
   return MaterialResource::Id{kFallbackRawResourceId};
 }
 
-usize GetMaterialResourceSize(const MaterialResource& resource);
+[[nodiscard]] usize GetMaterialResourceSize(const MaterialResource& resource);
 
 // Format-only packing; the caller owns the allocator and resulting buffers.
-ResourceFile PackMaterialResource(const MaterialResource& resource,
-                                  CompressionMode compression_mode,
-                                  memory::Allocator* allocator);
+[[nodiscard]] ResourceFile PackMaterialResource(
+    const MaterialResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 [[nodiscard]] bool TryUnpackMaterialResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, MaterialResource* resource);

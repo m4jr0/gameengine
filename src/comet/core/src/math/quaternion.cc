@@ -12,14 +12,15 @@
 
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/math/numeric_utils.h"
 
 namespace comet {
 namespace math {
 Quat& Normalize(Quat& quaternion) {
-  constexpr f32 kMinSquaredLength{1e-8f};
   const auto squared_length{Dot(quaternion, quaternion)};
 
-  if (!IsFinite(squared_length) || squared_length <= kMinSquaredLength) {
+  if (!IsFinite(squared_length) ||
+      IsAlmostZero(squared_length, kNormalizeSquaredEpsilon)) {
     COMET_ASSERT(false, "math::Normalize", "invalid rotation quaternion");
     quaternion = Quat{1.0f, .0f, .0f, .0f};
   } else {

@@ -15,19 +15,28 @@ constexpr T kEpsilonV{static_cast<T>(1e-6)};
 
 constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
+constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
+
+// One-sided so roundoff above the target still passes the threshold.
+template <typename T>
+[[nodiscard]] constexpr bool IsAtLeastWithinTolerance(
+    T value, T target, T eps = kEpsilonV<T>) noexcept {
+  return value >= target - eps;
+}
 
 template <typename T>
-constexpr bool IsAlmostZero(T v, T eps = kEpsilonV<T>) noexcept {
+[[nodiscard]] constexpr bool IsAlmostZero(T v, T eps = kEpsilonV<T>) noexcept {
   return Abs(v) <= eps;
 }
 
 template <typename T>
-constexpr bool AreNearlyEqual(T a, T b, T eps = kEpsilonV<T>) noexcept {
+[[nodiscard]] constexpr bool AreNearlyEqual(
+    T a, T b, T eps = kEpsilonV<T>) noexcept {
   return Abs(a - b) <= eps;
 }
 
 template <typename T>
-constexpr T AvoidZero(T v, T eps = kEpsilonV<T>) noexcept {
+[[nodiscard]] constexpr T AvoidZero(T v, T eps = kEpsilonV<T>) noexcept {
   return IsAlmostZero(v, eps) ? (v < T{0} ? -eps : eps) : v;
 }
 }  // namespace math

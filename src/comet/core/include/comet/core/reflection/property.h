@@ -5,11 +5,8 @@
 #ifndef COMET_CORE_REFLECTION_PROPERTY_H_
 #define COMET_CORE_REFLECTION_PROPERTY_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace reflection {
@@ -23,13 +20,13 @@ struct Property {
 };
 
 template <typename T>
-struct IsProperty : std::false_type {};
+struct IsProperty : false_type {};
 
 template <typename ObjectType, typename PropertyType>
-struct IsProperty<Property<ObjectType, PropertyType>> : std::true_type {};
+struct IsProperty<Property<ObjectType, PropertyType>> : true_type {};
 
 template <typename T>
-concept PropertyDescriptor = IsProperty<std::remove_cvref_t<T>>::value;
+concept PropertyDescriptor = IsProperty<remove_cvref_t<T>>::value;
 
 template <typename ObjectType, typename PropertyType>
 constexpr auto MakeProperty(const schar* name,

@@ -10,7 +10,7 @@
 #include "comet/core/math/quaternion.h"
 #include "comet/core/math/vector.h"
 #include "comet/data/animation/animation_id.h"
-#include "comet/data/animation/compressed_clip.generated.h"
+#include "comet/data/animation/compressed_clip.h"
 
 namespace comet {
 namespace animation {

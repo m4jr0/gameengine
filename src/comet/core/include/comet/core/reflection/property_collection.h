@@ -7,24 +7,24 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <tuple>  // >:3 Use my own.
-#include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
 #include "comet/core/reflection/property.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace reflection {
 template <typename CollectionType, typename ObjectType>
-struct IsPropertyCollection : std::false_type {};
+struct IsPropertyCollection : false_type {};
 
 template <typename ObjectType, typename... ValueTypes>
 struct IsPropertyCollection<std::tuple<Property<ObjectType, ValueTypes>...>,
-                            ObjectType> : std::true_type {};
+                            ObjectType> : true_type {};
 
 template <typename CollectionType, typename ObjectType>
 concept PropertyCollection =
-    IsPropertyCollection<std::remove_cvref_t<CollectionType>,
+    IsPropertyCollection<remove_cvref_t<CollectionType>,
                          ObjectType>::value;
 
 template <PropertyDescriptor... PropertyTypes>

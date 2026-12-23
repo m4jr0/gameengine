@@ -7,13 +7,13 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <concepts>
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
 #include "comet/core/fiber/fiber_primitive.h"
+#include "comet/core/type_trait.h"
 #include "comet/runtime/continuation/continuation_phase.h"
 #include "comet/runtime/manager.h"
 #include "comet/runtime/memory/allocator/tagged_allocator.h"
@@ -73,7 +73,7 @@ class ContinuationManager : public Manager {
 
   template <Continuation ContinuationType>
   ContinuationHandle GenerateHandle(ContinuationType&& continuation) {
-    using StoredContinuationType = std::decay_t<ContinuationType>;
+    using StoredContinuationType = decay_t<ContinuationType>;
 
     auto* memory{allocator_.AllocateAligned(sizeof(StoredContinuationType),
                                             alignof(StoredContinuationType))};

@@ -22,7 +22,8 @@ inline constexpr TextureResourceId kDefaultDiffuseTextureId{1};
 inline constexpr TextureResourceId kDefaultSpecularTextureId{2};
 inline constexpr TextureResourceId kDefaultNormalTextureId{3};
 
-TextureResourceId GetDefaultTextureFromType(render::TextureType texture_type);
+[[nodiscard]] TextureResourceId GetDefaultTextureFromType(
+    render::TextureType texture_type);
 
 struct TextureResourceDescr {
   u64 size{0};
@@ -45,10 +46,10 @@ struct TextureResource : Resource {
   [[nodiscard]] Id GetId() const noexcept;
 };
 
-usize GetTextureResourceSize(const TextureResource& resource);
-ResourceFile PackTextureResource(const TextureResource& resource,
-                                 CompressionMode compression_mode,
-                                 memory::Allocator* allocator);
+[[nodiscard]] usize GetTextureResourceSize(const TextureResource& resource);
+[[nodiscard]] ResourceFile PackTextureResource(
+    const TextureResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
 [[nodiscard]] bool TryUnpackTextureResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,

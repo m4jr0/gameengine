@@ -5,10 +5,6 @@
 #ifndef COMET_RUNTIME_RESOURCE_RESOURCE_HANDLER_UTILS_H_
 #define COMET_RUNTIME_RESOURCE_RESOURCE_HANDLER_UTILS_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/fiber/fiber_primitive.h"
@@ -16,6 +12,7 @@
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/memory/memory.h"
 #include "comet/core/string/tstring.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/resource/common.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
@@ -29,7 +26,7 @@ namespace internal {
 template <typename T>
 class DefaultResources {
  public:
-  static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
+  static_assert(is_base_of_v<Resource, T>, "T must derive from Resource");
 
   DefaultResources() = default;
   DefaultResources(memory::Allocator* allocator);
@@ -172,7 +169,7 @@ HashValue GenerateHash(const ResourceIdLifeSpanPair& value);
 
 template <typename T>
 struct LoadingResourceState {
-  static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
+  static_assert(is_base_of_v<Resource, T>, "T must derive from Resource");
   bool is_loading{false};
   ResourceIdLifeSpanPair key{};
   usize ref_count{0};
@@ -182,7 +179,7 @@ struct LoadingResourceState {
 template <typename T>
 class LoadingTracker {
  public:
-  static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
+  static_assert(is_base_of_v<Resource, T>, "T must derive from Resource");
   LoadingTracker() = default;
   LoadingTracker(memory::Allocator* ptr_allocator);
   LoadingTracker(const LoadingTracker&) = delete;

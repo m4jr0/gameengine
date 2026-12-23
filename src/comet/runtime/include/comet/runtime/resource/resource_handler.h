@@ -5,10 +5,6 @@
 #ifndef COMET_RUNTIME_RESOURCE_RESOURCE_HANDLER_H_
 #define COMET_RUNTIME_RESOURCE_RESOURCE_HANDLER_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/core/container/hash_set.h"
 #include "comet/core/essentials.h"
 #include "comet/core/fiber/fiber_primitive.h"
@@ -79,7 +75,7 @@ struct ResourceHandlerDescr {
 template <typename Tag, typename T>
 class ResourceHandler {
  public:
-  static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
+  static_assert(is_base_of_v<Resource, T>, "T must derive from Resource");
 
   using Id = ResourceIdT<Tag>;
   using ResourceType = T;

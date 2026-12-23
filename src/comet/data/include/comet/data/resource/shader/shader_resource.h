@@ -42,17 +42,17 @@ struct ShaderResource : Resource {
 
   ShaderResourceDescr descr{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
-usize GetSizeFromDescr(const ShaderResourceDescr& descr);
+[[nodiscard]] usize GetSizeFromDescr(const ShaderResourceDescr& descr);
 
-const schar** GetActiveShaderEngineDefines(usize& count);
-bool IsShaderEngineDefineSet(const schar* engine_define,
-                             usize engine_define_len);
-ResourceFile PackShaderResource(const ShaderResource& resource,
-                                CompressionMode compression_mode,
-                                memory::Allocator* allocator);
+[[nodiscard]] const schar** GetActiveShaderEngineDefines(usize& count);
+[[nodiscard]] bool IsShaderEngineDefineSet(
+    const schar* engine_define, usize engine_define_len);
+[[nodiscard]] ResourceFile PackShaderResource(
+    const ShaderResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
 [[nodiscard]] bool TryUnpackShaderResource(const ResourceFile& file,
                                            memory::Allocator* allocator,

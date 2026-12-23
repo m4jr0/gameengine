@@ -34,13 +34,14 @@ struct ShaderModuleResource : Resource {
   ShaderModuleResourceDescr descr{};
   Array<u8> data{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
-usize GetShaderModuleResourceSize(const ShaderModuleResource& resource);
-ResourceFile PackShaderModuleResource(const ShaderModuleResource& resource,
-                                      CompressionMode compression_mode,
-                                      memory::Allocator* allocator);
+[[nodiscard]] usize GetShaderModuleResourceSize(
+    const ShaderModuleResource& resource);
+[[nodiscard]] ResourceFile PackShaderModuleResource(
+    const ShaderModuleResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
 [[nodiscard]] bool TryUnpackShaderModuleResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,

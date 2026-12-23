@@ -9,7 +9,6 @@
 #include <atomic>
 #include <concepts>
 #include <string_view>
-#include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
@@ -20,6 +19,7 @@
 #include "comet/core/string/tstring.h"
 #include "comet/core/thread/thread.h"
 #include "comet/core/time/chrono.h"
+#include "comet/core/type_trait.h"
 
 // If issues arise with current terminal, comment this line.
 #define COMET_TERMINAL_COLORS
@@ -48,10 +48,10 @@
 
 namespace comet {
 template <typename T>
-concept LogFieldKey = std::is_convertible_v<T, const schar*> ||
-                      std::is_convertible_v<T, const wchar*> ||
-                      std::is_convertible_v<T, CTStringView> ||
-                      std::is_convertible_v<T, std::string_view>;
+concept LogFieldKey = is_convertible_v<T, const schar*> ||
+                      is_convertible_v<T, const wchar*> ||
+                      is_convertible_v<T, CTStringView> ||
+                      is_convertible_v<T, std::string_view>;
 
 const schar* GetLogLevelColor(LogLevel level);
 const schar* GetLogLevelCategoryColor(LogLevel level);
@@ -88,8 +88,7 @@ class Logger final {
 
  public:
   template <typename T>
-  typename std::enable_if<
-      std::is_fundamental<T>::value && !is_char_pointer<T>::value, void>::type
+  enable_if_t<is_fundamental_v<T> && !is_char_pointer<T>::value, void>
   AddToBuffer(schar* buffer, usize buffer_len, usize& offset, const T& arg) {
     constexpr auto kSize{512};
     schar tmp[kSize]{'\0'};

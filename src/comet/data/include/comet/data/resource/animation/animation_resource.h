@@ -33,13 +33,13 @@ struct AnimationClipResource : Resource {
   AnimationClipResourceDescr descr{};
   animation::CompressedAnimationClip clip{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
-usize GetAnimationClipSize(const AnimationClipResource& resource);
-ResourceFile PackAnimationClipResource(const AnimationClipResource& resource,
-                                       CompressionMode compression_mode,
-                                       memory::Allocator* allocator);
+[[nodiscard]] usize GetAnimationClipSize(const AnimationClipResource& resource);
+[[nodiscard]] ResourceFile PackAnimationClipResource(
+    const AnimationClipResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator);
 
 [[nodiscard]] bool TryUnpackAnimationClipResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,

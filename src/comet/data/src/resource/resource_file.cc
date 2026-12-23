@@ -33,12 +33,14 @@ bool ValidateBlock(CompressionMode mode, usize packed, usize size) {
 }
 
 bool ValidateHeader(const ResourceFile& file) {
-  return file.resource_type_id != kInvalidResourceTypeId &&
-         file.data_size != 0 &&
-         ValidateBlock(
-             file.compression_mode, file.packed_descr_size, file.descr_size) &&
-         ValidateBlock(
-             file.compression_mode, file.packed_data_size, file.data_size);
+  if (file.resource_type_id == kInvalidResourceTypeId) return false;
+  if (!file.data_size) return false;
+  if (!ValidateBlock(
+          file.compression_mode, file.packed_descr_size, file.descr_size)) {
+    return false;
+  }
+  return ValidateBlock(
+      file.compression_mode, file.packed_data_size, file.data_size);
 }
 
 bool TryPackBlock(
@@ -61,8 +63,10 @@ bool ValidateResourceFile(const ResourceFile& file) {
 bool TryPackResourceBlocks(
     ResourceFile& file, const u8* descr, usize descr_size,
     const Array<u8>& data) {
-  if (!TryPackBlock(file.compression_mode, descr, descr_size, file.descr) ||
-      !TryPackBlock(
+  if (!TryPackBlock(file.compression_mode, descr, descr_size, file.descr)) {
+    return false;
+  }
+  if (!TryPackBlock(
           file.compression_mode, data.GetData(), data.GetSize(), file.data)) {
     return false;
   }
@@ -96,13 +100,12 @@ bool TryReadResourceIdentity(
     RawResourceId& id) {
   if (payload.GetSize() < sizeof(id) + sizeof(ResourceTypeId)) return false;
 
-  ResourceTypeId type{};
+  ResourceTypeId type{kInvalidResourceTypeId};
   memory::CopyMemory(&id, payload.GetData(), sizeof(id));
   memory::CopyMemory(&type, payload.GetData() + sizeof(id), sizeof(type));
 
-  return type == file.resource_type_id &&
-         id != kInvalidRawResourceId &&
-         (file.resource_id == kInvalidRawResourceId || file.resource_id == id);
+  if (type != file.resource_type_id) return false;
+  return MatchesResourceId(file, id);
 }
 
 bool SaveResourceFile(CTStringView path, const ResourceFile& file) {

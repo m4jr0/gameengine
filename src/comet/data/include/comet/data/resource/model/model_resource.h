@@ -12,7 +12,7 @@
 #include "comet/data/geometry/mesh.h"
 #include "comet/data/geometry/skeleton.h"
 #include "comet/data/resource/material/material_resource.h"
-#include "comet/data/resource/model/model_data.generated.h"
+#include "comet/data/resource/model/model_data.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"
@@ -73,7 +73,7 @@ struct StaticModelResource : Resource {
   Array<ModelMeshReference> mesh_references{};
   ModelMeshLookup mesh_lookup{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
 [[nodiscard]] const StaticMeshResource* TryResolveStaticMesh(
@@ -99,7 +99,7 @@ struct SkeletalModelResource : Resource {
   Array<ModelMeshReference> mesh_references{};
   ModelMeshLookup mesh_lookup{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
 [[nodiscard]] const SkinnedMeshResource* TryResolveSkinnedMesh(
@@ -122,27 +122,27 @@ struct SkeletonResource : Resource {
   SkeletonResourceDescr descr{};
   geometry::Skeleton skeleton{};
 
-  Id GetId() const noexcept;
+  [[nodiscard]] Id GetId() const noexcept;
 };
 
-usize GetMeshSize(const StaticMeshResource& resource);
-usize GetModelSize(const StaticModelResource& resource);
+[[nodiscard]] usize GetMeshSize(const StaticMeshResource& resource);
+[[nodiscard]] usize GetModelSize(const StaticModelResource& resource);
 
-usize GetMeshSize(const SkinnedMeshResource& resource);
-usize GetModelSize(const SkeletalModelResource& resource);
+[[nodiscard]] usize GetMeshSize(const SkinnedMeshResource& resource);
+[[nodiscard]] usize GetModelSize(const SkeletalModelResource& resource);
 
-usize GetSkeletonJointSize();
-usize GetSkeletonSize(const SkeletonResource& resource);
+[[nodiscard]] usize GetSkeletonJointSize();
+[[nodiscard]] usize GetSkeletonSize(const SkeletonResource& resource);
 
-ResourceFile PackStaticModelResource(
+[[nodiscard]] ResourceFile PackStaticModelResource(
     const StaticModelResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator);
 
-ResourceFile PackSkeletalModelResource(
+[[nodiscard]] ResourceFile PackSkeletalModelResource(
     const SkeletalModelResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator);
 
-ResourceFile PackSkeletonResource(
+[[nodiscard]] ResourceFile PackSkeletonResource(
     const SkeletonResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator);
 

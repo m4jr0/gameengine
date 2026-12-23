@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/math/numeric_utils.h"
 
 namespace comet {
 namespace math {
@@ -193,6 +194,39 @@ Quat ToQuaternion(const glm::mat3& rotation_matrix) {
 
 Vec3 ExtractTranslation(const Mat4& transform) {
   return Vec3{transform[3][0], transform[3][1], transform[3][2]};
+}
+
+bool IsFinite(const Mat4& transform) {
+  for (glm::length_t col{0}; col < transform.length(); ++col) {
+    for (glm::length_t row{0}; row < transform[col].length(); ++row) {
+      if (!IsFinite(transform[col][row])) return false;
+    }
+  }
+  return true;
+}
+
+bool HasValidForwardAxis(const Mat4& transform) {
+  if (!IsFinite(transform)) return false;
+  const auto length{GetMagnitude(Vec3{transform[2]})};
+  return IsFinite(length) && length > kEpsilonF32;
+}
+
+bool HasProperRotationBasis(const Mat4& transform) {
+  if (!IsFinite(transform)) return false;
+  const auto scale{ExtractScale(transform)};
+  if (!IsFinite(scale.x) || scale.x <= kEpsilonF32) return false;
+  if (!IsFinite(scale.y) || scale.y <= kEpsilonF32) return false;
+  if (!IsFinite(scale.z) || scale.z <= kEpsilonF32) return false;
+
+  // Ignore scale, but reject shear and reflections.
+  const auto x{Vec3{transform[0]} / scale.x};
+  const auto y{Vec3{transform[1]} / scale.y};
+  const auto z{Vec3{transform[2]} / scale.z};
+  constexpr f32 kBasisTolerance{.001f};
+  if (!IsAlmostZero(Dot(x, y), kBasisTolerance)) return false;
+  if (!IsAlmostZero(Dot(x, z), kBasisTolerance)) return false;
+  if (!IsAlmostZero(Dot(y, z), kBasisTolerance)) return false;
+  return IsAtLeastWithinTolerance(Dot(Cross(x, y), z), 1.0f, kBasisTolerance);
 }
 
 Vec3 ExtractScale(const Mat4& transform) {

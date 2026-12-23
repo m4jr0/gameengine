@@ -11,6 +11,7 @@
 
 #include "comet/core/essentials.h"
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 constexpr auto kU8MaxCharCountDigits10{3};
@@ -284,7 +285,7 @@ constexpr usize GetCharCount(const T&) {
 }
 
 template <typename Float,
-          typename std::enable_if_t<std::is_floating_point_v<Float>>* = nullptr>
+          enable_if_t<is_floating_point_v<Float>>* = nullptr>
 void ConvertToStr(Float number, u8 precision, schar* buffer, usize buffer_len,
                   usize* out_len = nullptr) {
   // TODO(m4jr0): Optimize function.
@@ -298,14 +299,14 @@ void ConvertToStr(Float number, u8 precision, schar* buffer, usize buffer_len,
 }
 
 template <typename Float,
-          typename std::enable_if_t<std::is_floating_point_v<Float>>* = nullptr>
+          enable_if_t<is_floating_point_v<Float>>* = nullptr>
 void ConvertToStr(Float number, schar* buffer, usize buffer_len,
                   usize* out_len = nullptr) {
   ConvertToStr(number, 3, buffer, buffer_len, out_len);
 }
 
 template <typename Float,
-          typename std::enable_if_t<std::is_floating_point_v<Float>>* = nullptr>
+          enable_if_t<is_floating_point_v<Float>>* = nullptr>
 void ConvertToStr(Float number, u8 precision, wchar* buffer, usize buffer_len,
                   usize* out_len = nullptr) {
   // TODO(m4jr0): Optimize function.

@@ -12,7 +12,8 @@
 
 #include "comet/core/compression/compression.h"
 #include "comet/core/id/string_id.h"
-#include "comet/core/math/math_scalar.h"
+#include "comet/core/math/geometry.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/resource_archive.h"
 
@@ -77,8 +78,7 @@ bool WriteMesh(A& archive, const Mesh& mesh) {
 }
 
 template <typename Model>
-bool ValidateModel(const Model& model) {
-  constexpr bool is_static{is_same_v<Model, StaticModelResource>};
+bool ValidateModelHeader(const Model& model) {
   if (!model.GetId() ||
       model.type_id != Model::kResourceTypeId ||
       model.descr.version != kModelResourceVersion ||
@@ -88,17 +88,22 @@ bool ValidateModel(const Model& model) {
     return false;
   }
 
-  for (usize i{0}; i < model.nodes.GetSize(); ++i) {
-    const auto parent{model.nodes[i].parent_index};
+  return true;
+}
+
+bool ValidateModelNodes(const Array<ModelNode>& nodes) {
+  for (usize i{0}; i < nodes.GetSize(); ++i) {
+    const auto parent{nodes[i].parent_index};
     if (parent != kInvalidModelNodeIndex && parent >= i) return false;
 
-    for (glm::length_t col{0}; col < 4; ++col) {
-      for (glm::length_t row{0}; row < 4; ++row) {
-        if (!math::IsFinite(model.nodes[i].local[col][row])) return false;
-      }
-    }
+    if (!math::IsFinite(nodes[i].local)) return false;
   }
+  return true;
+}
 
+template <typename Model>
+bool ValidateModelGeometry(const Model& model) {
+  constexpr bool is_static{is_same_v<Model, StaticModelResource>};
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
 
@@ -121,6 +126,13 @@ bool ValidateModel(const Model& model) {
   }
 
   return true;
+}
+
+template <typename Model>
+bool ValidateModel(const Model& model) {
+  if (!ValidateModelHeader(model)) return false;
+  if (!ValidateModelNodes(model.nodes)) return false;
+  return ValidateModelGeometry(model);
 }
 
 template <typename A, typename Model>
@@ -239,17 +251,11 @@ template <typename Model>
 bool TryReadModelHeader(
     BinaryReader& reader, const ResourceFile& file, Model& model,
     ModelCounts& counts) {
-  u32 version{};
-  if (!Deserialize(reader, version) ||
-      version != kModelResourceVersion ||
-      !Deserialize(reader, model.id)) {
+  u32 version{kInvalidResourceVersion};
+  if (!Deserialize(reader, version) || version != kModelResourceVersion)
     return false;
-  }
-
-  if (file.resource_id != kInvalidRawResourceId &&
-      file.resource_id != model.id) {
+  if (!Deserialize(reader, model.id) || !MatchesResourceId(file, model.id))
     return false;
-  }
 
   model.type_id = file.resource_type_id;
   if constexpr (is_same_v<Model, SkeletalModelResource>) {

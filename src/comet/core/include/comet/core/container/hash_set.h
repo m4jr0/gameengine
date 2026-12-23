@@ -7,7 +7,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <iterator>
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -92,14 +91,14 @@ class HashSet {
    public:
     using iterator_category = std::forward_iterator_tag;
     using value_type = T;
-    using pointer = std::conditional_t<IsConst, const T*, T*>;
-    using reference = std::conditional_t<IsConst, const T&, T&>;
+    using pointer = conditional_t<IsConst, const T*, T*>;
+    using reference = conditional_t<IsConst, const T&, T&>;
 
     using BucketIterator =
-        std::conditional_t<IsConst, typename Buckets::ConstIterator,
+        conditional_t<IsConst, typename Buckets::ConstIterator,
                            typename Buckets::Iterator>;
     using EntryIterator =
-        std::conditional_t<IsConst, typename Bucket::ConstIterator,
+        conditional_t<IsConst, typename Bucket::ConstIterator,
                            typename Bucket::Iterator>;
 
     IteratorImpl() = default;
@@ -562,9 +561,9 @@ class HashSet {
         const auto new_index{static_cast<usize>(
             HashLogic::Hash(HashLogic::GetHashable(obj)) % bucket_count)};
 
-        if constexpr (std::is_move_constructible_v<T>) {
+        if constexpr (is_move_constructible_v<T>) {
           new_buckets[new_index].EmplaceLast(std::move(obj));
-        } else if constexpr (std::is_copy_constructible_v<T>) {
+        } else if constexpr (is_copy_constructible_v<T>) {
           new_buckets[new_index].EmplaceLast(obj);
         } else {
           static_assert(always_false_v<T>,

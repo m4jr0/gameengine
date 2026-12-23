@@ -7,10 +7,10 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <iterator>
-#include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 template <typename T, bool IsConst>
@@ -19,8 +19,8 @@ class ContiguousIteratorImpl {
   using iterator_category = std::random_access_iterator_tag;
   using difference_type = std::ptrdiff_t;
   using value_type = T;
-  using pointer = std::conditional_t<IsConst, const T*, T*>;
-  using reference = std::conditional_t<IsConst, const T&, T&>;
+  using pointer = conditional_t<IsConst, const T*, T*>;
+  using reference = conditional_t<IsConst, const T&, T&>;
 
   constexpr ContiguousIteratorImpl() noexcept = default;
 

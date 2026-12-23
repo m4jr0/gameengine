@@ -11,6 +11,7 @@
 #include "comet/core/container/map.h"
 #include "comet/core/container/ordered_set.h"
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 #include "comet/runtime/frame/frame_allocator.h"
 
 namespace comet {
@@ -32,7 +33,7 @@ class FrameArray : public Array<T> {
       : Array<T>{Array<T>::WithCapacity(&GetFrameAllocator(), capacity)} {}
 
   template <typename... Targs,
-            typename = std::enable_if_t<(sizeof...(Targs) > 1)>>
+            typename = enable_if_t<(sizeof...(Targs) > 1)>>
   FrameArray(Targs&&... args)
       : Array<T>{&GetFrameAllocator(), std::forward<Targs>(args)...} {}
 
@@ -66,7 +67,7 @@ class DoubleFrameArray : public Array<T> {
   }
 
   template <typename... Targs,
-            typename = std::enable_if_t<(sizeof...(Targs) > 1)>>
+            typename = enable_if_t<(sizeof...(Targs) > 1)>>
   DoubleFrameArray(Targs&&... args)
       : Array<T>{&GetDoubleFrameAllocator(), std::forward<Targs>(args)...} {}
 

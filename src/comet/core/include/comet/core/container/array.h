@@ -7,7 +7,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -118,7 +117,7 @@ class Array : public internal::BaseArray<T> {
       : internal::BaseArray<T>{0, nullptr}, allocator_{allocator} {}
 
   template <typename... Targs,
-            typename = std::enable_if_t<(sizeof...(Targs) > 1)>>
+            typename = enable_if_t<(sizeof...(Targs) > 1)>>
   Array(memory::Allocator* allocator, Targs&&... args)
       : internal::BaseArray<T>{0, nullptr},
         capacity_{sizeof...(Targs)},
@@ -476,7 +475,7 @@ class Array : public internal::BaseArray<T> {
   }
 
   template <typename TArray,
-            typename = std::enable_if_t<!std::is_array_v<TArray>>>
+            typename = enable_if_t<!is_array_v<TArray>>>
   void PushFromRange(const TArray& src, usize count = kInvalidIndex,
                      usize dst_offset = kInvalidIndex, usize src_offset = 0) {
     static_assert(is_convertible_v<decltype(src.GetData()), const T*> &&
@@ -551,7 +550,7 @@ class StaticArray {
   constexpr StaticArray() = default;
 
   template <typename... Targs,
-            typename = std::enable_if_t<(sizeof...(Targs) == N)>>
+            typename = enable_if_t<(sizeof...(Targs) == N)>>
   constexpr StaticArray(Targs... args) : data_{static_cast<T>(args)...} {}
 
   constexpr T& operator[](usize index) { return data_[index]; }
@@ -625,7 +624,7 @@ class StaticArray {
 template <typename T>
 class StaticArray<T, 0> {
  public:
-  static_assert(std::is_object_v<T>, "T must be an object type");
+  static_assert(is_object_v<T>, "T must be an object type");
 
   constexpr T* begin() noexcept { return nullptr; }
 

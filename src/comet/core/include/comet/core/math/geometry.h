@@ -28,6 +28,10 @@ constexpr T ConvertToDegrees(T x) {
   return static_cast<T>(x * (180 / kPi));
 }
 
+[[nodiscard]] bool IsFinite(const Mat4& transform);
+[[nodiscard]] bool HasValidForwardAxis(const Mat4& transform);
+[[nodiscard]] bool HasProperRotationBasis(const Mat4& transform);
+
 Mat4 Rotate(const Mat4& model, f32 angle, const Vec3& axis);
 Mat4 ToRotationMatrix(const Quat& rotation);
 

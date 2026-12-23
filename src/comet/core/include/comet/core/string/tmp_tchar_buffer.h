@@ -5,13 +5,12 @@
 #ifndef COMET_CORE_STRING_TMP_TCHAR_BUFFER_H_
 #define COMET_CORE_STRING_TMP_TCHAR_BUFFER_H_
 
-#include <type_traits>
-
 #include "comet/core/essentials.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/core/string/c_string.h"
 #include "comet/core/string/tstring.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 class TmpTCharBuffer {
@@ -19,9 +18,9 @@ class TmpTCharBuffer {
   static constexpr usize kInlineCapacity{256};
 
   template <typename Char>
-    requires(std::is_same_v<Char, schar> || std::is_same_v<Char, wchar>)
+    requires(is_same_v<Char, schar> || is_same_v<Char, wchar>)
   TmpTCharBuffer(const Char* str, usize len) {
-    if constexpr (std::is_same_v<Char, tchar>) {
+    if constexpr (is_same_v<Char, tchar>) {
       view_ = CTStringView{str, len};
     } else {
       auto* data{inline_data_};

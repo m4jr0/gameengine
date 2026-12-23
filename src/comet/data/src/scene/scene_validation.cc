@@ -13,6 +13,8 @@
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/math/numeric_utils.h"
+#include "comet/core/math/quaternion.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/scene/scene_document.h"
 
@@ -122,8 +124,8 @@ bool IsValidSceneTransform(const SceneTransform& data) {
   }
 
   constexpr f32 kRotationTolerance{0.001f};
-  const auto length_squared{q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w};
-  return math::Abs(length_squared - 1.0f) <= kRotationTolerance;
+  const auto length_squared{math::Dot(q, q)};
+  return math::AreNearlyEqual(length_squared, 1.0f, kRotationTolerance);
 }
 
 namespace {
@@ -315,9 +317,8 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
 }  // namespace
 
 bool IsValidSceneLight(const SceneLight& data) {
-  const auto nonnegative = [](f32 value) {
-    return math::IsFinite(value) && value >= 0.0f;
-  };
+  const auto nonnegative{
+      [](f32 value) { return math::IsFinite(value) && value >= 0.0f; }};
   return data.type >= 1 &&
          data.type <= 3 &&
          nonnegative(data.color.x) &&

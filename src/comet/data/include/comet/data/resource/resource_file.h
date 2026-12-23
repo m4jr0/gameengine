@@ -6,13 +6,13 @@
 #define COMET_DATA_RESOURCE_RESOURCE_FILE_H_
 
 #include <iosfwd>
-#include <type_traits>
 
 #include "comet/core/compression/compression.h"
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
 #include "comet/core/memory/memory.h"
 #include "comet/core/string/tstring.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/resource/common.h"
 #include "comet/data/resource/resource_id.h"
 
@@ -30,6 +30,13 @@ struct ResourceFile {
   Array<u8> data{};
 };
 
+// A file read from disk may have no externally supplied ID to match.
+[[nodiscard]] inline bool MatchesResourceId(
+    const ResourceFile& file, RawResourceId id) {
+  if (id == kInvalidRawResourceId) return false;
+  return file.resource_id == kInvalidRawResourceId || file.resource_id == id;
+}
+
 // Shared envelope checks precede any allocation based on external sizes.
 [[nodiscard]] bool ValidateResourceFile(const ResourceFile& file);
 [[nodiscard]] bool TryPackResourceBlocks(
@@ -39,14 +46,14 @@ struct ResourceFile {
 template <typename T>
 [[nodiscard]] bool TryPackResourceBlocks(
     ResourceFile& file, const T& descr, const Array<u8>& data) {
-  static_assert(std::is_trivially_copyable_v<T>);
+  static_assert(is_trivially_copyable_v<T>);
   return TryPackResourceBlocks(
       file, reinterpret_cast<const u8*>(&descr), sizeof(T), data);
 }
 
 template <typename T>
 [[nodiscard]] bool TryReadResourceDescriptor(const ResourceFile& file, T& out) {
-  static_assert(std::is_trivially_copyable_v<T>);
+  static_assert(is_trivially_copyable_v<T>);
   if (!ValidateResourceFile(file) || file.descr_size != sizeof(T)) return false;
 
   if (file.compression_mode == CompressionMode::None) {
@@ -76,11 +83,11 @@ class ResourcePayload {
 
   [[nodiscard]] bool TryRead(const ResourceFile& file);
 
-  const u8* GetData() const { return bytes_; }
-  usize GetSize() const { return size_; }
+  [[nodiscard]] const u8* GetData() const { return bytes_; }
+  [[nodiscard]] usize GetSize() const { return size_; }
 
  private:
-  Array<u8> storage_;
+  Array<u8> storage_{};
   const u8* bytes_{nullptr};
   usize size_{0};
 };

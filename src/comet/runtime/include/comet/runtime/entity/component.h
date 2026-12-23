@@ -8,6 +8,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/memory/memory.h"
+#include "comet/core/type_trait.h"
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/memory/memory_tag.h"
 
@@ -16,7 +17,7 @@ namespace entity {
 template <typename ComponentType>
 struct is_component {
   static constexpr auto value{
-      std::is_trivially_copyable_v<std::decay_t<ComponentType>>};
+      is_trivially_copyable_v<decay_t<ComponentType>>};
 };
 
 template <class ComponentType>

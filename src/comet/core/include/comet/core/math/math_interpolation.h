@@ -8,6 +8,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
 
 namespace comet {
@@ -39,7 +40,8 @@ Quat Slerp(const Quat& quat_a, const Quat& quat_b, T t) {
   const auto end{d < .0f ? -quat_b : quat_b};
   const auto cosine{Abs(d)};
 
-  if (cosine >= .999f) {
+  constexpr f32 kLinearBlendTolerance{.001f};
+  if (IsAtLeastWithinTolerance(cosine, 1.0f, kLinearBlendTolerance)) {
     return internal::NlerpAligned(quat_a, end, static_cast<f32>(t));
   }
 

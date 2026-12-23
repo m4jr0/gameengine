@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <type_traits>
 
 #ifdef COMET_ARCH_X86
 #include <emmintrin.h>
@@ -23,6 +22,7 @@
 #include "comet/core/compiler.h"
 #include "comet/core/core_define.h"
 #include "comet/core/os.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 constexpr auto kCharBit{CHAR_BIT};
@@ -91,7 +91,7 @@ constexpr auto kUCharMax{std::numeric_limits<uchar>::max()};
 constexpr auto kWCharMin{std::numeric_limits<wchar>::min()};
 constexpr auto kWCharMax{std::numeric_limits<wchar>::max()};
 constexpr auto kUnsignedWCharMax{
-    std::numeric_limits<std::make_unsigned_t<wchar>>::max()};
+    std::numeric_limits<make_unsigned_t<wchar>>::max()};
 constexpr auto kF32Min{std::numeric_limits<f32>::min()};
 constexpr auto kF32Max{std::numeric_limits<f32>::max()};
 
@@ -153,13 +153,13 @@ constexpr auto kFXMax{kF32Max};
 #endif  // COMET_64
 
 template <typename T>
-struct is_char_pointer : std::false_type {};
+struct is_char_pointer : false_type {};
 
 template <>
-struct is_char_pointer<schar*> : std::true_type {};
+struct is_char_pointer<schar*> : true_type {};
 
 template <>
-struct is_char_pointer<wchar*> : std::true_type {};
+struct is_char_pointer<wchar*> : true_type {};
 
 static_assert(sizeof(u8) * kCharBit == 8,
               "u8 is not 8 bits on this architecture");

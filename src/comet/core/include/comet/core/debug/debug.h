@@ -13,11 +13,11 @@
 #include <cwchar>
 #include <iostream>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/primitive.h"
+#include "comet/core/type_trait.h"
 
 #if defined(_MSC_VER)
 #if defined(_CPPRTTI)
@@ -36,9 +36,9 @@
 namespace comet {
 namespace debug {
 template <typename T>
-concept AssertFieldKey = std::is_convertible_v<T, const schar*> ||
-                         std::is_convertible_v<T, const wchar*> ||
-                         std::is_convertible_v<T, std::string_view>;
+concept AssertFieldKey = is_convertible_v<T, const schar*> ||
+                         is_convertible_v<T, const wchar*> ||
+                         is_convertible_v<T, std::string_view>;
 
 // Synchronize registration and removal with active diagnostics callbacks.
 // Do not register or unregister from inside a callback.

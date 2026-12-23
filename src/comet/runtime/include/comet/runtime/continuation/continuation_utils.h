@@ -7,11 +7,11 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <concepts>
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 #include "comet/runtime/continuation/continuation_manager.h"
 #include "comet/runtime/continuation/continuation_phase.h"
 
@@ -49,8 +49,8 @@ class ThenContinuation {
   }
 
  private:
-  std::decay_t<Fence> fence_{};
-  std::decay_t<Callback> callback_{};
+  decay_t<Fence> fence_{};
+  decay_t<Callback> callback_{};
 };
 
 template <PollableFence Fence, VoidCallback Callback>

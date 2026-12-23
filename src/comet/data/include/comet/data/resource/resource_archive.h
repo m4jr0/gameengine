@@ -16,20 +16,20 @@ namespace internal {
 // Prism describes the value. The envelope owns identity, compression and
 // allocation policy. Only publish a complete, validated value.
 template <typename A, typename R, typename T>
-bool WriteRecord(A& archive, const R& resource, const T& value) {
+[[nodiscard]] bool WriteRecord(A& archive, const R& resource, const T& value) {
   return serialization::Serialize(archive, resource.id) &&
          serialization::Serialize(archive, resource.type_id) &&
          serialization::Serialize(archive, value);
 }
 
 template <typename R, typename T>
-usize RecordSize(const R& resource, const T& value) {
+[[nodiscard]] usize RecordSize(const R& resource, const T& value) {
   serialization::SizeArchive size{};
   return WriteRecord(size, resource, value) ? size.GetOffset() : 0;
 }
 
 template <typename R, typename T>
-ResourceFile PackRecord(
+[[nodiscard]] ResourceFile PackRecord(
     const R& resource, const T& value, CompressionMode mode,
     memory::Allocator* allocator) {
   if (!allocator ||
@@ -61,8 +61,27 @@ ResourceFile PackRecord(
   return file;
 }
 
+// A nested array can require a full Array object for a single encoded u64
+// count. Limit aggregate collection storage relative to the record size.
+[[nodiscard]] inline bool TryGetRecordAllocationBudget(
+    usize size, usize& budget) {
+  constexpr usize kMaxStorageFactor{8};
+  if (size > kUSizeMax / kMaxStorageFactor) return false;
+  budget = size * kMaxStorageFactor;
+  return true;
+}
+
+template <typename R>
+[[nodiscard]] bool TryReadRecordIdentity(
+    serialization::BinaryReader& reader, const ResourceFile& file, R& decoded) {
+  if (!serialization::Deserialize(reader, decoded.id)) return false;
+  if (!MatchesResourceId(file, decoded.id)) return false;
+  if (!serialization::Deserialize(reader, decoded.type_id)) return false;
+  return decoded.type_id == file.resource_type_id;
+}
+
 template <typename R, typename T, typename Validate>
-bool TryUnpackRecord(
+[[nodiscard]] bool TryUnpackRecord(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, R* out, T R::* member, Validate validate) {
   if (!out ||
@@ -81,29 +100,15 @@ bool TryUnpackRecord(
   ResourcePayload data{scratch};
   if (!data.TryRead(file)) return false;
 
-  // A sample owns an Array for each encoded u64 count. Bound nested array
-  // storage even when the stream lies about a collection length.
-  constexpr usize kStorageFactor{8};
-  if (data.GetSize() > kUSizeMax / kStorageFactor) return false;
+  usize budget{0};
+  if (!TryGetRecordAllocationBudget(data.GetSize(), budget)) return false;
 
   serialization::BinaryReader reader{
-      data.GetData(), data.GetSize(), allocator,
-      data.GetSize() * kStorageFactor, data.GetSize()};
-
-  if (!serialization::Deserialize(reader, decoded.id) ||
-      !serialization::Deserialize(reader, decoded.type_id) ||
-      decoded.type_id != file.resource_type_id ||
-      !decoded.GetId() ||
-      (file.resource_id != kInvalidRawResourceId &&
-       file.resource_id != decoded.id)) {
-    return false;
-  }
-
-  if (!serialization::Deserialize(reader, decoded.*member) ||
-      reader.GetRemainingSize() ||
-      !validate(decoded)) {
-    return false;
-  }
+      data.GetData(), data.GetSize(), allocator, budget, data.GetSize()};
+  if (!TryReadRecordIdentity(reader, file, decoded)) return false;
+  if (!serialization::Deserialize(reader, decoded.*member)) return false;
+  if (reader.GetRemainingSize()) return false;
+  if (!validate(decoded)) return false;
 
   *out = std::move(decoded);
   return true;

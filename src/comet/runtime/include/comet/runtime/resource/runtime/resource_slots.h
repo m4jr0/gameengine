@@ -6,7 +6,6 @@
 #define COMET_RUNTIME_RESOURCE_RESOURCE_SLOTS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,7 +31,7 @@ namespace resource {
 template <typename Tag, typename T>
 class ResourceSlots {
  public:
-  static_assert(std::is_base_of_v<Resource, T>, "T must derive from Resource");
+  static_assert(is_base_of_v<Resource, T>, "T must derive from Resource");
 
   using Id = ResourceIdT<Tag>;
   using LoadedHandle = LoadedResourceHandle<Tag>;

@@ -6,6 +6,7 @@
 #define COMET_CORE_ID_GID_H_
 
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace gid {
@@ -20,8 +21,8 @@ constexpr auto kInvalidId{kIdMask};
 constexpr u32 kMinFreeIndices{1024};
 
 using IdGeneration =
-    std::conditional_t<kGenerationBits <= 16,
-                       std::conditional_t<kGenerationBits <= 8, u8, u16>, u32>;
+    conditional_t<kGenerationBits <= 16,
+                       conditional_t<kGenerationBits <= 8, u8, u16>, u32>;
 
 static_assert(sizeof(IdGeneration) * kCharBit >= kGenerationBits,
               "IdGeneration capacity >= required generation bits");
