@@ -188,7 +188,8 @@ bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
                sizeof(file.data_size));
 
   const auto payload_start{in_file.tellg()};
-  if (!in_file.good() || payload_start < std::streampos{0} ||
+  if (!in_file.good() ||
+      payload_start < std::streampos{0} ||
       payload_start > file_end) {
     COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
                     "failed to read resource file header", "path", path);
@@ -202,8 +203,8 @@ bool ReadResourceFileHeader(CTStringView path, std::ifstream& in_file,
       file.packed_descr_size > payload_size ||
       file.packed_data_size > payload_size - file.packed_descr_size) {
     COMET_LOG_ERROR(LoggerType::Resource, "resource::ReadResourceFileHeader",
-                    "invalid resource header or truncated payload",
-                    "path", path);
+                    "invalid resource header or truncated payload", "path",
+                    path);
     CloseFile(in_file);
     return false;
   }

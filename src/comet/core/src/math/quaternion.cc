@@ -26,6 +26,7 @@ Quat& Normalize(Quat& quaternion) {
   } else {
     quaternion *= 1.0f / Sqrt(squared_length);
   }
+
   return quaternion;
 }
 

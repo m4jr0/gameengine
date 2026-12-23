@@ -43,7 +43,8 @@ using namespace serialization;
 template <typename A, typename T>
 bool WriteArray(A& archive, const Array<T>& values) {
   const auto count{values.GetSize()};
-  return count <= kU32Max && count <= kUSizeMax / sizeof(T) &&
+  return count <= kU32Max &&
+         count <= kUSizeMax / sizeof(T) &&
          Serialize(archive, static_cast<u32>(count)) &&
          archive.WriteBytes(values.GetData(), count * sizeof(T));
 }
@@ -73,9 +74,11 @@ bool WriteMesh(A& archive, const Mesh& mesh) {
 template <typename Model>
 bool ValidateModel(const Model& model) {
   constexpr bool is_static{is_same_v<Model, StaticModelResource>};
-  if (!model.GetId() || model.type_id != Model::kResourceTypeId ||
+  if (!model.GetId() ||
+      model.type_id != Model::kResourceTypeId ||
       model.descr.version != kModelResourceVersion ||
-      model.nodes.GetSize() > kU32Max || model.meshes.GetSize() > kU32Max ||
+      model.nodes.GetSize() > kU32Max ||
+      model.meshes.GetSize() > kU32Max ||
       model.mesh_references.GetSize() > kU32Max)
     return false;
   for (usize i{0}; i < model.nodes.GetSize(); ++i) {
@@ -271,14 +274,18 @@ template <typename Mesh, typename Model>
 const Mesh* TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
                            MaterialResourceId& material) {
   if (!IsValidMeshSubassetId(id)) return nullptr;
+
   const auto* binding{model.mesh_lookup.TryGet(id)};
   if (!binding ||
       !binding->referenced ||
       binding->ambiguous ||
-      binding->mesh_index >= model.meshes.GetSize())
+      binding->mesh_index >= model.meshes.GetSize()) {
     return nullptr;
+  }
+
   const auto& mesh{model.meshes[binding->mesh_index]};
   if (mesh.type != type || mesh.internal_id != id) return nullptr;
+
   material = binding->material;
   return &mesh;
 }
