@@ -27,34 +27,9 @@ endfunction()
 foreach(name array vector matrix quaternion tstring material_resource_id entity_id)
   generate("${name}" "${TYPES}/${name}.prism")
 endforeach()
-file(WRITE "${TEST_ROOT}/game/stats.prism" [=[
-namespace game;
-struct Stats { property u16 health = 100; }
-]=])
-file(WRITE "${TEST_ROOT}/game/player.prism" [=[
-namespace game;
-import game.Stats;
-import comet.TString;
-import comet.Array;
-import comet.StaticArray;
-import comet.math.Vec3;
-import comet.math.Mat2;
-import comet.math.Quat;
-import comet.resource.MaterialResourceId;
-import comet.entity.EntityId;
-import comet.entity.kInvalidEntityId;
-struct Player {
-  property Stats stats;
-  property TString name;
-  property Array<StaticArray<u8, 2>> slots;
-  property Vec3 scale = Vec3(1.0);
-  property Mat2 local = Mat2(1.0);
-  property Quat initial = Quat(1.0, 0.0, 0.0, 0.0);
-  property Quat rotation;
-  property MaterialResourceId material;
-  property EntityId parent = kInvalidEntityId;
-}
-]=])
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/fixtures/prism/stats.prism"
+          "${CMAKE_CURRENT_LIST_DIR}/fixtures/prism/player.prism"
+     DESTINATION "${TEST_ROOT}/game/")
 generate(stats "${TEST_ROOT}/game/stats.prism")
 generate(player "${TEST_ROOT}/game/player.prism")
 set(document [=[
@@ -73,6 +48,10 @@ set(meta "${metadata}/hero.cdata.meta")
 file(READ "${meta}" first)
 string(JSON id GET "${first}" resource_files 0)
 set(file "${resources}/${id}")
+if(DEFINED RUNTIME_TEST)
+  execute_process(COMMAND "${RUNTIME_TEST}" WORKING_DIRECTORY "${TEST_ROOT}"
+    COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
+endif()
 file(READ "${file}" original HEX)
 
 # Descriptor, two identity words, then the native archive in declaration order.

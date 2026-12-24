@@ -1,0 +1,2 @@
+namespace game;
+struct Stats { property u16 health = 100; }

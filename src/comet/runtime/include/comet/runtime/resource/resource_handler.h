@@ -70,6 +70,8 @@ struct ResourceHandlerDescr {
   internal::LifeSpanAllocators life_span_allocators{};
   memory::Allocator* ptr_allocator{nullptr};
   memory::Allocator* byte_allocator{nullptr};
+  // Borrow a shared pool for handlers without a dedicated heap tag.
+  memory::Allocator* instance_allocator{nullptr};
 };
 
 template <typename Tag, typename T>
@@ -128,8 +130,6 @@ class ResourceHandler {
 
   virtual void DestroyDefaults() {}
 
-  void ReleaseManagedResources();
-
   T* LoadInternal(Id id, ResourceLifeSpan life_span);
   void QueueForDeletion(T* resource);
   void DestroyDeleted();
@@ -149,7 +149,8 @@ class ResourceHandler {
 
   CTStringView root_path_{};
 
-  memory::FiberFreeListAllocator resource_allocator_{};
+  memory::FiberFreeListAllocator owned_allocator_{};
+  memory::Allocator* resource_allocator_{nullptr};
   internal::LifeSpanAllocators life_span_allocators_{};
 
   internal::DefaultResources<T> defaults_{};
@@ -168,18 +169,22 @@ inline ResourceHandler<Tag, T>::ResourceHandler(
     const ResourceHandlerDescr& descr)
     : root_path_{descr.root_path},
 
-      resource_allocator_{sizeof(T),
-                          descr.initial_capacity != kInvalidSize
-                              ? descr.initial_capacity
-                              : kDefaultResourceCapacity_,
-                          descr.memory_tag},
+      owned_allocator_{
+          sizeof(T),
+          descr.initial_capacity != kInvalidSize ? descr.initial_capacity
+                                                 : kDefaultResourceCapacity_,
+          descr.memory_tag},
+      resource_allocator_{
+          descr.instance_allocator ? descr.instance_allocator
+                                   : &owned_allocator_},
       life_span_allocators_{descr.life_span_allocators},
 
       defaults_{descr.ptr_allocator},
       tracker_{descr.ptr_allocator},
-      slots_{descr.ptr_allocator, descr.initial_capacity != kInvalidSize
-                                      ? descr.initial_capacity
-                                      : kDefaultResourceCapacity_},
+      slots_{
+          descr.ptr_allocator, descr.initial_capacity != kInvalidSize
+                                   ? descr.initial_capacity
+                                   : kDefaultResourceCapacity_},
       byte_allocator_{descr.byte_allocator} {
   COMET_ASSERT(descr.ptr_allocator != nullptr,
                "ResourceHandler::ResourceHandler", "pointer allocator is null");
@@ -201,7 +206,7 @@ inline void ResourceHandler<Tag, T>::Initialize() {
   COMET_ASSERT(!is_initialized_, "ResourceHandler::Initialize",
                "resource handler is already initialized");
 
-  resource_allocator_.Initialize();
+  if (resource_allocator_ == &owned_allocator_) owned_allocator_.Initialize();
   defaults_.Initialize();
   tracker_.Initialize();
   slots_.Initialize();
@@ -219,16 +224,15 @@ inline void ResourceHandler<Tag, T>::Destroy() {
                "resource handler is not initialized");
 
   UnregisterEvents();
-  ReleaseManagedResources();
+  slots_.Destroy([this](T* resource) { QueueForDeletion(resource); });
   DestroyDeleted();
   DestroyDefaults();
   OnDestroy();
 
   defaults_.Destroy();
   tracker_.Destroy();
-  slots_.Destroy();
   deleted_resources_.Release();
-  resource_allocator_.Destroy();
+  if (resource_allocator_ == &owned_allocator_) owned_allocator_.Destroy();
 
   is_initialized_ = false;
 }
@@ -407,21 +411,6 @@ inline bool ResourceHandler<Tag, T>::WithTemporaryLoad(Id id, Func&& fn) {
 }
 
 template <typename Tag, typename T>
-inline void ResourceHandler<Tag, T>::ReleaseManagedResources() {
-  slots_.ReleaseAll(ResourceLifeSpan::Manual, [this](T* released_resource) {
-    QueueForDeletion(released_resource);
-  });
-
-  slots_.ReleaseAll(ResourceLifeSpan::Scene, [this](T* released_resource) {
-    QueueForDeletion(released_resource);
-  });
-
-  slots_.ReleaseAll(ResourceLifeSpan::Global, [this](T* released_resource) {
-    QueueForDeletion(released_resource);
-  });
-}
-
-template <typename Tag, typename T>
 inline T* ResourceHandler<Tag, T>::LoadInternal(Id id,
                                                 ResourceLifeSpan life_span) {
   COMET_PROFILE("ResourceHandler::LoadInternal");
@@ -446,17 +435,18 @@ inline T* ResourceHandler<Tag, T>::LoadInternal(Id id,
     return nullptr;
   }
 
-  auto* resource{resource_allocator_.AllocateOneAndPopulate<T>()};
+  auto* resource{resource_allocator_->AllocateOneAndPopulate<T>()};
   COMET_ASSERT(resource != nullptr, "ResourceHandler::LoadInternal",
                "resource allocation failed", "resource_id", id);
 
+  file.resource_id = id.GetValue();
   Unpack(file, life_span, resource);
   if (resource->id != id.GetValue() ||
       resource->type_id != T::kResourceTypeId) {
     COMET_LOG_ERROR(LoggerType::Resource, "ResourceHandler::LoadInternal",
                     "invalid resource payload", "resource_id", id);
     resource->~T();
-    resource_allocator_.Deallocate(resource);
+    resource_allocator_->Deallocate(resource);
     return nullptr;
   }
   return resource;
@@ -481,7 +471,7 @@ inline void ResourceHandler<Tag, T>::DestroyDeleted() {
                  "deleted resource is null");
 
     resource->~T();
-    resource_allocator_.Deallocate(resource);
+    resource_allocator_->Deallocate(resource);
   }
 
   deleted_resources_.Clear();

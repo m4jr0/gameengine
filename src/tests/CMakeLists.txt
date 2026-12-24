@@ -77,6 +77,16 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
   add_test(NAME comet_engine_tests COMMAND ${ENGINE_TESTS_EXECUTABLE_NAME})
   set_tests_properties(comet_engine_tests PROPERTIES
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}" TIMEOUT 120)
+  # Use the same game declarations for the cooked and native fixtures.
+  add_executable(comet_prism_resource_tests
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/tests_main_engine.cc"
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/resource/tests_prism_resource.cc"
+  )
+  comet_generate_prism(TARGET comet_prism_resource_tests PUBLIC_HEADERS
+    SOURCE_DIR "${PROJECT_SOURCE_DIR}/src/tool/assetc/tests/fixtures/prism")
+  target_include_directories(comet_prism_resource_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/tests")
+  target_link_libraries(comet_prism_resource_tests PRIVATE Catch2::Catch2 ${COMET_ENGINE_TARGET})
+
   # Invoked by the assetc model fixture test after cooking the source models.
   add_executable(comet_model_factory_tests
     "${PROJECT_SOURCE_DIR}/src/tests/engine/tests_main_engine.cc"

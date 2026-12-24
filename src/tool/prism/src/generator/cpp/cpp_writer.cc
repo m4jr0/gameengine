@@ -270,10 +270,13 @@ std::string MakeCppName(const SemanticModel& model,
   return name;
 }
 
-void WriteReflectionTraits(const Structure& structure, std::string_view name,
+void WriteReflectionTraits(const SemanticModel& model, const Structure& structure, std::string_view name,
                            std::ostream& output) {
   output << "template <>\nstruct ReflectionTraits<" << name
-         << "> {\n  static constexpr auto GetProperties() {\n"
+         << "> {\n  static constexpr char kPrismName[]{\"";
+  for (const auto& segment : model.namespace_segments) output << segment << '.';
+  output << structure.name << "\"};\n"
+         << "  static constexpr auto GetProperties() {\n"
          << "    return MakeProperties(";
 
   for (std::size_t i{0}; i < structure.properties.size(); ++i) {
@@ -316,7 +319,7 @@ void WriteReflection(const SemanticModel& model, std::ostream& output) {
   for (const auto& structure : model.structures) {
     if (!first) output << '\n';
 
-    WriteReflectionTraits(structure, MakeCppName(model, structure), output);
+    WriteReflectionTraits(model, structure, MakeCppName(model, structure), output);
     first = false;
   }
 

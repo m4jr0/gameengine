@@ -85,6 +85,11 @@ TextureResourceHandler* ResourceManager::GetTextures() {
 }
 
 void ResourceManager::OnInitialize() {
+  // Destroy clears allocator capacities. Restore them on every manager start.
+  global_allocator_.Configure({kLifeSpanCapacity_});
+  scene_allocator_.Configure({kLifeSpanCapacity_});
+  ptr_allocator_ = memory::FiberFreeListAllocator{
+      sizeof(void*), 4096, memory::kEngineMemoryTagResource};
   global_allocator_.Initialize();
   scene_allocator_.Initialize();
   ptr_allocator_.Initialize();
@@ -102,8 +107,9 @@ void ResourceManager::OnInitialize() {
 }
 
 void ResourceManager::OnShutdown() {
-  root_resource_path_.Release();
   DestroyHandlers();
+  COMET_ALLOW_STR_ALLOC(root_resource_path_);
+  root_resource_path_.Release();
   byte_allocator_.Destroy();
   ptr_allocator_.Destroy();
   scene_allocator_.Destroy();
@@ -124,7 +130,7 @@ void ResourceManager::InitializeResourcesDirectory() {
                "root resource path is empty");
 }
 
-void ResourceManager::InitializeHandlers() {
+ResourceHandlerDescr ResourceManager::MakeHandlerDescr() {
   ResourceHandlerDescr descr{};
   descr.root_path = root_resource_path_;
   descr.life_span_allocators.global = &global_allocator_;
@@ -132,6 +138,12 @@ void ResourceManager::InitializeHandlers() {
   descr.life_span_allocators.immortal = &platform_allocator_;
   descr.ptr_allocator = &ptr_allocator_;
   descr.byte_allocator = &byte_allocator_;
+  return descr;
+}
+
+void ResourceManager::InitializeHandlers() {
+  prism_handlers_ = Map<ResourceTypeId, PrismEntry>{&ptr_allocator_};
+  auto descr{MakeHandlerDescr()};
 
   // TODO(m4jr0): Those are wild guesses. Not sure if it should be
   // updated/configurable.
@@ -201,6 +213,11 @@ void ResourceManager::InitializeHandlers() {
 }
 
 void ResourceManager::DestroyHandlers() {
+  for (const auto& entry : prism_handlers_) {
+    entry.value.destroy(entry.value.handler, ptr_allocator_);
+  }
+  prism_handlers_.Release();
+
   if (scenes_ != nullptr) {
     scenes_->Destroy();
     scenes_ = nullptr;

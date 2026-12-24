@@ -1,0 +1,22 @@
+namespace game;
+import game.Stats;
+import comet.TString;
+import comet.Array;
+import comet.StaticArray;
+import comet.math.Vec3;
+import comet.math.Mat2;
+import comet.math.Quat;
+import comet.resource.MaterialResourceId;
+import comet.entity.EntityId;
+import comet.entity.kInvalidEntityId;
+struct Player {
+  property Stats stats;
+  property TString name;
+  property Array<StaticArray<u8, 2>> slots;
+  property Vec3 scale = Vec3(1.0);
+  property Mat2 local = Mat2(1.0);
+  property Quat initial = Quat(1.0, 0.0, 0.0, 0.0);
+  property Quat rotation;
+  property MaterialResourceId material;
+  property EntityId parent = kInvalidEntityId;
+}

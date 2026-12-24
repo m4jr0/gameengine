@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "asset_utils.h"
-#include "comet/core/serialization/serialization.h"
+#include "comet/data/resource/prism/prism_resource.h"
 #include "exporter/prism/comet_bindings.h"
 #include "prism/schema/json.h"
 
@@ -81,37 +81,17 @@ bool PackValue(
     ResourceFilesContext& context, const std::string& name,
     const std::vector<u8>& payload) {
   // Keep game types separate from built-in resource names.
-  const auto tag{"prism:" + name};
+  const auto tag{resource::kPrismResourcePrefix + name};
   const auto type{COMET_STRING_ID(tag.c_str())};
   const auto id{HashCombine(
       COMET_STRING_ID(context.asset_descr.asset_path.GetCTStr()), type)};
-  if (type == resource::kInvalidResourceTypeId ||
-      id == resource::kInvalidRawResourceId) {
-    return false;
-  }
-
-  resource::ResourceFile file{
-      .resource_id = id,
-      .resource_type_id = type,
-      .compression_mode = resource::CompressionMode::None,
-      .descr = Array<u8>{context.allocator},
-      .data = Array<u8>{context.allocator},
-  };
-  file.descr_size = file.packed_descr_size = name.size();
-  file.descr.Resize(name.size());
-  memory::CopyMemory(file.descr.GetData(), name.data(), name.size());
-
-  // Use the ordinary Comet identity prefix. The schema and field names stay
-  // on the tool side and the record follows the prefix without padding.
-  file.data_size = file.packed_data_size =
-      sizeof(id) + sizeof(type) + payload.size();
-  file.data.Resize(file.data_size);
-  serialization::BinaryWriter writer{file.data.GetData(), file.data_size};
-  if (!serialization::Serialize(writer, id)) return false;
-  if (!serialization::Serialize(writer, type)) return false;
-  if (!payload.empty() && !writer.WriteBytes(payload.data(), payload.size()))
-    return false;
-  if (!resource::ValidateResourceFile(file)) return false;
+  auto file{resource::internal::PackPrismRecord(
+      id, type, name, payload.size(), context.allocator,
+      [&](serialization::BinaryWriter& writer) {
+        return payload.empty() ||
+               writer.WriteBytes(payload.data(), payload.size());
+      })};
+  if (file.resource_id == resource::kInvalidRawResourceId) return false;
 
   context.files.PushLast(std::move(file));
   return true;

@@ -167,4 +167,32 @@ The uncompressed Comet resource uses the string ID of `prism:game.Health` as
 its type ID and the usual path and type hash for its resource ID. The descriptor
 contains the qualified type name without a terminator. The payload contains the
 resource ID, type ID and serialized record. The example's record bytes are
-`64 00 4b 00`. The game supplies its runtime handler.
+`64 00 4b 00`. The runtime uses this same envelope.
+
+## Loading cooked data in a game
+
+Generate the C++ type from the same Prism declarations with Comet reflection
+enabled. Include its public header and `comet/runtime/resource/resource_manager.h`.
+Register each root type after the resource manager starts, before concurrent
+loads. Repeating registration returns the existing handler.
+
+```cpp
+auto& resources{comet::resource::ResourceManager::Get()};
+auto* health{resources.RegisterPrism<game::Health>()};
+if (!health) return false;
+
+const auto handle{health->Load(COMET_CTSTRING_VIEW("player.cdata"))};
+if (!handle) return false;
+const auto current{health->Get(handle)->value.current};
+health->Unload(handle);
+```
+
+Later callers can use `resources.GetPrism<game::Health>()`. Each successful
+load retains one reference. Keep it while borrowing the record or its
+containers. Manual, scene and global loads use the usual Comet lifetimes.
+The manager owns the handlers until shutdown.
+
+The game links the native Comet serialization code. It does not need the
+schema library or JSON files at runtime. The loader checks identity, qualified
+name and complete payload consumption. Names do not identify schema revisions,
+so regenerate C++ and recook data together after a layout change.

@@ -66,16 +66,25 @@ class ResourceSlots {
     is_initialized_ = true;
   }
 
-  void Destroy() noexcept {
-    fiber::FiberLockGuard lock{mtx_};
+  void Destroy() noexcept { Destroy([](T*) {}); }
 
-    COMET_ASSERT(is_initialized_, "ResourceSlots::Destroy",
-                 "resource slots not initialized");
-    is_initialized_ = false;
-
-    slots_.Release();
-    handles_.Release();
-    pool_.Shutdown();
+  // At shutdown no references can outlive the handler. Detach the slots
+  // before invoking the owner so cleanup never runs under the slot lock.
+  template <typename Releaser>
+  void Destroy(Releaser&& release) noexcept {
+    Array<Slot> residents{};
+    {
+      fiber::FiberLockGuard lock{mtx_};
+      COMET_ASSERT(is_initialized_, "ResourceSlots::Destroy",
+                   "resource slots not initialized");
+      is_initialized_ = false;
+      residents = std::move(slots_);
+      handles_.Release();
+      pool_.Shutdown();
+    }
+    for (const auto& slot : residents) {
+      if (slot.resource) release(slot.resource);
+    }
   }
 
   [[nodiscard]] LoadedHandle TryRetain(Id id, ResourceLifeSpan life_span) {

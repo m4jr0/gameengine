@@ -97,6 +97,7 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/material/material_resource_handler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/model/model_resource_handle.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/model/model_resource_handler.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/prism/prism_resource_handler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/scene/scene_resource_handler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/resource_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/resource_file_loader.h"

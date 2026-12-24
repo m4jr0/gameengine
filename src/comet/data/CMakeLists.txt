@@ -41,6 +41,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/common.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/label/common_label.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/material/material_resource.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/prism/prism_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/scene/scene_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/model/model_resource.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/resource.h"
