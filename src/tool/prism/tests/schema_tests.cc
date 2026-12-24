@@ -1,0 +1,194 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+// Tested. /////////////////////////////////////////////////////////////////////
+#include "prism/compiler.h"
+#include "prism/generator/schema_generator.h"
+#include "prism/schema/registry.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <sstream>
+
+#include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
+namespace {
+using namespace prism::schema;
+
+std::string Generate(const prism::CompileResult& result) {
+  REQUIRE(result.Succeeded());
+  std::ostringstream stream{};
+  std::string error{};
+  REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
+  return stream.str();
+}
+
+TEST_CASE(
+    "Prism resolves generated modules before publishing them",
+    "[prism][schema]") {
+  Registry registry{};
+  std::string error{};
+  {
+    const auto common{prism::Compile(R"(
+      namespace shared;
+      extern type Fixed<T, u8 N>;
+      extern const u32 Limit;
+      struct Item { property u32 id; }
+    )")};
+    const auto shared{Generate(common)};
+    const auto game{Generate(
+        prism::Compile(
+            R"(
+      namespace game;
+      import shared.Fixed;
+      import shared.Limit;
+      import shared.Item;
+      extern type Point { constructor(f32, f32); }
+      struct Player {
+        property Health health;
+        property Fixed<Fixed<Item, 2>, 3> items;
+        property Point position = Point(0.5, 1.0);
+        property u32 count = Limit;
+      }
+      struct Health {
+        property u64 maximum = 18446744073709551615;
+        property s64 minimum = -9223372036854775808;
+        property bool enabled = false;
+        property f32 current;
+      }
+    )",
+            [&](const auto& segments, prism::Symbol& symbol) {
+              if (segments.back() == "Fixed")
+                symbol = common.model.external_types.front();
+              else if (segments.back() == "Limit")
+                symbol = common.model.external_constants.front();
+              else
+                symbol = prism::DeclaredType{
+                    .name = "Item",
+                    .namespace_segments = {"shared"},
+                    .header_path = "item.h"};
+              return true;
+            }))};
+
+    const Source sources[]{{"game", game}, {"shared", shared}};
+    const auto loaded{registry.Load(sources, error)};
+    INFO(error);
+    REQUIRE(loaded);
+    const auto* original{registry.FindType("game.Player")};
+    REQUIRE(original);
+
+    const Source missing[]{{"game", game}};
+    CHECK_FALSE(registry.Load(missing, error));
+    CHECK(error.find("shared.Fixed") != std::string::npos);
+
+    auto changed = nlohmann::json::parse(shared);
+    changed["external_types"][0]["parameters"][1]["type"] = "u16";
+    const auto stale{changed.dump()};
+    const Source incompatible[]{{"shared", stale}, {"game", game}};
+    CHECK_FALSE(registry.Load(incompatible, error));
+    CHECK(error.find("incompatible import") != std::string::npos);
+    CHECK(registry.FindType("game.Player") == original);
+  }
+
+  const auto* player{registry.FindType("game.Player")};
+  REQUIRE(player);
+  REQUIRE(player->properties.size() == 4);
+  const auto* health{registry.FindType("game.Health")};
+  REQUIRE(health);
+  REQUIRE(player->properties.front().type.definition == health);
+  REQUIRE(health->properties.size() == 4);
+  using Literal = prism::PrimitiveValue;
+  CHECK(
+      std::get<std::uint64_t>(
+          std::get<Literal>(health->properties[0].default_value)) ==
+      std::numeric_limits<std::uint64_t>::max());
+  CHECK(
+      std::get<std::int64_t>(
+          std::get<Literal>(health->properties[1].default_value)) ==
+      std::numeric_limits<std::int64_t>::min());
+  CHECK_FALSE(
+      std::get<bool>(std::get<Literal>(health->properties[2].default_value)));
+  CHECK(
+      std::holds_alternative<std::monostate>(
+          health->properties[3].default_value));
+
+  const auto& items{player->properties[1].type};
+  REQUIRE(items.arguments.size() == 2);
+  CHECK(items.definition == registry.FindType("shared.Fixed"));
+  REQUIRE(items.arguments[0].arguments.size() == 2);
+  CHECK(
+      items.arguments[0].arguments[0].definition ==
+      registry.FindType("shared.Item"));
+  REQUIRE(items.arguments[1].value);
+  CHECK(std::get<std::uint64_t>(*items.arguments[1].value) == 3);
+  const auto& point{std::get<Constructor>(player->properties[2].default_value)};
+  REQUIRE(point.arguments.size() == 2);
+  CHECK(std::get<float>(point.arguments[0]) == 0.5f);
+  REQUIRE(player->FindProperty("count"));
+  CHECK(
+      std::get<const Constant*>(player->FindProperty("count")->default_value) ==
+      registry.FindConstant("shared.Limit"));
+}
+
+TEST_CASE(
+    "Prism rejects invalid schemas without partial results",
+    "[prism][schema]") {
+  auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
+    extern type Fixed<T, u8 N>;
+    struct Bag { property Fixed<Item, 2> items; }
+    struct Item { property u8 id = 1; }
+  )")));
+  auto& field = document["types"][0]["properties"][0];
+  auto& id = document["types"][1]["properties"][0];
+  SECTION("format") { document["format_version"] = 2; }
+  SECTION("duplicate declaration") { document["types"][1]["name"] = "Bag"; }
+  SECTION("duplicate property") {
+    document["types"][0]["properties"].push_back(nlohmann::json(field));
+  }
+  SECTION("unresolved type") { id["type"] = "Missing"; }
+  SECTION("invalid default") { id["default"] = 256; }
+  SECTION("invalid generic arity") { field["type"]["arguments"].erase(1); }
+  SECTION("invalid generic argument") {
+    field["type"]["arguments"][1]["value"] = -1;
+  }
+  SECTION("indirect cycle through generic") {
+    id["type"] = "Bag";
+    id.erase("default");
+  }
+
+  Registry registry{};
+  std::string error{};
+  const auto json{document.dump()};
+  const Source sources[]{{"bad.schema.json", json}};
+  CHECK_FALSE(registry.Load(sources, error));
+  CHECK(error.find("bad.schema.json") != std::string::npos);
+  CHECK_FALSE(registry.FindType("Bag"));
+}
+TEST_CASE("Prism requires explicit acyclic imports", "[prism][schema]") {
+  auto first = nlohmann::json::parse(Generate(
+      prism::Compile("namespace a; struct A { property u32 field; }")));
+  auto second = nlohmann::json::parse(
+      Generate(prism::Compile("namespace b; struct B {}")));
+  first["types"][0]["properties"][0]["type"] = "b.B";
+  Registry registry{};
+  std::string error{};
+  const auto load{[&]() {
+    const auto a{first.dump()};
+    const auto b{second.dump()};
+    const Source sources[]{{"a", a}, {"b", b}};
+    return registry.Load(sources, error);
+  }};
+
+  CHECK_FALSE(load());
+  CHECK(error.find("missing import") != std::string::npos);
+  first["imports"].push_back({{"name", "b.B"}, {"kind", "struct"}});
+  REQUIRE(load());
+  second["imports"].push_back({{"name", "a.A"}, {"kind", "struct"}});
+  CHECK_FALSE(load());
+  CHECK(error.find("cyclic schema imports") != std::string::npos);
+}
+}  // namespace

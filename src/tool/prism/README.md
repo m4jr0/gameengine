@@ -57,3 +57,30 @@ preserves signed and unsigned 64-bit values.
 
 `format_version` identifies the schema document format only. Generating a schema
 does not cook assets or change resource formats.
+
+## Loading schemas
+
+Link the C++20 target `prism_schema` and include `prism/schema/registry.h`.
+Pass the generated JSON buffers for a module and all its dependencies in any
+order. The source names identify documents in diagnostics.
+
+```cpp
+prism::schema::Registry registry{};
+const prism::schema::Source sources[]{
+    {"game.schema.json", game_json},
+    {"shared.schema.json", shared_json},
+};
+std::string error{};
+if (!registry.Load(sources, error)) return false;
+
+const auto* player{registry.FindType("game.Player")};
+const auto* health{player ? player->FindProperty("health") : nullptr};
+if (!health) return false;
+const auto* health_type{health->type.definition};
+```
+
+The registry owns the decoded data. You can release the JSON buffers after
+`Load`. A successful reload replaces all definitions and invalidates previous
+pointers. A failed reload leaves them valid. Type references point directly to
+their definitions, including nested generic arguments. External constants
+remain symbolic until a consumer supplies their values.

@@ -1,0 +1,13 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#ifndef PRISM_SCHEMA_FORMAT_H_
+#define PRISM_SCHEMA_FORMAT_H_
+
+namespace prism::schema {
+inline constexpr unsigned kFormatVersion{1};
+inline constexpr char kGenerator[]{"prismc/schema"};
+}  // namespace prism::schema
+
+#endif  // PRISM_SCHEMA_FORMAT_H_

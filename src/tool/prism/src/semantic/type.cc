@@ -11,25 +11,6 @@
 
 namespace prism {
 namespace {
-struct Entry {
-  const char* spelling;
-  PrimitiveType type;
-};
-
-constexpr Entry kPrimitiveTypes[]{
-    {.spelling = "bool", .type = PrimitiveType::kBool},
-    {.spelling = "s8", .type = PrimitiveType::kS8},
-    {.spelling = "s16", .type = PrimitiveType::kS16},
-    {.spelling = "s32", .type = PrimitiveType::kS32},
-    {.spelling = "s64", .type = PrimitiveType::kS64},
-    {.spelling = "u8", .type = PrimitiveType::kU8},
-    {.spelling = "u16", .type = PrimitiveType::kU16},
-    {.spelling = "u32", .type = PrimitiveType::kU32},
-    {.spelling = "u64", .type = PrimitiveType::kU64},
-    {.spelling = "f32", .type = PrimitiveType::kF32},
-    {.spelling = "f64", .type = PrimitiveType::kF64},
-};
-
 int GetPrecision(PrimitiveType type) {
   switch (type) {
     case PrimitiveType::kS8:

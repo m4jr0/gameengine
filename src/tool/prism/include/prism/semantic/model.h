@@ -16,8 +16,7 @@
 #include "prism/semantic/symbol.h"
 
 namespace prism {
-using ConstructorArgument =
-    std::variant<bool, std::int64_t, std::uint64_t, float, double>;
+using ConstructorArgument = PrimitiveValue;
 
 struct ConstructorDefault {
   DeclaredType type{};

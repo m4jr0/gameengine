@@ -1,0 +1,304 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#include "prism/schema/registry.h"
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
+#include <set>
+#include <stdexcept>
+#include <utility>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "decode.h"
+
+namespace prism::schema {
+namespace {
+using detail::Array;
+using detail::Json;
+using detail::Text;
+using detail::ValidateIdentifier;
+
+std::string_view LocalName(std::string_view name) {
+  const auto dot{name.rfind('.')};
+  return dot == std::string_view::npos ? name : name.substr(dot + 1);
+}
+
+void ValidateNamespace(std::string_view name) {
+  while (!name.empty()) {
+    const auto dot{name.find('.')};
+    ValidateIdentifier(name.substr(0, dot), true);
+    if (dot == std::string_view::npos) return;
+    name.remove_prefix(dot + 1);
+    if (name.empty()) throw std::runtime_error("invalid namespace");
+  }
+}
+
+struct Module {
+  std::string_view source{};
+  Json document{};
+  std::map<std::string_view, std::string_view> symbols{};
+
+  void Declare(const std::string& name) {
+    const auto local{LocalName(name)};
+    ValidateIdentifier(local);
+    if (!symbols.emplace(local, name).second) {
+      throw std::runtime_error("duplicate symbol " + name);
+    }
+  }
+
+  void RequireVisible(const std::string& name) const {
+    const auto it{symbols.find(LocalName(name))};
+    if (it == symbols.end() || it->second != name) {
+      throw std::runtime_error("missing import for " + name);
+    }
+  }
+};
+
+// Eliminate dependencies iteratively, including those nested in generics.
+template <typename Node>
+class Dependencies {
+ public:
+  void Add(const Node* owner, const Node* dependency) {
+    ++entries_[owner].pending;
+    entries_[dependency].users.push_back(owner);
+  }
+
+  const Node* FindCycle() {
+    std::vector<const Node*> ready{};
+    for (const auto& [node, entry] : entries_) {
+      if (!entry.pending) ready.push_back(node);
+    }
+
+    while (!ready.empty()) {
+      const auto* node{ready.back()};
+      ready.pop_back();
+      for (const auto* user : entries_.at(node).users) {
+        if (--entries_.at(user).pending == 0) ready.push_back(user);
+      }
+    }
+
+    for (const auto& [node, entry] : entries_) {
+      if (entry.pending) return node;
+    }
+    return nullptr;
+  }
+
+ private:
+  struct Entry {
+    std::size_t pending{0};
+    std::vector<const Node*> users{};
+  };
+  std::map<const Node*, Entry> entries_{};
+};
+
+struct Definition {
+  const Module* module{};
+  const Json* declaration{};
+};
+}  // namespace
+
+class Loader {
+ public:
+  explicit Loader(Registry& registry) : registry_{registry} {}
+
+  void Load(std::span<const Source> sources) {
+    for (const auto& primitive : kPrimitiveTypes) {
+      auto& type{registry_.types_[primitive.spelling]};
+      type.name = primitive.spelling;
+      type.kind = Kind::Primitive;
+      type.primitive = primitive.type;
+    }
+
+    // Keep documents stationary while indexing names and declarations.
+    modules_.reserve(sources.size());
+    for (const auto& source : sources) {
+      context_ = source.name;
+      auto& module{modules_.emplace_back()};
+      module.source = source.name;
+      module.document = detail::ParseDocument(source.json);
+      Index(module);
+    }
+
+    for (auto& module : modules_) {
+      context_ = module.source;
+      ResolveImports(module);
+      ResolveConstants(module);
+    }
+
+    if (const auto* module{imports_.FindCycle()}) {
+      context_ = module->source;
+      throw std::runtime_error("cyclic schema imports");
+    }
+
+    for (const auto& module : modules_) ResolveStructures(module);
+    if (const auto* type{dependencies_.FindCycle()}) {
+      context_ = std::string{definitions_.at(type->name).module->source} +
+                 ": " +
+                 type->name;
+      throw std::runtime_error("cyclic structure dependency");
+    }
+  }
+
+  [[nodiscard]] const std::string& Context() const { return context_; }
+
+ private:
+  void Index(Module& module) {
+    const auto& ns{Text(module.document.at("namespace"))};
+    ValidateNamespace(ns);
+    const auto prefix{ns.empty() ? ns : ns + "."};
+
+    for (const auto* section :
+         {"external_types", "types", "external_constants"}) {
+      for (const auto& declaration : Array(module.document, section)) {
+        const auto& name{Text(declaration.at("name"))};
+        context_ = std::string{module.source} + ": " + name;
+        module.Declare(name);
+        if (!name.starts_with(prefix) ||
+            prefix.size() + LocalName(name).size() != name.size()) {
+          throw std::runtime_error("declaration outside module namespace");
+        }
+        if (!definitions_.emplace(name, Definition{&module, &declaration})
+                 .second) {
+          throw std::runtime_error("duplicate declaration");
+        }
+
+        if (std::string_view{section} == "external_constants") {
+          registry_.constants_[name].name = name;
+          continue;
+        }
+
+        auto& type{registry_.types_[name]};
+        type.name = name;
+        const bool external{std::string_view{section} == "external_types"};
+        if (declaration.at("kind") != (external ? "external" : "struct")) {
+          throw std::runtime_error("incorrect declaration kind");
+        }
+        if (external) {
+          type.kind = Kind::External;
+          detail::DecodeExternal(declaration, type);
+        }
+      }
+    }
+  }
+
+  void ResolveImports(Module& module) {
+    for (const auto* section : {"imports", "imported_constants"}) {
+      for (const auto& imported : Array(module.document, section)) {
+        const auto& name{Text(imported.at("name"))};
+        module.Declare(name);
+        const auto it{definitions_.find(name)};
+        if (it == definitions_.end())
+          throw std::runtime_error("unresolved import " + name);
+
+        const auto& definition{it->second};
+        const auto* type{registry_.FindType(name)};
+        const bool constant{std::string_view{section} == "imported_constants"};
+        // Structure imports carry only their identity. External declarations
+        // and constants also carry the signature seen by the compiler.
+        const bool structure{type && type->kind == Kind::Structure};
+        const bool compatible{
+            structure ? imported.at("kind") == "struct"
+                      : imported == *definition.declaration};
+        if (constant != (type == nullptr) || !compatible) {
+          throw std::runtime_error("incompatible import " + name);
+        }
+        imports_.Add(&module, definition.module);
+      }
+    }
+  }
+
+  void ResolveConstants(const Module& module) {
+    for (const auto& declaration :
+         Array(module.document, "external_constants")) {
+      const auto& name{Text(declaration.at("name"))};
+      const auto& type_name{Text(declaration.at("type"))};
+      const auto* type{registry_.FindType(type_name)};
+      if (!type || type->kind == Kind::Structure || !type->parameters.empty()) {
+        throw std::runtime_error("invalid constant type for " + name);
+      }
+      if (!type->primitive) module.RequireVisible(type_name);
+      registry_.constants_.at(name).type = type;
+    }
+  }
+
+  void CheckReference(
+      const Module& module, const Type& owner, const TypeReference& reference) {
+    const auto* type{reference.definition};
+    if (type->primitive) return;
+    module.RequireVisible(type->name);
+    if (type->kind == Kind::Structure) dependencies_.Add(&owner, type);
+    for (const auto& argument : reference.arguments)
+      CheckReference(module, owner, argument);
+  }
+
+  void ResolveStructures(const Module& module) {
+    for (const auto& declaration : Array(module.document, "types")) {
+      auto& type{registry_.types_.at(Text(declaration.at("name")))};
+      context_ = std::string{module.source} + ": " + type.name;
+      std::set<std::string_view> names{};
+      for (const auto& field : Array(declaration, "properties")) {
+        const auto& name{Text(field.at("name"))};
+        context_ = std::string{module.source} + ": " + type.name + "." + name;
+        ValidateIdentifier(name);
+        if (!names.insert(name).second)
+          throw std::runtime_error("duplicate property");
+
+        auto& property{type.properties.emplace_back()};
+        property.name = name;
+        property.type = detail::DecodeReference(field.at("type"), registry_);
+        CheckReference(module, type, property.type);
+        if (!field.contains("default")) continue;
+
+        property.default_value = detail::DecodeDefault(
+            field.at("default"), *property.type.definition, registry_);
+        if (const auto* constant{
+                std::get_if<const Constant*>(&property.default_value)}) {
+          module.RequireVisible((*constant)->name);
+        }
+      }
+    }
+  }
+
+  Registry& registry_;
+  std::string context_{};
+  std::vector<Module> modules_{};
+  std::map<std::string_view, Definition> definitions_{};
+  Dependencies<Module> imports_{};
+  Dependencies<Type> dependencies_{};
+};
+
+bool Registry::Load(std::span<const Source> sources, std::string& error) {
+  Registry next{};
+  Loader loader{next};
+  try {
+    loader.Load(sources);
+  } catch (const std::exception& exception) {
+    error = loader.Context() + ": " + exception.what();
+    return false;
+  }
+
+  types_.swap(next.types_);
+  constants_.swap(next.constants_);
+  error.clear();
+  return true;
+}
+
+const Type* Registry::FindType(std::string_view name) const {
+  const auto it{types_.find(name)};
+  return it == types_.end() ? nullptr : &it->second;
+}
+
+const Constant* Registry::FindConstant(std::string_view name) const {
+  const auto it{constants_.find(name)};
+  return it == constants_.end() ? nullptr : &it->second;
+}
+
+const Property* Type::FindProperty(std::string_view name) const {
+  const auto it{std::find_if(
+      properties.begin(), properties.end(),
+      [&](const Property& property) { return property.name == name; })};
+  return it == properties.end() ? nullptr : &*it;
+}
+}  // namespace prism::schema

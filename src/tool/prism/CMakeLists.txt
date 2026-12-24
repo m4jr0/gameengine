@@ -22,7 +22,6 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/parser.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_analyzer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/symbol_table.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
 )
 
 set(PRISM_COMPILER_HEADERS
@@ -55,7 +54,20 @@ target_compile_features(prism_compiler PUBLIC cxx_std_20)
 
 find_package(tomlplusplus CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
-target_link_libraries(prism_compiler PRIVATE
+
+add_library(prism_schema STATIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/registry.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/format.h")
+target_include_directories(prism_schema PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(prism_schema PUBLIC cxx_std_20)
+target_link_libraries(prism_schema PRIVATE nlohmann_json::nlohmann_json)
+set_target_properties(prism_schema PROPERTIES CXX_EXTENSIONS OFF)
+
+target_link_libraries(prism_compiler PUBLIC prism_schema PRIVATE
   tomlplusplus::tomlplusplus nlohmann_json::nlohmann_json)
 
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
@@ -90,11 +102,12 @@ if(PRISM_TESTS_ENABLED)
   endif()
 
   add_executable(prism_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/schema_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/generator_tests.cc")
 
-  target_link_libraries(prism_tests PRIVATE prism_compiler Catch2::Catch2WithMain)
+  target_link_libraries(prism_tests PRIVATE prism_compiler Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 
   add_test(NAME prism_compiler COMMAND prism_tests)
   add_test(NAME prism_cli COMMAND "${CMAKE_COMMAND}"

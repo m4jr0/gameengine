@@ -12,10 +12,11 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/schema/format.h"
+
 namespace prism {
 namespace {
 using Json = nlohmann::ordered_json;
-constexpr unsigned kSchemaFormatVersion{1};
 
 std::string QualifiedName(
     const std::vector<std::string>& segments, std::string_view name = {}) {
@@ -145,8 +146,8 @@ bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
   Json schema{
-      {"generated_by", "prismc/schema"},
-      {"format_version", kSchemaFormatVersion},
+      {"generated_by", schema::kGenerator},
+      {"format_version", schema::kFormatVersion},
       {"namespace", QualifiedName(model.namespace_segments)},
       {"imports", EncodeArray(model.imports, EncodeDeclaration)},
       {"imported_constants",

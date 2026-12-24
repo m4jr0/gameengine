@@ -16,6 +16,9 @@
 #include "prism/semantic/type.h"
 
 namespace prism {
+using PrimitiveValue =
+    std::variant<bool, std::int64_t, std::uint64_t, float, double>;
+
 struct TypeArgument;
 
 struct GenericParameter {
