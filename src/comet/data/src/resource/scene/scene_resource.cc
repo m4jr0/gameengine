@@ -9,7 +9,6 @@
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/serialization/math_serialization.h"
-#include "comet/core/type_trait.h"
 #include "comet/data/scene/scene_validation.h"
 #include "comet_data_pch.h"
 
@@ -29,6 +28,7 @@ constexpr u32 kSkinnedMeshTableId{4};
 constexpr u32 kAnimationTableId{5};
 constexpr u32 kLightTableId{6};
 constexpr u32 kCameraTableId{7};
+
 constexpr u32 kInitialTableVersion{1};
 constexpr u32 kLegacySceneVersion{4};
 
@@ -39,16 +39,19 @@ bool VisitTables(Visit visit) {
           &SceneResource::static_models, &SceneResourceStaticModel::model_id)) {
     return false;
   }
+
   if (!visit(
           kMeshTableId, kInitialTableVersion, &SceneResource::meshes,
           &SceneResourceMesh::model_id, &SceneResourceMesh::mesh_id)) {
     return false;
   }
+
   if (!visit(
           kSkeletonTableId, kInitialTableVersion, &SceneResource::skeletons,
           &SceneResourceSkeleton::skeleton_id)) {
     return false;
   }
+
   if (!visit(
           kSkinnedMeshTableId, kInitialTableVersion,
           &SceneResource::skinned_meshes, &SceneResourceSkinnedMesh::model_id,
@@ -56,17 +59,20 @@ bool VisitTables(Visit visit) {
           &SceneResourceSkinnedMesh::skeleton_index)) {
     return false;
   }
+
   if (!visit(
           kAnimationTableId, kInitialTableVersion, &SceneResource::animations,
           &SceneResourceAnimation::clip_id, &SceneResourceAnimation::speed,
           &SceneResourceAnimation::loop_mode)) {
     return false;
   }
+
   if (!visit(
           kLightTableId, kInitialTableVersion, &SceneResource::lights,
           &SceneResourceLight::data)) {
     return false;
   }
+
   return visit(
       kCameraTableId, kInitialTableVersion, &SceneResource::cameras,
       &SceneResourceCamera::data);
@@ -176,6 +182,7 @@ bool ValidateScene(
       return false;
     ids.Set(entity.id, true);
   }
+
   if (!VisitTables([&](u32, u32, auto member, auto...) {
         const auto& table{resource.*member};
         if (table.GetSize() > count) return false;
