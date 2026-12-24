@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/id/string_id.h"
-#include "comet/core/memory/memory_utils.h"
+#include "comet/data/resource/prism/prism_resource.h"
 
 namespace comet {
 namespace resource {
@@ -23,75 +23,30 @@ ShaderModuleResource::Id ShaderModuleResource::GetId() const noexcept {
 }
 
 usize GetShaderModuleResourceSize(const ShaderModuleResource& resource) {
-  return sizeof(RawResourceId) + sizeof(ResourceTypeId) +
-         resource.data.GetSize();
+  return internal::RecordSize(
+      resource, static_cast<const ShaderModuleResourceData&>(resource));
 }
 
-ResourceFile PackShaderModuleResource(const ShaderModuleResource& resource,
-                                      CompressionMode compression_mode,
-                                      memory::Allocator* allocator) {
-  COMET_ASSERT(allocator != nullptr, "resource::PackShaderModuleResource",
-               "allocator is null");
-  COMET_ASSERT(resource.type_id == ShaderModuleResource::kResourceTypeId,
-               "ShaderModuleResourceHandler::Pack",
-               "shader module resource type id is invalid", "resource_type_id",
-               resource.type_id, "expected_type_id",
-               ShaderModuleResource::kResourceTypeId);
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = ShaderModuleResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-  const auto data_size{resource.data.GetSize()};
-  Array<u8> data{allocator};
-  data.Resize(GetShaderModuleResourceSize(resource));
-  usize cursor{0};
-  auto* buffer{data.GetData()};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id, kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-
-  memory::CopyMemory(&buffer[cursor], resource.data.GetData(), data_size);
-  cursor += data_size;
-
-  COMET_ASSERT(cursor == data.GetSize(), "ShaderModuleResourceHandler::Pack",
-               "packed shader module size mismatch", "cursor", cursor,
-               "data_size", data.GetSize());
-
-  if (!TryPackResourceBlocks(file, resource.descr, data)) return {};
-  return file;
+ResourceFile PackShaderModuleResource(
+    const ShaderModuleResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator) {
+  if (resource.data.IsEmpty()) return {};
+  return internal::PackPrismValue(
+      resource, static_cast<const ShaderModuleResourceData&>(resource),
+      allocator, compression_mode);
 }
 
-bool TryUnpackShaderModuleResource(const ResourceFile& file,
-                                   memory::Allocator* scratch_allocator,
-                                   memory::Allocator* payload_allocator,
-                                   ShaderModuleResource* resource) {
-  if (!resource ||
-      !scratch_allocator ||
-      !payload_allocator ||
-      file.resource_type_id != ShaderModuleResource::kResourceTypeId)
-    return false;
+bool TryUnpackShaderModuleResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, ShaderModuleResource* resource) {
+  if (!resource) return false;
   ShaderModuleResource decoded{};
-  ResourcePayload data{scratch_allocator};
-  constexpr usize kHeaderSize{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
-  if (!TryReadResourceDescriptor(file, decoded.descr)) return false;
-  if (!data.TryRead(file) || !TryReadResourceIdentity(file, data, decoded.id))
+  if (!internal::TryReadPrismValue(
+          file, scratch_allocator, payload_allocator, decoded,
+          static_cast<ShaderModuleResourceData&>(decoded),
+          {.storage = file.data_size, .elements = file.data_size}))
     return false;
-  decoded.type_id = file.resource_type_id;
-  const auto size{data.GetSize() - kHeaderSize};
-  if (!size) return false;
-  decoded.data = Array<u8>{payload_allocator};
-  decoded.data.Resize(size);
-  memory::CopyMemory(decoded.data.GetData(), data.GetData() + kHeaderSize,
-                     size);
+  if (decoded.data.IsEmpty()) return false;
   *resource = std::move(decoded);
   return true;
 }

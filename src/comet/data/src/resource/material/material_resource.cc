@@ -12,6 +12,7 @@
 
 #include "comet/core/id/string_id.h"
 #include "comet/core/memory/memory_utils.h"
+#include "comet/data/resource/prism/prism_resource.h"
 
 namespace comet {
 namespace resource {
@@ -112,65 +113,26 @@ MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
 
 MaterialResource::Id MaterialResource::GetId() const noexcept { return Id{id}; }
 
-ResourceFile PackMaterialResource(const MaterialResource& resource,
-                                  CompressionMode compression_mode,
-                                  memory::Allocator* allocator) {
-  COMET_ASSERT(allocator != nullptr, "resource::PackMaterialResource",
-               "allocator is null");
-  COMET_ASSERT(resource.type_id == MaterialResource::kResourceTypeId,
-               "resource::PackMaterialResource",
-               "material resource type id is invalid");
-
-  ResourceFile file{};
-  file.resource_id = resource.id;
-  file.resource_type_id = MaterialResource::kResourceTypeId;
-  file.compression_mode = compression_mode;
-  file.descr = Array<u8>{allocator};
-  file.data = Array<u8>{allocator};
-
-  constexpr auto kResourceIdSize{sizeof(RawResourceId)};
-  constexpr auto kResourceTypeIdSize{sizeof(ResourceTypeId)};
-
-  Array<u8> data{allocator};
-  data.Resize(GetMaterialResourceSize(resource));
-  usize cursor{0};
-  auto* buffer{data.GetData()};
-
-  memory::CopyMemory(&buffer[cursor], &resource.id, kResourceIdSize);
-  cursor += kResourceIdSize;
-
-  memory::CopyMemory(&buffer[cursor], &resource.type_id, kResourceTypeIdSize);
-  cursor += kResourceTypeIdSize;
-
-  COMET_ASSERT(cursor == data.GetSize(), "resource::PackMaterialResource",
-               "packed material size mismatch", "cursor", cursor, "data_size",
-               data.GetSize());
-
-  if (!TryPackResourceBlocks(file, resource.descr, data)) return {};
-  return file;
+usize GetMaterialResourceSize(const MaterialResource& resource) {
+  return internal::RecordSize(resource, resource.descr);
 }
 
-usize GetMaterialResourceSize(const MaterialResource&) {
-  return sizeof(RawResourceId) + sizeof(ResourceTypeId);
+ResourceFile PackMaterialResource(
+    const MaterialResource& resource, CompressionMode compression_mode,
+    memory::Allocator* allocator) {
+  return internal::PackPrismValue(
+      resource, resource.descr, allocator, compression_mode);
 }
 
-bool TryUnpackMaterialResource(const ResourceFile& file,
-                               memory::Allocator* scratch_allocator,
-                               memory::Allocator* payload_allocator,
-                               MaterialResource* resource) {
-  if (!resource ||
-      !scratch_allocator ||
-      file.resource_type_id != MaterialResource::kResourceTypeId)
-    return false;
+bool TryUnpackMaterialResource(
+    const ResourceFile& file, memory::Allocator* scratch_allocator,
+    memory::Allocator* payload_allocator, MaterialResource* resource) {
+  if (!resource) return false;
   MaterialResource decoded{};
-  ResourcePayload data{scratch_allocator};
-  constexpr usize kHeaderSize{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
-  if (!TryReadResourceDescriptor(file, decoded.descr)) return false;
-  if (file.data_size != kHeaderSize) return false;
-  if (!data.TryRead(file) || !TryReadResourceIdentity(file, data, decoded.id))
+  if (!internal::TryReadPrismValue(
+          file, scratch_allocator, payload_allocator, decoded, decoded.descr,
+          {.storage = file.data_size, .elements = file.data_size}))
     return false;
-  decoded.type_id = file.resource_type_id;
-  (void)payload_allocator;
   *resource = std::move(decoded);
   return true;
 }

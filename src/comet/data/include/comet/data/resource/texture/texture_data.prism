@@ -1,0 +1,21 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.Array;
+import comet.StaticArray;
+import comet.render.TextureFormat;
+
+struct TextureResourceDescr {
+  property u64 size;
+  property TextureFormat format;
+  property StaticArray<u32, 3> resolution;
+  property u8 channel_count;
+}
+
+struct TextureResourceData {
+  property TextureResourceDescr descr;
+  property Array<u8> data;
+}

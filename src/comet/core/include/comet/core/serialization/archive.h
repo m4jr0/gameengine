@@ -148,6 +148,9 @@ class BinaryReader : public Archive {
   }
 
  public:
+  // Per-collection bound, independent of the cumulative element budget.
+  void SetCollectionLimit(usize limit) noexcept { collection_limit_ = limit; }
+
   bool ClaimCollection(usize count, usize element_size) noexcept;
 
   bool ClaimStorage(usize count, usize element_size) noexcept;
@@ -179,6 +182,7 @@ class BinaryReader : public Archive {
   memory::Allocator* allocator_{nullptr};
   usize allocation_budget_{0};
   usize element_budget_{0};
+  usize collection_limit_{kUSizeMax};
   usize depth_limit_{128};
   usize depth_{0};
 };

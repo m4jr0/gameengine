@@ -52,17 +52,17 @@ string(JSON migrated_version GET "${updated_metadata}" model_resource_version)
 if(NOT migrated_version EQUAL 5)
   message(FATAL_ERROR "Outdated model metadata was not migrated")
 endif()
-# Version 4 scenes must be recooked even if their source timestamp is unchanged.
+# Stale scenes must be recooked even if their source timestamp is unchanged.
 set(scene_metadata "${test_dir}/metadata/authored_rig.cscene.meta")
 file(READ "${scene_metadata}" original_scene_metadata)
-string(JSON legacy_scene_metadata SET "${original_scene_metadata}" scene_resource_version 4)
+string(JSON legacy_scene_metadata SET "${original_scene_metadata}" resource_layout 0)
 file(WRITE "${scene_metadata}" "${legacy_scene_metadata}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
             --metadata "${test_dir}/metadata")
 file(READ "${scene_metadata}" updated_scene_metadata)
-string(JSON migrated_scene_version GET "${updated_scene_metadata}" scene_resource_version)
-if(NOT migrated_scene_version EQUAL 5)
+string(JSON cooked_layout GET "${updated_scene_metadata}" resource_layout)
+if(NOT cooked_layout EQUAL 1)
   message(FATAL_ERROR "Outdated scene metadata was not migrated")
 endif()
 # Prefabs are authoring inputs and must not emit runtime resources.

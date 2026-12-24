@@ -1,0 +1,19 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.Array;
+import comet.render.ShaderStage;
+import comet.render.DriverType;
+
+struct ShaderModuleResourceDescr {
+  property ShaderStage stage;
+  property DriverType driver_type;
+}
+
+struct ShaderModuleResourceData {
+  property ShaderModuleResourceDescr descr;
+  property Array<u8> data;
+}

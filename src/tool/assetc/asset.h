@@ -37,8 +37,10 @@ static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
 static constexpr auto kCometEditorAssetMetadataKeyModelResourceVersion{
     "model_resource_version"sv};
-static constexpr auto kCometEditorAssetMetadataKeySceneResourceVersion{
-    "scene_resource_version"sv};
+// Invalidate cached outputs together when the shared cooked layout changes.
+inline constexpr u32 kResourceLayoutRevision{1};
+static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
+    "resource_layout"sv};
 static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{
     "scene_mesh_assets"sv};
 // Source compiler version is independent of the cooked binary layout.

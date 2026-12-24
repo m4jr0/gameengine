@@ -62,6 +62,75 @@ template <typename Write>
   if (!write(writer) || writer.GetOffset() != file.data_size) return {};
   return file;
 }
+
+template <typename R, PrismRecord T>
+[[nodiscard]] ResourceFile PackPrismValue(
+    const R& resource, const T& value, memory::Allocator* allocator,
+    CompressionMode mode = CompressionMode::None) {
+  if (resource.type_id != R::kResourceTypeId) return {};
+  usize size{0};
+  if (!serialization::GetSerializedSize(value, size)) return {};
+  auto file{PackPrismRecord(
+      resource.id, resource.type_id,
+      reflection::ReflectionTraits<T>::kPrismName, size, allocator,
+      [&](serialization::BinaryWriter& writer) {
+        return serialization::Serialize(writer, value);
+      })};
+  if (mode == CompressionMode::None || file.data.IsEmpty()) return file;
+
+  ResourceFile packed{
+      .resource_id = file.resource_id,
+      .resource_type_id = file.resource_type_id,
+      .compression_mode = mode,
+      .descr = Array<u8>{allocator},
+      .data = Array<u8>{allocator},
+  };
+  if (!TryPackResourceBlocks(
+          packed, file.descr.GetData(), file.descr_size, file.data))
+    return {};
+  return packed;
+}
+
+template <PrismRecord T>
+[[nodiscard]] bool MatchesPrismDescriptor(const ResourceFile& file) {
+  constexpr ResourceTypeName name{reflection::ReflectionTraits<T>::kPrismName};
+  if (file.descr_size != name.size()) return false;
+  u8 decoded[name.size()]{};
+  const auto* bytes{file.descr.GetData()};
+  if (file.compression_mode == CompressionMode::Lz4) {
+    if (!TryDecompressLz4(bytes, file.packed_descr_size, name.size(), decoded))
+      return false;
+    bytes = decoded;
+  }
+  return memory::CompareMemory(bytes, name.data(), name.size()) == 0;
+}
+
+struct PrismReadLimits {
+  usize storage{128 * 1024 * 1024};
+  usize elements{64 * 1024 * 1024};
+  usize collection{kUSizeMax};
+};
+
+// Decode into a private candidate. The owner validates before publication.
+template <typename R, PrismRecord T>
+[[nodiscard]] bool TryReadPrismValue(
+    const ResourceFile& file, memory::Allocator* scratch,
+    memory::Allocator* allocator, R& decoded, T& value,
+    PrismReadLimits limits = {}) {
+  if (!scratch || !allocator || file.resource_type_id != R::kResourceTypeId)
+    return false;
+  if (!ValidateResourceFile(file) || !MatchesPrismDescriptor<T>(file))
+    return false;
+  ResourcePayload data{scratch};
+  if (!data.TryRead(file)) return false;
+  serialization::BinaryReader reader{
+      data.GetData(), data.GetSize(), allocator, limits.storage,
+      limits.elements};
+  reader.SetCollectionLimit(limits.collection);
+  if (!TryReadRecordIdentity(reader, file, decoded)) return false;
+  if (!serialization::Deserialize(reader, value)) return false;
+  return reader.GetRemainingSize() == 0;
+}
 }  // namespace internal
 
 template <PrismRecord T>
@@ -84,44 +153,18 @@ struct PrismResource final : Resource {
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
     const PrismResource<T>& resource, memory::Allocator* allocator) {
-  if (resource.type_id != resource.kResourceTypeId) return {};
-  usize size{0};
-  if (!serialization::GetSerializedSize(resource.value, size)) return {};
-  return internal::PackPrismRecord(
-      resource.id, resource.type_id, resource.kResourceTypeName, size,
-      allocator, [&](serialization::BinaryWriter& writer) {
-        return serialization::Serialize(writer, resource.value);
-      });
+  return internal::PackPrismValue(resource, resource.value, allocator);
 }
 
 template <PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismResource(
     const ResourceFile& file, memory::Allocator* allocator,
     PrismResource<T>& out) {
-  constexpr auto name{PrismResource<T>::kResourceTypeName};
-  if (!allocator ||
-      file.resource_type_id != PrismResource<T>::kResourceTypeId ||
-      file.compression_mode != CompressionMode::None ||
-      !ValidateResourceFile(file)) {
-    return false;
-  }
-  if (file.descr_size != name.size() ||
-      memory::CompareMemory(file.descr.GetData(), name.data(), name.size()) !=
-          0) {
-    return false;
-  }
-
-  // Bound nested allocations separately from encoded bytes. Even an empty
-  // record can be an element of a collection.
-  constexpr usize kMaxStorage{128 * 1024 * 1024};
-  constexpr usize kMaxElements{64 * 1024 * 1024};
-  serialization::BinaryReader reader{
-      file.data.GetData(), file.data_size, allocator, kMaxStorage,
-      kMaxElements};
+  if (file.compression_mode != CompressionMode::None) return false;
   PrismResource<T> decoded{};
-  if (!internal::TryReadRecordIdentity(reader, file, decoded)) return false;
-  if (!serialization::Deserialize(reader, decoded.value)) return false;
-  if (reader.GetRemainingSize()) return false;
+  if (!internal::TryReadPrismValue(
+          file, allocator, allocator, decoded, decoded.value))
+    return false;
   out = std::move(decoded);
   return true;
 }

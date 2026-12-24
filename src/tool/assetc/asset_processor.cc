@@ -156,6 +156,10 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   }
 
   const auto existing_metadata = GetMetadata(metadata_file_path);
+  if (existing_metadata.value(kCometEditorAssetMetadataKeyResourceLayout,
+                              0u) != kResourceLayoutRevision) {
+    return true;
+  }
   if (IsModelAssetExtension(GetExtension(asset_abs_path)) &&
       (!existing_metadata.contains(kMeshIdentityKey) ||
        existing_metadata.value(kCometEditorAssetMetadataKeyModelResourceVersion,
@@ -167,10 +171,8 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   const bool scene_source{extension == COMET_TCHAR("cscene") ||
                           extension == COMET_TCHAR("cprefab")};
   if (scene_source &&
-      (existing_metadata.value(kCometEditorAssetMetadataKeySceneResourceVersion,
-                               0u) != resource::kSceneResourceVersion ||
-       existing_metadata.value(kCometEditorAssetMetadataKeySceneCompilerVersion,
-                               0u) != kSceneSourceCompilerVersion)) {
+      existing_metadata.value(kCometEditorAssetMetadataKeySceneCompilerVersion,
+                              0u) != kSceneSourceCompilerVersion) {
     return true;
   }
 

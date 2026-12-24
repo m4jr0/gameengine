@@ -12,27 +12,20 @@
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"
+#include "comet/data/resource/shader/shader_module_data.h"
 
 namespace comet {
 namespace resource {
 struct ShaderModuleResourceTag {};
 using ShaderModuleResourceId = ResourceIdT<ShaderModuleResourceTag>;
 
-struct ShaderModuleResourceDescr {
-  render::ShaderStage stage{render::ShaderStage::Unknown};
-  render::DriverType driver_type{render::DriverType::Unknown};
-};
-
-struct ShaderModuleResource : Resource {
+struct ShaderModuleResource : Resource, ShaderModuleResourceData {
   using Id = ShaderModuleResourceId;
   using TypeId = ResourceTypeId;
   using TypeName = ResourceTypeName;
 
   static constexpr TypeName kResourceTypeName{"shader_module"};
   static const TypeId kResourceTypeId;
-
-  ShaderModuleResourceDescr descr{};
-  Array<u8> data{};
 
   [[nodiscard]] Id GetId() const noexcept;
 };

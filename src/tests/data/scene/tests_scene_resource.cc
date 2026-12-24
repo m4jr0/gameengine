@@ -6,8 +6,7 @@
 
 #include "catch2/catch_test_macros.hpp"
 #include "comet/core/memory/allocator/system_allocator.h"
-#include "comet/core/serialization/math_serialization.h"
-#include "comet/core/serialization/serialization.h"
+#include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/scene/scene_validation.h"
 
@@ -121,7 +120,11 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   CHECK(decoded.entities.GetSize() == 3);
 
   auto file{original};
-  file.data[0] = static_cast<u8>(kSceneResourceVersion + 1);
+  REQUIRE_FALSE(file.descr.IsEmpty());
+  file.descr[0] ^= 1;
+  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
+  file = original;
+  file.data[0] ^= 1;
   CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
   file = original;
   file.resource_id = 456;
@@ -138,156 +141,49 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   ++file.packed_data_size;
   CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 
-  // Header: version, ID, count. First entity: persistent ID, parent index.
-  constexpr usize kParentOffset{sizeof(u32) + sizeof(RawResourceId) +
-                                sizeof(u32) + 2 * sizeof(u64)};
+  // The first Prism array starts immediately after the record identity.
+  constexpr usize kCountOffset{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
   file = original;
-  serialization::BinaryWriter writer{file.data.GetData() + kParentOffset,
-                                     sizeof(u32)};
-  REQUIRE(serialization::Serialize(writer, u32{0}));
+  serialization::BinaryWriter count_writer{
+      file.data.GetData() + kCountOffset, sizeof(u64)};
+  REQUIRE(serialization::Serialize(count_writer, kU64Max));
   CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
-
-  // Oversized counts, non-finite transforms, and duplicate persistent IDs
-  // are rejected even if the outer resource header is internally consistent.
-  constexpr usize kCountOffset{sizeof(u32) + sizeof(RawResourceId)};
-  file = original;
-  serialization::BinaryWriter count_writer{file.data.GetData() + kCountOffset,
-                                           sizeof(u32)};
-  REQUIRE(serialization::Serialize(count_writer, kMaxSceneEntityCount + 1));
-  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
-
-  file = original;
-  serialization::BinaryWriter position_writer{
-      file.data.GetData() + kParentOffset + sizeof(u32), sizeof(f32)};
-  REQUIRE(serialization::Serialize(position_writer,
-                                    std::numeric_limits<f32>::infinity()));
-  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
-
-  file = original;
-  constexpr usize kEntitySize{2 * sizeof(u64) + sizeof(u32) + 10 * sizeof(f32)};
-  memory::CopyMemory(file.data.GetData() + kParentOffset - 2 * sizeof(u64) +
-                         kEntitySize,
-                     file.data.GetData() + kParentOffset - 2 * sizeof(u64),
-                     2 * sizeof(u64));
-  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
-
-  memory::SystemAllocator payload_allocator{};
-  SceneResource separate{};
-  REQUIRE(TryUnpackSceneResource(original, &allocator, &payload_allocator,
-                                 separate));
-  CHECK(separate.entities.GetSize() == 3);
-
-  // Invalid mesh references must not be published by Pack or Unpack.
-  file = original;
-  // The mesh table is last in this fixture. Its final field is the mesh ID.
-  const auto kMeshIdOffset{file.data.GetSize() - sizeof(u32)};
-  serialization::BinaryWriter mesh_writer{file.data.GetData() + kMeshIdOffset,
-                                           sizeof(u32)};
-  REQUIRE(serialization::Serialize(mesh_writer, u32{0}));
-  CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
-  cooked.meshes[0].mesh_id = 0;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
-  cooked.meshes[0].mesh_id = 7;
-  cooked.static_models[0].entity_index = 1;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
-  cooked.static_models[0].entity_index = 2;
-
-  cooked.entities[1].id = cooked.entities[0].id;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
 }
 
-TEST_CASE(
-    "Scene tables reject unknown, duplicate and malformed records atomically",
-    "[comet][scene][resource]") {
-  memory::SystemAllocator scratch{};
-  memory::SystemAllocator payload{};
-  SceneResource cooked{};
-  REQUIRE(
-      CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
-  const auto original{PackSceneResource(cooked, &scratch)};
-  SceneResource decoded{};
-  REQUIRE(TryUnpackSceneResource(original, &scratch, &payload, decoded));
-  REQUIRE(decoded.meshes.GetSize() == 1);
-  const auto* previous{decoded.meshes.GetData()};
-
-  constexpr usize entity_size{2 * sizeof(u64) + sizeof(u32) + 10 * sizeof(f32)};
-  constexpr usize first{sizeof(RawResourceId) + 3 * sizeof(u32) +
-                        3 * entity_size};
-  constexpr usize second{first + 5 * sizeof(u32) + sizeof(RawResourceId)};
-  const auto corrupt = [&](usize offset, u32 value) {
-    auto file{original};
-    REQUIRE(offset + sizeof(u32) <= file.data.GetSize());
-    serialization::BinaryWriter writer{file.data.GetData() + offset,
-                                       sizeof(u32)};
-    REQUIRE(serialization::Serialize(writer, value));
-    CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
-    CHECK(decoded.meshes.GetData() == previous);
-    CHECK(decoded.meshes[0].mesh_id == 7);
-  };
-  corrupt(first - sizeof(u32), kU32Max);  // Table count.
-  corrupt(first, kU32Max);                // Unknown type.
-  corrupt(first + sizeof(u32), 2);        // Unsupported row version.
-  corrupt(first + 2 * sizeof(u32), 0);
-  corrupt(first + 2 * sizeof(u32), kU32Max);
-  corrupt(first + 3 * sizeof(u32), 1);  // Truncated payload.
-  corrupt(first + 3 * sizeof(u32), kU32Max);
-  corrupt(second, 1);                    // Repeated static model table.
-  corrupt(second + 4 * sizeof(u32), 3);  // Owner outside the hierarchy.
-
-  // The wire order is independent of the order in which handlers attach.
-  auto reordered{original};
-  const auto tail{original.data.GetSize() - second};
-  memory::CopyMemory(reordered.data.GetData() + first,
-                     original.data.GetData() + second, tail);
-  memory::CopyMemory(reordered.data.GetData() + first + tail,
-                     original.data.GetData() + first, second - first);
-  REQUIRE(TryUnpackSceneResource(reordered, &scratch, &payload, decoded));
-  CHECK(decoded.static_models[0].entity_index == 2);
-  CHECK(decoded.meshes[0].entity_index == 1);
-  const auto duplicate{cooked.meshes[0]};
-  cooked.meshes.PushLast(duplicate);
-  CHECK(PackSceneResource(cooked, &scratch).resource_id ==
-        kInvalidRawResourceId);
-}
-
-TEST_CASE("Legacy version 4 scene rows load as sparse components",
+TEST_CASE("Prism scene values are validated before publication",
           "[comet][scene][resource]") {
   memory::SystemAllocator scratch{};
   memory::SystemAllocator payload{};
-  ResourceFile file{};
-  file.resource_type_id = SceneResource::kResourceTypeId;
-  file.resource_id = GetRaw(kSceneId);
-  file.data = Array<u8>{&scratch};
-  file.data.Resize(512);
-  serialization::BinaryWriter writer{file.data.GetData(), file.data.GetSize()};
-  const auto write = [&](const auto&... values) {
-    return (serialization::Serialize(writer, values) && ...);
-  };
-  const auto none{kInvalidRawResourceId};
-  REQUIRE(write(u32{4}, file.resource_id, u32{2}));
-  REQUIRE(write(kRoot, kSceneRootIndex, SceneTransform{}, none, none, u32{0},
-                RawResourceId{7}, none, u32{0}, kSceneRootIndex,
-                RawResourceId{8}, 1.5f, u8{2}));
-  REQUIRE(write(kChild, u32{0}, SceneTransform{}, none, none, u32{0}, none,
-                RawResourceId{9}, u32{1}, u32{0}, none, 1.0f, u8{0}));
-  REQUIRE(write(u32{0}, u32{0}));
-  file.data.Resize(writer.GetOffset());
-  file.data_size = file.packed_data_size = file.data.GetSize();
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
   SceneResource decoded{};
-  REQUIRE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
-  REQUIRE(decoded.skeletons.GetSize() == 1);
-  REQUIRE(decoded.animations.GetSize() == 1);
-  REQUIRE(decoded.skinned_meshes.GetSize() == 1);
-  CHECK(decoded.skeletons[0].skeleton_id == SkeletonResourceId{7});
-  CHECK(decoded.animations[0].clip_id == animation::AnimationClipId{8});
-  CHECK(decoded.animations[0].speed == 1.5f);
-  CHECK(decoded.animations[0].loop_mode == 2);
-  CHECK(decoded.skinned_meshes[0].entity_index == 1);
-  CHECK(decoded.skinned_meshes[0].skeleton_index == 0);
-  CHECK(decoded.skinned_meshes.GetAllocator() == &payload);
-  const auto repacked{PackSceneResource(decoded, &scratch)};
-  REQUIRE_FALSE(repacked.data.IsEmpty());
-  CHECK(repacked.data[0] == kSceneResourceVersion);
+  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
+                                 &scratch, &payload, decoded));
+  const auto* previous{decoded.meshes.GetData()};
+  REQUIRE(decoded.meshes.GetSize() == 1);
+
+  SECTION("Self parent") { cooked.entities[0].parent_index = 0; }
+  SECTION("Non-finite position") {
+    cooked.entities[0].transform.position.x = std::numeric_limits<f32>::infinity();
+  }
+  SECTION("Duplicate entity") { cooked.entities[1].id = cooked.entities[0].id; }
+  SECTION("Invalid mesh") { cooked.meshes[0].mesh_id = kInvalidMeshSubassetId; }
+  SECTION("Conflicting geometry") { cooked.static_models[0].entity_index = 1; }
+  SECTION("Unknown owner") { cooked.meshes[0].entity_index = 3; }
+  SECTION("Duplicate component") {
+    const auto duplicate{cooked.meshes[0]};
+    cooked.meshes.PushLast(duplicate);
+  }
+
+  CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
+  // Bypass the scene cooker to simulate structurally valid but inconsistent data.
+  const auto file{resource::internal::PackPrismValue(
+      cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
+  REQUIRE(file.resource_id == GetRaw(kSceneId));
+  CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
+  REQUIRE(decoded.meshes.GetData() == previous);
+  CHECK(decoded.meshes[0].mesh_id == 7);
+  CHECK(decoded.meshes.GetAllocator() == &payload);
 }
 
 TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",

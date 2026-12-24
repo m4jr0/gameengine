@@ -11,6 +11,7 @@
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"
+#include "comet/data/resource/texture/texture_data.h"
 
 namespace comet {
 namespace resource {
@@ -25,23 +26,13 @@ inline constexpr TextureResourceId kDefaultNormalTextureId{3};
 [[nodiscard]] TextureResourceId GetDefaultTextureFromType(
     render::TextureType texture_type);
 
-struct TextureResourceDescr {
-  u64 size{0};
-  render::TextureFormat format{render::TextureFormat::Unknown};
-  u32 resolution[3]{0, 0, 0};
-  u8 channel_count{0};
-};
-
-struct TextureResource : Resource {
+struct TextureResource : Resource, TextureResourceData {
   using Id = TextureResourceId;
   using TypeId = ResourceTypeId;
   using TypeName = ResourceTypeName;
 
   static constexpr TypeName kResourceTypeName{"texture"};
   static const TypeId kResourceTypeId;
-
-  TextureResourceDescr descr{};
-  Array<u8> data{};
 
   [[nodiscard]] Id GetId() const noexcept;
 };

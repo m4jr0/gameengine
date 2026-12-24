@@ -1,0 +1,31 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.math.Vec4;
+import comet.resource.ShaderResourceId;
+import comet.resource.TextureResourceId;
+import comet.render.TextureType;
+import comet.render.TextureRepeatMode;
+import comet.render.TextureFilterMode;
+
+struct TextureMapResource {
+  property TextureResourceId texture_resource_id;
+  property TextureType type;
+  property TextureRepeatMode u_repeat_mode;
+  property TextureRepeatMode v_repeat_mode;
+  property TextureRepeatMode w_repeat_mode;
+  property TextureFilterMode min_filter_mode;
+  property TextureFilterMode mag_filter_mode;
+}
+
+struct MaterialResourceDescr {
+  property f32 shininess;
+  property ShaderResourceId shader_resource_id;
+  property Vec4 diffuse_color;
+  property TextureMapResource diffuse_map;
+  property TextureMapResource specular_map;
+  property TextureMapResource normal_map;
+}

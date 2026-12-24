@@ -9,6 +9,7 @@
 #include "comet/core/math/vector.h"
 #include "comet/core/string/tstring.h"
 #include "comet/data/resource/common.h"
+#include "comet/data/resource/material/material_data.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/shader/shader_resource.h"
@@ -30,25 +31,6 @@ using MaterialResourceId = ResourceIdT<MaterialResourceTag>;
 [[nodiscard]] MaterialResourceId GenerateQualifiedMaterialId(
     CTStringView file_path, const schar* material_name, u32 material_index);
 
-struct TextureMapResource {
-  TextureResourceId texture_resource_id{};
-  render::TextureType type{render::TextureType::Unknown};
-  render::TextureRepeatMode u_repeat_mode{render::TextureRepeatMode::Unknown};
-  render::TextureRepeatMode v_repeat_mode{render::TextureRepeatMode::Unknown};
-  render::TextureRepeatMode w_repeat_mode{render::TextureRepeatMode::Unknown};
-  render::TextureFilterMode min_filter_mode{render::TextureFilterMode::Unknown};
-  render::TextureFilterMode mag_filter_mode{render::TextureFilterMode::Unknown};
-};
-
-struct MaterialResourceDescr {
-  f32 shininess{.0f};
-  ShaderResourceId shader_resource_id{};
-  math::Vec4 diffuse_color{};
-  TextureMapResource diffuse_map{.type = render::TextureType::Diffuse};
-  TextureMapResource specular_map{.type = render::TextureType::Specular};
-  TextureMapResource normal_map{.type = render::TextureType::Normal};
-};
-
 struct MaterialResource : Resource {
   using Id = MaterialResourceId;
   using TypeId = ResourceTypeId;
@@ -57,7 +39,11 @@ struct MaterialResource : Resource {
   static constexpr TypeName kResourceTypeName{"material"};
   static const TypeId kResourceTypeId;
 
-  MaterialResourceDescr descr{};
+  MaterialResourceDescr descr{
+      .diffuse_map = {.type = render::TextureType::Diffuse},
+      .specular_map = {.type = render::TextureType::Specular},
+      .normal_map = {.type = render::TextureType::Normal},
+  };
 
   [[nodiscard]] Id GetId() const noexcept;
 };

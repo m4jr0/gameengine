@@ -1,0 +1,75 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.Array;
+import comet.animation.AnimationClipId;
+import comet.resource.StaticModelResourceId;
+import comet.resource.SkeletalModelResourceId;
+import comet.resource.SkeletonResourceId;
+import comet.scene.SceneEntityId;
+import comet.scene.SceneTransform;
+import comet.scene.SceneLight;
+import comet.scene.SceneCamera;
+
+// Dense, parent-first layout. No authoring paths or runtime handles.
+struct SceneResourceEntity {
+  property SceneEntityId id;
+  property u32 parent_index = 4294967295;
+  property SceneTransform transform;
+}
+
+// Sparse tables are ordered by entity index. Cross-references always use
+// entity indices, never positions within another component table.
+struct SceneResourceStaticModel {
+  property u32 entity_index = 4294967295;
+  property StaticModelResourceId model_id;
+}
+
+struct SceneResourceMesh {
+  property u32 entity_index = 4294967295;
+  property StaticModelResourceId model_id;
+  property u32 mesh_id;
+}
+
+struct SceneResourceSkeleton {
+  property u32 entity_index = 4294967295;
+  property SkeletonResourceId skeleton_id;
+}
+
+struct SceneResourceSkinnedMesh {
+  property u32 entity_index = 4294967295;
+  property SkeletalModelResourceId model_id;
+  property u32 mesh_id;
+  property u32 skeleton_index = 4294967295;
+}
+
+struct SceneResourceAnimation {
+  property u32 entity_index = 4294967295;
+  property AnimationClipId clip_id;
+  property f32 speed = 1.0;
+  property u8 loop_mode;
+}
+
+struct SceneResourceLight {
+  property u32 entity_index = 4294967295;
+  property SceneLight data;
+}
+
+struct SceneResourceCamera {
+  property u32 entity_index = 4294967295;
+  property SceneCamera data;
+}
+
+struct SceneResourceData {
+  property Array<SceneResourceEntity> entities;
+  property Array<SceneResourceStaticModel> static_models;
+  property Array<SceneResourceMesh> meshes;
+  property Array<SceneResourceSkeleton> skeletons;
+  property Array<SceneResourceSkinnedMesh> skinned_meshes;
+  property Array<SceneResourceAnimation> animations;
+  property Array<SceneResourceLight> lights;
+  property Array<SceneResourceCamera> cameras;
+}

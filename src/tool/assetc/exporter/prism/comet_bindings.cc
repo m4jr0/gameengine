@@ -110,8 +110,19 @@ ValueCodec MakeCodec() {
   codec.layouts["comet.entity.EntityId"] = PrimitiveType::kU64;
   codec.layouts["comet.animation.FrameIndex"] = PrimitiveType::kU32;
   codec.layouts["comet.animation.AnimationOverrideFlags"] = PrimitiveType::kU8;
+  codec.layouts["comet.render.TextureFormat"] = PrimitiveType::kU32;
   for (const auto* name :
-       {"comet.resource.MaterialResourceId",
+       {"comet.render.ShaderStage", "comet.render.DriverType",
+        "comet.render.TextureType", "comet.render.TextureRepeatMode",
+        "comet.render.TextureFilterMode"}) {
+    codec.layouts[name] = PrimitiveType::kU8;
+  }
+  for (const auto* name :
+       {"comet.resource.MaterialResourceId", "comet.resource.ShaderResourceId",
+        "comet.resource.TextureResourceId",
+        "comet.resource.StaticModelResourceId",
+        "comet.resource.SkeletalModelResourceId",
+        "comet.resource.SkeletonResourceId",
         "comet.animation.AnimationClipId"}) {
     codec.layouts[name] = PrimitiveType::kU32;
     codec.scalar_defaults[name] = u64{resource::kInvalidRawResourceId};

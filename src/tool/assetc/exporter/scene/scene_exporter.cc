@@ -727,8 +727,6 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
     if (is_prefab || file.resource_id != resource::kInvalidRawResourceId) {
       if (is_prefab) context.source_only = true;
       else context.files.PushLast(std::move(file));
-      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneResourceVersion] =
-          resource::kSceneResourceVersion;
       context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneMeshAssets] =
           mesh_assets;
       context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneCompilerVersion] =

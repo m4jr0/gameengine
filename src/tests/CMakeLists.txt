@@ -40,6 +40,7 @@ add_test(NAME comet_foundation_tests COMMAND ${FOUNDATION_TESTS_EXECUTABLE_NAME}
 
 set(DATA_TESTS_EXECUTABLE_NAME "comet_data_tests")
 add_executable(${DATA_TESTS_EXECUTABLE_NAME}
+  "${PROJECT_SOURCE_DIR}/src/tests/data/tests_render_resources.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/tests_shader_resource.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/animation/tests_animation_pose.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/data/scene/tests_scene_document.cc"

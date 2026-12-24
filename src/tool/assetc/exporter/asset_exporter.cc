@@ -48,6 +48,8 @@ bool AssetExporter::Process(const AssetExportDescr& export_descr) {
   descr.asset_path = export_descr.asset_path;
   descr.metadata_path = export_descr.metadata_path;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
+  descr.metadata[kCometEditorAssetMetadataKeyResourceLayout] =
+      kResourceLayoutRevision;
   descr.metadata[kCometEditorAssetMetadataKeyCompressionMode] =
       compression_mode_ == resource::CompressionMode::Lz4
           ? kCometResourceCompressionModeLz4.data()

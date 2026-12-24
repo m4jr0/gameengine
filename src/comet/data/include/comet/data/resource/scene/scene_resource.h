@@ -5,9 +5,9 @@
 #ifndef COMET_DATA_RESOURCE_SCENE_SCENE_RESOURCE_H_
 #define COMET_DATA_RESOURCE_SCENE_SCENE_RESOURCE_H_
 
-#include "comet/data/animation/animation_id.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/model/model_resource.h"
+#include "comet/data/resource/scene/scene_data.h"
 #include "comet/data/scene/scene_document.h"
 #include "comet/data/scene/scene_entity_id.h"
 
@@ -15,73 +15,15 @@ namespace comet {
 namespace resource {
 struct SceneResourceTag {};
 using SceneResourceId = ResourceIdT<SceneResourceTag>;
-inline constexpr u32 kSceneResourceVersion{5};
 inline constexpr u32 kSceneRootIndex{kU32Max};
 inline constexpr u32 kMaxSceneEntityCount{1000000};
 
-// Dense, parent-first layout. No authoring paths or runtime handles.
-struct SceneResourceEntity {
-  scene::SceneEntityId id{scene::kInvalidSceneEntityId};
-  u32 parent_index{kSceneRootIndex};
-  scene::SceneTransform transform{};
-};
-
-// Sparse tables are ordered by entity index. Cross-references always use
-// entity indices, never positions within another component table.
-struct SceneResourceStaticModel {
-  u32 entity_index{kSceneRootIndex};
-  StaticModelResourceId model_id{};
-};
-
-struct SceneResourceMesh {
-  u32 entity_index{kSceneRootIndex};
-  StaticModelResourceId model_id{};
-  u32 mesh_id{kInvalidMeshSubassetId};
-};
-
-struct SceneResourceSkeleton {
-  u32 entity_index{kSceneRootIndex};
-  SkeletonResourceId skeleton_id{};
-};
-
-struct SceneResourceSkinnedMesh {
-  u32 entity_index{kSceneRootIndex};
-  SkeletalModelResourceId model_id{};
-  u32 mesh_id{kInvalidMeshSubassetId};
-  u32 skeleton_index{kSceneRootIndex};
-};
-
-struct SceneResourceAnimation {
-  u32 entity_index{kSceneRootIndex};
-  animation::AnimationClipId clip_id{};
-  f32 speed{1.0f};
-  u8 loop_mode{0};
-};
-
-struct SceneResourceLight {
-  u32 entity_index{kSceneRootIndex};
-  scene::SceneLight data{};
-};
-struct SceneResourceCamera {
-  u32 entity_index{kSceneRootIndex};
-  scene::SceneCamera data{};
-};
-
-struct SceneResource : Resource {
+struct SceneResource : Resource, SceneResourceData {
   using Id = SceneResourceId;
   using TypeId = ResourceTypeId;
   using TypeName = ResourceTypeName;
   static constexpr TypeName kResourceTypeName{"scene"};
   static const TypeId kResourceTypeId;
-
-  Array<SceneResourceEntity> entities{};
-  Array<SceneResourceStaticModel> static_models{};
-  Array<SceneResourceMesh> meshes{};
-  Array<SceneResourceSkeleton> skeletons{};
-  Array<SceneResourceSkinnedMesh> skinned_meshes{};
-  Array<SceneResourceAnimation> animations{};
-  Array<SceneResourceLight> lights{};
-  Array<SceneResourceCamera> cameras{};
 
   [[nodiscard]] Id GetId() const noexcept { return Id{id}; }
 };
