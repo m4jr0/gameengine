@@ -6,7 +6,9 @@
 #define COMET_RUNTIME_SCENE_SCENE_MANAGER_H_
 
 #include "comet/core/essentials.h"
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/manager.h"
+#include "comet/runtime/scene/scene_component_registry.h"
 #include "comet/runtime/scene/scene_instance.h"
 #include "comet/runtime/scene/scene_memory_context.h"
 
@@ -25,6 +27,14 @@ class SceneManager : public Manager {
 
   void Update();
 
+  // Register game types during startup, before requesting a scene.
+  template <resource::PrismRecord T, typename Handler>
+  [[nodiscard]] bool RegisterComponent() {
+    return IsRunning() &&
+           instance_.GetState() == SceneInstanceState::Empty &&
+           components_.Register<T, Handler>();
+  }
+
   // Cooked scene lifecycle. Call from the serialized logic update.
   // Unloading releases all authored scene entities and owned handles.
   [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);
@@ -37,6 +47,7 @@ class SceneManager : public Manager {
   void OnShutdown() override;
 
  private:
+  SceneComponentRegistry components_{memory::GetDefaultAllocator()};
   SceneMemoryContext memory_context_{};
   SceneInstance instance_{memory_context_.GetAllocator()};
 };

@@ -112,6 +112,7 @@ struct PrismReadLimits {
   usize storage{128 * 1024 * 1024};
   usize elements{64 * 1024 * 1024};
   usize collection{kUSizeMax};
+  usize byte_collection{collection};
 };
 
 // A compact record can own several native Array objects, each represented
@@ -143,7 +144,7 @@ template <typename R, PrismRecord T>
   serialization::BinaryReader reader{
       data.GetData(), data.GetSize(), allocator, limits.storage,
       limits.elements};
-  reader.SetCollectionLimit(limits.collection);
+  reader.SetCollectionLimit(limits.collection, limits.byte_collection);
   if (!TryReadRecordIdentity(reader, file, decoded)) return false;
   if (!serialization::Deserialize(reader, value)) return false;
   return reader.GetRemainingSize() == 0;

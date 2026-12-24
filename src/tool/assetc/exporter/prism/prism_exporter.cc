@@ -39,17 +39,21 @@ TString ResolveSchemaPath(const TString& root, const std::string& path) {
   return file;
 }
 
-bool LoadSchemas(
+}  // namespace
+
+bool PrismExporter::LoadSchemas(
     const TString& root, const Json& paths, memory::Allocator* allocator,
-    prism::schema::Registry& registry, Json& stamps, std::string& error) {
-  if (!paths.is_array() || paths.empty()) {
-    error = "expected a nonempty schemas array";
+    prism::schema::Registry& registry, Json& metadata, std::string& error) {
+  auto& stamps{metadata[kSchemasKey]};
+  if (!paths.is_array()) {
+    error = "expected a schemas array";
     return false;
   }
 
   constexpr usize kMaxSchemaBytes{64 * 1024 * 1024};
   usize remaining{kMaxSchemaBytes};
   stamps = Json::object();
+  if (paths.empty()) return true;
   Array<Array<schar>> buffers{allocator};
   std::vector<prism::schema::Source> sources{};
   for (const auto& entry : paths) {
@@ -77,6 +81,23 @@ bool LoadSchemas(
   return registry.Load(sources, error);
 }
 
+bool PrismExporter::EncodeValue(
+    const prism::schema::Registry& registry, const std::string& name,
+    const Json& source, std::vector<u8>& payload, std::string& error) {
+  const auto* type{registry.FindType(name)};
+  if (!type || type->kind != prism::schema::Kind::Structure) {
+    error = "unknown or non-structure root type: " + name;
+    return false;
+  }
+
+  const auto& codec{GetCometValueCodec()};
+  prism::schema::Value value{};
+  if (!prism::schema::ParseJsonValue(codec, *type, source, value, error))
+    return false;
+  return codec.Serialize(*type, value, payload, error);
+}
+
+namespace {
 bool PackValue(
     ResourceFilesContext& context, const std::string& name,
     const std::vector<u8>& payload) {
@@ -109,6 +130,7 @@ bool Cook(
       !source.is_object() ||
       source.size() != 3 ||
       !source.contains("schemas") ||
+      source["schemas"].empty() ||
       !source.contains("type") ||
       !source["type"].is_string() ||
       !source.contains("value")) {
@@ -117,24 +139,15 @@ bool Cook(
   }
 
   prism::schema::Registry registry{};
-  if (!LoadSchemas(
-          root, source["schemas"], context.allocator, registry,
-          asset.metadata[kSchemasKey], error))
+  if (!PrismExporter::LoadSchemas(
+          root, source["schemas"], context.allocator, registry, asset.metadata,
+          error))
     return false;
   const auto& name{source["type"].get_ref<const std::string&>()};
-  const auto* type{registry.FindType(name)};
-  if (!type || type->kind != prism::schema::Kind::Structure) {
-    error = "unknown or non-structure root type: " + name;
-    return false;
-  }
-
-  const auto& codec{GetCometValueCodec()};
-  prism::schema::Value value{};
-  if (!prism::schema::ParseJsonValue(
-          codec, *type, source["value"], value, error))
-    return false;
   std::vector<u8> payload{};
-  if (!codec.Serialize(*type, value, payload, error)) return false;
+  if (!PrismExporter::EncodeValue(
+          registry, name, source["value"], payload, error))
+    return false;
   if (!PackValue(context, name, payload)) {
     error = "could not pack Prism resource";
     return false;
@@ -153,9 +166,14 @@ bool PrismExporter::InputsMatch(
       !metadata.contains(kSourceKey) ||
       metadata[kSourceKey] != *stamp)
     return false;
+  return metadata.contains(kSchemasKey) &&
+         !metadata[kSchemasKey].empty() &&
+         SchemasMatch(root, metadata);
+}
+
+bool PrismExporter::SchemasMatch(CTStringView root, const Json& metadata) {
   const auto schemas{metadata.find(kSchemasKey)};
-  if (schemas == metadata.end() || !schemas->is_object() || schemas->empty())
-    return false;
+  if (schemas == metadata.end() || !schemas->is_object()) return false;
   const auto canonical{GetCanonicalPath(root)};
   for (auto it{schemas->begin()}; it != schemas->end(); ++it) {
     const auto path{ResolveSchemaPath(canonical, it.key())};

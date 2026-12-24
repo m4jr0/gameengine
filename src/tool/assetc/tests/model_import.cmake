@@ -139,7 +139,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${prefab_scene_meta}" current_prefab_metadata)
 string(JSON compiler_version GET "${current_prefab_metadata}" scene_compiler_version)
-if(NOT compiler_version EQUAL 1)
+if(NOT compiler_version EQUAL 2)
   message(FATAL_ERROR "Prefab source compiler metadata was not migrated")
 endif()
 run_checked("${IMPORT_TEST}")

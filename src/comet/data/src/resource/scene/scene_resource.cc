@@ -18,19 +18,48 @@ const SceneResource::TypeId SceneResource::kResourceTypeId{
     COMET_STRING_ID(SceneResource::kResourceTypeName.data())};
 
 namespace {
-// The entity array is dense and parent-first. All other arrays are sparse.
+// Built-in sparse rows carry their owner directly. Game tables store the
+// owner indices separately so the data library needs no game types.
 template <typename Scene, typename Visit>
 bool VisitComponents(Scene& scene, Visit visit) {
   bool valid{true};
   reflection::ForEachProperty<SceneResourceData>([&](const auto& property) {
     auto& table{scene.*property.member};
-    if constexpr (!is_same_v<
-                      remove_cvref_t<decltype(table)>,
-                      Array<SceneResourceEntity>>) {
+    if constexpr (requires { table[0].entity_index; })
       valid = valid && visit(table);
-    }
   });
   return valid;
+}
+
+template <typename T, typename Index>
+bool ValidateOwners(const Array<T>& rows, usize count, Index index) {
+  if (rows.GetSize() > count) return false;
+  for (usize i{0}; i < rows.GetSize(); ++i) {
+    if (index(rows[i]) >= count) return false;
+    if (i && index(rows[i - 1]) >= index(rows[i])) return false;
+  }
+  return true;
+}
+
+bool ValidateTables(const SceneResource& scene) {
+  const auto count{scene.entities.GetSize()};
+  ResourceTypeName previous{};
+  for (const auto& table : scene.components) {
+    const auto name{GetComponentName(table)};
+    if (name <= previous ||
+        name.find('\0') != ResourceTypeName::npos ||
+        name.starts_with("comet.scene.") ||
+        table.entity_indices.IsEmpty())
+      return false;
+    if (!ValidateOwners(
+            table.entity_indices, count, [](u32 index) { return index; }))
+      return false;
+    previous = name;
+  }
+  return VisitComponents(scene, [count](const auto& table) {
+    return ValidateOwners(
+        table, count, [](const auto& row) { return row.entity_index; });
+  });
 }
 
 template <typename T>
@@ -101,16 +130,7 @@ bool ValidateScene(
     ids.Set(entity.id, true);
   }
 
-  if (!VisitComponents(resource, [&](const auto& table) {
-        if (table.GetSize() > count) return false;
-        for (usize i{0}; i < table.GetSize(); ++i) {
-          if (table[i].entity_index >= count ||
-              (i && table[i - 1].entity_index >= table[i].entity_index))
-            return false;
-        }
-        return true;
-      }))
-    return false;
+  if (!ValidateTables(resource)) return false;
 
   // Geometry roles are mutually exclusive. Animation belongs to a skeleton,
   // and a mesh can reference any skeleton, including a later entity.
@@ -155,6 +175,24 @@ void PublishRows(
   } else {
     target = Array<T>{allocator};
     if (!source.IsEmpty()) target.PushFromRange(source);
+  }
+}
+
+// Never let an inner array retain the scratch allocator after publication.
+void PublishRows(
+    Array<SceneComponentTable>& target, Array<SceneComponentTable>& source,
+    memory::Allocator* allocator) {
+  if (source.GetAllocator() == allocator) {
+    target = std::move(source);
+    return;
+  }
+  target =
+      Array<SceneComponentTable>::WithCapacity(allocator, source.GetSize());
+  for (auto& table : source) {
+    auto& out{target.EmplaceLast()};
+    PublishRows(out.type_name, table.type_name, allocator);
+    PublishRows(out.entity_indices, table.entity_indices, allocator);
+    PublishRows(out.data, table.data, allocator);
   }
 }
 
@@ -318,14 +356,10 @@ bool TryUnpackSceneResource(
       !payload_allocator)
     return false;
 
-  // Scene rows contain fixed-size fields only. Allow for native alignment
-  // while bounding each table before it can reserve storage.
-  constexpr usize kStorageFactor{2};
-  if (file.data_size > kUSizeMax / kStorageFactor) return false;
-  const internal::PrismReadLimits limits{
-      .storage = file.data_size * kStorageFactor,
-      .elements = file.data_size,
-      .collection = kMaxSceneEntityCount};
+  // Component byte streams can exceed the row count limit. Their byte
+  // lengths are checked against the remaining input and storage budget.
+  auto limits{internal::RecordLimits(file, kMaxSceneEntityCount)};
+  limits.byte_collection = file.data_size;
   SceneResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch_allocator, scratch_allocator, decoded,

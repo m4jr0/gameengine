@@ -15,6 +15,7 @@
 #include "comet/core/string/unicode.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "exporter/assimp_utils.h"
+#include "exporter/scene/scene_components.h"
 #include "exporter/model/mesh_identity.h"
 #include "nlohmann/json.hpp"
 
@@ -168,127 +169,152 @@ bool ReadCamera(const Json& value, scene::SceneCamera& camera) {
       ReadFloat(value, "far_plane", camera.far_plane) &&
       ReadBool(value, "main", camera.is_main);
 }
-bool ReadDocument(const Json& value, scene::SceneDocument& document,
-                  memory::Allocator* allocator,
-                  std::set<Json::string_t>& mesh_assets) {
-  if (!HasOnlyKeys(value, {"version", "name", "entities"}) ||
-      !value.contains("version") || !value["version"].is_number_unsigned() ||
+
+bool ReadComponent(
+    const std::string& name, const Json& value, scene::SceneEntityId owner,
+    scene::SceneDocument& document, memory::Allocator* allocator,
+    std::set<Json::string_t>& mesh_assets, SceneComponents& custom) {
+  if (name == "comet.scene.Transform") {
+    scene::SceneTransformEntry entry{};
+    entry.entity_id = owner;
+    if (!ReadTransform(value, entry.data)) return false;
+    document.transforms.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.StaticModel") {
+    const auto& model{value};
+    scene::SceneStaticModelEntry entry{};
+    entry.entity_id = owner;
+    if (!HasOnlyKeys(model, {"asset"}) ||
+        !model.contains("asset") ||
+        !ReadString(model["asset"], entry.data.asset_path, allocator))
+      return false;
+    mesh_assets.insert(model["asset"].get<Json::string_t>());
+    document.static_models.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.Mesh") {
+    const auto& mesh{value};
+    scene::SceneMeshEntry entry{};
+    entry.entity_id = owner;
+    if (!HasOnlyKeys(mesh, {"asset", "mesh_id"}) ||
+        !mesh.contains("asset") ||
+        !mesh.contains("mesh_id") ||
+        !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
+        !mesh["mesh_id"].is_number_unsigned() ||
+        !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
+      return false;
+    entry.data.mesh_id = mesh["mesh_id"].get<u32>();
+    mesh_assets.insert(mesh["asset"].get<Json::string_t>());
+    document.meshes.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.Skeleton") {
+    const auto& skeleton{value};
+    scene::SceneSkeletonEntry entry{};
+    entry.entity_id = owner;
+    if (!HasOnlyKeys(skeleton, {"asset"}) ||
+        !skeleton.contains("asset") ||
+        !ReadString(skeleton["asset"], entry.data.asset_path, allocator))
+      return false;
+    mesh_assets.insert(skeleton["asset"].get<Json::string_t>());
+    document.skeletons.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.SkinnedMesh") {
+    const auto& mesh{value};
+    scene::SceneSkinnedMeshEntry entry{};
+    entry.entity_id = owner;
+    if (!HasOnlyKeys(mesh, {"asset", "mesh_id", "skeleton"}) ||
+        !mesh.contains("asset") ||
+        !mesh.contains("mesh_id") ||
+        !mesh.contains("skeleton") ||
+        !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
+        !ReadId(mesh["skeleton"], entry.data.skeleton_entity_id) ||
+        !mesh["mesh_id"].is_number_unsigned() ||
+        !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
+      return false;
+    entry.data.mesh_id = mesh["mesh_id"].get<u32>();
+    mesh_assets.insert(mesh["asset"].get<Json::string_t>());
+    document.skinned_meshes.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.Animation") {
+    const auto& anim{value};
+    scene::SceneAnimationEntry entry{};
+    entry.entity_id = owner;
+    if (!HasOnlyKeys(anim, {"asset", "clip", "speed", "loop"}) ||
+        !anim.contains("asset") ||
+        !anim.contains("clip") ||
+        !ReadString(anim["asset"], entry.data.asset_path, allocator) ||
+        !ReadString(anim["clip"], entry.data.clip, allocator))
+      return false;
+    if (anim.contains("speed")) {
+      if (!anim["speed"].is_number()) return false;
+      entry.data.speed = anim["speed"].get<f32>();
+    }
+    if (anim.contains("loop")) {
+      if (!anim["loop"].is_boolean()) return false;
+      entry.data.loop_mode = anim["loop"].get<bool>() ? 2 : 1;
+    }
+    mesh_assets.insert(anim["asset"].get<Json::string_t>());
+    document.animations.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.Light") {
+    scene::SceneLightEntry entry{};
+    entry.entity_id = owner;
+    if (!ReadLight(value, entry.data)) return false;
+    document.lights.PushLast(std::move(entry));
+    return true;
+  }
+  if (name == "comet.scene.Camera") {
+    scene::SceneCameraEntry entry{};
+    entry.entity_id = owner;
+    if (!ReadCamera(value, entry.data)) return false;
+    document.cameras.PushLast(std::move(entry));
+    return true;
+  }
+  return !name.starts_with("comet.scene.") && custom.Read(owner, name, value);
+}
+
+bool ReadDocument(
+    const Json& value, scene::SceneDocument& document,
+    memory::Allocator* allocator, std::set<Json::string_t>& mesh_assets,
+    SceneComponents& custom) {
+  if (!HasOnlyKeys(value, {"version", "name", "entities", "schemas"}) ||
+      !value.contains("version") ||
+      !value["version"].is_number_unsigned() ||
       value["version"] != scene::kSceneDocumentVersion ||
-      !value.contains("entities") || !value["entities"].is_array() ||
-      value["entities"].size() > resource::kMaxSceneEntityCount) return false;
+      !value.contains("entities") ||
+      !value["entities"].is_array() ||
+      value["entities"].size() > resource::kMaxSceneEntityCount)
+    return false;
   if (value.contains("name") &&
-      !ReadString(value["name"], document.name, allocator)) return false;
+      !ReadString(value["name"], document.name, allocator))
+    return false;
   for (const auto& raw : value["entities"]) {
     if (!HasOnlyKeys(raw, {"id", "parent", "name", "components"}) ||
-        !raw.contains("id")) return false;
+        !raw.contains("id"))
+      return false;
     scene::SceneEntity entity{};
     if (!ReadId(raw["id"], entity.id)) return false;
-    if (raw.contains("parent") && !raw["parent"].is_null() &&
-        !ReadId(raw["parent"], entity.parent_id)) return false;
+    if (raw.contains("parent") &&
+        !raw["parent"].is_null() &&
+        !ReadId(raw["parent"], entity.parent_id))
+      return false;
     if (raw.contains("name") &&
-        !ReadString(raw["name"], entity.name, allocator)) return false;
+        !ReadString(raw["name"], entity.name, allocator))
+      return false;
     if (raw.contains("components")) {
       const auto& components{raw["components"]};
-      if (!HasOnlyKeys(components, {"comet.scene.Transform",
-                                    "comet.scene.StaticModel",
-                                    "comet.scene.Mesh",
-                                    "comet.scene.Skeleton",
-                                    "comet.scene.SkinnedMesh",
-                                    "comet.scene.Animation",
-                                    "comet.scene.Light",
-                                    "comet.scene.Camera"})) return false;
-      if (components.contains("comet.scene.Transform")) {
-        scene::SceneTransformEntry entry{};
-        entry.entity_id = entity.id;
-        if (!ReadTransform(components["comet.scene.Transform"], entry.data))
+      if (!components.is_object()) return false;
+      for (const auto& [name, component] : components.items()) {
+        if (!ReadComponent(
+                name, component, entity.id, document, allocator, mesh_assets,
+                custom))
           return false;
-        document.transforms.PushLast(std::move(entry));
       }
-      if (components.contains("comet.scene.StaticModel")) {
-        const auto& model{components["comet.scene.StaticModel"]};
-        scene::SceneStaticModelEntry entry{};
-        entry.entity_id = entity.id;
-        if (!HasOnlyKeys(model, {"asset"}) || !model.contains("asset") ||
-            !ReadString(model["asset"], entry.data.asset_path, allocator))
-          return false;
-        mesh_assets.insert(model["asset"].get<Json::string_t>());
-        document.static_models.PushLast(std::move(entry));
-      }
-      if (components.contains("comet.scene.Mesh")) {
-        const auto& mesh{components["comet.scene.Mesh"]};
-        scene::SceneMeshEntry entry{};
-        entry.entity_id = entity.id;
-        if (!HasOnlyKeys(mesh, {"asset", "mesh_id"}) ||
-            !mesh.contains("asset") ||
-            !mesh.contains("mesh_id") ||
-            !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
-            !mesh["mesh_id"].is_number_unsigned() ||
-            !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
-          return false;
-        entry.data.mesh_id = mesh["mesh_id"].get<u32>();
-        mesh_assets.insert(mesh["asset"].get<Json::string_t>());
-        document.meshes.PushLast(std::move(entry));
-      }
-      if (components.contains("comet.scene.Skeleton")) {
-        const auto& skeleton{components["comet.scene.Skeleton"]};
-        scene::SceneSkeletonEntry entry{};
-        entry.entity_id = entity.id;
-        if (!HasOnlyKeys(skeleton, {"asset"}) || !skeleton.contains("asset") ||
-            !ReadString(skeleton["asset"], entry.data.asset_path, allocator))
-          return false;
-        mesh_assets.insert(skeleton["asset"].get<Json::string_t>());
-        document.skeletons.PushLast(std::move(entry));
-      }
-      if (components.contains("comet.scene.SkinnedMesh")) {
-        const auto& mesh{components["comet.scene.SkinnedMesh"]};
-        scene::SceneSkinnedMeshEntry entry{};
-        entry.entity_id = entity.id;
-        if (!HasOnlyKeys(mesh, {"asset", "mesh_id", "skeleton"}) ||
-            !mesh.contains("asset") ||
-            !mesh.contains("mesh_id") ||
-            !mesh.contains("skeleton") ||
-            !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
-            !ReadId(mesh["skeleton"], entry.data.skeleton_entity_id) ||
-            !mesh["mesh_id"].is_number_unsigned() ||
-            !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
-          return false;
-        entry.data.mesh_id = mesh["mesh_id"].get<u32>();
-        mesh_assets.insert(mesh["asset"].get<Json::string_t>());
-        document.skinned_meshes.PushLast(std::move(entry));
-      }
-      if (components.contains("comet.scene.Animation")) {
-        const auto& anim{components["comet.scene.Animation"]};
-        scene::SceneAnimationEntry entry{};
-        entry.entity_id = entity.id;
-        if (!HasOnlyKeys(anim, {"asset", "clip", "speed", "loop"}) ||
-            !anim.contains("asset") || !anim.contains("clip") ||
-            !ReadString(anim["asset"], entry.data.asset_path, allocator) ||
-            !ReadString(anim["clip"], entry.data.clip, allocator)) return false;
-        if (anim.contains("speed")) {
-          if (!anim["speed"].is_number()) return false;
-          entry.data.speed = anim["speed"].get<f32>();
-        }
-        if (anim.contains("loop")) {
-          if (!anim["loop"].is_boolean()) return false;
-          entry.data.loop_mode = anim["loop"].get<bool>() ? 2 : 1;
-        }
-        mesh_assets.insert(anim["asset"].get<Json::string_t>());
-        document.animations.PushLast(std::move(entry));
-      }
-
-      if (components.contains("comet.scene.Light")) {
-        scene::SceneLightEntry entry{};
-        entry.entity_id = entity.id;
-        if (!ReadLight(components["comet.scene.Light"], entry.data)) return false;
-        document.lights.PushLast(std::move(entry));
-      }
-      if (components.contains("comet.scene.Camera")) {
-        scene::SceneCameraEntry entry{};
-        entry.entity_id = entity.id;
-        if (!ReadCamera(components["comet.scene.Camera"], entry.data)) return false;
-        document.cameras.PushLast(std::move(entry));
-      }
-
     }
     document.entities.PushLast(std::move(entity));
   }
@@ -354,11 +380,18 @@ class PrefabExpander {
   }
 
   bool ExpandDocument(const Json& input, bool is_prefab, Json& result) {
-    if (!HasOnlyKeys(input, {"version", "name", "entities"}) ||
+    if (!HasOnlyKeys(input, {"version", "name", "entities", "schemas"}) ||
         !input.contains("version") || !input["version"].is_number_unsigned() ||
         input["version"] != scene::kSceneDocumentVersion ||
         !input.contains("entities") || !input["entities"].is_array() ||
         input["entities"].size() > resource::kMaxSceneEntityCount) return false;
+    std::set<EntityKey> schemas{};
+    if (input.contains("schemas")) {
+      if (!input["schemas"].is_array()) return false;
+      for (const auto& schema : input["schemas"])
+        if (!schema.is_string() || !schemas.insert(schema.get<EntityKey>()).second)
+          return false;
+    }
     result = Json::object();
     result["version"] = input["version"];
     if (input.contains("name")) result["name"] = input["name"];
@@ -369,7 +402,7 @@ class PrefabExpander {
       if (!entry.is_object() || !entry.contains("id")) return false;
       if (entry.contains("prefab")) {
         Json expanded;
-        if (!ExpandInstance(entry, expanded) ||
+        if (!ExpandInstance(entry, expanded, schemas) ||
             expanded.size() > resource::kMaxSceneEntityCount - entities.size())
           return false;
         for (auto& entity : expanded)
@@ -378,11 +411,15 @@ class PrefabExpander {
         if (!AppendEntity(entry, ids, entities)) return false;
       }
     }
+    result["schemas"] = schemas;
     if (is_prefab) {
       // Validate each template before overrides can hide malformed fields.
       auto doc{scene::GenerateSceneDocument(allocator_)};
       std::set<EntityKey> unused{};
-      if (!ReadDocument(result, doc, allocator_, unused) ||
+      SceneComponents custom{};
+      Json metadata{};
+      if (!custom.Load(root_, result["schemas"], allocator_, metadata) ||
+          !ReadDocument(result, doc, allocator_, unused, custom) ||
           !scene::ValidateSceneDocument(doc, allocator_).IsValid()) return false;
       usize roots{0};
       for (const auto& entity : doc.entities)
@@ -401,7 +438,8 @@ class PrefabExpander {
     return true;
   }
 
-  bool ExpandInstance(const Json& entry, Json& entities) {
+  bool ExpandInstance(
+      const Json& entry, Json& entities, std::set<EntityKey>& schemas) {
     if (!HasOnlyKeys(entry, {"id", "prefab", "parent", "name",
                              "overrides", "entity_ids"}) ||
         !entry["prefab"].is_string()) return false;
@@ -414,6 +452,8 @@ class PrefabExpander {
     dependencies_.insert(asset);
     Json document;
     if (!Expand(root_ / native, true, document)) return false;
+    for (const auto& schema : document["schemas"])
+      schemas.insert(schema.get<EntityKey>());
     entities = std::move(document["entities"]);
 
     std::map<EntityKey, usize> indices{};
@@ -598,12 +638,15 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
   const bool is_prefab{GetExtension(path) == COMET_TCHAR("cprefab")};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   std::set<EntityKey> mesh_assets{}, prefab_assets{};
+  SceneComponents custom{};
   bool valid{false};
   try {
     Json json;
     PrefabExpander expander{GetRootAssetPath(), context.allocator, prefab_assets};
     valid = expander.Expand(path, is_prefab, json) &&
-        ReadDocument(json, document, context.allocator, mesh_assets);
+        custom.Load(GetCanonicalPath(GetRootAssetPath()), json["schemas"],
+                    context.allocator, context.asset_descr.metadata) &&
+        ReadDocument(json, document, context.allocator, mesh_assets, custom);
     if (valid) {
       const auto result{scene::ValidateSceneDocument(document, context.allocator)};
       valid = result.IsValid();
@@ -722,6 +765,7 @@ void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
       context.asset_descr.asset_path)};
   if (valid && resource::CookSceneResource(document, id, context.allocator,
                                            cooked)) {
+    if (!is_prefab) custom.Cook(cooked, context.allocator);
     auto file{is_prefab ? resource::ResourceFile{} :
         resource::PackSceneResource(cooked, context.allocator)};
     if (is_prefab || file.resource_id != resource::kInvalidRawResourceId) {

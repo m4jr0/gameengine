@@ -42,7 +42,7 @@ static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
 static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{
     "scene_mesh_assets"sv};
 // Source compiler version is independent of the cooked binary layout.
-inline constexpr u32 kSceneSourceCompilerVersion{1};
+inline constexpr u32 kSceneSourceCompilerVersion{2};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyScenePrefabAssets{

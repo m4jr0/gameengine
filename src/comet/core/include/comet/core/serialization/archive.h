@@ -101,6 +101,13 @@ class BinaryReader : public Archive {
     return size_ - offset;
   }
 
+  [[nodiscard]] usize GetRemainingStorage() const noexcept {
+    return allocation_budget_;
+  }
+  [[nodiscard]] usize GetRemainingElements() const noexcept {
+    return element_budget_;
+  }
+
   [[nodiscard]] memory::Allocator* GetAllocator() const noexcept {
     return allocator_;
   }
@@ -149,7 +156,14 @@ class BinaryReader : public Archive {
 
  public:
   // Per-collection bound, independent of the cumulative element budget.
-  void SetCollectionLimit(usize limit) noexcept { collection_limit_ = limit; }
+  void SetCollectionLimit(usize limit) noexcept {
+    SetCollectionLimit(limit, limit);
+  }
+
+  void SetCollectionLimit(usize limit, usize byte_limit) noexcept {
+    collection_limit_ = limit;
+    byte_collection_limit_ = byte_limit;
+  }
 
   bool ClaimCollection(usize count, usize element_size) noexcept;
 
@@ -183,6 +197,7 @@ class BinaryReader : public Archive {
   usize allocation_budget_{0};
   usize element_budget_{0};
   usize collection_limit_{kUSizeMax};
+  usize byte_collection_limit_{kUSizeMax};
   usize depth_limit_{128};
   usize depth_{0};
 };

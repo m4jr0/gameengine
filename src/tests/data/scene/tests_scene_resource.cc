@@ -374,5 +374,45 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidCamera);
 }
 
+TEST_CASE("Game component tables retain their payload and reject invalid owners",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator scratch{};
+  memory::SystemAllocator payload{};
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
+  auto& table{cooked.components.EmplaceLast()};
+  constexpr schar kName[]{"game.Stats"};
+  table.type_name = Array<u8>::FromData(
+      &scratch, reinterpret_cast<const u8*>(kName), sizeof(kName) - 1);
+  table.entity_indices = Array<u32>{&scratch};
+  table.entity_indices.PushLast(u32{0});
+  table.data = Array<u8>{&scratch};
+  table.data.PushLast(u8{42});
+  table.data.PushLast(u8{0});
+
+  SceneResource decoded{};
+  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
+                                 &scratch, &payload, decoded));
+  REQUIRE(decoded.components.GetSize() == 1);
+  const auto& row{decoded.components[0]};
+  CHECK(GetComponentName(row) == kName);
+  CHECK(row.type_name.GetAllocator() == &payload);
+  CHECK(row.entity_indices.GetAllocator() == &payload);
+  CHECK(row.data.GetAllocator() == &payload);
+  const auto* previous{row.data.GetData()};
+
+  SECTION("Duplicate") { table.entity_indices.PushLast(u32{0}); }
+  SECTION("Out of range") { table.entity_indices[0] = 3; }
+  SECTION("Missing owner") { table.entity_indices.Clear(); }
+  SECTION("Embedded null") { table.type_name[1] = 0; }
+
+  CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
+  const auto file{resource::internal::PackPrismValue(
+      cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
+  CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
+  REQUIRE(decoded.components[0].data.GetData() == previous);
+  CHECK(decoded.components[0].data[0] == 42);
+}
+
 }  // namespace comettests
 }  // namespace comet

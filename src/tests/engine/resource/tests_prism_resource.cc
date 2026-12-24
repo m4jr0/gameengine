@@ -6,7 +6,12 @@
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/runtime/conf/config_keys.h"
+#include "comet/runtime/continuation/continuation_manager.h"
+#include "comet/runtime/entity/entity_manager.h"
+#include "comet/runtime/frame/frame_manager.h"
+#include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet/runtime/scene/scene_manager.h"
 #include "player.h"
 
 namespace {
@@ -120,5 +125,149 @@ TEST_CASE_METHOD(
   CHECK(decoded.value.stats.health == 7);
   REQUIRE(decoded.value.slots.GetSize() == 1);
   CHECK(decoded.value.slots[0][1] == 3);
+}
+
+struct PartyFixture : PrismFixture {
+  scene::SceneManager& scenes{scene::SceneManager::Get()};
+  entity::EntityManager& entities{entity::EntityManager::Get()};
+
+  PartyFixture() {
+    geometry::GeometryManager::Get().Initialize();
+    ContinuationManager::Get().Initialize();
+    frame::FrameManager::Get().Initialize();
+    scenes.Initialize();
+  }
+
+  void Advance() {
+    entities.Flush();
+    ContinuationManager::Get().Poll(ContinuationPhase::AfterEndFrame);
+    scenes.Update();
+  }
+
+  ~PartyFixture() {
+    const auto& instance{scenes.GetSceneInstance()};
+    if (instance.GetState() == scene::SceneInstanceState::Loading) Advance();
+    if (instance.GetState() == scene::SceneInstanceState::Loaded)
+      (void)scenes.UnloadSceneResource();
+    if (instance.GetState() == scene::SceneInstanceState::Unloading) Advance();
+    scenes.Shutdown();
+    frame::FrameManager::Get().Shutdown();
+    ContinuationManager::Get().Shutdown();
+    geometry::GeometryManager::Get().Shutdown();
+  }
+};
+
+struct PlayerTag {};
+struct PlayerHandler {
+  static bool Validate(
+      const scene::SceneComponentContext& context, const game::Player& player) {
+    return scene::IsValid(context.GetEntity().id) &&
+           player.name == COMET_TCHAR("A") &&
+           player.slots.GetSize() == 1 &&
+           player.slots[0][1] == 3;
+  }
+
+  static bool Attach(
+      const scene::SceneComponentContext&, entity::EntityId id,
+      const game::Player&) {
+    entity::EntityManager::Get().AddComponents(id, PlayerTag{});
+    return true;
+  }
+};
+
+struct StatsHandler {
+  static inline u16 minimum_health{100};
+  static inline bool allow_attachment{false};
+
+  static bool Validate(
+      const scene::SceneComponentContext&, const game::Stats& stats) {
+    return stats.health >= minimum_health;
+  }
+  static bool Attach(
+      const scene::SceneComponentContext&, entity::EntityId id,
+      const game::Stats& stats) {
+    if (!allow_attachment) return false;
+    entity::EntityManager::Get().AddComponents(id, stats);
+    return true;
+  }
+};
+
+TEST_CASE_METHOD(
+    PartyFixture,
+    "Game tables validate before entity reservation and attach through the "
+    "scene fence",
+    "[prism][scene]") {
+  const auto path{COMET_CTSTRING_VIEW("party.cscene")};
+  const auto baseline{entities.GetEntityCount()};
+  const auto& instance{scenes.GetSceneInstance()};
+  REQUIRE((scenes.RegisterComponent<game::Player, PlayerHandler>()));
+  CHECK_FALSE((scenes.RegisterComponent<game::Player, PlayerHandler>()));
+  CHECK_FALSE(scenes.LoadSceneResource(path));
+  CHECK(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+  // Reject the child before either entity is created.
+  StatsHandler::minimum_health = 100;
+  StatsHandler::allow_attachment = false;
+  REQUIRE((scenes.RegisterComponent<game::Stats, StatsHandler>()));
+  CHECK_FALSE(scenes.LoadSceneResource(path));
+  CHECK(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+  // A failed attachment rolls back the previously attached table.
+  StatsHandler::minimum_health = 1;
+  CHECK_FALSE(scenes.LoadSceneResource(path));
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Loading);
+  Advance();
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Unloading);
+  Advance();
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
+  REQUIRE(entities.GetEntityCount() == baseline);
+
+  // A valid scene envelope can still contain a truncated or overlong row.
+  StatsHandler::allow_attachment = true;
+  memory::SystemAllocator allocator{};
+  SceneResource malformed{};
+  malformed.id = GetRaw(
+      GenerateResourceIdFromPath<SceneResource>(
+          COMET_CTSTRING_VIEW("malformed.cscene")));
+  malformed.type_id = SceneResource::kResourceTypeId;
+  malformed.entities = Array<SceneResourceEntity>{&allocator};
+  malformed.entities.EmplaceLast().id = {0, 1};
+  malformed.components = Array<SceneComponentTable>{&allocator};
+  auto& table{malformed.components.EmplaceLast()};
+  constexpr auto name{PrismResource<game::Stats>::kResourceTypeName};
+  table.type_name = Array<u8>::FromData(
+      &allocator, reinterpret_cast<const u8*>(name.data()), name.size());
+  table.entity_indices = Array<u32>{&allocator};
+  table.entity_indices.PushLast(u32{0});
+  table.data = Array<u8>{&allocator};
+  table.data.PushLast(u8{42});
+  const auto file_path{resource::internal::GenerateResourceAbsPath(
+      COMET_CTSTRING_VIEW("resources"), malformed.id)};
+  for (const usize size : {1u, 3u}) {
+    table.data.Resize(size);
+    REQUIRE(
+        SaveResourceFile(file_path, PackSceneResource(malformed, &allocator)));
+    CHECK_FALSE(scenes.LoadSceneResource(malformed.GetId()));
+    REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+  }
+
+  // Retry with the same registrations and check defaults and overrides.
+  REQUIRE(scenes.LoadSceneResource(path));
+  Advance();
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
+  const auto root{instance.GetEntity({0, 2})};
+  const auto child{instance.GetEntity({0, 3})};
+  REQUIRE(entities.GetComponent<PlayerTag>(root));
+  REQUIRE(entities.GetComponent<game::Stats>(root));
+  REQUIRE(entities.GetComponent<game::Stats>(child));
+  CHECK(entities.GetComponent<game::Stats>(root)->health == 100);
+  CHECK(entities.GetComponent<game::Stats>(child)->health == 75);
+  REQUIRE(scenes.UnloadSceneResource());
+  Advance();
+  CHECK(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK(entities.GetEntityCount() == baseline);
 }
 }  // namespace

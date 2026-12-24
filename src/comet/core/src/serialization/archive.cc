@@ -27,7 +27,8 @@ bool BinaryReader::ClaimCollection(usize count, usize element_size) noexcept {
   if (!IsValid()) return false;
   if (element_size == 0) return Fail(ArchiveError::InvalidValue);
 
-  if (count > collection_limit_ || count > element_budget_ ||
+  const auto limit{element_size == 1 ? byte_collection_limit_ : collection_limit_};
+  if (count > limit || count > element_budget_ ||
       count > allocation_budget_ / element_size) {
     return Fail(ArchiveError::LimitExceeded);
   }

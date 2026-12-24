@@ -43,7 +43,33 @@ set(document [=[
 }
 ]=])
 file(WRITE "${assets}/hero.cdata" "${document}")
+
+# A prefab supplies its own schemas. The containing scene inherits them.
+string(JSON schemas GET "${document}" schemas)
+set(local "00000000-0000-0000-0000-000000000001")
+set(root "00000000-0000-0000-0000-000000000002")
+set(child "00000000-0000-0000-0000-000000000003")
+set(prefab [=[
+{"version":1,"schemas":@schemas@,"entities":[
+  {"id":"@local@","components":{"game.Stats":{},"game.Player":{"name":"A","slots":[[2,3]]}}}
+]}
+]=])
+string(CONFIGURE "${prefab}" prefab @ONLY)
+file(WRITE "${assets}/hero.cprefab" "${prefab}")
+set(scene [=[
+{"version":1,"entities":[
+  {"id":"@child@","parent":"@root@","prefab":"hero.cprefab",
+   "overrides":{"@local@":{"game.Stats":{"health":75}}}},
+  {"id":"@root@","prefab":"hero.cprefab"}
+]}
+]=])
+string(CONFIGURE "${scene}" scene @ONLY)
+file(WRITE "${assets}/party.cscene" "${scene}")
 cook(0)
+file(READ "${metadata}/party.cscene.meta" scene_meta)
+string(JSON scene_id GET "${scene_meta}" resource_files 0)
+set(scene_file "${resources}/${scene_id}")
+file(READ "${scene_file}" original_scene HEX)
 set(meta "${metadata}/hero.cdata.meta")
 file(READ "${meta}" first)
 string(JSON id GET "${first}" resource_files 0)
@@ -69,6 +95,11 @@ if(NOT first STREQUAL second)
   message(FATAL_ERROR "Unchanged Prism data was cooked again")
 endif()
 
+file(READ "${metadata}/party.cscene.meta" second_scene_meta)
+if(NOT scene_meta STREQUAL second_scene_meta)
+  message(FATAL_ERROR "Unchanged Prism scene was cooked again")
+endif()
+
 # Rebuild a dependency without modifying the data asset.
 file(WRITE "${TEST_ROOT}/game/stats.prism"
   "namespace game; struct Stats { property u16 health = 101; }")
@@ -80,6 +111,28 @@ if(NOT updated MATCHES "${changed}$")
   message(FATAL_ERROR "A changed dependency did not refresh the asset")
 endif()
 
+file(READ "${scene_file}" updated_scene HEX)
+if(updated_scene STREQUAL original_scene)
+  message(FATAL_ERROR "Scene ignored a transitive component schema change")
+endif()
+foreach(bad IN ITEMS "game.Unknown" "comet.scene.Typo" "game.Stats")
+  string(REPLACE "game.Stats" "${bad}" invalid "${prefab}")
+  if(bad STREQUAL "game.Stats")
+    string(REPLACE [["game.Stats":{}]] [["game.Stats":{"health":65536}]] invalid "${invalid}")
+  endif()
+  file(WRITE "${assets}/hero.cprefab" "${invalid}")
+  cook(1 -f)
+endforeach()
+file(WRITE "${assets}/hero.cprefab" "${prefab}")
+string(REPLACE "75" "99999" invalid "${scene}")
+file(WRITE "${assets}/party.cscene" "${invalid}")
+cook(1 -f)
+file(READ "${scene_file}" after_invalid HEX)
+if(NOT after_invalid STREQUAL updated_scene)
+  message(FATAL_ERROR "Invalid game component replaced cooked scene")
+endif()
+file(WRITE "${assets}/party.cscene" "${scene}")
+cook(0)
 file(READ "${meta}" good)
 foreach(bad IN ITEMS "game.Unknown" "game.Player")
   string(REPLACE "game.Player" "${bad}" invalid "${document}")

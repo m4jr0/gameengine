@@ -42,7 +42,7 @@ bool SceneManager::LoadSceneResource(CTStringView asset_path) {
 }
 
 bool SceneManager::LoadSceneResource(resource::SceneResourceId id) {
-  return IsRunning() && instance_.Instantiate(id);
+  return IsRunning() && instance_.Instantiate(id, &components_);
 }
 
 bool SceneManager::UnloadSceneResource() {
@@ -53,6 +53,7 @@ void SceneManager::OnInitialize() { memory_context_.Initialize(); }
 
 void SceneManager::OnShutdown() {
   instance_.ResetForShutdown();
+  components_.Clear();
   memory_context_.Destroy();
 }
 }  // namespace scene

@@ -41,6 +41,8 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.h"
 
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_components.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_components.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.h"
 

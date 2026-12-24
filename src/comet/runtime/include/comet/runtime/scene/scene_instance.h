@@ -15,6 +15,8 @@
 
 namespace comet {
 namespace scene {
+class SceneComponentRegistry;
+
 enum class SceneInstanceState : u8 { Empty, Loading, Loaded, Unloading };
 
 class SceneInstance {
@@ -25,10 +27,12 @@ class SceneInstance {
   SceneInstance(const SceneInstance&) = delete;
   SceneInstance& operator=(const SceneInstance&) = delete;
 
-  // Readiness only; the resource and its dependencies are checked by Instantiate.
-  // Call scene operations from the serialized logic update.
+  // Readiness only; the resource and its dependencies are checked by
+  // Instantiate. Call scene operations from the serialized logic update.
   [[nodiscard]] bool CanInstantiate() const noexcept;
-  [[nodiscard]] bool Instantiate(resource::SceneResourceId id);
+  [[nodiscard]] bool Instantiate(
+      resource::SceneResourceId id,
+      const SceneComponentRegistry* registry = nullptr);
   [[nodiscard]] bool Unload();
   void Update();
   void ResetForShutdown();

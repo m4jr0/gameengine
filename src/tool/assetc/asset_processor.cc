@@ -191,6 +191,7 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   // Revalidate scenes and prefabs when any transitive prefab or referenced
   // model source changes or disappears.
   if (scene_source) {
+    if (!PrismExporter::SchemasMatch(root_asset_path_, existing_metadata)) return true;
     const auto root{GetCanonicalPath(root_asset_path_)};
     for (const auto key : {kCometEditorAssetMetadataKeySceneMeshAssets,
                            kCometEditorAssetMetadataKeyScenePrefabAssets}) {
