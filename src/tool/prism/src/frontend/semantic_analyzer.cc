@@ -372,7 +372,8 @@ bool DeclareStructures(const CompilationUnit& unit, SemanticModel& model,
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
-    model.structures.push_back({.name = std::string{declaration.name}});
+    model.structures.push_back({.name = std::string{declaration.name},
+                                .declaration_index = model.structures.size()});
   }
 
   return true;

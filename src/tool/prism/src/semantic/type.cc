@@ -11,6 +11,25 @@
 
 namespace prism {
 namespace {
+struct Entry {
+  const char* spelling;
+  PrimitiveType type;
+};
+
+constexpr Entry kPrimitiveTypes[]{
+    {.spelling = "bool", .type = PrimitiveType::kBool},
+    {.spelling = "s8", .type = PrimitiveType::kS8},
+    {.spelling = "s16", .type = PrimitiveType::kS16},
+    {.spelling = "s32", .type = PrimitiveType::kS32},
+    {.spelling = "s64", .type = PrimitiveType::kS64},
+    {.spelling = "u8", .type = PrimitiveType::kU8},
+    {.spelling = "u16", .type = PrimitiveType::kU16},
+    {.spelling = "u32", .type = PrimitiveType::kU32},
+    {.spelling = "u64", .type = PrimitiveType::kU64},
+    {.spelling = "f32", .type = PrimitiveType::kF32},
+    {.spelling = "f64", .type = PrimitiveType::kF64},
+};
+
 int GetPrecision(PrimitiveType type) {
   switch (type) {
     case PrimitiveType::kS8:
@@ -47,27 +66,16 @@ bool IsExactlyRepresentable(PrimitiveType type, std::uint64_t value) {
 }
 }  // namespace
 
+std::string_view PrimitiveName(PrimitiveType type) {
+  for (const auto& entry : kPrimitiveTypes) {
+    if (type == entry.type) return entry.spelling;
+  }
+
+  return {};
+}
+
 bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
-  struct Entry {
-    const char* spelling;
-    PrimitiveType type;
-  };
-
-  constexpr Entry types[]{
-      {.spelling = "bool", .type = PrimitiveType::kBool},
-      {.spelling = "s8", .type = PrimitiveType::kS8},
-      {.spelling = "s16", .type = PrimitiveType::kS16},
-      {.spelling = "s32", .type = PrimitiveType::kS32},
-      {.spelling = "s64", .type = PrimitiveType::kS64},
-      {.spelling = "u8", .type = PrimitiveType::kU8},
-      {.spelling = "u16", .type = PrimitiveType::kU16},
-      {.spelling = "u32", .type = PrimitiveType::kU32},
-      {.spelling = "u64", .type = PrimitiveType::kU64},
-      {.spelling = "f32", .type = PrimitiveType::kF32},
-      {.spelling = "f64", .type = PrimitiveType::kF64},
-  };
-
-  for (const auto& entry : types) {
+  for (const auto& entry : kPrimitiveTypes) {
     if (spelling == entry.spelling) {
       type = entry.type;
       return true;

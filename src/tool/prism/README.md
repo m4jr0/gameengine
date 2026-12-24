@@ -1,8 +1,10 @@
 # Prism
 
-Prism is a declarative interface definition language (IDL) with a standalone compiler written in C++20. It validates `.prism` files and generates C++ declarations compatible with Comet. The generated C++ code uses Comet types, but Prism itself has no dependency on Comet.
+Prism is a declarative interface definition language (IDL) with a standalone compiler written in C++20. It validates `.prism` files and generates C++ declarations or machine-readable Prism schemas. The generated C++ code uses Comet types, but Prism itself has no dependency on Comet.
 
 ## Build
+
+Standalone builds require the CMake packages `tomlplusplus` and `nlohmann_json`.
 
 From the Comet repository root:
 
@@ -26,7 +28,7 @@ build/prismc -i example.prism -g cpp -o example.generated.h --header-path exampl
 Options:
 
 - `-i, --input <file>`: source file (required).
-- `-g, --generator <name>`: output generator (`cpp`).
+- `-g, --generator <name>`: output generator (`cpp`, `cpp-handlers`, or `schema`).
 - `-o, --output <path>`: generated file (required with a generator).
 - `--header-path <path>`: logical include path for the include guard.
 - `-I, --import-dir <directory>`: recursively index `.prism` files (repeatable).
@@ -35,3 +37,23 @@ Options:
 - `-h, --help`: show usage.
 
 Without a generator, Prism only validates the source and its imports.
+
+## Prism schemas
+
+```sh
+build/prismc -i health.prism -g schema -o health.schema.json
+```
+
+The `schema` generator writes one JSON document per module. Use `-I` to resolve
+imports. Generate each imported module separately for its structure definitions.
+The output uses fully qualified Prism names and excludes C++ paths and bindings.
+
+`types` lists local structures and their properties in declaration order. Simple
+type references are strings. Generic references carry a name and ordered
+arguments, with integer arguments encoded as typed values. A missing `default`
+means no explicit initializer. Constants remain symbolic, and constructor calls
+include the selected parameter types. Read integer literals with a parser that
+preserves signed and unsigned 64-bit values.
+
+`format_version` identifies the schema document format only. Generating a schema
+does not cook assets or change resource formats.

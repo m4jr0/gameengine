@@ -9,7 +9,7 @@ file(MAKE_DIRECTORY "${TEST_ROOT}")
 
 include("${CMAKE_CURRENT_LIST_DIR}/smoke/helpers.cmake")
 
-foreach(suite IN ITEMS basic imports paths parallel native generics ownership batch)
+foreach(suite IN ITEMS basic imports paths parallel native generics ownership batch schema)
   include("${CMAKE_CURRENT_LIST_DIR}/smoke/${suite}.cmake")
 endforeach()
 

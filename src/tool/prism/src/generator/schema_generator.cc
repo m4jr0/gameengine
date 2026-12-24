@@ -1,0 +1,164 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#include "prism/generator/schema_generator.h"
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
+#include <nlohmann/json.hpp>
+#include <ostream>
+#include <type_traits>
+#include <utility>
+////////////////////////////////////////////////////////////////////////////////
+
+namespace prism {
+namespace {
+using Json = nlohmann::ordered_json;
+constexpr unsigned kSchemaFormatVersion{1};
+
+std::string QualifiedName(
+    const std::vector<std::string>& segments, std::string_view name = {}) {
+  std::string result{};
+  for (const auto& segment : segments) {
+    if (!result.empty()) result += '.';
+    result += segment;
+  }
+
+  if (!name.empty()) {
+    if (!result.empty()) result += '.';
+    result += name;
+  }
+
+  return result;
+}
+
+template <typename Range, typename Encode>
+Json EncodeArray(const Range& values, Encode encode) {
+  auto result = Json::array();
+  for (const auto& value : values) result.push_back(encode(value));
+  return result;
+}
+
+Json EncodeLiteral(const auto& literal) {
+  return std::visit([](auto value) -> Json { return value; }, literal);
+}
+
+Json EncodeType(const Type& type) {
+  if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
+    return PrimitiveName(*primitive);
+  }
+
+  const auto& declared{std::get<DeclaredType>(type)};
+  const auto name{QualifiedName(declared.namespace_segments, declared.name)};
+  if (declared.type_arguments.empty()) return name;
+
+  auto arguments = EncodeArray(
+      declared.type_arguments, [](const TypeArgument& argument) -> Json {
+        if (!argument.value) return EncodeType(argument.type);
+        return {
+            {"type", EncodeType(argument.type)},
+            {"value", EncodeLiteral(*argument.value)}};
+      });
+  return {{"name", name}, {"arguments", std::move(arguments)}};
+}
+
+Json EncodeSignature(const std::vector<PrimitiveType>& parameters) {
+  return EncodeArray(parameters, PrimitiveName);
+}
+
+Json EncodeDeclaration(const DeclaredType& type) {
+  Json result{
+      {"name", QualifiedName(type.namespace_segments, type.name)},
+      {"kind", type.is_external ? "external" : "struct"}};
+  if (!type.is_external) return result;
+
+  result["parameters"] = EncodeArray(
+      type.type_parameters, [](const GenericParameter& parameter) -> Json {
+        if (!parameter.value_type)
+          return {{"name", parameter.name}, {"kind", "type"}};
+        return {
+            {"name", parameter.name},
+            {"kind", "value"},
+            {"type", PrimitiveName(*parameter.value_type)}};
+      });
+  result["constructors"] = EncodeArray(type.constructors, EncodeSignature);
+  return result;
+}
+
+Json EncodeConstant(const DeclaredConstant& constant) {
+  return {
+      {"name", QualifiedName(constant.namespace_segments, constant.name)},
+      {"type", EncodeType(constant.type)}};
+}
+
+Json EncodeProperty(const Property& property) {
+  Json result{{"name", property.name}, {"type", EncodeType(property.type)}};
+  std::visit(
+      [&](const auto& value) {
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, DeclaredConstant>) {
+          result["default"] = {
+              {"constant",
+               QualifiedName(value.namespace_segments, value.name)}};
+        } else if constexpr (std::is_same_v<T, ConstructorDefault>) {
+          result["default"] = {
+              {"constructor",
+               QualifiedName(value.type.namespace_segments, value.type.name)},
+              {"parameter_types", EncodeSignature(value.parameter_types)},
+              {"arguments",
+               EncodeArray(
+                   value.arguments, EncodeLiteral<ConstructorArgument>)}};
+        } else if constexpr (!std::is_same_v<T, std::monostate>) {
+          result["default"] = value;
+        }
+      },
+      property.default_value);
+  return result;
+}
+
+Json EncodeStructures(const SemanticModel& model) {
+  std::vector<const Structure*> declarations{};
+  declarations.reserve(model.structures.size());
+  for (const auto& structure : model.structures)
+    declarations.push_back(&structure);
+  std::stable_sort(
+      declarations.begin(), declarations.end(),
+      [](const Structure* a, const Structure* b) {
+        return a->declaration_index < b->declaration_index;
+      });
+
+  return EncodeArray(declarations, [&](const Structure* structure) -> Json {
+    return {
+        {"name", QualifiedName(model.namespace_segments, structure->name)},
+        {"kind", "struct"},
+        {"properties", EncodeArray(structure->properties, EncodeProperty)}};
+  });
+}
+}  // namespace
+
+bool SchemaGenerator::OwnsOutput(std::string_view content) const {
+  return content.starts_with("{\n  \"generated_by\": \"prismc/schema\",\n");
+}
+
+bool SchemaGenerator::Generate(
+    const SemanticModel& model, std::string_view, std::ostream& output,
+    std::string& error) const {
+  Json schema{
+      {"generated_by", "prismc/schema"},
+      {"format_version", kSchemaFormatVersion},
+      {"namespace", QualifiedName(model.namespace_segments)},
+      {"imports", EncodeArray(model.imports, EncodeDeclaration)},
+      {"imported_constants",
+       EncodeArray(model.imported_constants, EncodeConstant)},
+      {"external_types", EncodeArray(model.external_types, EncodeDeclaration)},
+      {"external_constants",
+       EncodeArray(model.external_constants, EncodeConstant)},
+      {"types", EncodeStructures(model)}};
+
+  output << schema.dump(2) << '\n';
+  if (output) return true;
+  error = "cannot write Prism schema";
+  return false;
+}
+}  // namespace prism

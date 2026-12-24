@@ -6,6 +6,7 @@
 #define PRISM_SEMANTIC_MODEL_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -37,6 +38,8 @@ struct Property {
 struct Structure {
   std::string name{};
   std::vector<Property> properties{};
+  // Dependency ordering can move a structure ahead of its declaration.
+  std::size_t declaration_index{0};
 };
 
 struct SemanticModel {

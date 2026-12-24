@@ -25,6 +25,7 @@ enum class PrimitiveType {
   kF64
 };
 
+[[nodiscard]] std::string_view PrimitiveName(PrimitiveType type);
 bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type);
 
 bool IsSignedInteger(PrimitiveType type);

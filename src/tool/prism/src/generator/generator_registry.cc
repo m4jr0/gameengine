@@ -9,6 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp/cpp_detail.h"
+#include "prism/generator/schema_generator.h"
+
 namespace prism {
 namespace {
 std::unique_ptr<Generator> CreateCppGenerator(
@@ -32,6 +34,16 @@ std::unique_ptr<Generator> CreateCppGenerator(
   }
 
   return std::make_unique<CppGenerator>(std::move(bindings));
+}
+
+std::unique_ptr<Generator> CreateSchemaGenerator(
+    std::span<const std::string> content, std::string& error) {
+  if (!content.empty()) {
+    error = "schema generator does not accept bindings";
+    return nullptr;
+  }
+
+  return std::make_unique<SchemaGenerator>();
 }
 }  // namespace
 
@@ -61,6 +73,7 @@ GeneratorRegistry GeneratorRegistry::Builtins() {
   GeneratorRegistry registry{};
   registry.Register("cpp", CreateCppGenerator);
   registry.Register("cpp-handlers", cpp_detail::CreateHandlerGenerator);
+  registry.Register("schema", CreateSchemaGenerator);
   return registry;
 }
 }  // namespace prism

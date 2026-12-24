@@ -15,6 +15,7 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_validation.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_writer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/generator_registry.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/schema_generator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_generator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/compiler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/lexer.cc"
@@ -26,6 +27,7 @@ set(PRISM_COMPILER_SOURCES
 
 set(PRISM_COMPILER_HEADERS
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator_registry.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/schema_generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_detail.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_binding_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
@@ -52,7 +54,9 @@ target_include_directories(prism_compiler PUBLIC
 target_compile_features(prism_compiler PUBLIC cxx_std_20)
 
 find_package(tomlplusplus CONFIG REQUIRED)
-target_link_libraries(prism_compiler PRIVATE tomlplusplus::tomlplusplus)
+find_package(nlohmann_json CONFIG REQUIRED)
+target_link_libraries(prism_compiler PRIVATE
+  tomlplusplus::tomlplusplus nlohmann_json::nlohmann_json)
 
 set_target_properties(prism_compiler PROPERTIES CXX_EXTENSIONS OFF)
 
