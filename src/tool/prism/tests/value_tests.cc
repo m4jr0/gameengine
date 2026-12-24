@@ -1,0 +1,169 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+// Tested. /////////////////////////////////////////////////////////////////////
+#include "prism/compiler.h"
+#include "prism/generator/schema_generator.h"
+#include "prism/schema/value.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <sstream>
+
+#include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
+namespace {
+using namespace prism::schema;
+using Bytes = std::vector<std::uint8_t>;
+
+struct Fixture {
+  Registry registry{};
+  ValueCodec codec{};
+  std::string error{};
+
+  Fixture() {
+    const auto result{prism::Compile(R"(
+      namespace game;
+      extern type List<T>;
+      extern type Fixed<T, u64 N>;
+      extern type Label;
+      extern type Id { constructor(u32); }
+      extern const u32 Limit;
+      struct Player {
+        property bool visible = true;
+        property List<Fixed<Item, 2>> slots;
+        property Label name;
+      }
+      struct Item {
+        property s16 quantity = -2;
+        property f32 weight = 1.0;
+      }
+      struct Native {
+        property Id id = Id(4);
+        property u32 limit = Limit;
+      }
+      struct Bounds {
+        property s64 low = -9223372036854775808;
+        property u64 high = 18446744073709551615;
+      }
+    )")};
+    REQUIRE(result.Succeeded());
+    std::ostringstream stream{};
+    REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
+    const auto json{stream.str()};
+    const Source sources[]{{"game", json}};
+    REQUIRE(registry.Load(sources, error));
+    codec.layouts["game.List"] = Container::Array;
+    codec.layouts["game.Fixed"] = Container::FixedArray;
+    codec.layouts["game.Label"] = Container::Utf8;
+  }
+};
+
+TEST_CASE_METHOD(
+    Fixture, "Dynamic values use schema order and Comet wire widths",
+    "[prism][value]") {
+  const auto& player{*registry.FindType("game.Player")};
+  Value value{};
+  REQUIRE(codec.Parse(
+      player, R"({"name":"\u00e9","slots":[[{},{"weight":0.5}]]})", value,
+      error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(player, value, bytes, error));
+  const Bytes expected{1, 1, 0,    0,    0,    0,    0, 0,    0,   0xfe, 0xff,
+                       0, 0, 0x80, 0x3f, 0xfe, 0xff, 0, 0,    0,   0x3f, 2,
+                       0, 0, 0,    0,    0,    0,    0, 0xc3, 0xa9};
+  CHECK(bytes == expected);
+  Value decoded{};
+  REQUIRE(codec.Deserialize(player, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  const auto& bounds{*registry.FindType("game.Bounds")};
+  REQUIRE(codec.MakeDefault(bounds, value, error));
+  REQUIRE(codec.Serialize(bounds, value, bytes, error));
+  REQUIRE(bytes.size() == 16);
+  CHECK(bytes[7] == 0x80);
+  CHECK(bytes[15] == 0xff);
+  REQUIRE(codec.Deserialize(bounds, bytes, decoded, error));
+  CHECK(decoded == value);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "External layouts and symbolic defaults are explicit",
+    "[prism][value]") {
+  const auto& native{*registry.FindType("game.Native")};
+  Value value{};
+  CHECK_FALSE(codec.MakeDefault(native, value, error));
+  CHECK_FALSE(codec.Parse(native, R"({"id":4,"limit":5})", value, error));
+  codec.layouts["game.Id"] = prism::PrimitiveType::kU32;
+  codec.resolve_default = [](const Property& property) -> Value {
+    if (const auto* ctor{std::get_if<Constructor>(&property.default_value)}) {
+      return {ctor->arguments.at(0)};
+    }
+    REQUIRE(
+        std::get<const Constant*>(property.default_value)->name ==
+        "game.Limit");
+    return {prism::PrimitiveValue{std::uint64_t{5}}};
+  };
+  REQUIRE(codec.MakeDefault(native, value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(native, value, bytes, error));
+  CHECK(bytes == Bytes{4, 0, 0, 0, 5, 0, 0, 0});
+  codec.resolve_default = {};
+  Value decoded{};
+  REQUIRE(codec.Deserialize(native, bytes, decoded, error));
+  CHECK(decoded == value);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Dynamic serialization rejects malformed input atomically",
+    "[prism][value]") {
+  const auto& player{*registry.FindType("game.Player")};
+  const Value original{std::string{"preserved"}};
+  auto value{original};
+  for (const auto* json :
+       {R"({"other":1})", R"({"visible":1})",
+        R"({"visible":false,"visible":true})", R"({"slots":[[]]})",
+        R"({"slots":[[{},{"quantity":32768}]]})", R"({"name":null})"}) {
+    CHECK_FALSE(codec.Parse(player, json, value, error));
+    CHECK(value == original);
+  }
+  CHECK_FALSE(
+      codec.Parse(player, R"({"slots":[[{},{"weight":"x"}]]})", value, error));
+  CHECK(error.find("game.Player.slots[0][1].weight") != std::string::npos);
+
+  Bytes bytes(17, 0);
+  bytes[0] = 2;
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  bytes[0] = 0;
+  bytes[8] = 0xff;
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  bytes[8] = 0;
+  bytes.push_back(0xff);
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  bytes[9] = 1;
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  bytes.pop_back();
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  CHECK(value == original);
+
+  const auto& item{*registry.FindType("game.Item")};
+  Value edited{};
+  REQUIRE(codec.MakeDefault(item, edited, error));
+  std::get<Value::Object>(edited.data)["quantity"].data =
+      prism::PrimitiveValue{std::int64_t{32768}};
+  const auto before{bytes};
+  CHECK_FALSE(codec.Serialize(item, edited, bytes, error));
+  CHECK(bytes == before);
+  codec.max_depth = 1;
+  CHECK_FALSE(codec.Parse(player, R"({"slots":[[{},{}]]})", value, error));
+  codec.max_values = 2;
+  CHECK_FALSE(codec.MakeDefault(player, value, error));
+  CHECK_FALSE(
+      codec.Parse(player, R"({"visible":true,"slots":[]})", value, error));
+  codec.max_bytes = 1;
+  CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+  CHECK(value == original);
+}
+}  // namespace

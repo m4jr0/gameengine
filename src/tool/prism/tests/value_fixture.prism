@@ -1,0 +1,13 @@
+namespace prism_test.values;
+
+struct Record {
+  property bool enabled = true;
+  property Sample sample;
+  property u64 id;
+  property f64 offset = -2.5;
+}
+
+struct Sample {
+  property s16 quantity = -2;
+  property f32 weight = 1.0;
+}

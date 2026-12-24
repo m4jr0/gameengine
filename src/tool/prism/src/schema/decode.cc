@@ -31,6 +31,7 @@ Signature DecodeSignature(const Json& parameters) {
   }
   return result;
 }
+}  // namespace
 
 PrimitiveValue DecodeLiteral(const Json& value, PrimitiveType type) {
   if (type == PrimitiveType::kBool && value.is_boolean())
@@ -63,6 +64,7 @@ PrimitiveValue DecodeLiteral(const Json& value, PrimitiveType type) {
       "invalid literal for " + std::string{PrimitiveName(type)});
 }
 
+namespace {
 TypeReference DecodeArgument(
     const Json& value, const GenericParameter& parameter,
     const Registry& registry) {
@@ -83,15 +85,21 @@ TypeReference DecodeArgument(
 }
 }  // namespace
 
-Json ParseDocument(std::string_view text) {
+Json ParseJson(std::string_view text, std::size_t remaining) {
   // Bound recursive generic references and reject duplicate keys before the
   // JSON parser can silently replace an earlier declaration.
   constexpr int kMaxDepth{256};
   std::vector<std::set<std::string>> keys{};
-  auto document =
-      Json::parse(text, [&](int depth, Json::parse_event_t event, Json& value) {
+  return Json::parse(
+      text, [&](int depth, Json::parse_event_t event, Json& value) {
         if (depth > kMaxDepth)
-          throw std::runtime_error("excessive schema nesting");
+          throw std::runtime_error("excessive JSON nesting");
+        if (event == Json::parse_event_t::object_start ||
+            event == Json::parse_event_t::array_start ||
+            event == Json::parse_event_t::value) {
+          if (!remaining) throw std::runtime_error("value limit exceeded");
+          --remaining;
+        }
         if (event == Json::parse_event_t::object_start) keys.emplace_back();
         if (event == Json::parse_event_t::object_end) keys.pop_back();
         if (event == Json::parse_event_t::key &&
@@ -100,7 +108,10 @@ Json ParseDocument(std::string_view text) {
         }
         return true;
       });
+}
 
+Json ParseDocument(std::string_view text) {
+  auto document = ParseJson(text);
   const auto& version{document.at("format_version")};
   if (document.at("generated_by") != kGenerator ||
       !version.is_number_unsigned() ||

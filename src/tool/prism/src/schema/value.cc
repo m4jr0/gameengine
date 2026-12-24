@@ -1,0 +1,440 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#include "prism/schema/value.h"
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <bit>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "decode.h"
+
+namespace prism::schema {
+namespace {
+using Bytes = std::vector<std::uint8_t>;
+using detail::Json;
+
+struct Sequence {
+  const TypeReference& element;
+  std::optional<std::uint64_t> count{};
+};
+struct Text {};
+using Layout = std::variant<PrimitiveType, const Type*, Text, Sequence>;
+
+Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
+  const auto& type{*reference.definition};
+  if (type.primitive) return *type.primitive;
+  if (type.kind == Kind::Structure) return &type;
+
+  const auto it{codec.layouts.find(type.name)};
+  if (it == codec.layouts.end()) {
+    throw std::runtime_error("missing layout for " + type.name);
+  }
+
+  const auto& args{reference.arguments};
+  if (args.size() == type.parameters.size()) {
+    if (const auto* primitive{std::get_if<PrimitiveType>(&it->second)}) {
+      if (args.empty()) return *primitive;
+    } else {
+      switch (std::get<Container>(it->second)) {
+        case Container::Utf8:
+          if (args.empty()) return Text{};
+          break;
+        case Container::Array:
+          if (args.size() == 1 && !args[0].value) return Sequence{args[0]};
+          break;
+        case Container::FixedArray:
+          if (args.size() == 2 && !args[0].value && args[1].value) {
+            if (const auto* count{
+                    std::get_if<std::uint64_t>(&*args[1].value)}) {
+              return Sequence{args[0], *count};
+            }
+          }
+          break;
+      }
+    }
+  }
+  throw std::runtime_error("incompatible layout for " + type.name);
+}
+
+struct Budget {
+  const ValueCodec& codec;
+  std::size_t remaining{codec.max_values};
+
+  void CheckCount(std::uint64_t count) const {
+    if (count > remaining) throw std::runtime_error("value limit exceeded");
+  }
+
+  void Enter(std::size_t depth) {
+    if (depth > codec.max_depth)
+      throw std::runtime_error("depth limit exceeded");
+    CheckCount(1);
+    --remaining;
+  }
+};
+
+// Dispatch widths once for both directions. The in-memory integer alternatives
+// are always 64 bits, even for narrow wire types.
+template <typename F>
+decltype(auto) Scalar(PrimitiveType type, F operation) {
+  using enum PrimitiveType;
+  switch (type) {
+    case kBool:
+      return operation(bool{});
+    case kS8:
+      return operation(std::int8_t{});
+    case kS16:
+      return operation(std::int16_t{});
+    case kS32:
+      return operation(std::int32_t{});
+    case kS64:
+      return operation(std::int64_t{});
+    case kU8:
+      return operation(std::uint8_t{});
+    case kU16:
+      return operation(std::uint16_t{});
+    case kU32:
+      return operation(std::uint32_t{});
+    case kU64:
+      return operation(std::uint64_t{});
+    case kF32:
+      return operation(float{});
+    case kF64:
+      return operation(double{});
+  }
+  throw std::runtime_error("unknown scalar");
+}
+
+template <typename T>
+using Stored = std::conditional_t<
+    std::is_floating_point_v<T> || std::is_same_v<T, bool>, T,
+    std::conditional_t<std::is_signed_v<T>, std::int64_t, std::uint64_t>>;
+
+template <typename T>
+using Bits = std::conditional_t<
+    sizeof(T) == 1, std::uint8_t,
+    std::conditional_t<
+        sizeof(T) == 2, std::uint16_t,
+        std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>>;
+
+struct Reader {
+  std::span<const std::uint8_t> bytes;
+
+  std::span<const std::uint8_t> Take(std::uint64_t count) {
+    if (count > bytes.size()) throw std::runtime_error("truncated value");
+    const auto size{static_cast<std::size_t>(count)};
+    const auto result{bytes.first(size)};
+    bytes = bytes.subspan(size);
+    return result;
+  }
+
+  template <typename T>
+  T Read() {
+    if constexpr (std::is_same_v<T, bool>) {
+      const auto data{Take(1)};
+      if (data.front() > 1) throw std::runtime_error("invalid boolean");
+      return data.front() != 0;
+    } else {
+      const auto data{Take(sizeof(T))};
+      Bits<T> bits{};
+      for (std::size_t i{0}; i < data.size(); ++i) {
+        bits |= static_cast<Bits<T>>(data[i]) << (8 * i);
+      }
+      return std::bit_cast<T>(bits);
+    }
+  }
+};
+
+struct Writer {
+  std::size_t limit;
+  Bytes bytes{};
+
+  void Require(std::size_t size) const {
+    if (size > limit - bytes.size())
+      throw std::runtime_error("byte limit exceeded");
+  }
+
+  template <typename T>
+  void Write(T value) {
+    Require(sizeof(T));
+    const auto bits{std::bit_cast<Bits<T>>(value)};
+    for (std::size_t i{0}; i < sizeof(T); ++i) {
+      bytes.push_back(static_cast<std::uint8_t>(bits >> (8 * i)));
+    }
+  }
+
+  void WriteScalar(PrimitiveType type, const PrimitiveValue& literal) {
+    Scalar(type, [&](auto sample) {
+      using T = decltype(sample);
+      const auto* value{std::get_if<Stored<T>>(&literal)};
+      if (!value)
+        throw std::runtime_error(
+            "expected " + std::string{PrimitiveName(type)});
+      if constexpr (std::is_same_v<T, bool>) {
+        Write(static_cast<std::uint8_t>(*value));
+      } else {
+        if constexpr (std::is_integral_v<T>) {
+          if (!std::in_range<T>(*value))
+            throw std::runtime_error("integer out of range");
+        }
+        Write(static_cast<T>(*value));
+      }
+    });
+  }
+};
+
+// Reject overlong sequences, surrogate code points and values above U+10FFFF.
+void ValidateUtf8(std::string_view text) {
+  while (!text.empty()) {
+    const auto lead{static_cast<std::uint8_t>(text.front())};
+    text.remove_prefix(1);
+    if (lead < 0x80) continue;
+    if (lead < 0xc2 || lead > 0xf4) throw std::runtime_error("invalid UTF-8");
+    const std::size_t count{lead < 0xe0 ? 1u : lead < 0xf0 ? 2u : 3u};
+    if (text.size() < count) throw std::runtime_error("truncated UTF-8");
+    const auto second{static_cast<std::uint8_t>(text.front())};
+    if ((lead == 0xe0 && second < 0xa0) ||
+        (lead == 0xed && second >= 0xa0) ||
+        (lead == 0xf0 && second < 0x90) ||
+        (lead == 0xf4 && second >= 0x90)) {
+      throw std::runtime_error("invalid UTF-8 code point");
+    }
+    for (const auto byte : text.substr(0, count)) {
+      if ((byte & 0xc0) != 0x80)
+        throw std::runtime_error("invalid UTF-8 continuation");
+    }
+    text.remove_prefix(count);
+  }
+}
+
+// Both binary input and authored JSON produce fully populated, owned values.
+// A missing JSON node requests the schema default. An explicit null is invalid.
+struct Builder {
+  Value& output;
+  Reader* binary{nullptr};
+  const Json* json{nullptr};
+
+  void Number(PrimitiveType type) {
+    if (json) {
+      output.data = detail::DecodeLiteral(*json, type);
+      return;
+    }
+    output.data = Scalar(type, [&](auto sample) -> PrimitiveValue {
+      using T = decltype(sample);
+      return static_cast<Stored<T>>(binary ? binary->Read<T>() : T{});
+    });
+  }
+
+  void String() {
+    if (binary) {
+      const auto bytes{binary->Take(binary->Read<std::uint64_t>())};
+      auto& text{output.data.emplace<std::string>(bytes.begin(), bytes.end())};
+      ValidateUtf8(text);
+    } else {
+      output.data = json ? detail::Text(*json) : std::string{};
+    }
+  }
+
+  void BeginObject(const Type& type) {
+    if (json) {
+      for (const auto& [key, field] : json->get_ref<const Json::object_t&>()) {
+        if (!type.FindProperty(key))
+          throw std::runtime_error("unknown property " + key);
+      }
+    }
+    output.data.emplace<Value::Object>();
+  }
+
+  std::uint64_t Count(std::optional<std::uint64_t> fixed) {
+    output.data.emplace<Value::Array>();
+    if (binary) return fixed ? *fixed : binary->Read<std::uint64_t>();
+    return json ? json->get_ref<const Json::array_t&>().size()
+                : fixed.value_or(0);
+  }
+
+  Builder Element(std::size_t i) {
+    auto& child{std::get<Value::Array>(output.data).emplace_back()};
+    return {child, binary, json ? &json->at(i) : nullptr};
+  }
+};
+
+struct Encoder {
+  const Value& value;
+  Writer& writer;
+
+  template <typename T>
+  const T& Require() const {
+    const auto* result{std::get_if<T>(&value.data)};
+    if (!result) throw std::runtime_error("incorrect value kind");
+    return *result;
+  }
+
+  void Number(PrimitiveType type) const {
+    writer.WriteScalar(type, Require<PrimitiveValue>());
+  }
+
+  void String() const {
+    const auto& text{Require<std::string>()};
+    writer.Write<std::uint64_t>(text.size());
+    writer.Require(text.size());
+    ValidateUtf8(text);
+    writer.bytes.insert(writer.bytes.end(), text.begin(), text.end());
+  }
+
+  void BeginObject(const Type& type) const {
+    if (Require<Value::Object>().size() != type.properties.size()) {
+      throw std::runtime_error("incorrect property count");
+    }
+  }
+
+  std::uint64_t Count(std::optional<std::uint64_t> fixed) const {
+    const auto count{Require<Value::Array>().size()};
+    if (!fixed) writer.Write<std::uint64_t>(count);
+    return count;
+  }
+
+  Encoder Element(std::size_t i) const {
+    return {Require<Value::Array>()[i], writer};
+  }
+};
+
+class Traversal {
+ public:
+  explicit Traversal(const ValueCodec& codec) : budget_{codec} {}
+
+  template <typename Cursor>
+  void Visit(
+      const TypeReference& reference, Cursor cursor, std::size_t depth = 0) {
+    budget_.Enter(depth);
+    const auto layout{Resolve(budget_.codec, reference)};
+    if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
+      cursor.Number(*scalar);
+    } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
+      cursor.BeginObject(**record);
+      for (const auto& property : (*record)->properties) {
+        const auto start{path_.size()};
+        path_ += "." + property.name;
+        Field(property, cursor, depth + 1);
+        path_.resize(start);
+      }
+    } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
+      const auto count{cursor.Count(sequence->count)};
+      if (sequence->count && count != *sequence->count) {
+        throw std::runtime_error("incorrect fixed array length");
+      }
+      budget_.CheckCount(count);
+      for (std::size_t i{0}; i < count; ++i) {
+        const auto start{path_.size()};
+        path_ += "[" + std::to_string(i) + "]";
+        Visit(sequence->element, cursor.Element(i), depth + 1);
+        path_.resize(start);
+      }
+    } else {
+      cursor.String();
+    }
+  }
+
+  template <typename Operation>
+  bool Run(const Type& type, std::string& error, Operation operation) {
+    path_ = type.name;
+    try {
+      operation(TypeReference{.definition = &type});
+    } catch (const std::exception& exception) {
+      error = path_ + ": " + exception.what();
+      return false;
+    }
+    error.clear();
+    return true;
+  }
+
+ private:
+  void Field(const Property& property, Encoder cursor, std::size_t depth) {
+    const auto& fields{cursor.Require<Value::Object>()};
+    const auto it{fields.find(property.name)};
+    if (it == fields.end()) throw std::runtime_error("missing property");
+    Visit(property.type, Encoder{it->second, cursor.writer}, depth);
+  }
+
+  void Field(const Property& property, Builder cursor, std::size_t depth) {
+    auto& child{std::get<Value::Object>(cursor.output.data)[property.name]};
+    const auto* field{
+        cursor.json && cursor.json->contains(property.name)
+            ? &cursor.json->at(property.name)
+            : nullptr};
+    const auto& initial{property.default_value};
+    if (cursor.binary ||
+        field ||
+        std::holds_alternative<std::monostate>(initial)) {
+      Visit(property.type, Builder{child, cursor.binary, field}, depth);
+    } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
+      budget_.Enter(depth);
+      child.data = *literal;
+    } else {
+      if (!budget_.codec.resolve_default)
+        throw std::runtime_error("unresolved native default");
+      child = budget_.codec.resolve_default(property);
+      // Validate the consumer's result using the same rules as authored data.
+      Writer check{budget_.codec.max_bytes};
+      Visit(property.type, Encoder{child, check}, depth);
+    }
+  }
+
+  Budget budget_;
+  std::string path_{};
+};
+}  // namespace
+
+bool ValueCodec::MakeDefault(
+    const Type& type, Value& output, std::string& error) const {
+  Traversal traversal{*this};
+  return traversal.Run(type, error, [&](const TypeReference& root) {
+    Value next{};
+    traversal.Visit(root, Builder{next});
+    output = std::move(next);
+  });
+}
+
+bool ValueCodec::Parse(
+    const Type& type, std::string_view json, Value& output,
+    std::string& error) const {
+  Traversal traversal{*this};
+  return traversal.Run(type, error, [&](const TypeReference& root) {
+    if (json.size() > max_bytes)
+      throw std::runtime_error("byte limit exceeded");
+    const auto document = detail::ParseJson(json, max_values);
+    Value next{};
+    traversal.Visit(root, Builder{next, nullptr, &document});
+    output = std::move(next);
+  });
+}
+
+bool ValueCodec::Serialize(
+    const Type& type, const Value& value, Bytes& output,
+    std::string& error) const {
+  Traversal traversal{*this};
+  return traversal.Run(type, error, [&](const TypeReference& root) {
+    Writer writer{max_bytes};
+    traversal.Visit(root, Encoder{value, writer});
+    output = std::move(writer.bytes);
+  });
+}
+
+bool ValueCodec::Deserialize(
+    const Type& type, std::span<const std::uint8_t> bytes, Value& output,
+    std::string& error) const {
+  Traversal traversal{*this};
+  return traversal.Run(type, error, [&](const TypeReference& root) {
+    if (bytes.size() > max_bytes)
+      throw std::runtime_error("byte limit exceeded");
+    Reader reader{bytes};
+    Value next{};
+    traversal.Visit(root, Builder{next, &reader});
+    if (!reader.bytes.empty()) throw std::runtime_error("trailing bytes");
+    output = std::move(next);
+  });
+}
+}  // namespace prism::schema

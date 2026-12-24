@@ -58,6 +58,8 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(prism_schema STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/registry.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/value.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/value.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
@@ -103,6 +105,7 @@ if(PRISM_TESTS_ENABLED)
 
   add_executable(prism_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/schema_tests.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/value_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend_tests.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/generator_tests.cc")
@@ -120,14 +123,23 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Prism.cmake")
 
 # Compile generated code against the real Comet headers in embedded builds.
 if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)
+  set(value_schema "${CMAKE_CURRENT_BINARY_DIR}/values-$<CONFIG>.schema.json")
+  add_custom_command(OUTPUT "${value_schema}"
+    COMMAND prismc -i "${CMAKE_CURRENT_SOURCE_DIR}/tests/value_fixture.prism"
+      -g schema -o "${value_schema}"
+    DEPENDS prismc "${CMAKE_CURRENT_SOURCE_DIR}/tests/value_fixture.prism"
+    VERBATIM)
   add_executable(prism_generated_tests
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_tests.cc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_tests.cc"
+    "${value_schema}")
+  target_compile_definitions(prism_generated_tests PRIVATE
+    PRISM_VALUE_SCHEMA_PATH="${value_schema}")
 
   comet_generate_prism(TARGET prism_generated_tests PUBLIC_HEADERS
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
   target_include_directories(prism_generated_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-  target_link_libraries(prism_generated_tests PRIVATE ${COMET_CORE_TARGET} ${COMET_DATA_TARGET} Catch2::Catch2WithMain)
+  target_link_libraries(prism_generated_tests PRIVATE prism_schema ${COMET_CORE_TARGET} ${COMET_DATA_TARGET} Catch2::Catch2WithMain)
   comet_configure_target(prism_generated_tests)
 
   add_test(NAME prism_generated_cpp COMMAND prism_generated_tests)

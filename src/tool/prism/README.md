@@ -84,3 +84,40 @@ The registry owns the decoded data. You can release the JSON buffers after
 pointers. A failed reload leaves them valid. Type references point directly to
 their definitions, including nested generic arguments. External constants
 remain symbolic until a consumer supplies their values.
+
+## Dynamic values
+
+Include `prism/schema/value.h` and link `prism_schema`. Given a loaded registry,
+a tool can cook an authored value without compiling a C++ definition for it.
+
+```cpp
+const auto* type{registry.FindType("game.Health")};
+if (!type) return false;
+
+prism::schema::ValueCodec codec{};
+prism::schema::Value value{};
+std::vector<std::uint8_t> bytes{};
+std::string error{};
+if (!codec.Parse(*type, R"({"current":75})", value, error)) return false;
+if (!codec.Serialize(*type, value, bytes, error)) return false;
+
+prism::schema::Value decoded{};
+if (!codec.Deserialize(*type, bytes, decoded, error)) return false;
+```
+
+`Parse` fills omitted properties recursively. `MakeDefault` builds an entire
+value from defaults. Unknown keys, duplicate keys and invalid scalar conversions
+fail. All four operations preserve the previous output on failure. Values own
+their data and can outlive the schema registry.
+
+Register external layouts by qualified name in `codec.layouts`. A scalar alias
+takes a `PrimitiveType`. `Container::Utf8`, `Container::Array` and
+`Container::FixedArray` describe UTF-8 strings, sequences with one type argument
+and fixed sequences with a type and an unsigned count. For symbolic constants
+and constructors, supply `codec.resolve_default` or author the field explicitly.
+
+Binary data contains only the payload. Use the same schema and layouts to read
+it. Fields follow declaration order, scalars use little-endian bytes and
+booleans use one byte. Dynamic sequences and strings start with a u64 element
+or byte count. Fixed sequences have no length prefix. The codec rejects trailing
+bytes and limits depth, value count and input or output buffer sizes.

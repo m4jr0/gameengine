@@ -6,6 +6,7 @@
 #define PRISM_SRC_SCHEMA_DECODE_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <limits>
 #include <nlohmann/json.hpp>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -14,6 +15,11 @@
 namespace prism::schema::detail {
 using Json = nlohmann::json;
 
+[[nodiscard]] Json ParseJson(
+    std::string_view text,
+    std::size_t remaining = std::numeric_limits<std::size_t>::max());
+[[nodiscard]] PrimitiveValue DecodeLiteral(
+    const Json& value, PrimitiveType type);
 [[nodiscard]] Json ParseDocument(std::string_view text);
 [[nodiscard]] const Json::array_t& Array(const Json& object, const char* key);
 [[nodiscard]] const std::string& Text(const Json& value);

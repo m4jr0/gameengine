@@ -14,10 +14,14 @@
 #include "comet/data/resource/resource_id_serialization.h"
 #include "generation_fixture.h"
 #include "generic_fixture.h"
+#include "prism/schema/value.h"
+#include "value_fixture.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <bit>
+#include <fstream>
+#include <iterator>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -1141,4 +1145,44 @@ TEST_CASE("Empty text requires only terminator storage",
   BinaryReader invalid{bytes, sizeof(bytes)};
   CHECK_FALSE(DeserializeText(invalid, &output, 0, length));
   CHECK(invalid.GetError() == ArchiveError::InvalidBuffer);
+}
+
+TEST_CASE(
+    "Dynamic and generated Prism records share the same bytes",
+    "[prism][generated][value]") {
+  using prism_test::values::Record;
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const prism::schema::Source sources[]{{"value_fixture", json}};
+  prism::schema::Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.Record")};
+  REQUIRE(type);
+
+  const prism::schema::ValueCodec codec{};
+  prism::schema::Value value{};
+  REQUIRE(codec.Parse(
+      *type, R"({"sample":{"weight":0.25},"id":18446744073709551615})", value,
+      error));
+  std::vector<std::uint8_t> bytes{};
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+
+  Record record{};
+  comet::serialization::BinaryReader reader{bytes.data(), bytes.size()};
+  REQUIRE(comet::serialization::Deserialize(reader, record));
+  CHECK(reader.GetRemainingSize() == 0);
+  CHECK(record.enabled);
+  CHECK(record.sample.quantity == -2);
+  CHECK(record.sample.weight == 0.25f);
+  CHECK(record.id == comet::kU64Max);
+  CHECK(record.offset == -2.5);
+
+  comet::serialization::BinaryWriter writer{bytes.data(), bytes.size()};
+  REQUIRE(comet::serialization::Serialize(writer, record));
+  REQUIRE(writer.GetOffset() == bytes.size());
+  prism::schema::Value decoded{};
+  REQUIRE(codec.Deserialize(*type, bytes, decoded, error));
+  CHECK(value == decoded);
 }
