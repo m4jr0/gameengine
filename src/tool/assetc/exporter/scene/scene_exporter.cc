@@ -5,7 +5,6 @@
 #include "exporter/scene/scene_exporter.h"
 
 #include <cmath>
-#include <fstream>
 #include <map>
 #include <set>
 #include <vector>
@@ -296,68 +295,6 @@ bool ReadDocument(const Json& value, scene::SceneDocument& document,
   return true;
 }
 
-// The JSON tree is transient cooker data. Typed component storage continues
-// to use the caller's allocator and the existing Prism-generated schema.
-bool ReadSceneSource(CTStringView path, memory::Allocator* allocator, Json& json) {
-  constexpr usize kMaxSourceSize{128 * 1024 * 1024};
-  Array<schar> bytes{allocator};
-  bool read{false};
-  struct ReadParams {
-    CTStringView path;
-    std::ifstream stream{};
-    usize size{0};
-    Array<schar>* bytes{nullptr};
-    bool read{false};
-  } params{path, {}, 0, &bytes, false};
-  auto& scheduler{job::Scheduler::Get()};
-  {
-    job::CounterGuard guard{};
-    scheduler.KickAndWait(job::GenerateIOJobDescr(
-        [](job::IOJobParamsHandle handle) {
-          auto& params{*static_cast<ReadParams*>(handle)};
-          if (!OpenFileToReadFrom(params.path, params.stream, true, true))
-            return;
-          const auto size{params.stream.tellg()};
-          if (size <= std::streampos{0} ||
-              size > std::streampos{static_cast<std::streamoff>(
-                         kMaxSourceSize)}) {
-            CloseFile(params.stream);
-            return;
-          }
-          params.size = static_cast<usize>(size);
-        }, &params, guard.GetCounter()));
-  }
-  if (params.size != 0) {
-    bytes.Resize(params.size);
-    job::CounterGuard guard{};
-    scheduler.KickAndWait(job::GenerateIOJobDescr(
-        [](job::IOJobParamsHandle handle) {
-          auto& params{*static_cast<ReadParams*>(handle)};
-          params.stream.seekg(0);
-          params.stream.read(params.bytes->GetData(),
-                             static_cast<std::streamsize>(params.size));
-          params.read = params.stream.good();
-          CloseFile(params.stream);
-        }, &params, guard.GetCounter()));
-    read = params.read;
-  }
-
-  if (!read) return false;
-  bool duplicate{false};
-  std::vector<std::set<Json::string_t>> keys{};
-  const auto callback = [&](int, Json::parse_event_t event, Json& value) {
-    if (event == Json::parse_event_t::object_start) keys.emplace_back();
-    else if (event == Json::parse_event_t::object_end) keys.pop_back();
-    else if (event == Json::parse_event_t::key &&
-             !keys.back().insert(value.get<Json::string_t>()).second)
-      duplicate = true;
-    return true;
-  };
-  json = Json::parse(bytes.GetData(), bytes.GetData() + bytes.GetSize(),
-                     callback, false);
-  return !duplicate && !json.is_discarded();
-}
-
 using EntityKey = Json::string_t;
 
 bool ReadEntityKey(const Json& value, EntityKey& key) {
@@ -380,17 +317,7 @@ EntityKey DeriveEntityKey(const EntityKey& instance, const EntityKey& local) {
 }
 
 bool IsPrefabPath(const EntityKey& path) {
-  if (path.empty() || path.size() > kMaxPathLength ||
-      path.find_first_of("\\:") != EntityKey::npos ||
-      path.find('\0') != EntityKey::npos) return false;
-  usize start{0};
-  for (usize i{0}; i <= path.size(); ++i) {
-    if (i != path.size() && path[i] != '/') continue;
-    const auto part{path.substr(start, i - start)};
-    if (part.empty() || part == "." || part == "..") return false;
-    start = i + 1;
-  }
-  return path.ends_with(".cprefab");
+  return path.ends_with(".cprefab") && IsRelativeAssetPath(path);
 }
 
 // Expand one authoring file, recursively. Each prefab is a closed,
@@ -412,7 +339,7 @@ class PrefabExpander {
       if (active == canonical) return Fail("prefab dependency cycle", path);
     stack_.push_back(canonical);
     Json input;
-    bool valid{ReadSceneSource(canonical, allocator_, input) &&
+    bool valid{ReadJsonAsset(canonical, allocator_, input) &&
                ExpandDocument(input, is_prefab, result)};
     stack_.pop_back();
     if (!valid) return Fail("invalid scene or prefab source", path);

@@ -121,3 +121,50 @@ it. Fields follow declaration order, scalars use little-endian bytes and
 booleans use one byte. Dynamic sequences and strings start with a u64 element
 or byte count. Fixed sequences have no length prefix. The codec rejects trailing
 bytes and limits depth, value count and input or output buffer sizes.
+
+## Cooking game data with Comet
+
+A game can add structures without rebuilding `comet_assetc`. For example,
+declare `health.prism` in the game's source directory.
+
+```prism
+namespace game;
+
+struct Health {
+  property u16 maximum = 100;
+  property u16 current;
+}
+```
+
+Generate one schema for each module, including imported modules. Name the
+schemas relative to the asset root in `assets/player.cdata`.
+
+```json
+{
+  "schemas": ["health.schema.json"],
+  "type": "game.Health",
+  "value": {"current": 75}
+}
+```
+
+With the built tools on PATH, run the usual asset compiler after generation.
+
+```sh
+prismc -i health.prism -g schema -o assets/health.schema.json
+comet_assetc -a assets -r resources -m metadata
+```
+
+The schema list must include the complete import graph, in any order. Use
+`prismc -I` to resolve source imports. Regenerate affected schemas after editing
+Prism sources. The cooker tracks the generated files and the data asset.
+
+Comet binds `TString`, `Array`, `StaticArray`, math vectors, matrices,
+quaternions and selected ID and animation types. Supply vectors as arrays,
+matrices as flat column-major arrays and quaternions as `[w, x, y, z]`.
+Quaternions are stored as `[x, y, z, w]`. Runtime handles have no data binding.
+
+The uncompressed Comet resource uses the string ID of `prism:game.Health` as
+its type ID and the usual path and type hash for its resource ID. The descriptor
+contains the qualified type name without a terminator. The payload contains the
+resource ID, type ID and serialized record. The example's record bytes are
+`64 00 4b 00`. The game supplies its runtime handler.

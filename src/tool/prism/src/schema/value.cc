@@ -12,6 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/schema/json.h"
 
 namespace prism::schema {
 namespace {
@@ -23,7 +24,8 @@ struct Sequence {
   std::optional<std::uint64_t> count{};
 };
 struct Text {};
-using Layout = std::variant<PrimitiveType, const Type*, Text, Sequence>;
+using Layout =
+    std::variant<PrimitiveType, const Type*, Text, Sequence, ScalarTuple>;
 
 Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
   const auto& type{*reference.definition};
@@ -39,6 +41,8 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
   if (args.size() == type.parameters.size()) {
     if (const auto* primitive{std::get_if<PrimitiveType>(&it->second)}) {
       if (args.empty()) return *primitive;
+    } else if (const auto* tuple{std::get_if<ScalarTuple>(&it->second)}) {
+      if (args.empty() && tuple->count) return *tuple;
     } else {
       switch (std::get<Container>(it->second)) {
         case Container::Utf8:
@@ -256,6 +260,10 @@ struct Builder {
                 : fixed.value_or(0);
   }
 
+  Builder Component(const ScalarTuple& tuple, std::size_t i) {
+    return Element(json && tuple.json_index ? tuple.json_index(i) : i);
+  }
+
   Builder Element(std::size_t i) {
     auto& child{std::get<Value::Array>(output.data).emplace_back()};
     return {child, binary, json ? &json->at(i) : nullptr};
@@ -297,6 +305,10 @@ struct Encoder {
     return count;
   }
 
+  Encoder Component(const ScalarTuple&, std::size_t i) const {
+    return Element(i);
+  }
+
   Encoder Element(std::size_t i) const {
     return {Require<Value::Array>()[i], writer};
   }
@@ -312,7 +324,28 @@ class Traversal {
     budget_.Enter(depth);
     const auto layout{Resolve(budget_.codec, reference)};
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
+      if constexpr (std::is_same_v<Cursor, Builder>) {
+        if (!cursor.binary &&
+            !cursor.json &&
+            reference.definition->kind == Kind::External) {
+          const auto& defaults{budget_.codec.scalar_defaults};
+          const auto it{defaults.find(reference.definition->name)};
+          if (it != defaults.end()) {
+            cursor.output.data = it->second;
+            return;
+          }
+        }
+      }
       cursor.Number(*scalar);
+    } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
+      if (cursor.Count(tuple->count) != tuple->count) {
+        throw std::runtime_error("incorrect component count");
+      }
+      budget_.CheckCount(tuple->count);
+      for (std::size_t i{0}; i < tuple->count; ++i) {
+        budget_.Enter(depth + 1);
+        cursor.Component(*tuple, i).Number(tuple->component);
+      }
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
       cursor.BeginObject(**record);
       for (const auto& property : (*record)->properties) {
@@ -398,18 +431,29 @@ bool ValueCodec::MakeDefault(
   });
 }
 
+bool ParseJsonValue(
+    const ValueCodec& codec, const Type& type, const nlohmann::json& json,
+    Value& output, std::string& error) {
+  Traversal traversal{codec};
+  return traversal.Run(type, error, [&](const TypeReference& root) {
+    Value next{};
+    traversal.Visit(root, Builder{next, nullptr, &json});
+    output = std::move(next);
+  });
+}
+
 bool ValueCodec::Parse(
     const Type& type, std::string_view json, Value& output,
     std::string& error) const {
-  Traversal traversal{*this};
-  return traversal.Run(type, error, [&](const TypeReference& root) {
+  try {
     if (json.size() > max_bytes)
       throw std::runtime_error("byte limit exceeded");
     const auto document = detail::ParseJson(json, max_values);
-    Value next{};
-    traversal.Visit(root, Builder{next, nullptr, &document});
-    output = std::move(next);
-  });
+    return ParseJsonValue(*this, type, document, output, error);
+  } catch (const std::exception& exception) {
+    error = type.name + ": " + exception.what();
+    return false;
+  }
 }
 
 bool ValueCodec::Serialize(

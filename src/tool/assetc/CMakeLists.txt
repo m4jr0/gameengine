@@ -36,6 +36,11 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.h"
 
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/comet_bindings.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/comet_bindings.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.h"
+
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.h"
 
@@ -91,6 +96,7 @@ target_link_libraries(${COMET_ASSETC_TARGET}
   PRIVATE
     ${COMET_CORE_TARGET}
     ${COMET_DATA_TARGET}
+    prism_schema
     nlohmann_json::nlohmann_json
     assimp::assimp
     SPIRV-Tools-opt
@@ -101,6 +107,14 @@ target_link_libraries(${COMET_ASSETC_TARGET}
 
 if(COMET_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)
+  add_test(NAME comet_prism_cook
+    COMMAND "${CMAKE_COMMAND}"
+      "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
+      "-DPRISMC=$<TARGET_FILE:prismc>"
+      "-DTYPES=${PROJECT_SOURCE_DIR}/src/comet/prism/types"
+      "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/prism-cook-$<CONFIG>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/prism_cook.cmake"
+  )
   add_test(NAME comet_assetc_smoke
     COMMAND "${CMAKE_COMMAND}"
       "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"

@@ -16,6 +16,12 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+[[nodiscard]] bool IsRelativeAssetPath(std::string_view path);
+[[nodiscard]] bool ReadAssetSource(CTStringView path, usize max_size,
+                                   Array<schar>& bytes);
+[[nodiscard]] bool ReadJsonAsset(CTStringView path, memory::Allocator* allocator,
+                                 nlohmann::json& json);
+
 TString GenerateAssetMetadataFilePath(CTStringView asset_file_path);
 
 [[nodiscard]] bool SaveMetadata(CTStringView metadata_file_path,

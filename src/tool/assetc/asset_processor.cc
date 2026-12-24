@@ -14,6 +14,7 @@
 
 #include "asset_utils.h"
 #include "exporter/model/model_exporter.h"
+#include "exporter/prism/prism_exporter.h"
 #include "exporter/scene/scene_exporter.h"
 #include "exporter/shader/shader_exporter.h"
 #include "exporter/shader/shader_module_exporter.h"
@@ -42,7 +43,8 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   Clean(root_metadata_path_);
 
   exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator_};
-  exporters_.Reserve(5);
+  exporters_.Reserve(6);
+  exporters_.PushLast(memory::UniquePtr<PrismExporter>{new PrismExporter{}});
   exporters_.PushLast(memory::UniquePtr<SceneExporter>{new SceneExporter{}});
   exporters_.PushLast(memory::UniquePtr<ModelExporter>{new ModelExporter{}});
   exporters_.PushLast(memory::UniquePtr<ShaderExporter>{new ShaderExporter{}});
@@ -178,6 +180,11 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
   const auto modification_time{GetLastModificationTime(asset_abs_path)};
 
   if (update_time <= modification_time) {
+    return true;
+  }
+
+  if (extension == COMET_TCHAR("cdata") &&
+      !PrismExporter::InputsMatch(asset_abs_path, root_asset_path_, existing_metadata)) {
     return true;
   }
 

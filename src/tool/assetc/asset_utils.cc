@@ -12,6 +12,8 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <fstream>
+#include <set>
+#include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset.h"
@@ -19,6 +21,95 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+bool IsRelativeAssetPath(std::string_view path) {
+  if (path.empty() ||
+      path.size() > kMaxPathLength ||
+      path.find_first_of("\\:") != std::string_view::npos ||
+      path.find('\0') != std::string_view::npos)
+    return false;
+  usize start{0};
+  for (usize i{0}; i <= path.size(); ++i) {
+    if (i != path.size() && path[i] != '/') continue;
+    const auto part{path.substr(start, i - start)};
+    if (part.empty() || part == "." || part == "..") return false;
+    start = i + 1;
+  }
+  return true;
+}
+
+bool ReadAssetSource(CTStringView path, usize max_size, Array<schar>& bytes) {
+  struct ReadParams {
+    CTStringView path;
+    std::ifstream stream{};
+    usize max_size;
+    usize size{0};
+    Array<schar>* bytes{nullptr};
+    bool read{false};
+  } params{path, {}, max_size, 0, &bytes, false};
+  auto& scheduler{job::Scheduler::Get()};
+  {
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(
+        job::GenerateIOJobDescr(
+            [](job::IOJobParamsHandle handle) {
+              auto& params{*static_cast<ReadParams*>(handle)};
+              if (!OpenFileToReadFrom(params.path, params.stream, true, true))
+                return;
+              const auto size{params.stream.tellg()};
+              if (size <= std::streampos{0} ||
+                  size > std::streampos{
+                             static_cast<std::streamoff>(params.max_size)}) {
+                CloseFile(params.stream);
+                return;
+              }
+              params.size = static_cast<usize>(size);
+            },
+            &params, guard.GetCounter()));
+  }
+  if (params.size != 0) {
+    bytes.Resize(params.size);
+    job::CounterGuard guard{};
+    scheduler.KickAndWait(
+        job::GenerateIOJobDescr(
+            [](job::IOJobParamsHandle handle) {
+              auto& params{*static_cast<ReadParams*>(handle)};
+              params.stream.seekg(0);
+              params.stream.read(
+                  params.bytes->GetData(),
+                  static_cast<std::streamsize>(params.size));
+              params.read = params.stream.good();
+              CloseFile(params.stream);
+            },
+            &params, guard.GetCounter()));
+  }
+
+  return params.read;
+}
+
+bool ReadJsonAsset(
+    CTStringView path, memory::Allocator* allocator, nlohmann::json& json) {
+  using Json = nlohmann::json;
+  constexpr usize kMaxSourceSize{128 * 1024 * 1024};
+  Array<schar> bytes{allocator};
+  if (!ReadAssetSource(path, kMaxSourceSize, bytes)) return false;
+  bool duplicate{false};
+  std::vector<std::set<Json::string_t>> keys{};
+  const auto callback = [&](int, Json::parse_event_t event, Json& value) {
+    if (event == Json::parse_event_t::object_start)
+      keys.emplace_back();
+    else if (event == Json::parse_event_t::object_end)
+      keys.pop_back();
+    else if (
+        event == Json::parse_event_t::key &&
+        !keys.back().insert(value.get<Json::string_t>()).second)
+      duplicate = true;
+    return true;
+  };
+  json = Json::parse(
+      bytes.GetData(), bytes.GetData() + bytes.GetSize(), callback, false);
+  return !duplicate && !json.is_discarded();
+}
+
 TString GenerateAssetMetadataFilePath(CTStringView asset_file_path) {
   if (IsEmpty(asset_file_path)) {
     return {};

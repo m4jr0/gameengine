@@ -31,10 +31,21 @@ struct Value {
 
 enum class Container { Utf8, Array, FixedArray };
 
+// Homogeneous native values are stored in wire order. A binding can map
+// each component to a different position in authored JSON.
+struct ScalarTuple {
+  PrimitiveType component{};
+  std::size_t count{};
+  std::size_t (*json_index)(std::size_t){nullptr};
+};
+
 struct ValueCodec {
   // Native declarations carry no implicit storage or constructor semantics.
-  std::map<std::string, std::variant<PrimitiveType, Container>, std::less<>>
+  std::map<
+      std::string, std::variant<PrimitiveType, Container, ScalarTuple>,
+      std::less<>>
       layouts{};
+  std::map<std::string, PrimitiveValue, std::less<>> scalar_defaults{};
   std::function<Value(const Property&)> resolve_default{};
   std::size_t max_depth{64};
   std::size_t max_values{1'000'000};

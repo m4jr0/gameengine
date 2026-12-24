@@ -60,6 +60,7 @@ add_library(prism_schema STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/registry.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/value.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/value.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/json.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
