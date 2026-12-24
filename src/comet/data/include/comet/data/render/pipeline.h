@@ -5,47 +5,7 @@
 #ifndef COMET_DATA_RENDER_PIPELINE_H_
 #define COMET_DATA_RENDER_PIPELINE_H_
 
-#include "comet/core/essentials.h"
-
-namespace comet {
-namespace render {
-enum class CullMode { Unknown = 0, None, Front, Back, FrontAndBack };
-
-struct RasterizerDescr {
-  bool is_wireframe{false};
-  bool is_depth_bias{false};
-  CullMode cull_mode{CullMode::Unknown};
-};
-
-enum class CompareOp : u8 {
-  Unknown = 0,
-  Never,
-  Less,
-  Equal,
-  LessOrEqual,
-  Greater,
-  NotEqual,
-  GreaterOrEqual,
-  Always
-};
-
-struct DepthStencilDescr {
-  bool is_depth_test{true};
-  bool is_depth_write{true};
-  CompareOp compare_op{CompareOp::Less};
-};
-
-enum class PrimitiveTopology {
-  Unknown = 0,
-  Points,
-  Lines,
-  LineStrip,
-  Triangles,
-  TriangleStrip
-};
-
-enum class PipelineBindType : u8 { Unknown = 0, Graphics, Compute };
-}  // namespace render
-}  // namespace comet
+#include "comet/data/render/pipeline_data.h"
+#include "comet/data/render/pipeline_types.h"
 
 #endif  // COMET_DATA_RENDER_PIPELINE_H_

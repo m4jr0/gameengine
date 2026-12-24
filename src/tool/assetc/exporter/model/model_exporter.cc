@@ -88,8 +88,6 @@ void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {
     context.files.Clear();
     return;
   }
-  asset_descr.metadata[kCometEditorAssetMetadataKeyModelResourceVersion] =
-      resource::kModelResourceVersion;
 }
 
 void ModelExporter::LoadMaterialTextures(CTStringView resource_path,

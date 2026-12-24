@@ -20,13 +20,12 @@ template <>
 struct SerializationTraits<resource::ModelNodeName> {
   template <typename A>
   static bool Write(A& archive, const resource::ModelNodeName& name) {
-    return name.GetSize() <= kU32Max &&
-           Serialize(archive, static_cast<u32>(name.GetSize())) &&
+    return Serialize(archive, static_cast<u64>(name.GetSize())) &&
            archive.WriteBytes(name.GetData(), name.GetSize());
   }
 
   static bool Read(BinaryReader& reader, resource::ModelNodeName& name) {
-    u32 count{};
+    u64 count{};
 
     if (!Deserialize(reader, count) ||
         count > reader.GetRemainingSize() ||

@@ -1,0 +1,19 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.render;
+
+extern type ShaderName;
+extern type ShaderDefineName;
+extern type ShaderDefineValue;
+extern type ShaderVariableType;
+extern type ShaderBindingType;
+extern type ShaderBindingScope;
+extern type ShaderMemoryLayout;
+extern type ShaderImageBindingSemantic;
+extern type ShaderVertexLayout;
+extern type CullMode;
+extern type CompareOp;
+extern const CompareOp kDefaultCompareOp;
+extern type PrimitiveTopology;

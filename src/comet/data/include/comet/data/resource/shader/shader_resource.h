@@ -13,24 +13,13 @@
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"
 #include "comet/data/resource/shader/shader_module_resource.h"
+#include "comet/data/resource/shader/shader_resource_data.h"
 
 namespace comet {
 namespace resource {
 struct ShaderResourceTag {};
 
 using ShaderResourceId = ResourceIdT<ShaderResourceTag>;
-
-struct ShaderResourceDescr {
-  render::RasterizerDescr rasterizer{};
-  render::DepthStencilDescr depth_stencil{};
-  render::PrimitiveTopology topology{render::PrimitiveTopology::Unknown};
-  render::ShaderVertexLayout vertex_layout{render::ShaderVertexLayout::None};
-
-  Array<ShaderModuleResourceId> shader_module_resource_ids{};
-  Array<render::ShaderDefineDescr> defines{};
-  Array<render::ShaderBindingDescr> bindings{};
-  Array<render::ShaderPushConstantDescr> push_constants{};
-};
 
 struct ShaderResource : Resource {
   using Id = ShaderResourceId;

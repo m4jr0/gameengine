@@ -39,10 +39,14 @@ struct ScalarTuple {
   std::size_t (*json_index)(std::size_t){nullptr};
 };
 
+struct BoundedUtf8 {
+  std::size_t max_bytes{};
+};
+
 struct ValueCodec {
   // Native declarations carry no implicit storage or constructor semantics.
   std::map<
-      std::string, std::variant<PrimitiveType, Container, ScalarTuple>,
+      std::string, std::variant<PrimitiveType, Container, ScalarTuple, BoundedUtf8>,
       std::less<>>
       layouts{};
   std::map<std::string, PrimitiveValue, std::less<>> scalar_defaults{};

@@ -1,0 +1,21 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.render;
+
+import comet.render.CullMode;
+import comet.render.CompareOp;
+import comet.render.kDefaultCompareOp;
+
+struct RasterizerDescr {
+  property bool is_wireframe;
+  property bool is_depth_bias;
+  property CullMode cull_mode;
+}
+
+struct DepthStencilDescr {
+  property bool is_depth_test = true;
+  property bool is_depth_write = true;
+  property CompareOp compare_op = kDefaultCompareOp;
+}

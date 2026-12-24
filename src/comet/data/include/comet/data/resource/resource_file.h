@@ -43,35 +43,6 @@ struct ResourceFile {
     ResourceFile& file, const u8* descr, usize descr_size,
     const Array<u8>& data);
 
-template <typename T>
-[[nodiscard]] bool TryPackResourceBlocks(
-    ResourceFile& file, const T& descr, const Array<u8>& data) {
-  static_assert(is_trivially_copyable_v<T>);
-  return TryPackResourceBlocks(
-      file, reinterpret_cast<const u8*>(&descr), sizeof(T), data);
-}
-
-template <typename T>
-[[nodiscard]] bool TryReadResourceDescriptor(const ResourceFile& file, T& out) {
-  static_assert(is_trivially_copyable_v<T>);
-  if (!ValidateResourceFile(file) || file.descr_size != sizeof(T)) return false;
-
-  if (file.compression_mode == CompressionMode::None) {
-    memory::CopyMemory(&out, file.descr.GetData(), sizeof(T));
-    return true;
-  }
-
-  T decoded{};
-  if (!TryDecompressLz4(
-          file.descr.GetData(), file.packed_descr_size, sizeof(T),
-          reinterpret_cast<u8*>(&decoded))) {
-    return false;
-  }
-
-  out = decoded;
-  return true;
-}
-
 // Uncompressed data borrows file storage. Compressed data lives in scratch.
 // In either case the returned view is valid only for this decode operation.
 class ResourcePayload {
@@ -91,10 +62,6 @@ class ResourcePayload {
   const u8* bytes_{nullptr};
   usize size_{0};
 };
-
-[[nodiscard]] bool TryReadResourceIdentity(
-    const ResourceFile& file, const ResourcePayload& payload,
-    RawResourceId& id);
 
 [[nodiscard]] bool SaveResourceFile(
     CTStringView path, const ResourceFile& file);

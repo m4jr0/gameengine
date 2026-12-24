@@ -17,11 +17,6 @@ struct AnimationClipResourceTag {};
 
 using AnimationClipResourceId = ResourceIdT<AnimationClipResourceTag>;
 
-struct AnimationClipResourceDescr {
-  static constexpr u8 kVersion{1};
-  u8 version{kVersion};
-};
-
 struct AnimationClipResource : Resource {
   using Id = AnimationClipResourceId;
   using TypeId = ResourceTypeId;
@@ -30,7 +25,6 @@ struct AnimationClipResource : Resource {
   static constexpr TypeName kResourceTypeName{"animation_clip"};
   static const TypeId kResourceTypeId;
 
-  AnimationClipResourceDescr descr{};
   animation::CompressedAnimationClip clip{};
 
   [[nodiscard]] Id GetId() const noexcept;

@@ -22,7 +22,6 @@ using ResourceTypeId = stringid::StringId;
 constexpr auto kInvalidResourceTypeId{static_cast<ResourceTypeId>(-1)};
 
 using ResourceTypeName = std::string_view;
-inline constexpr u32 kInvalidResourceVersion{0};
 
 enum class CompressionMode : u8 { None = 0, Lz4 };
 

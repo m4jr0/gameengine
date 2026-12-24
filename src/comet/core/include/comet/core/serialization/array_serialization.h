@@ -36,9 +36,9 @@ struct SerializationTraits<Array<T>> {
       return archive.Fail(ArchiveError::MissingAllocator);
     }
 
-    // Reject truncated scalar arrays before allocating.
+    // Reject truncated fixed-width arrays before allocating.
     // Encode bool as one byte regardless of its native size.
-    if constexpr (Scalar<T>) {
+    if constexpr (Scalar<T> || BulkElement<T>) {
       constexpr usize kEncodedSize{is_same_v<T, bool> ? sizeof(u8) : sizeof(T)};
       if (count > archive.GetRemainingSize() / kEncodedSize) {
         return archive.Fail(ArchiveError::OutOfBounds);
@@ -48,7 +48,7 @@ struct SerializationTraits<Array<T>> {
     if (!archive.ClaimCollection(count, sizeof(T))) return false;
 
     auto decoded{Array<T>::WithCapacity(allocator, count)};
-    if constexpr (BulkScalar<T>) {
+    if constexpr (BulkElement<T>) {
       decoded.Resize(count);
       if (!DeserializeElements(archive, decoded.GetData(), count)) {
         return false;

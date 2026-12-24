@@ -4,7 +4,10 @@
 
 namespace comet.resource;
 
+import comet.Array;
 import comet.math.Mat4;
+import comet.resource.StaticMeshResource;
+import comet.resource.SkinnedMeshResource;
 import comet.resource.ModelNodeName;
 import comet.resource.MaterialResourceId;
 
@@ -20,8 +23,15 @@ struct ModelMeshReference {
   property MaterialResourceId material_resource_id;
 }
 
-struct ModelCounts {
-  property u32 meshes;
-  property u32 nodes;
-  property u32 references;
+struct StaticModelData {
+  property Array<StaticMeshResource> meshes;
+  property Array<ModelNode> nodes;
+  property Array<ModelMeshReference> mesh_references;
+}
+
+struct SkeletalModelData {
+  property u32 skeleton_id = 4294967295;
+  property Array<SkinnedMeshResource> meshes;
+  property Array<ModelNode> nodes;
+  property Array<ModelMeshReference> mesh_references;
 }

@@ -1,0 +1,45 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.render;
+
+import comet.Array;
+import comet.render.ShaderName;
+import comet.render.ShaderDefineName;
+import comet.render.ShaderDefineValue;
+import comet.render.ShaderVariableType;
+import comet.render.ShaderBindingType;
+import comet.render.ShaderBindingScope;
+import comet.render.ShaderMemoryLayout;
+import comet.render.ShaderImageBindingSemantic;
+
+struct ShaderDefineDescr {
+  property ShaderDefineName name;
+  property ShaderDefineValue value;
+}
+
+struct ShaderFieldDescr {
+  property ShaderName name;
+  property ShaderVariableType type;
+  property u32 array_count = 1;
+}
+
+struct ShaderBindingDescr {
+  property ShaderName name;
+  property ShaderBindingType type;
+  property ShaderBindingScope scope;
+  property ShaderMemoryLayout layout;
+  property u8 stages;
+  property u32 set;
+  property u32 binding;
+  property u32 descriptor_count = 1;
+  property ShaderImageBindingSemantic image_semantic;
+  property Array<ShaderFieldDescr> fields;
+}
+
+struct ShaderPushConstantDescr {
+  property ShaderName name;
+  property u8 stages;
+  property Array<ShaderFieldDescr> fields;
+}

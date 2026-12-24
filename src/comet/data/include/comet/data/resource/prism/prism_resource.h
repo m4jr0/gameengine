@@ -70,6 +70,9 @@ template <typename R, PrismRecord T>
   if (resource.type_id != R::kResourceTypeId) return {};
   usize size{0};
   if (!serialization::GetSerializedSize(value, size)) return {};
+  if (mode == CompressionMode::Lz4 &&
+      size > kLz4MaxIntSize - sizeof(resource.id) - sizeof(resource.type_id))
+    return {};
   auto file{PackPrismRecord(
       resource.id, resource.type_id,
       reflection::ReflectionTraits<T>::kPrismName, size, allocator,
@@ -110,6 +113,20 @@ struct PrismReadLimits {
   usize elements{64 * 1024 * 1024};
   usize collection{kUSizeMax};
 };
+
+// A compact record can own several native Array objects, each represented
+// by just a count when empty. Bound their combined storage before allocating.
+[[nodiscard]] inline PrismReadLimits RecordLimits(
+    const ResourceFile& file, usize collection = kUSizeMax,
+    usize storage_factor = 8) {
+  const auto size{file.data_size};
+  return {
+      .storage = !storage_factor || size > kUSizeMax / storage_factor
+                     ? 0
+                     : size * storage_factor,
+      .elements = size,
+      .collection = collection};
+}
 
 // Decode into a private candidate. The owner validates before publication.
 template <typename R, PrismRecord T>

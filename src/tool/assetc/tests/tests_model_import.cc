@@ -13,6 +13,7 @@
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/memory/memory_utils.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/resource/animation/animation_resource.h"
@@ -336,8 +337,9 @@ TEST_CASE("Sparse mesh IDs resolve only unambiguous material bindings",
             .resource_id == kInvalidRawResourceId);
 }
 
-TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
-          "[comet][model][import]") {
+TEST_CASE(
+    "Prism models restore mesh ownership and reject malformed records",
+    "[comet][model][import]") {
   memory::SystemAllocator allocator{};
   auto model{ReadStatic(COMET_CTSTRING_VIEW("hierarchy.gltf"), &allocator)};
   auto file{PackStaticModelResource(model, CompressionMode::None, &allocator)};
@@ -348,14 +350,33 @@ TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
   CHECK(decoded.nodes.GetSize() == model.nodes.GetSize());
   CHECK(decoded.mesh_references.GetSize() == model.mesh_references.GetSize());
 
-  file.descr[0] = 2;  // Stage 2 descriptor version.
+  REQUIRE_FALSE(decoded.meshes.IsEmpty());
+  for (usize i{0}; i < decoded.meshes.GetSize(); ++i) {
+    const auto& mesh{decoded.meshes[i]};
+    CHECK(mesh.resource_id == model.id);
+    CHECK(mesh.internal_id == model.meshes[i].internal_id);
+    REQUIRE(mesh.vertices.GetSize() == model.meshes[i].vertices.GetSize());
+    CHECK(
+        memory::CompareMemory(
+            mesh.vertices.GetData(), model.meshes[i].vertices.GetData(),
+            mesh.vertices.GetSize() * sizeof(geometry::SkinnedVertex)) == 0);
+  }
+  const auto* previous{decoded.meshes.GetData()};
+  REQUIRE_FALSE(file.descr.IsEmpty());
+  file.descr[0] ^= 1;
   CHECK_FALSE(
       TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
-  file.descr[0] = static_cast<u8>(kModelResourceVersion);
-  file.descr_size = 1;  // Stage 1 descriptor size.
-  CHECK_FALSE(
-      TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
-  file.descr_size = sizeof(u32);
+  file.descr[0] ^= 1;
+  CHECK(decoded.meshes.GetData() == previous);
+
+  auto oversized{file};
+  constexpr usize kCountOffset{sizeof(RawResourceId) + sizeof(ResourceTypeId)};
+  serialization::BinaryWriter count{
+      oversized.data.GetData() + kCountOffset, sizeof(u64)};
+  REQUIRE(serialization::Serialize(count, kU64Max));
+  CHECK_FALSE(TryUnpackStaticModelResource(
+      oversized, &allocator, &allocator, &decoded));
+  CHECK(decoded.meshes.GetData() == previous);
 
   // The final reference encodes node index, mesh index, and material ID.
   const auto offset{file.data.GetSize() - 3 * sizeof(u32)};
@@ -364,25 +385,29 @@ TEST_CASE("Model serialization rejects legacy and invalid hierarchy records",
       TryUnpackStaticModelResource(file, &allocator, &allocator, &decoded));
   CHECK(decoded.GetId() == model.GetId());
 
-  auto compressed{PackStaticModelResource(model, CompressionMode::Lz4, &allocator)};
-  REQUIRE(TryUnpackStaticModelResource(compressed, &allocator, &allocator,
-                                       &decoded));
+  auto compressed{
+      PackStaticModelResource(model, CompressionMode::Lz4, &allocator)};
+  REQUIRE(TryUnpackStaticModelResource(
+      compressed, &allocator, &allocator, &decoded));
   compressed.data.Resize(1);
   compressed.packed_data_size = 1;
-  CHECK_FALSE(TryUnpackStaticModelResource(compressed, &allocator, &allocator,
-                                           &decoded));
+  CHECK_FALSE(TryUnpackStaticModelResource(
+      compressed, &allocator, &allocator, &decoded));
 
   model.nodes[1].parent_index = 1;
-  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
-            .resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackStaticModelResource(model, CompressionMode::None, &allocator)
+          .resource_id == kInvalidRawResourceId);
   model.nodes[1].parent_index = 0;
   model.mesh_references[0].mesh_index = kU32Max;
-  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
-            .resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackStaticModelResource(model, CompressionMode::None, &allocator)
+          .resource_id == kInvalidRawResourceId);
 }
 
-TEST_CASE("Scene cooker preserves camera and all light types",
-          "[comet][scene][import]") {
+TEST_CASE(
+    "Scene cooker preserves camera and all light types",
+    "[comet][scene][import]") {
   memory::SystemAllocator allocator{};
   const auto id{GenerateResourceIdFromPath<SceneResource>(
       COMET_CTSTRING_VIEW("scene_views.cscene"))};

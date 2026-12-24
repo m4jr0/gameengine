@@ -1,0 +1,19 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.Array;
+import comet.math.Vec3;
+import comet.geometry.MeshType;
+import comet.geometry.SkinnedVertex;
+
+struct MeshData {
+  property u32 internal_id = 4294967295;
+  property MeshType type;
+  property Vec3 local_center = Vec3(0.0);
+  property Vec3 local_max_extents = Vec3(0.0);
+  property Array<u32> indices;
+  property Array<SkinnedVertex> vertices;
+}

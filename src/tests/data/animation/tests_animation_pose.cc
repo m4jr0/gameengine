@@ -30,9 +30,9 @@ TEST_CASE("Compressed joint poses preserve quaternion hemisphere and scale",
   }
 }
 
-
-TEST_CASE("Legacy cooked skeleton and animation encodings require recooking",
-          "[comet][animation][resource]") {
+TEST_CASE(
+    "Prism skeletons and animation clips validate identity before publication",
+    "[comet][animation][resource]") {
   using namespace comet;
   using namespace resource;
   memory::SystemAllocator allocator{};
@@ -48,22 +48,23 @@ TEST_CASE("Legacy cooked skeleton and animation encodings require recooking",
   animation.clip.id = comet::animation::AnimationClipId{animation.id};
   animation.clip.frames_per_second = 30;
   animation.clip.frame_count = 1;
-  animation.clip.samples = Array<comet::animation::CompressedAnimationSample>{&allocator};
+  animation.clip.samples =
+      Array<comet::animation::CompressedAnimationSample>{&allocator};
   auto& sample{animation.clip.samples.EmplaceLast()};
   sample.joint_poses = Array<comet::animation::CompressedJointPose>{&allocator};
   sample.joint_poses.EmplaceLast();
 
   for (const auto compression : {CompressionMode::None, CompressionMode::Lz4}) {
-    skeleton.descr.version = SkeletonResourceDescr::kVersion;
-    animation.descr.version = AnimationClipResourceDescr::kVersion;
     SkeletonResource decoded_skeleton{};
     AnimationClipResource decoded_animation{};
-    auto packed_skeleton{PackSkeletonResource(skeleton, compression, &allocator)};
-    auto packed_animation{PackAnimationClipResource(animation, compression, &allocator)};
-    REQUIRE(TryUnpackSkeletonResource(packed_skeleton, &allocator, &allocator,
-                                      &decoded_skeleton));
-    REQUIRE(TryUnpackAnimationClipResource(packed_animation, &allocator,
-                                           &allocator, &decoded_animation));
+    auto packed_skeleton{
+        PackSkeletonResource(skeleton, compression, &allocator)};
+    auto packed_animation{
+        PackAnimationClipResource(animation, compression, &allocator)};
+    REQUIRE(TryUnpackSkeletonResource(
+        packed_skeleton, &allocator, &allocator, &decoded_skeleton));
+    REQUIRE(TryUnpackAnimationClipResource(
+        packed_animation, &allocator, &allocator, &decoded_animation));
     CHECK(decoded_skeleton.id == skeleton.id);
     CHECK(decoded_animation.id == animation.id);
 
@@ -72,26 +73,29 @@ TEST_CASE("Legacy cooked skeleton and animation encodings require recooking",
       file->data.Resize(--file->packed_data_size);
       if (compression == CompressionMode::None) --file->data_size;
     }
-    CHECK_FALSE(TryUnpackSkeletonResource(packed_skeleton, &allocator,
-                                          &allocator, &decoded_skeleton));
-    CHECK_FALSE(TryUnpackAnimationClipResource(packed_animation, &allocator,
-                                               &allocator, &decoded_animation));
+    CHECK_FALSE(TryUnpackSkeletonResource(
+        packed_skeleton, &allocator, &allocator, &decoded_skeleton));
+    CHECK_FALSE(TryUnpackAnimationClipResource(
+        packed_animation, &allocator, &allocator, &decoded_animation));
     CHECK(decoded_skeleton.skeleton.joints.GetSize() == 1);
     REQUIRE(decoded_animation.clip.samples.GetSize() == 1);
     CHECK(decoded_animation.clip.samples[0].joint_poses.GetSize() == 1);
 
-    // Prior resources used a zero-filled descriptor of the same size.
-    skeleton.descr.version = 0;
-    animation.descr.version = 0;
     packed_skeleton = PackSkeletonResource(skeleton, compression, &allocator);
-    packed_animation = PackAnimationClipResource(animation, compression, &allocator);
-    SkeletonResource legacy_skeleton{};
-    AnimationClipResource legacy_animation{};
-    CHECK_FALSE(TryUnpackSkeletonResource(packed_skeleton, &allocator,
-                                          &allocator, &legacy_skeleton));
-    CHECK_FALSE(TryUnpackAnimationClipResource(packed_animation, &allocator,
-                                               &allocator, &legacy_animation));
-    CHECK_FALSE(legacy_skeleton.GetId());
-    CHECK_FALSE(legacy_animation.GetId());
+    packed_animation =
+        PackAnimationClipResource(animation, compression, &allocator);
+    CHECK(packed_skeleton.data_size == GetSkeletonSize(skeleton));
+    CHECK(packed_animation.data_size == GetAnimationClipSize(animation));
+    packed_skeleton.resource_id = animation.id;
+    packed_animation.resource_id = skeleton.id;
+    CHECK_FALSE(TryUnpackSkeletonResource(
+        packed_skeleton, &allocator, &allocator, &decoded_skeleton));
+    CHECK_FALSE(TryUnpackAnimationClipResource(
+        packed_animation, &allocator, &allocator, &decoded_animation));
+    CHECK(decoded_skeleton.id == skeleton.id);
+    CHECK(decoded_animation.id == animation.id);
   }
+  skeleton.skeleton.id = animation.id;
+  CHECK(PackSkeletonResource(skeleton, CompressionMode::None, &allocator)
+            .data.IsEmpty());
 }

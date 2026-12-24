@@ -1,0 +1,26 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.resource;
+
+import comet.Array;
+import comet.render.RasterizerDescr;
+import comet.render.DepthStencilDescr;
+import comet.render.PrimitiveTopology;
+import comet.render.ShaderVertexLayout;
+import comet.resource.ShaderModuleResourceId;
+import comet.render.ShaderDefineDescr;
+import comet.render.ShaderBindingDescr;
+import comet.render.ShaderPushConstantDescr;
+
+struct ShaderResourceDescr {
+  property RasterizerDescr rasterizer;
+  property DepthStencilDescr depth_stencil;
+  property PrimitiveTopology topology;
+  property ShaderVertexLayout vertex_layout;
+  property Array<ShaderModuleResourceId> shader_module_resource_ids;
+  property Array<ShaderDefineDescr> defines;
+  property Array<ShaderBindingDescr> bindings;
+  property Array<ShaderPushConstantDescr> push_constants;
+}

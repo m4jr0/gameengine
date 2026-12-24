@@ -233,81 +233,39 @@ ShaderVariableSize GetShaderVariableTypeSize(ShaderVariableType type) {
 }
 
 namespace {
-template <typename TDescr>
-void SetShaderNameInternal(TDescr& descr, const schar* name, usize name_len) {
-  COMET_ASSERT(name != nullptr, "rendering_shader_utils::SetShaderNameInternal",
-               "name is null");
-
-  descr.name_len = name_len;
-
-  if (descr.name_len >= kShaderNameMaxLen) {
-    COMET_LOG_WARNING(LoggerType::Rendering,
-                      "rendering_shader_utils::internal::SetShaderNameInternal",
-                      "shader name is too long and will be truncated",
-                      "name_len", descr.name_len, "max_name_len",
-                      kShaderNameMaxLen);
-
-    descr.name_len = static_cast<usize>(kShaderNameMaxLen);
+template <usize N>
+void SetShaderText(ShaderText<N>& text, const schar* value, usize length) {
+  COMET_ASSERT(value != nullptr, "render::SetShaderText", "value is null");
+  if (length > N) {
+    COMET_LOG_WARNING(LoggerType::Rendering, "render::SetShaderText",
+                      "shader text is too long and will be truncated",
+                      "length", length, "max_length", N);
+    length = N;
   }
-
-  Copy(descr.name, name, descr.name_len);
-  descr.name[descr.name_len] = '\0';
+  Copy(text.data, value, length);
+  text.data[length] = '\0';
+  text.length = length;
 }
 }  // namespace
 
-void SetName(ShaderNamedDescr& descr, const schar* name, usize name_len) {
-  SetShaderNameInternal(descr, name, name_len);
-}
-
 void SetName(ShaderFieldDescr& descr, const schar* name, usize name_len) {
-  SetShaderNameInternal(descr, name, name_len);
+  SetShaderText(descr.name, name, name_len);
 }
 
 void SetName(ShaderBindingDescr& descr, const schar* name, usize name_len) {
-  SetShaderNameInternal(descr, name, name_len);
+  SetShaderText(descr.name, name, name_len);
 }
 
-void SetName(ShaderPushConstantDescr& descr, const schar* name,
-             usize name_len) {
-  SetShaderNameInternal(descr, name, name_len);
+void SetName(ShaderPushConstantDescr& descr, const schar* name, usize name_len) {
+  SetShaderText(descr.name, name, name_len);
 }
 
 void SetName(ShaderDefineDescr& descr, const schar* name, usize name_len) {
-  COMET_ASSERT(name != nullptr, "rendering_shader_utils::SetName",
-               "name is null");
-
-  descr.name_len = name_len;
-
-  if (descr.name_len >= kMaxShaderDefineNameLen) {
-    COMET_LOG_WARNING(LoggerType::Rendering, "rendering_shader_utils::SetName",
-                      "shader define name is too long and will be truncated",
-                      "name_len", descr.name_len, "max_name_len",
-                      kMaxShaderDefineNameLen);
-
-    descr.name_len = static_cast<usize>(kMaxShaderDefineNameLen);
-  }
-
-  Copy(descr.name, name, descr.name_len);
-  descr.name[descr.name_len] = '\0';
+  SetShaderText(descr.name, name, name_len);
 }
 
 void SetValue(ShaderDefineDescr& descr, const schar* value, usize value_len) {
-  COMET_ASSERT(value != nullptr, "rendering_shader_utils::SetValue",
-               "value is null");
-
-  descr.value_len = value_len;
-
-  if (descr.value_len >= kMaxShaderDefineValueLen) {
-    COMET_LOG_WARNING(LoggerType::Rendering, "rendering_shader_utils::SetValue",
-                      "shader define value is too long and will be truncated",
-                      "value_len", descr.value_len, "max_value_len",
-                      kMaxShaderDefineValueLen);
-
-    descr.value_len = static_cast<usize>(kMaxShaderDefineValueLen);
-  }
-
-  Copy(descr.value, value, descr.value_len);
-  descr.value[descr.value_len] = '\0';
+  SetShaderText(descr.value, value, value_len);
 }
 
 bool IsBufferBindingType(ShaderBindingType type) {

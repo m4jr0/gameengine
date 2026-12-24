@@ -95,19 +95,6 @@ bool ResourcePayload::TryRead(const ResourceFile& file) {
   return true;
 }
 
-bool TryReadResourceIdentity(
-    const ResourceFile& file, const ResourcePayload& payload,
-    RawResourceId& id) {
-  if (payload.GetSize() < sizeof(id) + sizeof(ResourceTypeId)) return false;
-
-  ResourceTypeId type{kInvalidResourceTypeId};
-  memory::CopyMemory(&id, payload.GetData(), sizeof(id));
-  memory::CopyMemory(&type, payload.GetData() + sizeof(id), sizeof(type));
-
-  if (type != file.resource_type_id) return false;
-  return MatchesResourceId(file, id);
-}
-
 bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
   COMET_PROFILE("resource::SaveResourceFile");
   COMET_ASSERT(!path.IsEmpty(), "resource::SaveResourceFile", "path is empty");

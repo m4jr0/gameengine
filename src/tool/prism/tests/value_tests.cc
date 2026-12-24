@@ -62,6 +62,24 @@ struct Fixture {
 };
 
 TEST_CASE_METHOD(
+    Fixture, "Native string capacity is measured in UTF-8 bytes",
+    "[prism][value]") {
+  const auto& player{*registry.FindType("game.Player")};
+  codec.layouts["game.Label"] = BoundedUtf8{2};
+  Value value{};
+  REQUIRE(codec.Parse(player, R"({"name":"\u00e9"})", value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(player, value, bytes, error));
+  Value decoded{};
+  REQUIRE(codec.Deserialize(player, bytes, decoded, error));
+
+  codec.layouts["game.Label"] = BoundedUtf8{1};
+  CHECK_FALSE(codec.Parse(player, R"({"name":"\u00e9"})", decoded, error));
+  CHECK_FALSE(codec.Deserialize(player, bytes, decoded, error));
+  CHECK_FALSE(codec.Serialize(player, value, bytes, error));
+}
+
+TEST_CASE_METHOD(
     Fixture, "Dynamic values use schema order and Comet wire widths",
     "[prism][value]") {
   const auto& player{*registry.FindType("game.Player")};

@@ -161,9 +161,7 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
     return true;
   }
   if (IsModelAssetExtension(GetExtension(asset_abs_path)) &&
-      (!existing_metadata.contains(kMeshIdentityKey) ||
-       existing_metadata.value(kCometEditorAssetMetadataKeyModelResourceVersion,
-                               0u) != resource::kModelResourceVersion)) {
+      !existing_metadata.contains(kMeshIdentityKey)) {
     return true;
   }
 

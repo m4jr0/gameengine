@@ -23,7 +23,14 @@ struct Sequence {
   const TypeReference& element;
   std::optional<std::uint64_t> count{};
 };
-struct Text {};
+struct Text {
+  std::optional<std::size_t> max_bytes{};
+
+  void Check(std::uint64_t size) const {
+    if (max_bytes && size > *max_bytes)
+      throw std::runtime_error("string exceeds native buffer capacity");
+  }
+};
 using Layout =
     std::variant<PrimitiveType, const Type*, Text, Sequence, ScalarTuple>;
 
@@ -43,6 +50,8 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
       if (args.empty()) return *primitive;
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&it->second)}) {
       if (args.empty() && tuple->count) return *tuple;
+    } else if (const auto* text{std::get_if<BoundedUtf8>(&it->second)}) {
+      if (args.empty()) return Text{text->max_bytes};
     } else {
       switch (std::get<Container>(it->second)) {
         case Container::Utf8:
@@ -233,13 +242,16 @@ struct Builder {
     });
   }
 
-  void String() {
+  void String(Text layout) {
     if (binary) {
-      const auto bytes{binary->Take(binary->Read<std::uint64_t>())};
+      const auto size{binary->Read<std::uint64_t>()};
+      layout.Check(size);
+      const auto bytes{binary->Take(size)};
       auto& text{output.data.emplace<std::string>(bytes.begin(), bytes.end())};
       ValidateUtf8(text);
     } else {
       output.data = json ? detail::Text(*json) : std::string{};
+      layout.Check(std::get<std::string>(output.data).size());
     }
   }
 
@@ -285,8 +297,9 @@ struct Encoder {
     writer.WriteScalar(type, Require<PrimitiveValue>());
   }
 
-  void String() const {
+  void String(Text layout) const {
     const auto& text{Require<std::string>()};
+    layout.Check(text.size());
     writer.Write<std::uint64_t>(text.size());
     writer.Require(text.size());
     ValidateUtf8(text);
@@ -367,7 +380,7 @@ class Traversal {
         path_.resize(start);
       }
     } else {
-      cursor.String();
+      cursor.String(std::get<Text>(layout));
     }
   }
 

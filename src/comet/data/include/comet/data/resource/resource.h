@@ -22,11 +22,6 @@ struct Resource {
   virtual ~Resource() = default;
 };
 
-struct InternalResource {
-  RawResourceId resource_id{kInvalidRawResourceId};
-  RawResourceId internal_id{kInvalidRawResourceId};
-};
-
 template <typename ResourceType>
 using ResourceIdOf = typename ResourceType::Id;
 

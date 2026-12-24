@@ -229,12 +229,22 @@ bool Deserialize(BinaryReader& archive, T& value) {
 // match and primitive encodings are fixed.
 template <typename T>
 concept BulkScalar =
-    Scalar<T> && !is_same_v<T, bool> && is_trivially_copyable_v<T> &&
+    Scalar<T> &&
+    !is_same_v<T, bool> &&
+    is_trivially_copyable_v<T> &&
     (std::endian::native == std::endian::little || sizeof(T) == 1);
+
+// Explicit opt-in for native buffers that already have their cooked layout.
+template <typename T>
+inline constexpr bool kNativeArrayElement{false};
+
+template <typename T>
+concept BulkElement =
+    BulkScalar<T> || (kNativeArrayElement<T> && is_trivially_copyable_v<T>);
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
-  if constexpr (BulkScalar<T> &&
+  if constexpr (BulkElement<T> &&
                 (is_same_v<A, BinaryWriter> || is_same_v<A, SizeArchive>)) {
     if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
@@ -252,7 +262,7 @@ bool SerializeElements(A& archive, const T* data, usize count) {
 
 template <typename T>
 bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
-  if constexpr (BulkScalar<T>) {
+  if constexpr (BulkElement<T>) {
     if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }

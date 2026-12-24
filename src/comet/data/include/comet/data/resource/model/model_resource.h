@@ -27,21 +27,8 @@ using StaticModelResourceId = ResourceIdT<StaticModelResourceTag>;
 using SkeletalModelResourceId = ResourceIdT<SkeletalModelResourceTag>;
 using SkeletonResourceId = ResourceIdT<SkeletonResourceTag>;
 
-struct MeshResource : InternalResource {
-  geometry::MeshType type{geometry::MeshType::Unknown};
-  math::Vec3 local_center{.0f};
-  math::Vec3 local_max_extents{.0f};
-  Array<geometry::Index> indices{};
-  Array<geometry::SkinnedVertex> vertices{};
-};
-
-struct StaticMeshResource : MeshResource {};
-
-struct SkinnedMeshResource : MeshResource {};
-
 using ModelNodeIndex = u32;
 constexpr ModelNodeIndex kInvalidModelNodeIndex{kU32Max};
-constexpr u32 kModelResourceVersion{5};
 
 // Derived once from the cooked mesh and reference tables.
 // Indices address arrays inside this import only.
@@ -55,11 +42,7 @@ struct ModelMeshBinding {
 
 using ModelMeshLookup = Map<u32, ModelMeshBinding>;
 
-struct StaticModelResourceDescr {
-  u32 version{kModelResourceVersion};
-};
-
-struct StaticModelResource : Resource {
+struct StaticModelResource : Resource, StaticModelData {
   using Id = StaticModelResourceId;
   using TypeId = ResourceTypeId;
   using TypeName = ResourceTypeName;
@@ -67,10 +50,7 @@ struct StaticModelResource : Resource {
   static constexpr TypeName kResourceTypeName{"static_model"};
   static const TypeId kResourceTypeId;
 
-  StaticModelResourceDescr descr{};
-  Array<StaticMeshResource> meshes{};
-  Array<ModelNode> nodes{};
-  Array<ModelMeshReference> mesh_references{};
+  using Data = StaticModelData;
   ModelMeshLookup mesh_lookup{};
 
   [[nodiscard]] Id GetId() const noexcept;
@@ -80,11 +60,7 @@ struct StaticModelResource : Resource {
     const StaticModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id);
 
-struct SkeletalModelResourceDescr {
-  u32 version{kModelResourceVersion};
-};
-
-struct SkeletalModelResource : Resource {
+struct SkeletalModelResource : Resource, SkeletalModelData {
   using Id = SkeletalModelResourceId;
   using TypeId = ResourceTypeId;
   using TypeName = ResourceTypeName;
@@ -92,11 +68,7 @@ struct SkeletalModelResource : Resource {
   static constexpr TypeName kResourceTypeName{"skeletal_model"};
   static const TypeId kResourceTypeId;
 
-  SkeletalModelResourceDescr descr{};
-  geometry::SkeletonId skeleton_id{geometry::kInvalidSkeletonId};
-  Array<SkinnedMeshResource> meshes{};
-  Array<ModelNode> nodes{};
-  Array<ModelMeshReference> mesh_references{};
+  using Data = SkeletalModelData;
   ModelMeshLookup mesh_lookup{};
 
   [[nodiscard]] Id GetId() const noexcept;
@@ -106,11 +78,6 @@ struct SkeletalModelResource : Resource {
     const SkeletalModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id);
 
-struct SkeletonResourceDescr {
-  static constexpr u8 kVersion{1};
-  u8 version{kVersion};
-};
-
 struct SkeletonResource : Resource {
   using Id = SkeletonResourceId;
   using TypeId = ResourceTypeId;
@@ -119,7 +86,6 @@ struct SkeletonResource : Resource {
   static constexpr TypeName kResourceTypeName{"skeleton"};
   static const TypeId kResourceTypeId;
 
-  SkeletonResourceDescr descr{};
   geometry::Skeleton skeleton{};
 
   [[nodiscard]] Id GetId() const noexcept;

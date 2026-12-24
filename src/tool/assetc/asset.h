@@ -35,10 +35,8 @@ static constexpr auto kCometEditorAssetMetadataKeyCreationTime{
 static constexpr auto kCometEditorAssetMetadataKeyUpdateTime{"update_time"sv};
 static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
-static constexpr auto kCometEditorAssetMetadataKeyModelResourceVersion{
-    "model_resource_version"sv};
 // Invalidate cached outputs together when the shared cooked layout changes.
-inline constexpr u32 kResourceLayoutRevision{1};
+inline constexpr u32 kResourceLayoutRevision{2};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
 static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{

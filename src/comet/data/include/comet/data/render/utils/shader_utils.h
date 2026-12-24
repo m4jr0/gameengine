@@ -16,7 +16,6 @@ Alignment GetStd430Alignment(ShaderVariableType type);
 
 ShaderVariableSize GetShaderVariableTypeSize(ShaderVariableType type);
 
-void SetName(ShaderNamedDescr& descr, const schar* name, usize name_len);
 void SetName(ShaderFieldDescr& descr, const schar* name, usize name_len);
 void SetName(ShaderBindingDescr& descr, const schar* name, usize name_len);
 void SetName(ShaderPushConstantDescr& descr, const schar* name, usize name_len);

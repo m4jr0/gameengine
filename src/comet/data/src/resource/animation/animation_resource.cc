@@ -10,7 +10,7 @@
 #include "comet/data/resource/animation/animation_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/data/resource/resource_archive.h"
+#include "comet/data/resource/prism/prism_resource.h"
 
 namespace comet {
 namespace resource {
@@ -41,19 +41,25 @@ usize GetAnimationClipSize(const AnimationClipResource& resource) {
   return internal::RecordSize(resource, resource.clip);
 }
 
-ResourceFile PackAnimationClipResource(const AnimationClipResource& resource,
-                                       CompressionMode mode,
-                                       memory::Allocator* allocator) {
+ResourceFile PackAnimationClipResource(
+    const AnimationClipResource& resource, CompressionMode mode,
+    memory::Allocator* allocator) {
   if (!ValidateClip(resource)) return {};
-  return internal::PackRecord(resource, resource.clip, mode, allocator);
+  return internal::PackPrismValue(resource, resource.clip, allocator, mode);
 }
 
-bool TryUnpackAnimationClipResource(const ResourceFile& file,
-                                    memory::Allocator* scratch,
-                                    memory::Allocator* allocator,
-                                    AnimationClipResource* out) {
-  return internal::TryUnpackRecord(file, scratch, allocator, out,
-                                   &AnimationClipResource::clip, ValidateClip);
+bool TryUnpackAnimationClipResource(
+    const ResourceFile& file, memory::Allocator* scratch,
+    memory::Allocator* allocator, AnimationClipResource* out) {
+  if (!out) return false;
+  AnimationClipResource decoded{};
+  if (!internal::TryReadPrismValue(
+          file, scratch, allocator, decoded, decoded.clip,
+          internal::RecordLimits(file)))
+    return false;
+  if (!ValidateClip(decoded)) return false;
+  *out = std::move(decoded);
+  return true;
 }
 }  // namespace resource
 }  // namespace comet
