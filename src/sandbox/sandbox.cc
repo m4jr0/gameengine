@@ -13,9 +13,11 @@
 #include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
 #include "comet/runtime/camera/camera_manager.h"
+#include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/environment/environment_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
 #include "comet/runtime/time/time_manager.h"
+#include "scene_components.h"
 
 namespace comet {
 namespace sandbox {
@@ -24,11 +26,18 @@ constexpr auto kStartupScene{COMET_CTSTRING_VIEW("scenes/sandbox.cscene")};
 }  // namespace
 
 void Sandbox::OnInitialize() {
+  if (!RegisterSceneComponents()) {
+    COMET_LOG_ERROR(LoggerType::Engine, "Sandbox::OnInitialize",
+                    "failed to register Sandbox scene components");
+    return;
+  }
   camera_handler_.Initialize();
   scene_state_ = SceneState::Pending;
 }
 
-void Sandbox::OnUpdate(f64) { camera_handler_.Update(); }
+void Sandbox::OnUpdate(f64) {
+  if (camera_handler_.IsInitialized()) camera_handler_.Update();
+}
 
 void Sandbox::OnLogicUpdate(f64) {
   auto& scenes{scene::SceneManager::Get()};
@@ -51,6 +60,7 @@ void Sandbox::OnLogicUpdate(f64) {
 
   if (scene_state_ != SceneState::Active) return;
   if (state != scene::SceneInstanceState::Loaded) {
+    ResetSceneSettings();
     stress_.Clear();
     scene_state_ = SceneState::Inactive;
     return;
@@ -59,8 +69,22 @@ void Sandbox::OnLogicUpdate(f64) {
 }
 
 void Sandbox::OnSceneReady() {
-  environment::EnvironmentManager::Get().SetAzimuthOffsetRadians(
-      math::ConvertToRadians(-180.0f));
+  // Apply settings only after the scene commits. A rejected load must leave
+  // the current controls and environment untouched.
+  const auto& entities{entity::EntityManager::Get()};
+  entities.ForEach<CameraControls>(
+      [this](entity::EntityId, const CameraControls& controls) {
+        camera_handler_.SetControls(controls);
+      });
+
+  auto& environment{environment::EnvironmentManager::Get()};
+  previous_azimuth_ = environment.GetAzimuthOffsetRadians();
+  entities.ForEach<SunOrientation>(
+      [&environment](entity::EntityId, const SunOrientation& sun) {
+        environment.SetAzimuthOffsetRadians(
+            math::ConvertToRadians(sun.azimuth_offset_degrees));
+      });
+
 #ifdef COMET_DEBUG
   // The scene has selected its authored main camera at this point.
   auto& cameras{camera::CameraManager::Get()};
@@ -70,7 +94,13 @@ void Sandbox::OnSceneReady() {
 #endif  // COMET_DEBUG
 }
 
+void Sandbox::ResetSceneSettings() {
+  camera_handler_.SetControls(CameraControls{});
+  environment::EnvironmentManager::Get().SetAzimuthOffsetRadians(previous_azimuth_);
+}
+
 void Sandbox::OnShutdown() {
+  if (scene_state_ == SceneState::Active) ResetSceneSettings();
   // The frame loop has ended. Comet tears down the remaining scene and ECS.
   scene_state_ = SceneState::Inactive;
   if (camera_handler_.IsInitialized()) camera_handler_.Shutdown();

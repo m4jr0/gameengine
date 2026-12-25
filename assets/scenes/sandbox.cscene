@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Sandbox",
+  "schemas": ["schemas/sandbox.schema.json"],
   "entities": [
     {
       "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
@@ -145,6 +146,23 @@
           "near_plane": 0.1,
           "far_plane": 1000,
           "main": true
+        },
+        "comet.sandbox.CameraControls": {
+          "keyboard_movement": 0.05,
+          "mouse_orbit": 0.002,
+          "mouse_rotation": 0.0005,
+          "mouse_pan": 0.01,
+          "mouse_zoom": 0.05,
+          "mouse_scroll": 1.0
+        }
+      }
+    },
+    {
+      "id": "ee117b2a-2512-4c62-9c48-d193bfbf6240",
+      "name": "Environment",
+      "components": {
+        "comet.sandbox.SunOrientation": {
+          "azimuth_offset_degrees": -180.0
         }
       }
     },

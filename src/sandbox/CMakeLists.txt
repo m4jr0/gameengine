@@ -8,40 +8,39 @@
 #
 ################################################################################
 
-add_executable(${COMET_SANDBOX_TARGET})
+# The executable and headless scene test use the same game client.
+add_library(comet_sandbox_game STATIC
+  camera_handler.cc camera_handler.h
+  sandbox.cc sandbox.h
+  scene_components.cc scene_components.h
+  scene_stress.cc scene_stress.h
+)
+comet_configure_target(comet_sandbox_game)
+comet_generate_prism(TARGET comet_sandbox_game PUBLIC_HEADERS
+  SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/components")
+target_include_directories(comet_sandbox_game PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_precompile_headers(comet_sandbox_game PRIVATE sandbox_pch.h)
+target_link_libraries(comet_sandbox_game PUBLIC ${COMET_TARGET})
 
+add_executable(${COMET_SANDBOX_TARGET} main.cc)
 comet_configure_target(${COMET_SANDBOX_TARGET})
+target_link_libraries(${COMET_SANDBOX_TARGET} PRIVATE comet_sandbox_game)
 
-# Source files #################################################################
-set(COMET_SANDBOX_SOURCES
-  "${CMAKE_CURRENT_SOURCE_DIR}/camera_handler.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/camera_handler.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sandbox.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sandbox.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/scene_stress.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/scene_stress.h"
-)
-
-target_sources(${COMET_SANDBOX_TARGET}
-  PRIVATE
-    ${COMET_SANDBOX_SOURCES}
-)
-
-# Compiling ####################################################################
-target_include_directories(${COMET_SANDBOX_TARGET}
-  PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-
-# Precompiled headers ##########################################################
-target_precompile_headers(${COMET_SANDBOX_TARGET}
-  PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/sandbox_pch.h"
-)
-
-# Linking ######################################################################
-target_link_libraries(${COMET_SANDBOX_TARGET}
-  PRIVATE
-    ${COMET_TARGET}
-)
+if(COMET_BUILD_TESTS)
+  enable_testing()
+  find_package(Catch2 3 CONFIG REQUIRED)
+  add_executable(comet_sandbox_scene_tests
+    "${PROJECT_SOURCE_DIR}/src/tests/engine/tests_main_engine.cc"
+    tests/tests_sandbox_scene.cc)
+  target_include_directories(comet_sandbox_scene_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/tests")
+  target_link_libraries(comet_sandbox_scene_tests PRIVATE Catch2::Catch2 comet_sandbox_game)
+  add_test(NAME comet_sandbox_scene
+    COMMAND "${CMAKE_COMMAND}"
+      "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
+      "-DPRISMC=$<TARGET_FILE:prismc>"
+      "-DCLIENT=$<TARGET_FILE:comet_sandbox_scene_tests>"
+      "-DASSETS=${PROJECT_SOURCE_DIR}/assets"
+      "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/scene-test-$<CONFIG>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene.cmake")
+  set_tests_properties(comet_sandbox_scene PROPERTIES TIMEOUT 60)
+endif()

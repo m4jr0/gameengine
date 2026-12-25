@@ -1,0 +1,58 @@
+{
+  "generated_by": "prismc/schema",
+  "format_version": 1,
+  "namespace": "comet.sandbox",
+  "imports": [],
+  "imported_constants": [],
+  "external_types": [],
+  "external_constants": [],
+  "types": [
+    {
+      "name": "comet.sandbox.CameraControls",
+      "kind": "struct",
+      "properties": [
+        {
+          "name": "keyboard_movement",
+          "type": "f32",
+          "default": 0.05000000074505806
+        },
+        {
+          "name": "mouse_orbit",
+          "type": "f32",
+          "default": 0.0020000000949949026
+        },
+        {
+          "name": "mouse_rotation",
+          "type": "f32",
+          "default": 0.0005000000237487257
+        },
+        {
+          "name": "mouse_pan",
+          "type": "f32",
+          "default": 0.009999999776482582
+        },
+        {
+          "name": "mouse_zoom",
+          "type": "f32",
+          "default": 0.05000000074505806
+        },
+        {
+          "name": "mouse_scroll",
+          "type": "f32",
+          "default": 1.0
+        }
+      ]
+    },
+    {
+      "name": "comet.sandbox.SunOrientation",
+      "kind": "struct",
+      "properties": [
+        {
+          "name": "azimuth_offset_degrees",
+          "type": "f32",
+          "default": 0.0
+        }
+      ]
+    }
+  ]
+}

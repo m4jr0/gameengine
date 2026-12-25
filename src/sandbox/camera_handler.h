@@ -11,6 +11,7 @@
 #include "comet/runtime/camera/camera_handle.h"
 #include "comet/runtime/event/event.h"
 #include "comet/runtime/event/event_manager.h"
+#include "sandbox_components.h"
 
 namespace comet {
 namespace sandbox {
@@ -33,6 +34,7 @@ class CameraHandler {
   void Initialize();
   void Shutdown();
 
+  void SetControls(const CameraControls& controls) { controls_ = controls; }
   void Update();
 
   bool IsInitialized() const noexcept;
@@ -50,12 +52,7 @@ class CameraHandler {
 
   camera::CameraHandle GetControlledCamera() const;
 
-  static constexpr f32 kKeyboardMovementSensitivity_{.05f};
-  static constexpr f32 kMouseOrbitSensitivity_{.002f};
-  static constexpr f32 kMouseRotationSensitivity_{.0005f};
-  static constexpr f32 kMousePanSensitivity_{.01f};
-  static constexpr f32 kMouseZoomSensitivity_{.05f};
-
+  CameraControls controls_{};
   bool is_initialized_{false};
 
   event::EventListenerId keyboard_listener_id_{event::kInvalidEventListenerId};

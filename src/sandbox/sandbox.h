@@ -30,9 +30,11 @@ class Sandbox : public EngineClient {
   enum class SceneState : u8 { Pending, Loading, Active, Inactive };
 
   void OnSceneReady();
+  void ResetSceneSettings();
 
   CameraHandler camera_handler_{};
   SceneStress stress_{};
+  f32 previous_azimuth_{.0f};
   SceneState scene_state_{SceneState::Inactive};
 };
 }  // namespace sandbox

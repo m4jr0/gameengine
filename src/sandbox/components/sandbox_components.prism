@@ -1,0 +1,18 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.sandbox;
+
+struct CameraControls {
+  property f32 keyboard_movement = 0.05;
+  property f32 mouse_orbit = 0.002;
+  property f32 mouse_rotation = 0.0005;
+  property f32 mouse_pan = 0.01;
+  property f32 mouse_zoom = 0.05;
+  property f32 mouse_scroll = 1.0;
+}
+
+struct SunOrientation {
+  property f32 azimuth_offset_degrees = 0.0;
+}

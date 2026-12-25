@@ -105,7 +105,7 @@ void CameraHandler::Update() {
       delta.z += -1.0f;
     }
 
-    delta *= kKeyboardMovementSensitivity_;
+    delta *= controls_.keyboard_movement;
     camera_manager.Move(camera, delta);
   }
 
@@ -123,27 +123,27 @@ void CameraHandler::Update() {
 
   if (is_orbiting_from_mouse_) {
     math::Vec2 delta{mouse_pos_delta.x, -mouse_pos_delta.y};
-    delta *= kMouseOrbitSensitivity_;
+    delta *= controls_.mouse_orbit;
     camera_manager.Orbit(camera, delta);
     return;
   }
 
   if (is_rotating_from_mouse_) {
-    mouse_pos_delta *= kMouseRotationSensitivity_;
+    mouse_pos_delta *= controls_.mouse_rotation;
     camera_manager.Rotate(camera, mouse_pos_delta);
     return;
   }
 
   if (is_panning_from_mouse_) {
     math::Vec3 delta{-mouse_pos_delta.x, -mouse_pos_delta.y, .0f};
-    delta *= kMousePanSensitivity_;
+    delta *= controls_.mouse_pan;
     camera_manager.Move(camera, delta);
     return;
   }
 
   if (is_zooming_from_mouse_) {
     math::Vec3 delta{.0f, .0f, -mouse_pos_delta.x + mouse_pos_delta.y};
-    delta *= kMouseZoomSensitivity_;
+    delta *= controls_.mouse_zoom;
     camera_manager.Move(camera, delta);
     return;
   }
@@ -232,9 +232,9 @@ void CameraHandler::OnEvent(const event::Event& event) {
   if (event_type == input::MouseScrollEvent::kStaticType_) {
     const auto& mouse_scroll_event{
         static_cast<const input::MouseScrollEvent&>(event)};
+    const auto offset{static_cast<f32>(mouse_scroll_event.GetYOffset())};
     camera_manager.Move(
-        camera, math::Vec3(.0f, .0f,
-                           static_cast<f32>(mouse_scroll_event.GetYOffset())));
+        camera, math::Vec3{.0f, .0f, offset * controls_.mouse_scroll});
     return;
   }
 
