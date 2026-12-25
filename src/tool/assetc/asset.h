@@ -41,6 +41,8 @@ static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
 static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{
     "scene_mesh_assets"sv};
+inline constexpr auto kSourceStampKey{"source_stamp"};
+inline constexpr auto kPrismSchemasKey{"prism_schemas"};
 // Source compiler version is independent of the cooked binary layout.
 inline constexpr u32 kSceneSourceCompilerVersion{2};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{

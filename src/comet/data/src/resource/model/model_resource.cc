@@ -248,6 +248,7 @@ bool ValidateSkeleton(const SkeletonResource& resource) {
   if (joints.GetSize() > geometry::kInvalidSkeletonJointIndex) return false;
 
   for (usize i{0}; i < joints.GetSize(); ++i) {
+    if (!math::IsFinite(joints[i].bind_pose_inv)) return false;
     const auto parent{joints[i].parent_index};
     if (parent != geometry::kInvalidSkeletonJointIndex && parent >= i) {
       return false;

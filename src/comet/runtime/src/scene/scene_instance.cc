@@ -12,56 +12,10 @@
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "comet/runtime/scene/scene_component_registry.h"
 #include "scene_handlers.generated.h"
 
 namespace comet {
 namespace scene {
-namespace internal {
-class PreparedSceneComponents {
- public:
-  explicit PreparedSceneComponents(memory::Allocator& scratch)
-      : tables_{&scratch} {}
-  PreparedSceneComponents(const PreparedSceneComponents&) = delete;
-  ~PreparedSceneComponents() {
-    for (auto& table : tables_)
-      if (table.values) table.release(table.values, *tables_.GetAllocator());
-  }
-
-  bool Prepare(
-      const resource::SceneResource& scene,
-      const SceneComponentRegistry* registry) {
-    if (scene.components.IsEmpty()) return true;
-    if (!registry) return false;
-    tables_.Reserve(scene.components.GetSize());
-    // Charge all game tables against one load budget, including nested values.
-    resource::internal::PrismReadLimits limits{};
-    for (const auto& source : scene.components) {
-      const auto* entry{registry->Find(resource::GetComponentName(source))};
-      if (!entry) return false;
-      auto& table{tables_.EmplaceLast()};
-      table.source = &source;
-      serialization::BinaryReader reader{
-          source.data.GetData(), source.data.GetSize(), tables_.GetAllocator(),
-          limits.storage, limits.elements};
-      if (!entry->prepare(table, scene, reader)) return false;
-      limits.storage = reader.GetRemainingStorage();
-      limits.elements = reader.GetRemainingElements();
-    }
-    return true;
-  }
-
-  bool Attach(const InstantiationContext& context) const {
-    for (const auto& table : tables_)
-      if (!table.attach(table, context.scene, context.entities)) return false;
-    return true;
-  }
-
- private:
-  Array<PreparedTable> tables_{};
-};
-}  // namespace internal
-
 namespace {
 bool HasLogicFrame() noexcept {
   const auto& frame_manager{frame::FrameManager::Get()};
@@ -118,14 +72,12 @@ bool SceneInstance::Instantiate(
       Array<math::Mat4>{&scratch},
       main_camera_,
       packet->time + packet->lag};
-  internal::PreparedSceneComponents game_components{scratch};
-  if (!game_components.Prepare(*scene, registry)) return false;
   internal::SceneComponentHandlers handlers{scratch};
-  if (!handlers.Prepare(context)) return false;
+  if (!handlers.Prepare(context, registry)) return false;
 
   ReserveEntities(*scene);
   // Even a partial attachment must pass the fence before rollback.
-  rollback_ = !handlers.Attach(context) || !game_components.Attach(context);
+  rollback_ = !handlers.Attach(context);
   fence_.Begin();
   state_ = SceneInstanceState::Loading;
   return !rollback_;

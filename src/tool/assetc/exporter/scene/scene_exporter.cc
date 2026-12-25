@@ -15,8 +15,8 @@
 #include "comet/core/string/unicode.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "exporter/assimp_utils.h"
-#include "exporter/scene/scene_components.h"
 #include "exporter/model/mesh_identity.h"
+#include "exporter/scene/scene_components.h"
 #include "nlohmann/json.hpp"
 
 namespace comet {
@@ -46,7 +46,7 @@ bool ReadId(const Json& value, scene::SceneEntityId& id) {
   const auto& str{value.get_ref<const Json::string_t&>()};
   if (str.size() != 36) return false;
   usize count{0};
-  scene::SceneEntityId decoded{};
+  scene::SceneEntityId decoded{scene::kInvalidSceneEntityId};
   for (usize i{0}; i < str.size(); ++i) {
     const auto c{str[i]};
     if (i == 8 || i == 13 || i == 18 || i == 23) {
@@ -324,7 +324,7 @@ bool ReadDocument(
 using EntityKey = Json::string_t;
 
 bool ReadEntityKey(const Json& value, EntityKey& key) {
-  scene::SceneEntityId id{};
+  scene::SceneEntityId id{scene::kInvalidSceneEntityId};
   if (!ReadId(value, id)) return false;
   key = value.get<EntityKey>();
   for (auto& ch : key)
@@ -351,10 +351,9 @@ bool IsPrefabPath(const EntityKey& path) {
 // containing document, but prefab internals may not reference external IDs.
 class PrefabExpander {
  public:
-  PrefabExpander(CTStringView root, memory::Allocator* allocator,
-                 std::set<EntityKey>& dependencies)
-      : root_{GetCanonicalPath(root)}, allocator_{allocator},
-        dependencies_{dependencies} {}
+  PrefabExpander(const TString& root, memory::Allocator* allocator,
+                 Json& dependencies)
+      : root_{root}, allocator_{allocator}, dependencies_{dependencies} {}
 
   bool Expand(CTStringView path, bool is_prefab, Json& result) {
     constexpr usize kMaxPrefabDepth{64};
@@ -447,11 +446,10 @@ class PrefabExpander {
     if (!ReadEntityKey(entry["id"], instance)) return false;
     const auto& asset{entry["prefab"].get_ref<const EntityKey&>()};
     if (!IsPrefabPath(asset)) return false;
-    const auto native{GetPathFromUtf8(asset.c_str())};
-    if (native.IsEmpty()) return false;
-    dependencies_.insert(asset);
+    const auto file{TrackAssetInput(root_, asset, dependencies_)};
+    if (file.IsEmpty()) return false;
     Json document;
-    if (!Expand(root_ / native, true, document)) return false;
+    if (!Expand(file, true, document)) return false;
     for (const auto& schema : document["schemas"])
       schemas.insert(schema.get<EntityKey>());
     entities = std::move(document["entities"]);
@@ -537,9 +535,9 @@ class PrefabExpander {
     return true;
   }
 
-  TString root_;
+  const TString& root_;
   memory::Allocator* allocator_;
-  std::set<EntityKey>& dependencies_;
+  Json& dependencies_;
   std::vector<TString> stack_{};
 };
 
@@ -626,6 +624,154 @@ bool LoadMeshCatalog(CTStringView path, CTStringView metadata_path,
   }
   return true;
 }
+
+struct ModelInputs {
+  const TString& root;
+  const TString& metadata_root;
+  memory::Allocator* allocator;
+
+  [[nodiscard]] bool Load(
+      const TString& path, MeshCatalog& meshes,
+      std::set<resource::RawResourceId>* clips = nullptr) const {
+    return LoadMeshCatalog(
+        root / path, GenerateAssetMetadataFilePath(metadata_root / path),
+        allocator, meshes, clips, path);
+  }
+};
+
+bool ValidateStaticMeshes(
+    const scene::SceneDocument& document, const ModelInputs& inputs) {
+  Map<resource::StaticModelResourceId, MeshCatalog> catalogs{inputs.allocator};
+  for (const auto& entry : document.meshes) {
+    const auto& mesh{entry.data};
+    const auto id{
+        resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+            mesh.asset_path)};
+    const auto* catalog{catalogs.TryGet(id)};
+    if (!catalog) {
+      MeshCatalog loaded{inputs.allocator};
+      if (!inputs.Load(mesh.asset_path, loaded)) return false;
+      catalogs.Set(id, std::move(loaded));
+      catalog = catalogs.TryGet(id);
+    }
+    if (!catalog || !catalog->TryGet(mesh.mesh_id)) {
+      COMET_LOG_ERROR(
+          LoggerType::External, "SceneExporter::ValidateStaticMeshes",
+          "missing or unsupported static mesh subasset", "model_path",
+          mesh.asset_path, "mesh_id", mesh.mesh_id);
+      return false;
+    }
+  }
+  return true;
+}
+
+bool ValidateRigReferences(
+    const scene::SceneDocument& document, const ModelInputs& inputs) {
+  struct SkinCatalog {
+    MeshCatalog meshes{};
+    std::set<resource::RawResourceId> clips{};
+  };
+  Map<resource::SkeletonResourceId, SkinCatalog> catalogs{inputs.allocator};
+  const auto skeleton_id{[](const TString& path) {
+    return resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
+        path);
+  }};
+
+  for (const auto& entry : document.skeletons) {
+    const auto& path{entry.data.asset_path};
+    const auto id{skeleton_id(path)};
+    if (catalogs.TryGet(id)) continue;
+    SkinCatalog catalog{};
+    if (!inputs.Load(path, catalog.meshes, &catalog.clips)) return false;
+    catalogs.Set(id, std::move(catalog));
+  }
+  for (const auto& entry : document.skinned_meshes) {
+    const auto* catalog{catalogs.TryGet(skeleton_id(entry.data.asset_path))};
+    if (!catalog || !catalog->meshes.TryGet(entry.data.mesh_id)) return false;
+  }
+  for (const auto& entry : document.animations) {
+    const auto* catalog{catalogs.TryGet(skeleton_id(entry.data.asset_path))};
+    if (!catalog) return false;
+    auto qualified{TString::WithAllocator(inputs.allocator)};
+    qualified.Append(entry.data.asset_path);
+    qualified.Append(COMET_TCHAR("|"));
+    qualified.Append(entry.data.clip);
+    const auto clip{
+        animation::GenerateAnimationClipId(CTStringView{qualified})};
+    if (!catalog->clips.contains(resource::GetRaw(clip))) return false;
+  }
+  return true;
+}
+
+bool ReadScene(
+    ResourceFilesContext& context, const TString& root, bool is_prefab,
+    scene::SceneDocument& document, SceneComponents& custom) {
+  auto& asset{context.asset_descr};
+  auto& prefabs{asset.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets]};
+  prefabs = Json::object();
+  PrefabExpander expander{root, context.allocator, prefabs};
+  Json source{};
+  if (!expander.Expand(asset.asset_abs_path, is_prefab, source)) return false;
+  if (!custom.Load(root, source["schemas"], context.allocator, asset.metadata))
+    return false;
+
+  std::set<EntityKey> paths{};
+  if (!ReadDocument(source, document, context.allocator, paths, custom))
+    return false;
+  const auto result{scene::ValidateSceneDocument(document, context.allocator)};
+  if (!result.IsValid()) {
+    COMET_LOG_ERROR(
+        LoggerType::External, "SceneExporter::ReadScene",
+        "scene validation failed", "asset_path", asset.asset_abs_path, "error",
+        ToUnderlying(result.error));
+    return false;
+  }
+
+  // Check each unique source before opening any model catalogs. This also
+  // covers whole-model entries which do not need a mesh lookup.
+  auto& models{asset.metadata[kCometEditorAssetMetadataKeySceneMeshAssets]};
+  models = Json::object();
+  for (const auto& path : paths) {
+    const auto file{TrackAssetInput(root, path, models)};
+    if (file.IsEmpty() || !IsModelAssetExtension(GetExtension(file))) {
+      COMET_LOG_ERROR(
+          LoggerType::External, "SceneExporter::ReadScene",
+          "missing or unsupported model asset", "model_path", path.c_str());
+      return false;
+    }
+  }
+  return true;
+}
+
+bool CookScene(ResourceFilesContext& context, const ModelInputs& inputs) {
+  auto& asset{context.asset_descr};
+  const bool is_prefab{
+      GetExtension(asset.asset_abs_path) == COMET_TCHAR("cprefab")};
+  auto document{scene::GenerateSceneDocument(context.allocator)};
+  SceneComponents custom{};
+  if (!ReadScene(context, inputs.root, is_prefab, document, custom))
+    return false;
+  if (!ValidateStaticMeshes(document, inputs)) return false;
+  if (!ValidateRigReferences(document, inputs)) return false;
+
+  resource::SceneResource cooked{};
+  const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
+      asset.asset_path)};
+  if (!resource::CookSceneResource(document, id, context.allocator, cooked))
+    return false;
+
+  asset.metadata[kCometEditorAssetMetadataKeySceneCompilerVersion] =
+      kSceneSourceCompilerVersion;
+  if (is_prefab) {
+    context.source_only = true;
+    return true;
+  }
+  custom.Cook(cooked, context.allocator);
+  auto file{resource::PackSceneResource(cooked, context.allocator)};
+  if (file.resource_id == resource::kInvalidRawResourceId) return false;
+  context.files.PushLast(std::move(file));
+  return true;
+}
 }  // namespace
 
 bool SceneExporter::IsCompatible(CTStringView extension) const {
@@ -634,155 +780,20 @@ bool SceneExporter::IsCompatible(CTStringView extension) const {
 }
 
 void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
-  const auto& path{context.asset_descr.asset_abs_path};
-  const bool is_prefab{GetExtension(path) == COMET_TCHAR("cprefab")};
-  auto document{scene::GenerateSceneDocument(context.allocator)};
-  std::set<EntityKey> mesh_assets{}, prefab_assets{};
-  SceneComponents custom{};
-  bool valid{false};
+  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  const ModelInputs inputs{root, root_metadata_path_, context.allocator};
   try {
-    Json json;
-    PrefabExpander expander{GetRootAssetPath(), context.allocator, prefab_assets};
-    valid = expander.Expand(path, is_prefab, json) &&
-        custom.Load(GetCanonicalPath(GetRootAssetPath()), json["schemas"],
-                    context.allocator, context.asset_descr.metadata) &&
-        ReadDocument(json, document, context.allocator, mesh_assets, custom);
-    if (valid) {
-      const auto result{scene::ValidateSceneDocument(document, context.allocator)};
-      valid = result.IsValid();
-      if (!valid) {
-        COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                        "scene validation failed", "asset_path", path,
-                        "error", ToUnderlying(result.error));
-      }
-    }
+    if (CookScene(context, inputs)) return;
+    COMET_LOG_ERROR(
+        LoggerType::External, "SceneExporter::PopulateFiles",
+        "invalid scene asset", "asset_path",
+        context.asset_descr.asset_abs_path);
   } catch (const Json::exception& error) {
-    COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                    "scene JSON processing failed", "asset_path", path,
-                    "error", error.what());
-    valid = false;
+    COMET_LOG_ERROR(
+        LoggerType::External, "SceneExporter::PopulateFiles",
+        "scene JSON processing failed", "asset_path",
+        context.asset_descr.asset_abs_path, "error", error.what());
   }
-
-  if (valid) {
-    for (const auto& entry : document.static_models) {
-      auto model_path{GetRootAssetPath()};
-      model_path.Append(COMET_TCHAR("/"));
-      model_path.Append(entry.data.asset_path);
-      if (!IsModelAssetExtension(GetExtension(entry.data.asset_path)) ||
-          !IsFile(model_path)) {
-        COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                        "missing or unsupported model asset", "asset_path", path,
-                        "model_path", model_path);
-        valid = false;
-        break;
-      }
-    }
-  }
-
-  if (valid) {
-    Map<resource::StaticModelResourceId, MeshCatalog> catalogs{
-        context.allocator};
-    for (const auto& entry : document.meshes) {
-      const auto model_id{
-          resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
-              entry.data.asset_path)};
-      const auto* catalog{catalogs.TryGet(model_id)};
-      if (catalog == nullptr) {
-        auto model_path{GetRootAssetPath()};
-        model_path.Append(COMET_TCHAR("/"));
-        model_path.Append(entry.data.asset_path);
-        MeshCatalog loaded{context.allocator};
-        if (IsModelAssetExtension(GetExtension(entry.data.asset_path)) &&
-            IsFile(model_path) &&
-            LoadMeshCatalog(model_path,
-                            GenerateAssetMetadataFilePath(
-                                root_metadata_path_ / entry.data.asset_path),
-                            context.allocator, loaded)) {
-          catalogs.Set(model_id, std::move(loaded));
-          catalog = catalogs.TryGet(model_id);
-        }
-      }
-      if (!catalog || !catalog->TryGet(entry.data.mesh_id)) {
-        COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                        "missing or unsupported static mesh subasset",
-                        "asset_path", path, "model_path", entry.data.asset_path,
-                        "mesh_id", entry.data.mesh_id);
-        valid = false;
-        break;
-      }
-    }
-  }
-
-  if (valid) {
-    struct SkinCatalog {
-      MeshCatalog meshes{};
-      std::set<resource::RawResourceId> clips{};
-    };
-    Map<resource::SkeletonResourceId, SkinCatalog> catalogs{context.allocator};
-    for (const auto& entry : document.skeletons) {
-      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
-          entry.data.asset_path)};
-      if (catalogs.TryGet(id)) continue;
-      auto model_path{GetRootAssetPath()};
-      model_path.Append(COMET_TCHAR("/"));
-      model_path.Append(entry.data.asset_path);
-      SkinCatalog catalog{};
-      if (!IsModelAssetExtension(GetExtension(entry.data.asset_path)) ||
-          !IsFile(model_path) ||
-          !LoadMeshCatalog(model_path,
-                           GenerateAssetMetadataFilePath(root_metadata_path_ /
-                                                         entry.data.asset_path),
-                           context.allocator, catalog.meshes, &catalog.clips,
-                           entry.data.asset_path)) {
-        valid = false; break;
-      }
-      catalogs.Set(id, std::move(catalog));
-    }
-    for (const auto& entry : document.skinned_meshes) {
-      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
-          entry.data.asset_path)};
-      const auto* catalog{catalogs.TryGet(id)};
-      if (!catalog || !catalog->meshes.TryGet(entry.data.mesh_id)) {
-        valid = false;
-        break;
-      }
-    }
-    for (const auto& entry : document.animations) {
-      const auto id{resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
-          entry.data.asset_path)};
-      const auto* catalog{catalogs.TryGet(id)};
-      auto qualified{TString::WithAllocator(context.allocator)};
-      qualified.Append(entry.data.asset_path);
-      qualified.Append(COMET_TCHAR("|"));
-      qualified.Append(entry.data.clip);
-      if (!catalog || !catalog->clips.contains(
-          resource::GetRaw(animation::GenerateAnimationClipId(CTStringView{qualified})))) { valid = false; break; }
-    }
-  }
-
-  resource::SceneResource cooked{};
-  const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
-      context.asset_descr.asset_path)};
-  if (valid && resource::CookSceneResource(document, id, context.allocator,
-                                           cooked)) {
-    if (!is_prefab) custom.Cook(cooked, context.allocator);
-    auto file{is_prefab ? resource::ResourceFile{} :
-        resource::PackSceneResource(cooked, context.allocator)};
-    if (is_prefab || file.resource_id != resource::kInvalidRawResourceId) {
-      if (is_prefab) context.source_only = true;
-      else context.files.PushLast(std::move(file));
-      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneMeshAssets] =
-          mesh_assets;
-      context.asset_descr.metadata[kCometEditorAssetMetadataKeySceneCompilerVersion] =
-          kSceneSourceCompilerVersion;
-      context.asset_descr.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets] =
-          prefab_assets;
-      return;
-    }
-  }
-
-  COMET_LOG_ERROR(LoggerType::External, "SceneExporter::PopulateFiles",
-                  "invalid scene asset", "asset_path", path);
 }
 }  // namespace assetc
 }  // namespace tool

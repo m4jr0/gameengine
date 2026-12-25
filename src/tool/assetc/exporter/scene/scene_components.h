@@ -27,7 +27,7 @@ class SceneComponents {
 
  private:
   struct Row {
-    scene::SceneEntityId owner{};
+    scene::SceneEntityId owner{scene::kInvalidSceneEntityId};
     std::vector<u8> bytes{};
     u32 index{resource::kSceneRootIndex};
   };

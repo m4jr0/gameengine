@@ -222,11 +222,9 @@ if(NOT EXISTS "${resources}/${sandbox_id}" OR
 endif()
 
 # The unchanged scene must be revalidated when a source mesh disappears.
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 string(JSON incomplete_model REMOVE "${sandbox_model}" meshes 0 primitives 102)
 file(WRITE "${assets}/models/sponza/Sponza.gltf" "${incomplete_model}")
 run_assetc(FALSE ${asset_args})
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 file(WRITE "${assets}/models/sponza/Sponza.gltf" "${sandbox_model}")
 run_assetc(TRUE ${asset_args})
 

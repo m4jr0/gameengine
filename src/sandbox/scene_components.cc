@@ -49,13 +49,7 @@ struct SunHandler : SettingsHandler<SunOrientation> {
       return false;
 
     // Sandbox has a single environment, so two owners would be ambiguous.
-    constexpr auto name{
-        reflection::ReflectionTraits<SunOrientation>::kPrismName};
-    for (const auto& table : context.scene.components) {
-      if (resource::GetComponentName(table) == name)
-        return table.entity_indices.GetSize() == 1;
-    }
-    return false;
+    return context.owner_count == 1;
   }
 };
 }  // namespace

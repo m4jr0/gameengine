@@ -15,6 +15,8 @@ namespace comet::scene {
 struct SceneComponentContext {
   const resource::SceneResource& scene;
   u32 entity_index;
+  // Number of entities with this component in the entire cooked scene.
+  usize owner_count;
 
   [[nodiscard]] const resource::SceneResourceEntity& GetEntity() const {
     return scene.entities[entity_index];
@@ -22,7 +24,11 @@ struct SceneComponentContext {
 };
 
 namespace internal {
-class PreparedSceneComponents;
+class GameComponentHandler;
+
+[[nodiscard]] bool ReportComponentError(
+    const resource::SceneComponentTable& table, const schar* reason,
+    u32 entity_index = resource::kSceneRootIndex);
 
 struct PreparedTable {
   const resource::SceneComponentTable* source{nullptr};
@@ -59,7 +65,7 @@ class SceneComponentRegistry {
   void Clear() { entries_ = Array<Entry>{entries_.GetAllocator()}; }
 
  private:
-  friend class internal::PreparedSceneComponents;
+  friend class internal::GameComponentHandler;
   using Table = internal::PreparedTable;
   struct Entry {
     resource::ResourceTypeName name{};
@@ -79,7 +85,9 @@ class SceneComponentRegistry {
       Table& table, const resource::SceneResource& scene,
       serialization::BinaryReader& reader) {
     const auto& indices{table.source->entity_indices};
-    if (!reader.ClaimCollection(indices.GetSize(), sizeof(T))) return false;
+    if (!reader.ClaimCollection(indices.GetSize(), sizeof(T)))
+      return internal::ReportComponentError(
+          *table.source, "component storage limit exceeded");
     auto* allocator{reader.GetAllocator()};
     auto* values{allocator->AllocateOneAndPopulate<Array<T>>(allocator)};
     table.values = values;
@@ -91,13 +99,18 @@ class SceneComponentRegistry {
     values->Reserve(indices.GetSize());
     for (const auto index : indices) {
       auto& value{values->EmplaceLast()};
-      if (!serialization::Deserialize(reader, value)) return false;
-      if (!Handler::Validate(
-              SceneComponentContext{scene, index},
-              static_cast<const T&>(value)))
-        return false;
+      if (!serialization::Deserialize(reader, value))
+        return internal::ReportComponentError(
+            *table.source, "invalid component data", index);
+      const SceneComponentContext context{scene, index, indices.GetSize()};
+      if (!Handler::Validate(context, static_cast<const T&>(value)))
+        return internal::ReportComponentError(
+            *table.source, "validation failed", index);
     }
-    return reader.GetRemainingSize() == 0;
+    if (reader.GetRemainingSize() != 0)
+      return internal::ReportComponentError(
+          *table.source, "trailing component data");
+    return true;
   }
 
   template <typename T, typename Handler>
@@ -107,9 +120,10 @@ class SceneComponentRegistry {
     const auto& values{*static_cast<const Array<T>*>(table.values)};
     for (usize i{0}; i < values.GetSize(); ++i) {
       const auto index{table.source->entity_indices[i]};
-      if (!Handler::Attach(
-              SceneComponentContext{scene, index}, entities[index], values[i]))
-        return false;
+      const SceneComponentContext context{scene, index, values.GetSize()};
+      if (!Handler::Attach(context, entities[index], values[i]))
+        return internal::ReportComponentError(
+            *table.source, "attachment failed", index);
     }
     return true;
   }

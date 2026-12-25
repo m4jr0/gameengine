@@ -196,3 +196,53 @@ The game links the native Comet serialization code. It does not need the
 schema library or JSON files at runtime. The loader checks identity, qualified
 name and complete payload consumption. Names do not identify schema revisions,
 so regenerate C++ and recook data together after a layout change.
+
+## Game components in scenes and prefabs
+
+Sandbox declares `CameraControls` and `SunOrientation` in
+`src/sandbox/components/sandbox_components.prism`. Its CMake target generates
+the C++ headers. After changing the declarations, refresh the schema from the
+repository root and recook the assets with the existing tools.
+
+```sh
+prismc -i src/sandbox/components/sandbox_components.prism -g schema -o assets/schemas/sandbox.schema.json
+comet_assetc -a assets -r resources -m metadata
+```
+
+A scene or prefab lists schema paths relative to the asset root. Each component
+key is its qualified Prism name. Comet reserves the `comet.scene.` prefix.
+For example, the following document sets the sun angle for Sandbox.
+
+```json
+{
+  "version": 1,
+  "schemas": ["schemas/sandbox.schema.json"],
+  "entities": [{
+    "id": "ee117b2a-2512-4c62-9c48-d193bfbf6240",
+    "components": {
+      "comet.sandbox.SunOrientation": {"azimuth_offset_degrees": -180}
+    }
+  }]
+}
+```
+
+The cooker resolves a prefab's own schemas before applying overrides and
+tracks those dependencies in the containing scene. It validates field names,
+types and ranges. Game rules such as allowing only one sun belong to the game.
+
+Register each type using `SceneManager::RegisterComponent<T, Handler>()` during
+client initialization. See `src/sandbox/scene_components.cc` for both handlers.
+
+- `Validate(context, value)` runs before entity reservation. Keep it free of
+  side effects. The context provides the authored entity, its cooked index,
+  and the number of owners of this type.
+- `Attach(context, entity, value)` runs after built-in components have been
+  queued. Copy persistent values into ECS-owned storage. The decoded record and
+  its nested containers are borrowed only during loading.
+- Returning `false` from attachment starts rollback through the scene fence.
+  Apply changes to shared game settings once the scene reaches `Loaded`.
+  Restore them on unload.
+
+The `comet_sandbox_scene` test checks schema consistency, game validation and
+input handling. The `comet_sandbox_content` test cooks the shipped scene and
+models, samples both animations, and unloads the scene without a renderer.

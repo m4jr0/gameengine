@@ -18,6 +18,52 @@ namespace {
 constexpr usize kMeshesPerBatch{64};
 }  // namespace
 
+bool ReportComponentError(const resource::SceneComponentTable& table,
+                          const schar* reason, u32 entity_index) {
+  const auto name{resource::GetComponentName(table)};
+  if (entity_index == resource::kSceneRootIndex) {
+    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", reason,
+                    "component", name);
+  } else {
+    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", reason,
+                    "component", name, "entity_index", entity_index);
+  }
+  return false;
+}
+
+GameComponentHandler::~GameComponentHandler() {
+  for (auto& table : tables_)
+    if (table.values) table.release(table.values, *tables_.GetAllocator());
+}
+
+bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
+                                   const SceneComponentRegistry* registry) {
+  if (scene.components.IsEmpty()) return true;
+  tables_.Reserve(scene.components.GetSize());
+  // Charge all game tables against one load budget, including nested values.
+  resource::internal::PrismReadLimits limits{};
+  for (const auto& source : scene.components) {
+    const auto name{resource::GetComponentName(source)};
+    const auto* entry{registry ? registry->Find(name) : nullptr};
+    if (!entry) return ReportComponentError(source, "unregistered component");
+    auto& table{tables_.EmplaceLast()};
+    table.source = &source;
+    serialization::BinaryReader reader{
+        source.data.GetData(), source.data.GetSize(), tables_.GetAllocator(),
+        limits.storage, limits.elements};
+    if (!entry->prepare(table, scene, reader)) return false;
+    limits.storage = reader.GetRemainingStorage();
+    limits.elements = reader.GetRemainingElements();
+  }
+  return true;
+}
+
+bool GameComponentHandler::Attach(const InstantiationContext& context) const {
+  for (const auto& table : tables_)
+    if (!table.attach(table, context.scene, context.entities)) return false;
+  return true;
+}
+
 bool TransformHandler::Attach(InstantiationContext& context) {
   const auto& scene{context.scene};
   const auto count{scene.entities.GetSize()};

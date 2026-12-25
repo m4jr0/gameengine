@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <filesystem>
 #include <fstream>
 #include <set>
 #include <vector>
@@ -33,6 +34,52 @@ bool IsRelativeAssetPath(std::string_view path) {
     const auto part{path.substr(start, i - start)};
     if (part.empty() || part == "." || part == "..") return false;
     start = i + 1;
+  }
+  return true;
+}
+
+// Preserve filesystem precision. Comparing whole seconds against the cook
+// time misses edits in the same second and files restored from older copies.
+std::optional<s64> GetAssetStamp(CTStringView path) {
+  std::error_code error{};
+  const auto time{std::filesystem::last_write_time(path.GetCTStr(), error)};
+  if (error) return {};
+  return time.time_since_epoch().count();
+}
+
+namespace {
+TString ResolveAssetInput(const TString& root, const std::string& path) {
+  if (!IsRelativeAssetPath(path)) return {};
+  const auto relative{GetPathFromUtf8(path.c_str())};
+  if (relative.IsEmpty()) return {};
+  auto file{GetCanonicalPath(root / relative)};
+  if (!IsPathWithin(file, root) || !IsFile(file)) return {};
+  return file;
+}
+}  // namespace
+
+TString TrackAssetInput(const TString& root, const std::string& path,
+                        nlohmann::json& stamps) {
+  auto file{ResolveAssetInput(root, path)};
+  if (file.IsEmpty()) return {};
+  const auto stamp{GetAssetStamp(file)};
+  if (!stamp) return {};
+  // Reject a moving dependency shared by multiple prefab instances.
+  const auto previous{stamps.find(path)};
+  if (previous != stamps.end() && *previous != *stamp) return {};
+  stamps[path] = *stamp;
+  return file;
+}
+
+bool AssetInputsMatch(const TString& root, const nlohmann::json& metadata,
+                      std::string_view key) {
+  const auto inputs{metadata.find(key)};
+  if (inputs == metadata.end() || !inputs->is_object()) return false;
+  for (const auto& [path, saved] : inputs->items()) {
+    const auto file{ResolveAssetInput(root, path)};
+    if (file.IsEmpty() || !saved.is_number_integer()) return false;
+    const auto stamp{GetAssetStamp(file)};
+    if (!stamp || *stamp != saved) return false;
   }
   return true;
 }

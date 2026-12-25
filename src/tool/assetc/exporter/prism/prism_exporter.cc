@@ -4,8 +4,6 @@
 
 #include "exporter/prism/prism_exporter.h"
 
-#include <filesystem>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,34 +15,12 @@
 namespace comet::tool::assetc {
 namespace {
 using Json = nlohmann::json;
-
-constexpr auto kSchemasKey{"prism_schemas"};
-constexpr auto kSourceKey{"prism_source"};
-
-// Keep the filesystem clock's native precision. A schema can be regenerated
-// multiple times in one second during an incremental build.
-std::optional<s64> ModificationStamp(CTStringView path) {
-  std::error_code error{};
-  const auto time{std::filesystem::last_write_time(path.GetCTStr(), error)};
-  if (error) return {};
-  return time.time_since_epoch().count();
-}
-
-TString ResolveSchemaPath(const TString& root, const std::string& path) {
-  if (!IsRelativeAssetPath(path) || !path.ends_with(".schema.json")) return {};
-  const auto relative{GetPathFromUtf8(path.c_str())};
-  if (relative.IsEmpty()) return {};
-  auto file{GetCanonicalPath(root / relative)};
-  if (!IsPathWithin(file, root) || !IsFile(file)) return {};
-  return file;
-}
-
 }  // namespace
 
 bool PrismExporter::LoadSchemas(
     const TString& root, const Json& paths, memory::Allocator* allocator,
     prism::schema::Registry& registry, Json& metadata, std::string& error) {
-  auto& stamps{metadata[kSchemasKey]};
+  auto& stamps{metadata[kPrismSchemasKey]};
   if (!paths.is_array()) {
     error = "expected a schemas array";
     return false;
@@ -62,19 +38,17 @@ bool PrismExporter::LoadSchemas(
       return false;
     }
     const auto& path{entry.get_ref<const std::string&>()};
-    const auto file{ResolveSchemaPath(root, path)};
-    if (file.IsEmpty() || stamps.contains(path)) {
+    if (!path.ends_with(".schema.json") || stamps.contains(path)) {
       error = "invalid or repeated schema path: " + path;
       return false;
     }
 
-    const auto stamp{ModificationStamp(file)};
+    const auto file{TrackAssetInput(root, path, stamps)};
     auto& bytes{buffers.EmplaceLast(allocator)};
-    if (!stamp || !ReadAssetSource(file, remaining, bytes)) {
+    if (file.IsEmpty() || !ReadAssetSource(file, remaining, bytes)) {
       error = "cannot read schema within asset root: " + path;
       return false;
     }
-    stamps[path] = *stamp;
     remaining -= bytes.GetSize();
     sources.push_back({path, {bytes.GetData(), bytes.GetSize()}});
   }
@@ -123,9 +97,7 @@ bool Cook(
   auto& asset{context.asset_descr};
   Json source{};
   const auto path{GetCanonicalPath(asset.asset_abs_path)};
-  const auto stamp{ModificationStamp(path)};
-  if (!stamp ||
-      !IsPathWithin(path, root) ||
+  if (!IsPathWithin(path, root) ||
       !ReadJsonAsset(path, context.allocator, source) ||
       !source.is_object() ||
       source.size() != 3 ||
@@ -153,36 +125,10 @@ bool Cook(
     return false;
   }
 
-  asset.metadata[kSourceKey] = *stamp;
   asset.metadata["prism_type"] = name;
   return true;
 }
 }  // namespace
-
-bool PrismExporter::InputsMatch(
-    CTStringView source, CTStringView root, const Json& metadata) {
-  const auto stamp{ModificationStamp(source)};
-  if (!stamp ||
-      !metadata.contains(kSourceKey) ||
-      metadata[kSourceKey] != *stamp)
-    return false;
-  return metadata.contains(kSchemasKey) &&
-         !metadata[kSchemasKey].empty() &&
-         SchemasMatch(root, metadata);
-}
-
-bool PrismExporter::SchemasMatch(CTStringView root, const Json& metadata) {
-  const auto schemas{metadata.find(kSchemasKey)};
-  if (schemas == metadata.end() || !schemas->is_object()) return false;
-  const auto canonical{GetCanonicalPath(root)};
-  for (auto it{schemas->begin()}; it != schemas->end(); ++it) {
-    const auto path{ResolveSchemaPath(canonical, it.key())};
-    if (path.IsEmpty()) return false;
-    const auto current{ModificationStamp(path)};
-    if (!current || *current != it.value()) return false;
-  }
-  return true;
-}
 
 bool PrismExporter::IsCompatible(CTStringView extension) const {
   return extension == COMET_TCHAR("cdata");

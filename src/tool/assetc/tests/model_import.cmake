@@ -91,7 +91,6 @@ endif()
 # Even unchanged outer scenes and prefabs must recook following a leaf edit.
 set(leaf_path "${test_dir}/assets/rig_leaf.cprefab")
 file(READ "${leaf_path}" original_leaf)
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 string(REPLACE [=["intensity": 2]=] [=["intensity": 9]=] edited_leaf "${original_leaf}")
 file(WRITE "${leaf_path}" "${edited_leaf}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
@@ -101,7 +100,6 @@ file(SHA256 "${prefab_resource}" edited_prefab_hash)
 if(edited_prefab_hash STREQUAL original_prefab_hash)
   message(FATAL_ERROR "Nested prefab update did not change the cooked scene")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 file(WRITE "${leaf_path}" "${original_leaf}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
@@ -116,7 +114,6 @@ string(JSON leaf_root GET "${original_leaf}" entities 0)
 string(JSON leaf_mesh GET "${original_leaf}" entities 1)
 string(JSON reordered_leaf SET "${original_leaf}" entities 0 "${leaf_mesh}")
 string(JSON reordered_leaf SET "${reordered_leaf}" entities 1 "${leaf_root}")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 file(WRITE "${leaf_path}" "${reordered_leaf}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
@@ -125,7 +122,6 @@ file(SHA256 "${prefab_resource}" reordered_prefab_hash)
 if(NOT reordered_prefab_hash STREQUAL original_prefab_hash)
   message(FATAL_ERROR "Prefab reordering changed persistent identifiers")
 endif()
-execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 file(WRITE "${leaf_path}" "${original_leaf}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"

@@ -79,16 +79,45 @@ TEST_CASE(
         TryUnpackShaderModuleResource(file, &scratch, &payload, &shader));
     CHECK(shader.GetId() == module.GetId());
 
+    const auto reject_texture{[&] {
+      CHECK(PackTextureResource(texture, mode, &scratch).data.IsEmpty());
+      const auto malformed{resource::internal::PackPrismValue(
+          texture, static_cast<const TextureResourceData&>(texture), &scratch,
+          mode)};
+      REQUIRE_FALSE(malformed.data.IsEmpty());
+      const auto* previous{pixels.data.GetData()};
+      CHECK_FALSE(
+          TryUnpackTextureResource(malformed, &scratch, &payload, &pixels));
+      CHECK(pixels.data.GetData() == previous);
+      texture.descr = pixels.descr;
+    }};
     ++texture.descr.size;
-    CHECK(PackTextureResource(texture, mode, &scratch).data.IsEmpty());
-    file = resource::internal::PackPrismValue(
-        texture, static_cast<const TextureResourceData&>(texture), &scratch,
-        mode);
-    REQUIRE_FALSE(file.data.IsEmpty());
-    const auto* previous{pixels.data.GetData()};
-    CHECK_FALSE(TryUnpackTextureResource(file, &scratch, &payload, &pixels));
-    CHECK(pixels.data.GetData() == previous);
-    --texture.descr.size;
+    reject_texture();
+    texture.descr.resolution = {kU32Max, kU32Max, 0};
+    reject_texture();
+    texture.descr.resolution[0] = 2;
+    reject_texture();
+    texture.descr.channel_count = 3;
+    reject_texture();
+    texture.descr.format = render::TextureFormat::Unknown;
+    reject_texture();
+
+    module.data.Resize(15);
+    CHECK(PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
+    const auto malformed{resource::internal::PackPrismValue(
+        module, static_cast<const ShaderModuleResourceData&>(module), &scratch,
+        mode)};
+    REQUIRE_FALSE(malformed.data.IsEmpty());
+    const auto* previous{shader.data.GetData()};
+    CHECK_FALSE(
+        TryUnpackShaderModuleResource(malformed, &scratch, &payload, &shader));
+    CHECK(shader.data.GetData() == previous);
+    // OpenGL source text has no SPIR-V word alignment requirement.
+    module.descr.driver_type = render::DriverType::OpenGl;
+    CHECK_FALSE(
+        PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
+    module.descr = shader.descr;
+    module.data.Resize(16);
   }
 }
 }  // namespace

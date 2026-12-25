@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 #include <cmath>
+#include <limits>
 
 #include "catch2/catch_test_macros.hpp"
 
@@ -10,6 +11,7 @@
 #include "comet/data/animation/utils/animation_clip_utils.h"
 #include "comet/data/resource/animation/animation_resource.h"
 #include "comet/data/resource/model/model_resource.h"
+#include "comet/data/resource/prism/prism_resource.h"
 
 TEST_CASE("Compressed joint poses preserve quaternion hemisphere and scale",
           "[comet][animation]") {
@@ -95,6 +97,21 @@ TEST_CASE(
     CHECK(decoded_skeleton.id == skeleton.id);
     CHECK(decoded_animation.id == animation.id);
   }
+  const auto valid{PackSkeletonResource(skeleton, CompressionMode::None, &allocator)};
+  SkeletonResource loaded{};
+  REQUIRE(TryUnpackSkeletonResource(valid, &allocator, &allocator, &loaded));
+  const auto* previous{loaded.skeleton.joints.GetData()};
+  skeleton.skeleton.joints[0].bind_pose_inv[1][2] =
+      std::numeric_limits<f32>::infinity();
+  CHECK(PackSkeletonResource(skeleton, CompressionMode::None, &allocator)
+            .data.IsEmpty());
+  const auto invalid{resource::internal::PackPrismValue(
+      skeleton, skeleton.skeleton, &allocator)};
+  REQUIRE_FALSE(invalid.data.IsEmpty());
+  CHECK_FALSE(TryUnpackSkeletonResource(invalid, &allocator, &allocator, &loaded));
+  CHECK(loaded.skeleton.joints.GetData() == previous);
+
+  skeleton.skeleton.joints[0].bind_pose_inv = math::Mat4{1.0f};
   skeleton.skeleton.id = animation.id;
   CHECK(PackSkeletonResource(skeleton, CompressionMode::None, &allocator)
             .data.IsEmpty());

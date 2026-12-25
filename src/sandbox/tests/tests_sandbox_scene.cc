@@ -5,6 +5,7 @@
 #include "catch2/catch_test_macros.hpp"
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/numeric_utils.h"
+#include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/runtime/conf/config_keys.h"
@@ -17,6 +18,7 @@
 #include "comet/runtime/light/light_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
+#include "comet/runtime/transform/component/transform_component.h"
 #include "sandbox.h"
 
 namespace comet::sandbox {
@@ -114,6 +116,90 @@ TEST_CASE_METHOD(
   CHECK(environment.GetAzimuthOffsetRadians() == initial);
   CHECK(entities.GetEntityCount() == baseline);
   CHECK(math::AreNearlyEqual(scroll_distance(), 1.0f));
+}
+TEST_CASE_METHOD(
+    SandboxFixture,
+    "The shipped Sandbox resolves its meshes and both animated rigs",
+    "[sandbox][content]") {
+  const auto baseline{entities.GetEntityCount()};
+  auto& cameras{camera::CameraManager::Get()};
+  const auto previous_camera{cameras.GetMainCamera()};
+  game.OnLogicUpdate(0.0);
+  REQUIRE(instance.GetState() == SceneInstanceState::Loading);
+  Advance();
+  REQUIRE(instance.GetState() == SceneInstanceState::Loaded);
+  game.OnLogicUpdate(0.0);
+
+  const auto camera{cameras.GetMainCamera()};
+  CHECK(camera != previous_camera);
+  CHECK(cameras.GetPosition(camera) == math::Vec3{4.491f, 1.285f, 1.995f});
+  CHECK(
+      math::AreNearlyEqual(
+          environment.GetAzimuthOffsetRadians(),
+          math::ConvertToRadians(-180.0f)));
+
+  // The prefab roots keep the authored identities and instance transforms.
+  constexpr scene::SceneEntityId kEve{
+      0x461d1d2bc57455fcULL, 0x943a0079ff06a29dULL};
+  constexpr scene::SceneEntityId kVampire{
+      0x4d4e9a2bcd785191ULL, 0x92af57e742a502d4ULL};
+  const auto check_character{[&](scene::SceneEntityId id, f32 x) {
+    const auto owner{instance.GetEntity(id)};
+    REQUIRE(entities.IsEntity(owner));
+    const auto* pose{
+        entities.GetComponent<transform::TransformComponent>(owner)};
+    REQUIRE(pose);
+    CHECK(math::Vec3{pose->global[3]} == math::Vec3{x, .0f, .0f});
+    const auto* playback{
+        entities.GetComponent<animation::AnimationComponent>(owner)};
+    REQUIRE(playback);
+    CHECK(playback->clip_handle);
+    CHECK(playback->is_loop);
+  }};
+  check_character(kEve, 1.53f);
+  check_character(kVampire, -1.02f);
+
+  usize light_count{0};
+  entities.ForEach<light::OwnedLightComponent>(
+      [&](entity::EntityId, const light::OwnedLightComponent& component) {
+        ++light_count;
+        CHECK(light::LightManager::Get().IsAlive(component.handle));
+      });
+  CHECK(light_count == 4);
+
+  const auto& geometry_manager{geometry::GeometryManager::Get()};
+  usize static_count{0};
+  usize skinned_count{0};
+  entities.ForEach<geometry::MeshComponent>(
+      [&](entity::EntityId, const geometry::MeshComponent& component) {
+        const auto* mesh{geometry_manager.TryGet(component.mesh_handle)};
+        REQUIRE(mesh);
+        if (mesh->type == geometry::MeshType::Static) ++static_count;
+        if (mesh->type == geometry::MeshType::Skinned) ++skinned_count;
+      });
+  CHECK(static_count == 103);
+  CHECK(skinned_count == 2);
+  auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+  const auto meshes{packet->added_geometries->GetSize()};
+  CHECK(meshes == static_count + skinned_count);
+  packet->lag = .125;
+  animation::AnimationManager::Get().Update(packet);
+  REQUIRE(packet->matrix_palettes->GetSize() == 2);
+  for (const auto& palette : *packet->matrix_palettes) {
+    REQUIRE(palette.skinning_matrix_count > 0);
+    REQUIRE(palette.skinning_matrices);
+    for (usize i{0}; i < palette.skinning_matrix_count; ++i)
+      CHECK(math::IsFinite(palette.skinning_matrices[i]));
+  }
+
+  REQUIRE(scenes.UnloadSceneResource());
+  Advance();
+  game.OnLogicUpdate(0.0);
+  CHECK(instance.GetState() == SceneInstanceState::Empty);
+  CHECK(packet->removed_geometries->GetSize() == meshes);
+  CHECK(cameras.GetMainCamera() == previous_camera);
+  CHECK_FALSE(cameras.IsAlive(camera));
+  CHECK(entities.GetEntityCount() == baseline);
 }
 }  // namespace
 }  // namespace comet::sandbox

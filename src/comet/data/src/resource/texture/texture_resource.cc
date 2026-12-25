@@ -11,9 +11,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/id/string_id.h"
-#include "comet/data/resource/prism/prism_resource.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/render/label/texture_label.h"
+#include "comet/data/render/utils/texture_utils.h"
+#include "comet/data/resource/prism/prism_resource.h"
 
 namespace comet {
 namespace resource {
@@ -39,6 +40,24 @@ TextureResourceId GetDefaultTextureFromType(render::TextureType texture_type) {
   }
 }
 
+namespace {
+bool ValidateTexture(const TextureResource& texture) {
+  const auto& descr{texture.descr};
+  if (texture.data.IsEmpty() || descr.size != texture.data.GetSize())
+    return false;
+
+  // The backend uploads a tightly packed 2D image using the format's
+  // channel count. Check the expected byte count without overflowing.
+  const auto channels{render::GetResolvedChannelCount(descr.format, 0)};
+  if (!channels || channels != descr.channel_count) return false;
+  const auto width{descr.resolution[0]};
+  const auto height{descr.resolution[1]};
+  if (!width || !height || descr.resolution[2] > 1) return false;
+  const auto pixels{static_cast<u64>(width) * height};
+  return descr.size % channels == 0 && pixels == descr.size / channels;
+}
+}  // namespace
+
 usize GetTextureResourceSize(const TextureResource& resource) {
   return internal::RecordSize(
       resource, static_cast<const TextureResourceData&>(resource));
@@ -47,8 +66,7 @@ usize GetTextureResourceSize(const TextureResource& resource) {
 ResourceFile PackTextureResource(
     const TextureResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
-  if (resource.data.IsEmpty() || resource.descr.size != resource.data.GetSize())
-    return {};
+  if (!ValidateTexture(resource)) return {};
   return internal::PackPrismValue(
       resource, static_cast<const TextureResourceData&>(resource), allocator,
       compression_mode);
@@ -64,8 +82,7 @@ bool TryUnpackTextureResource(
           static_cast<TextureResourceData&>(decoded),
           {.storage = file.data_size, .elements = file.data_size}))
     return false;
-  if (decoded.data.IsEmpty() || decoded.descr.size != decoded.data.GetSize())
-    return false;
+  if (!ValidateTexture(decoded)) return false;
   *resource = std::move(decoded);
   return true;
 }

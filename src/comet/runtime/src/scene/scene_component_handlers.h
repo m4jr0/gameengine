@@ -8,6 +8,7 @@
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
+#include "comet/runtime/scene/scene_component_registry.h"
 #include "comet/runtime/scene/scene_instance.h"
 #include "scene_load_batch.h"
 
@@ -97,24 +98,44 @@ struct CameraHandler {
   static void Activate(camera::CameraHandle handle);
 };
 
+// Dynamically registered tables use the same prepare/attach boundary as
+// the built-ins. Decoded values live only until the synchronous load ends.
+class GameComponentHandler {
+ public:
+  explicit GameComponentHandler(memory::Allocator& scratch) : tables_{&scratch} {}
+  GameComponentHandler(const GameComponentHandler&) = delete;
+  GameComponentHandler& operator=(const GameComponentHandler&) = delete;
+  ~GameComponentHandler();
+
+  [[nodiscard]] bool Prepare(const resource::SceneResource& scene,
+                             const SceneComponentRegistry* registry);
+  [[nodiscard]] bool Attach(const InstantiationContext& context) const;
+
+ private:
+  Array<PreparedTable> tables_{};
+};
+
 // One instance of each handler per load. Short-circuit on failure and
 // release prepared references in reverse order, including partial loads.
 template <typename... Handlers>
 class ComponentHandlers : private Handlers... {
  public:
   explicit ComponentHandlers(memory::Allocator& scratch)
-      : Handlers{scratch}..., batch_{scratch} {}
+      : Handlers{scratch}..., batch_{scratch}, game_{scratch} {}
   ComponentHandlers(const ComponentHandlers&) = delete;
   ComponentHandlers& operator=(const ComponentHandlers&) = delete;
 
-  bool Prepare(const InstantiationContext& context) {
+  [[nodiscard]] bool Prepare(const InstantiationContext& context,
+                             const SceneComponentRegistry* registry) {
+    if (!game_.Prepare(context.scene, registry)) return false;
     // Only independent resource reads may run ahead of the generated order.
     (CollectDependencies<Handlers>(context.scene), ...);
     return batch_.Run() && (Handlers::Prepare(context) && ...);
   }
 
-  bool Attach(InstantiationContext& context) {
-    return (Handlers::Attach(context) && ...);
+  [[nodiscard]] bool Attach(InstantiationContext& context) {
+    if (!(Handlers::Attach(context) && ...)) return false;
+    return game_.Attach(context);
   }
 
  private:
@@ -127,6 +148,7 @@ class ComponentHandlers : private Handlers... {
   }
 
   SceneLoadBatch batch_;
+  GameComponentHandler game_;
 };
 
 }  // namespace internal

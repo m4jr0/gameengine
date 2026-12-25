@@ -47,7 +47,10 @@ bool AssetExporter::Process(const AssetExportDescr& export_descr) {
 
   descr.asset_path = export_descr.asset_path;
   descr.metadata_path = export_descr.metadata_path;
+  const auto stamp{GetAssetStamp(descr.asset_abs_path)};
+  if (!stamp) return false;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
+  descr.metadata[kSourceStampKey] = *stamp;
   descr.metadata[kCometEditorAssetMetadataKeyResourceLayout] =
       kResourceLayoutRevision;
   descr.metadata[kCometEditorAssetMetadataKeyCompressionMode] =

@@ -6,6 +6,10 @@
 #define COMET_TOOL_ASSETC_ASSET_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <optional>
+#include <string>
+#include <string_view>
+
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -17,6 +21,12 @@ namespace comet {
 namespace tool {
 namespace assetc {
 [[nodiscard]] bool IsRelativeAssetPath(std::string_view path);
+[[nodiscard]] std::optional<s64> GetAssetStamp(CTStringView path);
+[[nodiscard]] TString TrackAssetInput(const TString& root, const std::string& path,
+                                      nlohmann::json& stamps);
+[[nodiscard]] bool AssetInputsMatch(const TString& root,
+                                    const nlohmann::json& metadata,
+                                    std::string_view key);
 [[nodiscard]] bool ReadAssetSource(CTStringView path, usize max_size,
                                    Array<schar>& bytes);
 [[nodiscard]] bool ReadJsonAsset(CTStringView path, memory::Allocator* allocator,

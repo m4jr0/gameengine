@@ -15,10 +15,6 @@ namespace comet::tool::assetc {
 class PrismExporter final : public AssetExporter {
  public:
   PrismExporter() { compression_mode_ = resource::CompressionMode::None; }
-  [[nodiscard]] static bool InputsMatch(
-      CTStringView source, CTStringView root, const nlohmann::json& metadata);
-  [[nodiscard]] static bool SchemasMatch(
-      CTStringView root, const nlohmann::json& metadata);
   [[nodiscard]] static bool LoadSchemas(
       const TString& root, const nlohmann::json& paths,
       memory::Allocator* allocator, prism::schema::Registry& registry,

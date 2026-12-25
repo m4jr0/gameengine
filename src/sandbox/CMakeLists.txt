@@ -34,13 +34,17 @@ if(COMET_BUILD_TESTS)
     tests/tests_sandbox_scene.cc)
   target_include_directories(comet_sandbox_scene_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/tests")
   target_link_libraries(comet_sandbox_scene_tests PRIVATE Catch2::Catch2 comet_sandbox_game)
-  add_test(NAME comet_sandbox_scene
-    COMMAND "${CMAKE_COMMAND}"
-      "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
-      "-DPRISMC=$<TARGET_FILE:prismc>"
-      "-DCLIENT=$<TARGET_FILE:comet_sandbox_scene_tests>"
-      "-DASSETS=${PROJECT_SOURCE_DIR}/assets"
-      "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/scene-test-$<CONFIG>"
-      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene.cmake")
-  set_tests_properties(comet_sandbox_scene PROPERTIES TIMEOUT 60)
+  # Each case owns one complete game/manager lifetime.
+  foreach(scenario IN ITEMS scene content)
+    add_test(NAME comet_sandbox_${scenario}
+      COMMAND "${CMAKE_COMMAND}"
+        "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"
+        "-DPRISMC=$<TARGET_FILE:prismc>"
+        "-DCLIENT=$<TARGET_FILE:comet_sandbox_scene_tests>"
+        "-DASSETS=${PROJECT_SOURCE_DIR}/assets"
+        "-DSCENARIO=${scenario}"
+        "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/${scenario}-$<CONFIG>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scene.cmake")
+    set_tests_properties(comet_sandbox_${scenario} PROPERTIES TIMEOUT 120)
+  endforeach()
 endif()
