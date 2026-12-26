@@ -11,7 +11,6 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
-#include "comet/core/handle/handle.h"
 #include "comet/core/math/matrix.h"
 #include "comet/core/math/vector.h"
 #include "comet/core/serialization/serialization.h"
@@ -48,7 +47,6 @@ enum class MeshType : u8 { Unknown = 0, Static, Skinned };
 }  // namespace geometry
 
 namespace serialization {
-// Geometry is cooked directly in the target vertex layout for bulk uploads.
 template <>
 inline constexpr bool kNativeArrayElement<geometry::SkinnedVertex>{true};
 }  // namespace serialization

@@ -234,7 +234,6 @@ concept BulkScalar =
     is_trivially_copyable_v<T> &&
     (std::endian::native == std::endian::little || sizeof(T) == 1);
 
-// Explicit opt-in for native buffers that already have their cooked layout.
 template <typename T>
 inline constexpr bool kNativeArrayElement{false};
 

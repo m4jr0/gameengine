@@ -25,7 +25,7 @@ struct SerializationTraits<resource::ModelNodeName> {
   }
 
   static bool Read(BinaryReader& reader, resource::ModelNodeName& name) {
-    u64 count{};
+    u64 count{0};
 
     if (!Deserialize(reader, count) ||
         count > reader.GetRemainingSize() ||

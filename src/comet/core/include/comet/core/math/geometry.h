@@ -51,14 +51,16 @@ f32 ExtractUniformScale(const Mat4& transform);
 Mat3 ExtractRotationMatrix(const Mat4& transform);
 Quat ExtractRotation(const Mat4& transform);
 
-Mat4 ComposeTransform(const Vec3& translation, const Quat& rotation,
-                      const Vec3& scale);
+Mat4 ComposeTransform(
+    const Vec3& translation, const Quat& rotation, const Vec3& scale);
 Mat4 ComposeTransform(const Vec3& translation, const Quat& rotation, f32 scale);
 
-void DecomposeTransform(const Mat4& transform, Vec3& translation_out,
-                        Quat& rotation_out, Vec3& scale_out);
-void DecomposeTransform(const Mat4& transform, Vec3& translation_out,
-                        Quat& rotation_out, f32& scale_out);
+void DecomposeTransform(
+    const Mat4& transform, Vec3& translation_out, Quat& rotation_out,
+    Vec3& scale_out);
+void DecomposeTransform(
+    const Mat4& transform, Vec3& translation_out, Quat& rotation_out,
+    f32& scale_out);
 
 template <typename T>
 T Cos(T x) {

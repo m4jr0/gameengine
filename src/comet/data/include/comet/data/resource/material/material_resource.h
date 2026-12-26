@@ -48,14 +48,12 @@ struct MaterialResource : Resource {
   [[nodiscard]] Id GetId() const noexcept;
 };
 
-[[nodiscard]] inline constexpr MaterialResource::Id
-GetDefaultMaterialId() noexcept {
+[[nodiscard]] constexpr MaterialResource::Id GetDefaultMaterialId() noexcept {
   return MaterialResource::Id{kFallbackRawResourceId};
 }
 
 [[nodiscard]] usize GetMaterialResourceSize(const MaterialResource& resource);
 
-// Format-only packing; the caller owns the allocator and resulting buffers.
 [[nodiscard]] ResourceFile PackMaterialResource(
     const MaterialResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator);

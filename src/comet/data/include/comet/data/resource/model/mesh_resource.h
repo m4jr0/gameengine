@@ -10,17 +10,17 @@
 #include "comet/data/resource/common.h"
 #include "comet/data/resource/model/mesh_data.h"
 
-namespace comet::resource {
-// The owning model supplies resource_id after decoding.
+namespace comet {
+namespace resource {
 struct MeshResource : MeshData {
   RawResourceId resource_id{kInvalidRawResourceId};
 };
 
 struct StaticMeshResource : MeshResource {};
 struct SkinnedMeshResource : MeshResource {};
-}  // namespace comet::resource
+}  // namespace resource
 
-namespace comet::serialization {
+namespace serialization {
 template <typename T>
   requires(
       is_same_v<T, resource::StaticMeshResource> ||
@@ -35,6 +35,7 @@ struct SerializationTraits<T> {
     return Deserialize(reader, static_cast<resource::MeshData&>(mesh));
   }
 };
-}  // namespace comet::serialization
+}  // namespace serialization
+}  // namespace comet
 
 #endif  // COMET_DATA_RESOURCE_MODEL_MESH_RESOURCE_H_

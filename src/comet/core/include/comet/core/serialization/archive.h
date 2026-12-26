@@ -51,8 +51,8 @@ class Archive {
 
   bool Advance(usize size, usize capacity) noexcept {
     if (!IsValid()) return false;
-    COMET_ASSERT(offset_ <= capacity, "Archive::Advance",
-                 "offset exceeds capacity");
+    COMET_ASSERT(
+        offset_ <= capacity, "Archive::Advance", "offset exceeds capacity");
     if (offset_ > capacity || size > capacity - offset_) {
       return Fail(ArchiveError::OutOfBounds);
     }
@@ -89,15 +89,16 @@ class BinaryWriter : public Archive {
 
 class BinaryReader : public Archive {
  public:
-  BinaryReader(const u8* data, usize size,
-               memory::Allocator* allocator = nullptr,
-               usize allocation_budget = 0, usize element_budget = 0,
-               usize depth_limit = 128) noexcept;
+  BinaryReader(
+      const u8* data, usize size, memory::Allocator* allocator = nullptr,
+      usize allocation_budget = 0, usize element_budget = 0,
+      usize depth_limit = 128) noexcept;
 
   [[nodiscard]] usize GetRemainingSize() const noexcept {
     const auto offset{GetOffset()};
-    COMET_ASSERT(offset <= size_, "BinaryReader::GetRemainingSize",
-                 "offset exceeds buffer size");
+    COMET_ASSERT(
+        offset <= size_, "BinaryReader::GetRemainingSize",
+        "offset exceeds buffer size");
     return size_ - offset;
   }
 
@@ -155,7 +156,6 @@ class BinaryReader : public Archive {
   }
 
  public:
-  // Per-collection bound, independent of the cumulative element budget.
   void SetCollectionLimit(usize limit) noexcept {
     SetCollectionLimit(limit, limit);
   }

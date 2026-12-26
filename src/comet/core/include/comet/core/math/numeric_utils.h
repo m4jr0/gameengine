@@ -17,7 +17,6 @@ constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
 
-// One-sided so roundoff above the target still passes the threshold.
 template <typename T>
 [[nodiscard]] constexpr bool IsAtLeastWithinTolerance(
     T value, T target, T eps = kEpsilonV<T>) noexcept {
