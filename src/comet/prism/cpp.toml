@@ -57,7 +57,7 @@ Quat = { name = "::comet::math::Quat", include = "comet/core/math/quaternion.h" 
 include = "comet/core/container/array.h"
 
 [native."comet".types]
-TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength" }
+TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetUtf8ByteCount" }
 Array = { name = "::comet::Array", length = "GetSize", sequence = true }
 Map = { name = "::comet::Map", include = "comet/core/container/map.h" }
 Pair = { name = "::comet::Pair", include = "comet/core/container/map.h" }

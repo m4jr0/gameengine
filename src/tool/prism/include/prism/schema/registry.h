@@ -15,6 +15,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/constraints.h"
 #include "prism/semantic/symbol.h"
 
 namespace prism {
@@ -52,6 +53,7 @@ struct Property {
   std::string name{};
   TypeReference type{};
   Default default_value{};
+  PropertyConstraints constraints{};
 };
 
 enum class Kind { Primitive, External, Structure };
@@ -63,6 +65,7 @@ struct Type {
   std::vector<GenericParameter> parameters{};
   std::vector<Signature> constructors{};
   std::vector<Property> properties{};
+  bool is_sized{false};
 
   [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 };

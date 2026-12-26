@@ -1263,6 +1263,10 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
   }
 
   SECTION("Length limits use the bound container API") {
+    value.label = TString{COMET_TCHAR("\u00e9abc")};
+    CHECK(ValidatePrism(value));
+    value.label = TString{COMET_TCHAR("\u00e9abcd")};
+    CHECK_FALSE(ValidatePrism(value));
     value.label = TString{COMET_TCHAR("longer")};
     CHECK_FALSE(ValidatePrism(value));
     value.label = TString{COMET_TCHAR("ok")};

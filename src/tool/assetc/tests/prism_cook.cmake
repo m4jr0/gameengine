@@ -102,7 +102,7 @@ endif()
 
 # Rebuild a dependency without modifying the data asset.
 file(WRITE "${TEST_ROOT}/game/stats.prism"
-  "namespace game; struct Stats { property u16 health = 101; }")
+  "namespace game; struct Stats { @range(1, 101) property u16 health = 101; }")
 generate(stats "${TEST_ROOT}/game/stats.prism")
 cook(0)
 file(READ "${file}" updated HEX)
@@ -115,6 +115,20 @@ file(READ "${scene_file}" updated_scene HEX)
 if(updated_scene STREQUAL original_scene)
   message(FATAL_ERROR "Scene ignored a transitive component schema change")
 endif()
+# Changing only a constraint must invalidate the inherited prefab override.
+file(WRITE "${TEST_ROOT}/game/stats.prism"
+  "namespace game; struct Stats { @range(80, 101) property u16 health = 101; }")
+generate(stats "${TEST_ROOT}/game/stats.prism")
+cook(1)
+file(READ "${scene_file}" rejected_scene HEX)
+if(NOT rejected_scene STREQUAL updated_scene)
+  message(FATAL_ERROR "Rejected override replaced the last good scene")
+endif()
+file(WRITE "${TEST_ROOT}/game/stats.prism"
+  "namespace game; struct Stats { @range(1, 101) property u16 health = 101; }")
+generate(stats "${TEST_ROOT}/game/stats.prism")
+cook(0)
+
 # Exercise normal incremental cooking, including rapid edits and restoration.
 foreach(bad IN ITEMS "game.Unknown" "comet.scene.Typo" "game.Stats")
   string(REPLACE "game.Stats" "${bad}" invalid "${prefab}")
@@ -135,6 +149,13 @@ endif()
 file(WRITE "${assets}/party.cscene" "${scene}")
 cook(0)
 file(READ "${meta}" good)
+# These are well-typed values that violate schema annotations.
+foreach(value IN ITEMS [[{"name":""}]] [=[{"name":"A","slots":[[1,2],[3,4]]}]=]
+                       [[{"name":"A","stats":{"health":102}}]])
+  string(JSON invalid SET "${document}" value "${value}")
+  file(WRITE "${assets}/hero.cdata" "${invalid}")
+  cook(1)
+endforeach()
 foreach(bad IN ITEMS "game.Unknown" "game.Player")
   string(REPLACE "game.Player" "${bad}" invalid "${document}")
   if(bad STREQUAL "game.Player")

@@ -26,10 +26,21 @@ struct Sequence {
   const TypeReference& element;
   std::optional<std::uint64_t> count{};
 };
+
+void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
+  if (!rules) return;
+  if (rules->nonempty && !size)
+    throw std::runtime_error("expected a nonempty value");
+  if (rules->max_length && size > *rules->max_length)
+    throw std::runtime_error("value exceeds max_length");
+}
+
 struct Text {
   std::optional<std::size_t> max_bytes{};
+  const LengthConstraints* length{nullptr};
 
   void Check(std::uint64_t size) const {
+    CheckLength(length, size);
     if (max_bytes && size > *max_bytes)
       throw std::runtime_error("string exceeds native buffer capacity");
   }
@@ -253,8 +264,10 @@ struct Builder {
       auto& text{output.data.emplace<std::string>(bytes.begin(), bytes.end())};
       ValidateUtf8(text);
     } else {
-      output.data = json ? detail::Text(*json) : std::string{};
-      layout.Check(std::get<std::string>(output.data).size());
+      const std::string_view text{json ? std::string_view{detail::Text(*json)}
+                                       : std::string_view{}};
+      layout.Check(text.size());
+      output.data.emplace<std::string>(text);
     }
   }
 
@@ -336,10 +349,12 @@ class Traversal {
 
   template <typename Cursor>
   void Visit(
-      const TypeReference& reference, Cursor cursor, std::size_t depth = 0) {
+      const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
+      const LengthConstraints* length = nullptr) {
     budget_.Enter(depth);
     const auto layout{Resolve(budget_.codec, reference)};
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
+      if (length) throw std::runtime_error("scalar layout has no length");
       if constexpr (std::is_same_v<Cursor, Builder>) {
         if (!cursor.binary &&
             !cursor.json &&
@@ -357,6 +372,7 @@ class Traversal {
       if (cursor.Count(tuple->count) != tuple->count) {
         throw std::runtime_error("incorrect component count");
       }
+      CheckLength(length, tuple->count);
       budget_.CheckCount(tuple->count);
       for (std::size_t i{0}; i < tuple->count; ++i) {
         budget_.Enter(depth + 1);
@@ -375,6 +391,7 @@ class Traversal {
       if (sequence->count && count != *sequence->count) {
         throw std::runtime_error("incorrect fixed array length");
       }
+      CheckLength(length, count);
       budget_.CheckCount(count);
       for (std::size_t i{0}; i < count; ++i) {
         const auto start{path_.size()};
@@ -383,7 +400,9 @@ class Traversal {
         path_.resize(start);
       }
     } else {
-      cursor.String(std::get<Text>(layout));
+      auto text{std::get<Text>(layout)};
+      text.length = length;
+      cursor.String(text);
     }
   }
 
@@ -401,11 +420,19 @@ class Traversal {
   }
 
  private:
+  static void CheckNumber(const Property& property, const Value& value) {
+    if (const auto* number{std::get_if<PrimitiveValue>(&value.data)}) {
+      detail::CheckNumeric(property.constraints, *number);
+    }
+  }
+
   void Field(const Property& property, Encoder cursor, std::size_t depth) {
     const auto& fields{cursor.Require<Value::Object>()};
     const auto it{fields.find(property.name)};
     if (it == fields.end()) throw std::runtime_error("missing property");
-    Visit(property.type, Encoder{it->second, cursor.writer}, depth);
+    CheckNumber(property, it->second);
+    Visit(property.type, Encoder{it->second, cursor.writer}, depth,
+          std::get_if<LengthConstraints>(&property.constraints));
   }
 
   void Field(const Property& property, Builder cursor, std::size_t depth) {
@@ -415,10 +442,11 @@ class Traversal {
             ? &cursor.json->at(property.name)
             : nullptr};
     const auto& initial{property.default_value};
+    const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
     if (cursor.binary ||
         field ||
         std::holds_alternative<std::monostate>(initial)) {
-      Visit(property.type, Builder{child, cursor.binary, field}, depth);
+      Visit(property.type, Builder{child, cursor.binary, field}, depth, length);
     } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
       budget_.Enter(depth);
       child.data = *literal;
@@ -428,8 +456,9 @@ class Traversal {
       child = budget_.codec.resolve_default(property);
       // Validate the consumer's result using the same rules as authored data.
       Writer check{budget_.codec.max_bytes};
-      Visit(property.type, Encoder{child, check}, depth);
+      Visit(property.type, Encoder{child, check}, depth, length);
     }
+    CheckNumber(property, child);
   }
 
   Budget budget_;

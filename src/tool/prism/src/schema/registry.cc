@@ -252,6 +252,10 @@ class Loader {
         property.name = name;
         property.type = detail::DecodeReference(field.at("type"), registry_);
         CheckReference(module, type, property.type);
+        if (field.contains("constraints")) {
+          property.constraints = detail::DecodeConstraints(
+              field.at("constraints"), *property.type.definition);
+        }
         if (!field.contains("default")) continue;
 
         property.default_value = detail::DecodeDefault(
@@ -259,6 +263,9 @@ class Loader {
         if (const auto* constant{
                 std::get_if<const Constant*>(&property.default_value)}) {
           module.RequireVisible((*constant)->name);
+        } else if (const auto* literal{
+                       std::get_if<PrimitiveValue>(&property.default_value)}) {
+          detail::CheckNumeric(property.constraints, *literal);
         }
       }
     }

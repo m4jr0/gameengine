@@ -7,7 +7,7 @@
 
 namespace prism {
 namespace schema {
-inline constexpr unsigned kFormatVersion{1};
+inline constexpr unsigned kFormatVersion{2};
 inline constexpr char kGenerator[]{"prismc/schema"};
 }  // namespace schema
 }  // namespace prism

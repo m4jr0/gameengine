@@ -166,6 +166,8 @@ class TString {
 
   usize GetLength() const noexcept;
   usize GetLengthWithNullTerminator() const noexcept;
+  // Excludes the terminator. Invalid wide input returns kInvalidSize.
+  [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
   usize GetCapacity() const noexcept;
 
   bool IsEmpty() const noexcept;

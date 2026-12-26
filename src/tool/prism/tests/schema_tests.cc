@@ -143,13 +143,26 @@ TEST_CASE(
   )")));
   auto& field = document["types"][0]["properties"][0];
   auto& id = document["types"][1]["properties"][0];
-  SECTION("format") { document["format_version"] = 2; }
+  SECTION("format") { document["format_version"] = 1; }
   SECTION("duplicate declaration") { document["types"][1]["name"] = "Bag"; }
   SECTION("duplicate property") {
     document["types"][0]["properties"].push_back(nlohmann::json(field));
   }
   SECTION("unresolved type") { id["type"] = "Missing"; }
   SECTION("invalid default") { id["default"] = 256; }
+  SECTION("unknown rule") { id["constraints"] = {{"minimum", 0}}; }
+  SECTION("empty rules") { id["constraints"] = nlohmann::json::object(); }
+  SECTION("wrong type") { id["constraints"] = {{"finite", true}}; }
+  SECTION("impossible bound") { id["constraints"] = {{"max", 256}}; }
+  SECTION("reversed range") {
+    id["constraints"] = {{"min", 5}, {"max", 1}};
+  }
+  SECTION("default outside bounds") { id["constraints"] = {{"min", 2}}; }
+  SECTION("unsized type") { field["constraints"] = {{"max_length", 3}}; }
+  SECTION("impossible length") {
+    document["external_types"][0]["sized"] = true;
+    field["constraints"] = {{"nonempty", true}, {"max_length", 0}};
+  }
   SECTION("invalid generic arity") { field["type"]["arguments"].erase(1); }
   SECTION("invalid generic argument") {
     field["type"]["arguments"][1]["value"] = -1;

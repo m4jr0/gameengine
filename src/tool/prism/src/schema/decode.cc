@@ -146,6 +146,7 @@ void ValidateIdentifier(std::string_view name, bool allow_primitive) {
 }
 
 void DecodeExternal(const Json& declaration, Type& type) {
+  type.is_sized = declaration.value("sized", false);
   std::set<std::string> names{};
   for (const auto& parameter : Array(declaration, "parameters")) {
     const auto& name{Text(parameter.at("name"))};

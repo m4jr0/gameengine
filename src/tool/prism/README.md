@@ -67,8 +67,9 @@ struct Settings {
 Annotations do not synthesize defaults. An omitted initializer or an external
 constant has no literal value for the compiler to check.
 
-Call validation explicitly after filling a record. Serialization and assetc
-do not invoke it automatically.
+Call validation explicitly after filling a C++ record. The native archive
+does not call this function. Tools such as assetc enforce the same constraints
+through the dynamic schema codec.
 
 ```cpp
 const char* invalid_property{nullptr};
@@ -84,8 +85,8 @@ its declaring type, including for nested records. It omits array indices and
 is cleared on success. Use `ValidatePrism(settings)` for a boolean alone.
 
 In a C++ native type binding, `length` names the method supplying the length
-(default `size`). Comet binds `GetLength` for `TString` and `GetSize` for
-arrays. Set `sequence = true` for a range whose first type argument is its
+(default `size`). Comet binds `GetUtf8ByteCount` for `TString` and `GetSize`
+for arrays. Set `sequence = true` for a range whose first type argument is its
 element type. Validation follows nested sequences of records in iteration
 order. Other native types are opaque even when they expose a length.
 
@@ -106,8 +107,13 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-`format_version` identifies the schema document format only. Generating a schema
-does not cook assets or change resource formats.
+Schema format 2 records `sized: true` on sized external types and their imports.
+Constrained properties carry a `constraints` object. For example, the angle
+above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
+elements. Text limits count UTF-8 bytes excluding the terminator.
+
+Regenerate all schema documents together, including imports. Version 1 readers
+would otherwise silently skip constraints. The cooked binary layout is unchanged.
 
 ## Loading schemas
 
@@ -158,7 +164,9 @@ if (!codec.Deserialize(*type, bytes, decoded, error)) return false;
 
 `Parse` fills omitted properties recursively. `MakeDefault` builds an entire
 value from defaults. Unknown keys, duplicate keys and invalid scalar conversions
-fail. All four operations preserve the previous output on failure. Values own
+fail. All four operations enforce constraints, including on resolved defaults,
+and preserve the previous output on failure. Errors identify the property path
+with array indices, for example `game.Player.slots[0][1].weight`. Values own
 their data and can outlive the schema registry.
 
 Register external layouts by qualified name in `codec.layouts`. A scalar alias
@@ -208,6 +216,8 @@ comet_assetc -a assets -r resources -m metadata
 The schema list must include the complete import graph, in any order. Use
 `prismc -I` to resolve source imports. Regenerate affected schemas after editing
 Prism sources. The cooker tracks the generated files and the data asset.
+The same checks apply to schema-backed scene components and prefab overrides.
+A constraint-only edit can invalidate a previously successful cook.
 
 Comet binds `TString`, `Array`, `StaticArray`, math vectors, matrices,
 quaternions and selected ID and animation types. Supply vectors as arrays,

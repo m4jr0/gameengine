@@ -74,17 +74,13 @@ void WriteCondition(
 }
 
 void WriteCondition(
-    const LengthConstraints& length, const Property& field,
-    const CppBindings& bindings, std::ostream& out) {
-  const auto& type{std::get<DeclaredType>(field.type)};
-  const auto& method{
-      bindings.native_types.at(QualifiedName(type)).length_method};
-  const auto size{"value." + field.name + "." + method + "()"};
-  if (length.nonempty) out << size << " != 0";
+    const LengthConstraints& length, const Property&, const CppBindings& bindings,
+    std::ostream& out) {
+  if (length.nonempty) out << "size != 0";
   if (length.max_length &&
       *length.max_length != std::numeric_limits<std::uint64_t>::max()) {
     if (length.nonempty) out << " && ";
-    out << size << " <= ";
+    out << "size <= ";
     WriteDefault(DefaultValue{*length.max_length}, bindings, out);
   }
 }
@@ -105,7 +101,14 @@ void WriteFieldCheck(
       field.constraints);
 
   if (condition.view().empty()) return;
-  output << "  if (!(" << condition.view() << ")) {\n"
+  output << "  if (";
+  if (std::holds_alternative<LengthConstraints>(field.constraints)) {
+    const auto& type{std::get<DeclaredType>(field.type)};
+    const auto& binding{bindings.native_types.at(QualifiedName(type))};
+    output << "const auto size{value." << field.name << '.'
+           << binding.length_method << "()}; ";
+  }
+  output << "!(" << condition.view() << ")) {\n"
          << "    if (invalid_property) *invalid_property = \"" << record << '.'
          << field.name << "\";\n    return false;\n  }\n";
 }

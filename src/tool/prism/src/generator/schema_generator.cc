@@ -80,6 +80,7 @@ Json EncodeDeclaration(const DeclaredType& type) {
       {"kind", type.is_external ? "external" : "struct"}};
   if (!type.is_external) return result;
 
+  if (type.is_sized) result["sized"] = true;
   result["parameters"] = EncodeArray(
       type.type_parameters, [](const GenericParameter& parameter) -> Json {
         if (!parameter.value_type)
@@ -97,6 +98,22 @@ Json EncodeConstant(const DeclaredConstant& constant) {
   return {
       {"name", QualifiedName(constant.namespace_segments, constant.name)},
       {"type", EncodeType(constant.type)}};
+}
+
+template <typename T>
+Json EncodeConstraints(const NumericConstraints<T>& bounds) {
+  auto result = Json::object();
+  if (bounds.finite) result["finite"] = true;
+  if (bounds.minimum) result["min"] = *bounds.minimum;
+  if (bounds.maximum) result["max"] = *bounds.maximum;
+  return result;
+}
+
+Json EncodeConstraints(const LengthConstraints& length) {
+  auto result = Json::object();
+  if (length.nonempty) result["nonempty"] = true;
+  if (length.max_length) result["max_length"] = *length.max_length;
+  return result;
 }
 
 Json EncodeProperty(const Property& property) {
@@ -121,6 +138,14 @@ Json EncodeProperty(const Property& property) {
         }
       },
       property.default_value);
+  std::visit(
+      [&](const auto& rules) {
+        using T = std::decay_t<decltype(rules)>;
+        if constexpr (!std::is_same_v<T, std::monostate>) {
+          result["constraints"] = EncodeConstraints(rules);
+        }
+      },
+      property.constraints);
   return result;
 }
 

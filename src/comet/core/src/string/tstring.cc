@@ -17,6 +17,7 @@
 #include "comet/core/memory/memory.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/string/c_string.h"
+#include "comet/core/string/unicode.h"
 
 namespace comet {
 namespace {
@@ -458,6 +459,22 @@ tchar* TString::GetTStr() noexcept {
 }
 
 usize TString::GetLength() const noexcept { return length_; }
+
+usize TString::GetUtf8ByteCount() const noexcept {
+  if constexpr (sizeof(tchar) == 1) return length_;
+
+  const auto* data{GetCTStr()};
+  usize bytes{0};
+  for (usize offset{0}; offset < length_;) {
+    u32 code{0};
+    if (!unicode::DecodeNative(data, length_, offset, code)) return kInvalidSize;
+    const auto count{unicode::GetUtf8Size(code)};
+    if (count > kUSizeMax - bytes) return kInvalidSize;
+    bytes += count;
+  }
+
+  return bytes;
+}
 
 usize TString::GetLengthWithNullTerminator() const noexcept {
   return length_ + 1;

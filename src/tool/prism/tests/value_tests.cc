@@ -9,6 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <limits>
 #include <sstream>
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -25,9 +26,9 @@ struct Fixture {
   Fixture() {
     const auto result{prism::Compile(R"(
       namespace game;
-      extern type List<T>;
+      @sized extern type List<T>;
       extern type Fixed<T, u64 N>;
-      extern type Label;
+      @sized extern type Label;
       extern type Id { constructor(u32); }
       extern const u32 Limit;
       struct Player {
@@ -37,15 +38,19 @@ struct Fixture {
       }
       struct Item {
         property s16 quantity = -2;
-        property f32 weight = 1.0;
+        @finite @range(0, 1) property f32 weight = 1.0;
       }
       struct Native {
         property Id id = Id(4);
-        property u32 limit = Limit;
+        @max(5) property u32 limit = Limit;
+      }
+      struct Required {
+        @nonempty @max_length(2) property Label name;
+        @nonempty @max_length(1) property List<Item> items;
       }
       struct Bounds {
-        property s64 low = -9223372036854775808;
-        property u64 high = 18446744073709551615;
+        @max(-9223372036854775807) property s64 low = -9223372036854775808;
+        @min(18446744073709551614) property u64 high = 18446744073709551615;
       }
     )")};
     REQUIRE(result.Succeeded());
@@ -182,5 +187,67 @@ TEST_CASE_METHOD(
   codec.max_bytes = 1;
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
   CHECK(value == original);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Schema constraints apply to nested values and defaults",
+    "[prism][value][constraints]") {
+  const auto& required{*registry.FindType("game.Required")};
+  const Value original{std::string{"preserved"}};
+  auto value{original};
+  CHECK_FALSE(codec.MakeDefault(required, value, error));
+  CHECK(error.find("game.Required.name") != std::string::npos);
+  for (const auto* json :
+       {R"({"name":"A"})", R"({"name":"A","items":[]})",
+        R"({"name":"A","items":[{},{}]})", R"({"name":"\u00e9a","items":[{}]})",
+        R"({"name":"A","items":[{"weight":1.1}]})"}) {
+    CHECK_FALSE(codec.Parse(required, json, value, error));
+    CHECK(value == original);
+  }
+  CHECK(error.find("game.Required.items[0].weight") != std::string::npos);
+  REQUIRE(codec.Parse(
+      required, R"({"name":"\u00e9","items":[{"weight":0}]})", value, error));
+
+  const auto& native{*registry.FindType("game.Native")};
+  codec.layouts["game.Id"] = prism::PrimitiveType::kU32;
+  codec.resolve_default = [](const Property& property) -> Value {
+    return {
+        prism::PrimitiveValue{std::uint64_t{property.name == "id" ? 4u : 6u}}};
+  };
+  CHECK_FALSE(codec.MakeDefault(native, value, error));
+  CHECK(error.find("game.Native.limit") != std::string::npos);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Schema bounds preserve integers and guard both binary directions",
+    "[prism][value][constraints]") {
+  const auto& bounds{*registry.FindType("game.Bounds")};
+  Value value{};
+  REQUIRE(codec.MakeDefault(bounds, value, error));
+  CHECK_FALSE(
+      codec.Parse(bounds, R"({"low":-9223372036854775806})", value, error));
+  CHECK_FALSE(
+      codec.Parse(bounds, R"({"high":18446744073709551613})", value, error));
+
+  const auto& item{*registry.FindType("game.Item")};
+  REQUIRE(codec.MakeDefault(item, value, error));
+  auto edited{value};
+  std::get<Value::Object>(edited.data)["weight"].data =
+      prism::PrimitiveValue{std::numeric_limits<float>::infinity()};
+  Bytes bytes{42};
+  CHECK_FALSE(codec.Serialize(item, edited, bytes, error));
+  CHECK(error.find("finite") != std::string::npos);
+  CHECK(bytes == Bytes{42});
+  // s16 quantity followed by an f32 quiet NaN, little endian.
+  const Bytes malformed{0, 0, 0, 0, 0xc0, 0x7f};
+  const auto original{value};
+  CHECK_FALSE(codec.Deserialize(item, malformed, value, error));
+  CHECK(error.find("game.Item.weight") != std::string::npos);
+  CHECK(value == original);
+
+  const auto& required{*registry.FindType("game.Required")};
+  const Bytes oversized{3, 0, 0, 0, 0, 0, 0, 0};
+  CHECK_FALSE(codec.Deserialize(required, oversized, value, error));
+  CHECK(error.find("max_length") != std::string::npos);
 }
 }  // namespace

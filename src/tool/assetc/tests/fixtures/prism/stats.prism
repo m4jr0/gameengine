@@ -1,2 +1,2 @@
 namespace game;
-struct Stats { property u16 health = 100; }
+struct Stats { @range(1, 101) property u16 health = 100; }

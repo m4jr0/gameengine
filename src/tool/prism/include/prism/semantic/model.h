@@ -8,12 +8,12 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/constraints.h"
 #include "prism/semantic/symbol.h"
 
 namespace prism {
@@ -28,25 +28,6 @@ struct ConstructorDefault {
 using DefaultValue =
     std::variant<std::monostate, bool, std::int64_t, std::uint64_t, float,
                  double, DeclaredConstant, ConstructorDefault>;
-
-// Both endpoints are inclusive and use the property's literal representation.
-// Keep integer bounds exact, including values beyond the precision of f64.
-template <typename T>
-struct NumericConstraints {
-  std::optional<T> minimum{};
-  std::optional<T> maximum{};
-  bool finite{false};
-};
-
-struct LengthConstraints {
-  bool nonempty{false};
-  std::optional<std::uint64_t> max_length{};
-};
-
-using PropertyConstraints =
-    std::variant<std::monostate, NumericConstraints<std::int64_t>,
-                 NumericConstraints<std::uint64_t>, NumericConstraints<float>,
-                 NumericConstraints<double>, LengthConstraints>;
 
 struct Property {
   std::string name{};
