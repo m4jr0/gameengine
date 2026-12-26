@@ -254,6 +254,22 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
   }};
 
   while (!Check(TokenType::kEndOfFile)) {
+    if (Match(TokenType::kAt)) {
+      if (!Check(TokenType::kIdentifier) || current_.lexeme != "sized") {
+        return Error("only @sized can annotate an external type", diagnostics);
+      }
+
+      Advance();
+      if (!Expect(TokenType::kExtern, "expected 'extern type' after @sized",
+                  diagnostics) ||
+          !ParseExternalType(unit, diagnostics)) {
+        return false;
+      }
+
+      unit.external_types.back().is_sized = true;
+      continue;
+    }
+
     if (Match(TokenType::kExtern)) {
       if (!parse_external()) return false;
       continue;
@@ -376,8 +392,46 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
   return true;
 }
 
+bool Parser::ParseAnnotation(PropertyDeclaration& property,
+                             std::vector<Diagnostic>& diagnostics) {
+  PropertyAnnotation annotation{};
+  annotation.span.start = previous_.span.start;
+  if (!Check(TokenType::kIdentifier)) {
+    return Error("expected annotation name after '@'", diagnostics);
+  }
+
+  annotation.name = current_.lexeme;
+  Advance();
+  if (Match(TokenType::kLeftParen)) {
+    do {
+      if (!Check(TokenType::kNumber)) {
+        return Error("expected numeric annotation argument", diagnostics);
+      }
+
+      if (mode_ == Mode::kFull) annotation.arguments.push_back(current_.lexeme);
+      Advance();
+    } while (Match(TokenType::kComma));
+
+    if (!Expect(TokenType::kRightParen, "expected ')'", diagnostics)) {
+      return false;
+    }
+  }
+
+  if (mode_ == Mode::kFull) {
+    annotation.span.length = previous_.span.start.offset + previous_.span.length -
+                             annotation.span.start.offset;
+    property.annotations.push_back(std::move(annotation));
+  }
+
+  return true;
+}
+
 bool Parser::ParseProperty(PropertyDeclaration& property,
                            std::vector<Diagnostic>& diagnostics) {
+  while (Match(TokenType::kAt)) {
+    if (!ParseAnnotation(property, diagnostics)) return false;
+  }
+
   if (!Expect(TokenType::kProperty, "expected 'property' or '}'",
               diagnostics)) {
     return false;

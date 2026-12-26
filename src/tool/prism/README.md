@@ -38,6 +38,35 @@ Options:
 
 Without a generator, Prism only validates the source and its imports.
 
+## Property validation annotations
+
+The compiler checks annotation syntax, types, bounds and explicit numeric
+literal defaults. It retains typed constraints in the semantic model. This
+stage does not yet emit C++ validators or enforce constraints in assetc.
+
+```prism
+namespace game;
+
+@sized extern type Inventory<T>;
+
+struct Settings {
+  @finite @range(-180.0, 180.0) property f32 angle = 0.0;
+  @min(0) @max(100) property u8 health = 100;
+  @nonempty @max_length(8) property Inventory<u32> items;
+}
+```
+
+- `@finite` applies to `f32` and `f64`.
+- `@min(x)`, `@max(y)` and `@range(x, y)` apply to numeric primitives.
+  Bounds are inclusive and use the property's literal conversion rules.
+  Each endpoint can be set only once.
+- `@sized` declares that a native type exposes a length. Its properties can
+  use `@nonempty` and `@max_length(n)`, where `n` is an unsigned integer.
+  The capability follows the declaration through imports and generic use.
+
+Annotations do not synthesize defaults. An omitted initializer or an external
+constant has no literal value for the compiler to check.
+
 ## Prism schemas
 
 ```sh

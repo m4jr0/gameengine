@@ -64,6 +64,10 @@ Token Lexer::NextToken() {
   }
 
   switch (value) {
+    case '@':
+      Advance();
+      return MakeToken(TokenType::kAt, start);
+
     case '=':
       Advance();
       return MakeToken(TokenType::kEqual, start);

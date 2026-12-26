@@ -9,6 +9,10 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <variant>
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -369,4 +373,87 @@ TEST_CASE("Prism resolves integer generic arguments", "[prism][compiler]") {
     CAPTURE(source);
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
+}
+
+TEST_CASE("Prism preserves typed inclusive property constraints",
+          "[prism][validation]") {
+  const auto result{prism::Compile(R"(
+    struct Settings {
+      @finite @range(-180.0, 180) property f32 angle = -180;
+      @max(18446744073709551615) property u64 count;
+      @min(-9223372036854775808) @max(0) property s64 delta = 0;
+      @min(0.125) property f64 speed = 0.125;
+      property bool enabled;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures.at(0).properties};
+  REQUIRE(fields.size() == 5);
+  using namespace prism;
+  const auto& angle{std::get<NumericConstraints<float>>(fields[0].constraints)};
+  CHECK(angle.finite);
+  CHECK(angle.minimum == -180.0f);
+  CHECK(angle.maximum == 180.0f);
+  const auto& count{
+      std::get<NumericConstraints<std::uint64_t>>(fields[1].constraints)};
+  CHECK(count.maximum == std::numeric_limits<std::uint64_t>::max());
+  CHECK_FALSE(count.minimum.has_value());
+  const auto& delta{
+      std::get<NumericConstraints<std::int64_t>>(fields[2].constraints)};
+  CHECK(delta.minimum == std::numeric_limits<std::int64_t>::min());
+  CHECK(delta.maximum == 0);
+  CHECK(std::get<NumericConstraints<double>>(fields[3].constraints).minimum ==
+        0.125);
+  CHECK(std::holds_alternative<std::monostate>(fields[4].constraints));
+}
+
+TEST_CASE("Length constraints follow imported sized declarations",
+          "[prism][validation]") {
+  const auto native{prism::Compile(
+      "namespace game; @sized extern type Inventory<T>;")};
+  REQUIRE(native.Succeeded());
+  const auto result{prism::Compile(
+      "import game.Inventory; struct Player {"
+      "@nonempty @max_length(8) property Inventory<u32> items; }",
+      [&](const auto&, prism::Symbol& symbol) {
+        symbol = native.model.external_types.at(0);
+        return true;
+      })};
+  REQUIRE(result.Succeeded());
+  const auto& field{result.model.structures.at(0).properties.at(0)};
+  const auto& length{std::get<prism::LengthConstraints>(field.constraints)};
+  CHECK(length.nonempty);
+  CHECK(length.max_length == 8);
+}
+
+TEST_CASE("Prism rejects malformed and incompatible constraints",
+          "[prism][validation]") {
+  for (const auto* field : {
+           "@unknown property u32 id;", "@finite property u8 id;",
+           "@finite(1) property f32 id;", "@finite @finite property f64 id;",
+           "@max(2) property bool id;", "@range(1) property s32 id;",
+           "@min() property u8 id;", "@min(-1) property u8 id;",
+           "@max(256) property u8 id;", "@min(1.5) property s32 id;",
+           "@range(5, 1) property f32 id;", "@max(1) @min(2) property s8 id;",
+           "@range(1,2) @min(1) property u32 id;",
+           "@range(1,2) property u32 id = 3;",
+           "@nonempty property Handle id;", "@min(1) property Text id;",
+           "@nonempty @max_length(0) property Text id;",
+           "@max_length(-1) property Text id;", "@max_length(2,3) property Text id;",
+           "@max_length(1) @max_length(2) property Text id;",
+           "@nonempty @nonempty property Text id;", "@finite"}) {
+    CAPTURE(field);
+    const auto result{prism::Compile(
+        std::string{"extern type Handle; @sized extern type Text; struct S {\n"} +
+        field + "\n}")};
+    REQUIRE_FALSE(result.Succeeded());
+    REQUIRE_FALSE(result.diagnostics.empty());
+    CHECK(result.model.structures.empty());
+  }
+
+  const auto invalid{prism::Compile("struct S {\n @max(300) property u8 id; }")};
+  REQUIRE_FALSE(invalid.diagnostics.empty());
+  CHECK(invalid.diagnostics[0].span.start.line == 2);
+  CHECK(invalid.diagnostics[0].span.start.column == 2);
+  CHECK(invalid.diagnostics[0].span.length == 9);
 }

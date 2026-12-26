@@ -4,5 +4,5 @@
 
 namespace comet;
 
-extern type Array<T>;
-extern type StaticArray<T, u64 N>;
+@sized extern type Array<T>;
+@sized extern type StaticArray<T, u64 N>;

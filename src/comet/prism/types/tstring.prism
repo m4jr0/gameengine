@@ -4,4 +4,4 @@
 
 namespace comet;
 
-extern type TString;
+@sized extern type TString;

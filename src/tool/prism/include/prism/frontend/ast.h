@@ -26,6 +26,12 @@ struct GenericParameterDeclaration {
   SourceSpan span{};
 };
 
+struct PropertyAnnotation {
+  std::string_view name{};
+  std::vector<std::string_view> arguments{};
+  SourceSpan span{};
+};
+
 struct PropertyDeclaration {
   TypeExpression type{};
 
@@ -39,6 +45,7 @@ struct PropertyDeclaration {
 
   bool default_is_identifier{false};
   bool default_is_constructor{false};
+  std::vector<PropertyAnnotation> annotations{};
 };
 
 struct StructureDeclaration {
@@ -63,6 +70,7 @@ struct ExternalTypeDeclaration {
   SourceSpan span{};
   std::vector<std::vector<std::string_view>> constructors{};
   std::vector<GenericParameterDeclaration> type_parameters{};
+  bool is_sized{false};
 };
 
 struct IndexedDeclaration {

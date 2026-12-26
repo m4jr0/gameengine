@@ -34,6 +34,7 @@ struct DeclaredType {
   std::vector<GenericParameter> type_parameters{};
   std::vector<TypeArgument> type_arguments{};
   bool is_external{false};
+  bool is_sized{false};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;

@@ -24,9 +24,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/symbol_table.h"
+#include "semantic_detail.h"
 
 namespace prism {
 namespace {
+using semantic_detail::AnalyzeDefault;
+using semantic_detail::ReportError;
+
 bool IsReservedName(std::string_view name) {
   PrimitiveType type{};
   return ResolvePrimitive(name, type);
@@ -38,12 +42,6 @@ bool ContainsName(const Records& records, std::string_view name) {
     if (record.name == name) return true;
   }
 
-  return false;
-}
-
-bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
-                 const char* message) {
-  diagnostics.push_back({.span = span, .message = message});
   return false;
 }
 
@@ -122,7 +120,9 @@ bool ParseFloating(std::string_view spelling, DefaultValue& value) {
   value = number;
   return true;
 }
+}  // namespace
 
+namespace semantic_detail {
 bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
                     DefaultValue& value) {
   if (spelling.empty()) return true;
@@ -146,7 +146,9 @@ bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
 
   return false;
 }
+}  // namespace semantic_detail
 
+namespace {
 bool ResolveType(std::string_view spelling, const SymbolTable& symbols,
                  Type& type) {
   PrimitiveType primitive{};
@@ -353,11 +355,13 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                        "custom type defaults are not supported");
   }
 
-  structure.properties.push_back({
-      .name = std::string{field.name},
-      .type = std::move(type),
-      .default_value = value,
-  });
+  Property property{.name = std::string{field.name},
+                    .type = std::move(type),
+                    .default_value = std::move(value)};
+  if (!semantic_detail::AnalyzeConstraints(field, property, diagnostics)) {
+    return false;
+  }
+  structure.properties.push_back(std::move(property));
 
   return true;
 }
@@ -546,6 +550,7 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
         .name = std::string{declaration.name},
         .namespace_segments = model.namespace_segments,
         .is_external = true,
+        .is_sized = declaration.is_sized,
     };
 
     if (!AnalyzeGenericParameters(declaration, type, diagnostics)) return false;
