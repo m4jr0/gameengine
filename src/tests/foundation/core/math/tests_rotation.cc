@@ -2,9 +2,10 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
-
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_interpolation.h"

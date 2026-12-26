@@ -8,9 +8,9 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/runtime/memory/memory_label.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/debug/debug_label.h"
 
 namespace comet {

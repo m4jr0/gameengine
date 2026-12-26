@@ -5,9 +5,11 @@
 #ifndef COMET_CORE_SERIALIZATION_SERIALIZATION_H_
 #define COMET_CORE_SERIALIZATION_SERIALIZATION_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <bit>
 #include <type_traits>
 #include <utility>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/reflection/reflection.h"
 #include "comet/core/serialization/archive.h"

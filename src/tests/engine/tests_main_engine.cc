@@ -2,7 +2,14 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "tests_pch.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
 #include "catch2/catch_session.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/id/string_id.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
@@ -17,7 +24,6 @@
 #include "comet/runtime/frame/frame_allocator.h"
 #include "comet/runtime/memory/allocation_tracking.h"
 #include "comet/runtime/memory/tagged_heap.h"
-#include "tests_pch.h"
 
 namespace {
 // Keep the test runner on a fiber so ECS tests can yield and wait for jobs.

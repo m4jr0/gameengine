@@ -7,10 +7,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/runtime/light/light_manager.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/container/ordered_set.h"
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/profiler/profiler.h"

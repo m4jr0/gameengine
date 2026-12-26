@@ -7,10 +7,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/render/driver/vulkan/handler/vulkan_pipeline_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/allocator/default_allocator.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/render/driver/vulkan/utils/vulkan_initializer_utils.h"
 #include "comet/render/driver/vulkan/vulkan_context.h"

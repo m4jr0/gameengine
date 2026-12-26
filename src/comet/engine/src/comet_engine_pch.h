@@ -9,10 +9,7 @@
 #include "comet/core/essentials.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/runtime/runtime_define.h"
-#include "comet/render/render_define.h"
-#include "comet/engine/engine_define.h"
-
+// External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -25,5 +22,10 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/runtime_define.h"
+#include "comet/render/render_define.h"
+#include "comet/engine/engine_define.h"
 
 #endif  // COMET_ENGINE_SRC_COMET_ENGINE_PCH_H_

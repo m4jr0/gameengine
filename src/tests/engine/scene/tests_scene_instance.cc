@@ -2,12 +2,16 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#include "comet/runtime/scene/scene_instance.h"
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "tests_pch.h"
+////////////////////////////////////////////////////////////////////////////////
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
-
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/scene/scene_instance.h"
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"

@@ -25,7 +25,6 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
-
 #include "catch2/catch_message.hpp"
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////

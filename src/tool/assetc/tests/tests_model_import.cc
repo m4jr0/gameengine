@@ -2,13 +2,14 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
 #include <string_view>
-
 #include "assimp/Importer.hpp"
 #include "assimp/postprocess.h"
 #include "assimp/scene.h"
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"

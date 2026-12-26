@@ -12,9 +12,11 @@
 
 #ifdef COMET_HAS_PROFILER_DEBUG_UI
 
+// External. ///////////////////////////////////////////////////////////////////
 #ifdef COMET_IMGUI
 #include "imgui.h"
 #endif  // COMET_IMGUI
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/data/resource/label/common_label.h"
 #include "comet/platform/window/window_common.h"

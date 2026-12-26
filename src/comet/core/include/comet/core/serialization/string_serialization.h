@@ -5,8 +5,10 @@
 #ifndef COMET_CORE_SERIALIZATION_STRING_SERIALIZATION_H_
 #define COMET_CORE_SERIALIZATION_STRING_SERIALIZATION_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <bit>
 #include <utility>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/serialization/serialization.h"
 #include "comet/core/string/tstring.h"

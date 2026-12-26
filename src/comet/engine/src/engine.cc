@@ -8,20 +8,22 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/engine/engine.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #ifdef COMET_MSVC
 #include <iostream>
-
-#include "comet/core/windows.h"
 #else
 #include <signal.h>
 #endif  // COMET_MSVC
 ////////////////////////////////////////////////////////////////////////////////
 
+#ifdef COMET_MSVC
+#include "comet/core/windows.h"
+#endif  // COMET_MSVC
+
 #include "comet/core/debug/debug.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/id/gid.h"
 #include "comet/core/id/gid_pool.h"

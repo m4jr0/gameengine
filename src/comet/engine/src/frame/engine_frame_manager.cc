@@ -15,6 +15,7 @@
 #include "comet/core/job/scheduler.h"
 #include "comet/engine/engine_client.h"
 #include "comet/render/render_manager.h"
+
 #ifdef COMET_DEBUG
 #include "comet/render/debug/rendering_debug_settings.h"
 #endif  // COMET_DEBUG

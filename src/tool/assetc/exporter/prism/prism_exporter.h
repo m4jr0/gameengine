@@ -5,8 +5,10 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_PRISM_PRISM_EXPORTER_H_
 #define COMET_TOOL_ASSETC_EXPORTER_PRISM_PRISM_EXPORTER_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <string>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "exporter/asset_exporter.h"
 #include "prism/schema/registry.h"

@@ -5,7 +5,9 @@
 #ifndef COMET_RUNTIME_SRC_SCENE_SCENE_LOAD_BATCH_H_
 #define COMET_RUNTIME_SRC_SCENE_SCENE_LOAD_BATCH_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <atomic>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"

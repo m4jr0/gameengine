@@ -7,7 +7,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <stdio.h>
-
 #include <cassert>
 #include <cstddef>
 #include <cwchar>

@@ -8,9 +8,9 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/driver/opengl/handler/opengl_mesh_handler.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/logger/logging.h"
 #include "comet/runtime/geometry/mesh.h"
 #include "comet/runtime/memory/allocator/tagged_allocator.h"

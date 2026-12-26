@@ -9,8 +9,7 @@
 #include "comet/core/essentials.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/runtime/runtime_define.h"
-
+// External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -31,5 +30,8 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/runtime_define.h"
 
 #endif  // COMET_RUNTIME_SRC_COMET_RUNTIME_PCH_H_

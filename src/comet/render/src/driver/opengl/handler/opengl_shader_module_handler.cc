@@ -8,9 +8,9 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/driver/opengl/handler/opengl_shader_module_handler.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/render/driver/opengl/utils/opengl_shader_utils.h"
 #include "comet/runtime/frame/frame_string.h"

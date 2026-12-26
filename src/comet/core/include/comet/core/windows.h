@@ -5,6 +5,7 @@
 #ifndef COMET_CORE_WINDOWS_H_
 #define COMET_CORE_WINDOWS_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #ifdef COMET_MSVC
 #define NOMINMAX
 #include <windows.h>
@@ -22,5 +23,6 @@
 #include <dbghelp.h>
 #endif  // COMET_DEBUG
 #endif  // COMET_MSVC
+////////////////////////////////////////////////////////////////////////////////
 
 #endif  // COMET_CORE_WINDOWS_H_

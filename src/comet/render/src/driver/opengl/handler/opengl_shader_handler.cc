@@ -8,15 +8,14 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/driver/opengl/handler/opengl_shader_handler.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
-
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
+#include "comet/runtime/memory/allocator/tagged_allocator.h"
 #include "comet/core/math/vector.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/type_trait.h"

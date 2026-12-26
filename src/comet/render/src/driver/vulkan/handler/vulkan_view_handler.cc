@@ -10,13 +10,12 @@
 #include "comet/render/driver/vulkan/handler/vulkan_view_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/data/light/light.h"
-#include "comet/runtime/camera/camera.h"
-
 // External. ///////////////////////////////////////////////////////////////////
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/light/light.h"
+#include "comet/runtime/camera/camera.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/type_trait.h"
 #include "comet/render/driver/vulkan/utils/vulkan_shader_utils.h"

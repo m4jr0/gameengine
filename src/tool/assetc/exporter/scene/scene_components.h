@@ -5,12 +5,14 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_COMPONENTS_H_
 #define COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_COMPONENTS_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <map>
 #include <string>
 #include <vector>
+#include "nlohmann/json.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/data/resource/scene/scene_resource.h"
-#include "nlohmann/json.hpp"
 #include "prism/schema/registry.h"
 
 namespace comet {

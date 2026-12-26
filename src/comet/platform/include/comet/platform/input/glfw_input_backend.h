@@ -5,7 +5,9 @@
 #ifndef COMET_PLATFORM_INPUT_GLFW_INPUT_BACKEND_H_
 #define COMET_PLATFORM_INPUT_GLFW_INPUT_BACKEND_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <atomic>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
 #include "comet/runtime/input/input_backend.h"

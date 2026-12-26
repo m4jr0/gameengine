@@ -5,7 +5,9 @@
 #ifndef COMET_DATA_RESOURCE_RESOURCE_FILE_H_
 #define COMET_DATA_RESOURCE_RESOURCE_FILE_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <iosfwd>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/compression/compression.h"
 #include "comet/core/container/array.h"

@@ -5,8 +5,11 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_MODEL_MESH_IDENTITY_H_
 #define COMET_TOOL_ASSETC_EXPORTER_MODEL_MESH_IDENTITY_H_
 
-#include "asset.h"
+// External. ///////////////////////////////////////////////////////////////////
 #include "assimp/scene.h"
+////////////////////////////////////////////////////////////////////////////////
+
+#include "asset.h"
 
 namespace comet {
 namespace tool {

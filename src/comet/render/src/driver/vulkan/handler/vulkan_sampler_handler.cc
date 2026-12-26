@@ -8,9 +8,9 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/driver/vulkan/handler/vulkan_sampler_handler.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/render/driver/vulkan/utils/vulkan_sampler_utils.h"
 #include "comet/render/driver/vulkan/vulkan_debug.h"

@@ -5,7 +5,9 @@
 #ifndef COMET_CORE_SERIALIZATION_ARRAY_SERIALIZATION_H_
 #define COMET_CORE_SERIALIZATION_ARRAY_SERIALIZATION_H_
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <utility>
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
 #include "comet/core/serialization/serialization.h"

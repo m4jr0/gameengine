@@ -8,14 +8,14 @@
 
 // Header. /////////////////////////////////////////////////////////////////////
 #include "comet/render/driver/vulkan/handler/vulkan_texture_handler.h"
-#include "comet/runtime/memory/memory_tag.h"
 ////////////////////////////////////////////////////////////////////////////////
-
-#include "comet/runtime/memory/allocator/tagged_allocator.h"
 
 // External. ///////////////////////////////////////////////////////////////////
 #include "vulkan/vulkan.h"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/runtime/memory/memory_tag.h"
+#include "comet/runtime/memory/allocator/tagged_allocator.h"
 
 #ifdef COMET_RENDERING_USE_DEBUG_LABELS
 #include "comet/core/file_system/file_system.h"

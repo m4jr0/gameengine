@@ -11,6 +11,7 @@
 
 #include "comet/core/core_define.h"
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <float.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -46,10 +47,12 @@
 #include <emmintrin.h>
 #include <xmmintrin.h>
 #endif  // COMET_ARCH_X86
+////////////////////////////////////////////////////////////////////////////////
 
 #ifdef COMET_MSVC
 #include "comet/core/windows.h"
 #else
+// External. ///////////////////////////////////////////////////////////////////
 #include <cpuid.h>
 #include <cxxabi.h>
 #include <dlfcn.h>
@@ -59,8 +62,10 @@
 #include <sys/mman.h>
 #include <sys/sysinfo.h>
 #include <unistd.h>
+////////////////////////////////////////////////////////////////////////////////
 #endif  // COMET_MSVC
 
+// External. ///////////////////////////////////////////////////////////////////
 #ifndef COMET_WINDOWS
 #include <dirent.h>
 #include <sys/stat.h>
@@ -82,5 +87,6 @@
 #ifdef COMET_IS_TSAN
 #include <sanitizer/tsan_interface.h>
 #endif  // COMET_IS_TSAN
+////////////////////////////////////////////////////////////////////////////////
 
 #endif  // COMET_CORE_SRC_COMET_CORE_PCH_H_

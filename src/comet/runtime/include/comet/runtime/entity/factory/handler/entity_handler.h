@@ -6,10 +6,8 @@
 #define COMET_RUNTIME_ENTITY_FACTORY_HANDLER_ENTITY_HANDLER_H_
 
 #include "comet/core/essentials.h"
-
 #include "comet/core/math/matrix.h"
 #include "comet/runtime/entity/entity_id.h"
-
 #include "comet/runtime/geometry/component/mesh_component.h"
 
 namespace comet {
