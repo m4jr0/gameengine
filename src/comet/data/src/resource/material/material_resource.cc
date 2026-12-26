@@ -17,35 +17,34 @@
 namespace comet {
 namespace resource {
 const MaterialResource::TypeId MaterialResource::kResourceTypeId{
-    COMET_STRING_ID(MaterialResource::kResourceTypeName.data())};
+    COMET_STRING_ID(kResourceTypeName.data())};
 
 MaterialResourceId GenerateMaterialId(const schar* qualified_name) {
-  COMET_ASSERT(qualified_name != nullptr,
-               "material_resource::GenerateMaterialId",
-               "material qualified name is null");
+  COMET_ASSERT(
+      qualified_name != nullptr, "material_resource::GenerateMaterialId",
+      "material qualified name is null");
   return MaterialResourceId{COMET_STRING_ID(qualified_name)};
 }
 
 MaterialResourceId GenerateMaterialId(const wchar* qualified_name) {
-  COMET_ASSERT(qualified_name != nullptr,
-               "material_resource::GenerateMaterialId",
-               "material qualified name is null");
+  COMET_ASSERT(
+      qualified_name != nullptr, "material_resource::GenerateMaterialId",
+      "material qualified name is null");
   return MaterialResourceId{COMET_STRING_ID(qualified_name)};
 }
 
 MaterialResourceId GenerateMaterialId(CTStringView qualified_name) {
-  COMET_ASSERT(!qualified_name.IsEmpty(),
-               "material_resource::GenerateMaterialId",
-               "material qualified name is empty");
+  COMET_ASSERT(
+      !qualified_name.IsEmpty(), "material_resource::GenerateMaterialId",
+      "material qualified name is empty");
   return MaterialResourceId{COMET_STRING_ID(qualified_name)};
 }
 
-MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
-                                               const schar* material_name,
-                                               u32 material_index) {
-  COMET_ASSERT(!file_path.IsEmpty(),
-               "material_resource::GenerateQualifiedMaterialId",
-               "material file path is empty");
+MaterialResourceId GenerateQualifiedMaterialId(
+    CTStringView file_path, const schar* material_name, u32 material_index) {
+  COMET_ASSERT(
+      !file_path.IsEmpty(), "material_resource::GenerateQualifiedMaterialId",
+      "material file path is empty");
 
   constexpr auto* kDefaultMaterialPrefix{"#material_"};
   constexpr auto kDefaultMaterialPrefixLen{GetLength(kDefaultMaterialPrefix)};
@@ -74,8 +73,14 @@ MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
 
   constexpr usize kResourceTypeNameLen{
       MaterialResource::kResourceTypeName.size()};
-  const auto total_len{path_len + 1 + kResourceTypeNameLen + 1 + index_len + 1 +
-                       material_name_len};
+  const auto total_len{
+      path_len +
+      1 +
+      kResourceTypeNameLen +
+      1 +
+      index_len +
+      1 +
+      material_name_len};
 
   constexpr auto kMaxStackBufferSize{512};
   schar* buffer{nullptr};
@@ -95,8 +100,9 @@ MaterialResourceId GenerateQualifiedMaterialId(CTStringView file_path,
   cursor += path_len;
   buffer[cursor++] = kAttributeSeparator;
 
-  Copy(buffer + cursor, MaterialResource::kResourceTypeName.data(),
-       kResourceTypeNameLen);
+  Copy(
+      buffer + cursor, MaterialResource::kResourceTypeName.data(),
+      kResourceTypeNameLen);
   cursor += kResourceTypeNameLen;
   buffer[cursor++] = kAttributeSeparator;
 
@@ -128,11 +134,14 @@ bool TryUnpackMaterialResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, MaterialResource* resource) {
   if (!resource) return false;
+
   MaterialResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch_allocator, payload_allocator, decoded, decoded.descr,
-          {.storage = file.data_size, .elements = file.data_size}))
+          {.storage = file.data_size, .elements = file.data_size})) {
     return false;
+  }
+
   *resource = std::move(decoded);
   return true;
 }

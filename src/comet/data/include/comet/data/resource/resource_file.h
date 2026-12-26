@@ -37,13 +37,13 @@ struct ResourceFile {
   return file.resource_id == kInvalidRawResourceId || file.resource_id == id;
 }
 
-// Shared envelope checks precede any allocation based on external sizes.
 [[nodiscard]] bool ValidateResourceFile(const ResourceFile& file);
 [[nodiscard]] bool TryPackResourceBlocks(
     ResourceFile& file, const u8* descr, usize descr_size,
     const Array<u8>& data);
 
-// Uncompressed data borrows file storage. Compressed data lives in scratch.
+// Uncompressed data borrows file storage.
+// Compressed data lives in scratch.
 // In either case the returned view is valid only for this decode operation.
 class ResourcePayload {
  public:

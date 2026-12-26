@@ -57,9 +57,9 @@ bool ValidateModelNodes(const Array<ModelNode>& nodes) {
   for (usize i{0}; i < nodes.GetSize(); ++i) {
     const auto parent{nodes[i].parent_index};
     if (parent != kInvalidModelNodeIndex && parent >= i) return false;
-
     if (!math::IsFinite(nodes[i].local)) return false;
   }
+
   return true;
 }
 
@@ -244,11 +244,13 @@ ResourceFile PackSkeletalModelResource(
 namespace {
 bool ValidateSkeleton(const SkeletonResource& resource) {
   if (resource.skeleton.id != resource.id) return false;
+
   const auto& joints{resource.skeleton.joints};
   if (joints.GetSize() > geometry::kInvalidSkeletonJointIndex) return false;
 
   for (usize i{0}; i < joints.GetSize(); ++i) {
     if (!math::IsFinite(joints[i].bind_pose_inv)) return false;
+
     const auto parent{joints[i].parent_index};
     if (parent != geometry::kInvalidSkeletonJointIndex && parent >= i) {
       return false;
@@ -282,13 +284,17 @@ bool TryUnpackSkeletonResource(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, SkeletonResource* out) {
   if (!out) return false;
+
   SkeletonResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, decoded, decoded.skeleton,
-          internal::RecordLimits(file, geometry::kInvalidSkeletonJointIndex)))
+          internal::RecordLimits(file, geometry::kInvalidSkeletonJointIndex))) {
     return false;
+  }
+
   if (!ValidateSkeleton(decoded)) return false;
   *out = std::move(decoded);
+
   return true;
 }
 }  // namespace resource

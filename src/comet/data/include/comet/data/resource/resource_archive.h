@@ -13,8 +13,6 @@
 namespace comet {
 namespace resource {
 namespace internal {
-// Prism describes the value. The envelope owns identity, compression and
-// allocation policy. Only publish a complete, validated value.
 template <typename A, typename R, typename T>
 [[nodiscard]] bool WriteRecord(A& archive, const R& resource, const T& value) {
   return serialization::Serialize(archive, resource.id) &&

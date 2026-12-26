@@ -35,10 +35,12 @@ bool ValidateBlock(CompressionMode mode, usize packed, usize size) {
 bool ValidateHeader(const ResourceFile& file) {
   if (file.resource_type_id == kInvalidResourceTypeId) return false;
   if (!file.data_size) return false;
+
   if (!ValidateBlock(
           file.compression_mode, file.packed_descr_size, file.descr_size)) {
     return false;
   }
+
   return ValidateBlock(
       file.compression_mode, file.packed_data_size, file.data_size);
 }
@@ -66,6 +68,7 @@ bool TryPackResourceBlocks(
   if (!TryPackBlock(file.compression_mode, descr, descr_size, file.descr)) {
     return false;
   }
+
   if (!TryPackBlock(
           file.compression_mode, data.GetData(), data.GetSize(), file.data)) {
     return false;

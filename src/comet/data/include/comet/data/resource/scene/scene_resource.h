@@ -18,10 +18,10 @@ using SceneResourceId = ResourceIdT<SceneResourceTag>;
 inline constexpr u32 kSceneRootIndex{kU32Max};
 inline constexpr u32 kMaxSceneEntityCount{1000000};
 
-// Only serialized names cross the tool/runtime boundary.
 [[nodiscard]] inline ResourceTypeName GetComponentName(
     const SceneComponentTable& table) {
   if (table.type_name.IsEmpty()) return {};
+
   return {
       reinterpret_cast<const schar*>(table.type_name.GetData()),
       table.type_name.GetSize()};

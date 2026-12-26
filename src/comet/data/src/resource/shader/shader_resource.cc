@@ -17,7 +17,7 @@
 namespace comet {
 namespace resource {
 const ShaderResource::TypeId ShaderResource::kResourceTypeId{
-    COMET_STRING_ID(ShaderResource::kResourceTypeName.data())};
+    COMET_STRING_ID(kResourceTypeName.data())};
 
 ShaderResource::Id ShaderResource::GetId() const noexcept { return Id{id}; }
 

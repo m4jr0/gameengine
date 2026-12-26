@@ -19,7 +19,7 @@
 namespace comet {
 namespace resource {
 const TextureResource::TypeId TextureResource::kResourceTypeId{
-    COMET_STRING_ID(TextureResource::kResourceTypeName.data())};
+    COMET_STRING_ID(kResourceTypeName.data())};
 
 TextureResource::Id TextureResource::GetId() const noexcept { return Id{id}; }
 

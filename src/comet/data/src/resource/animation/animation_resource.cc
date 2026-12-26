@@ -15,7 +15,7 @@
 namespace comet {
 namespace resource {
 const AnimationClipResource::TypeId AnimationClipResource::kResourceTypeId{
-    COMET_STRING_ID(AnimationClipResource::kResourceTypeName.data())};
+    COMET_STRING_ID(kResourceTypeName.data())};
 
 AnimationClipResource::Id AnimationClipResource::GetId() const noexcept {
   return Id{id};
@@ -28,11 +28,15 @@ bool ValidateClip(const AnimationClipResource& resource) {
       clip.id.GetValue() != resource.id ||
       !clip.frames_per_second ||
       !clip.frame_count ||
-      clip.samples.GetSize() != clip.frame_count)
+      clip.samples.GetSize() != clip.frame_count) {
     return false;
+  }
+
   const auto joints{clip.samples[0].joint_poses.GetSize()};
-  for (const auto& sample : clip.samples)
+  for (const auto& sample : clip.samples) {
     if (sample.joint_poses.GetSize() != joints) return false;
+  }
+
   return true;
 }
 }  // namespace
@@ -52,13 +56,17 @@ bool TryUnpackAnimationClipResource(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, AnimationClipResource* out) {
   if (!out) return false;
+
   AnimationClipResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, decoded, decoded.clip,
-          internal::RecordLimits(file)))
+          internal::RecordLimits(file))) {
     return false;
+  }
+
   if (!ValidateClip(decoded)) return false;
   *out = std::move(decoded);
+
   return true;
 }
 }  // namespace resource

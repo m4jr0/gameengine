@@ -237,11 +237,13 @@ template <usize N>
 void SetShaderText(ShaderText<N>& text, const schar* value, usize length) {
   COMET_ASSERT(value != nullptr, "render::SetShaderText", "value is null");
   if (length > N) {
-    COMET_LOG_WARNING(LoggerType::Rendering, "render::SetShaderText",
-                      "shader text is too long and will be truncated",
-                      "length", length, "max_length", N);
+    COMET_LOG_WARNING(
+        LoggerType::Rendering, "render::SetShaderText",
+        "shader text is too long and will be truncated", "length", length,
+        "max_length", N);
     length = N;
   }
+
   Copy(text.data, value, length);
   text.data[length] = '\0';
   text.length = length;
@@ -256,7 +258,8 @@ void SetName(ShaderBindingDescr& descr, const schar* name, usize name_len) {
   SetShaderText(descr.name, name, name_len);
 }
 
-void SetName(ShaderPushConstantDescr& descr, const schar* name, usize name_len) {
+void SetName(
+    ShaderPushConstantDescr& descr, const schar* name, usize name_len) {
   SetShaderText(descr.name, name, name_len);
 }
 
