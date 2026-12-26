@@ -12,7 +12,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace prism {
-namespace {
 int GetPrecision(PrimitiveType type) {
   switch (type) {
     case PrimitiveType::kS8:
@@ -42,6 +41,7 @@ int GetPrecision(PrimitiveType type) {
   return 0;
 }
 
+namespace {
 bool IsExactlyRepresentable(PrimitiveType type, std::uint64_t value) {
   if (value == 0) return true;
   return static_cast<int>(std::bit_width(value)) - std::countr_zero(value) <=

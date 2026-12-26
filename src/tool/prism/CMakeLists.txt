@@ -13,6 +13,7 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_bindings.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_handlers.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_validation.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_validators.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_writer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/generator_registry.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/schema_generator.cc"

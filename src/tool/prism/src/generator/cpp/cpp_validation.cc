@@ -186,6 +186,10 @@ bool ValidateType(const Type& type, const Structure& structure,
 bool ValidateStructure(const Structure& structure, const SemanticModel& model,
                        const CppBindings& bindings, std::string& error) {
   if (!ValidateIdentifier(structure.name, error)) return false;
+  if (structure.name == "ValidatePrism") {
+    error = "structure name conflicts with generated ValidatePrism";
+    return false;
+  }
 
   for (const auto& property : structure.properties) {
     if (!ValidateIdentifier(property.name, error)) return false;
@@ -205,8 +209,18 @@ bool ValidateNativeTypes(const std::vector<DeclaredType>& types,
     if (!type.is_external) continue;
     const auto name{QualifiedName(type)};
 
-    if (!bindings.native_types.contains(name)) {
+    const auto binding{bindings.native_types.find(name)};
+    if (binding == bindings.native_types.end()) {
       error = "missing native C++ binding: " + name;
+      return false;
+    }
+    if (!IsCppIdentifier(binding->second.length_method)) {
+      error = "invalid C++ length method for " + name;
+      return false;
+    }
+    if (binding->second.sequence &&
+        (type.type_parameters.empty() || type.type_parameters[0].value_type)) {
+      error = "a C++ sequence requires an element type: " + name;
       return false;
     }
   }

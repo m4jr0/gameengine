@@ -57,15 +57,15 @@ Quat = { name = "::comet::math::Quat", include = "comet/core/math/quaternion.h" 
 include = "comet/core/container/array.h"
 
 [native."comet".types]
-TString = { name = "::comet::TString", include = "comet/core/string/tstring.h" }
-Array = "::comet::Array"
+TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength" }
+Array = { name = "::comet::Array", length = "GetSize", sequence = true }
 Map = { name = "::comet::Map", include = "comet/core/container/map.h" }
 Pair = { name = "::comet::Pair", include = "comet/core/container/map.h" }
 HashSet = { name = "::comet::HashSet", include = "comet/core/container/hash_set.h" }
 OrderedSet = { name = "::comet::OrderedSet", include = "comet/core/container/ordered_set.h" }
 RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_queue.h" }
 Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h" }
-StaticArray = "::comet::StaticArray"
+StaticArray = { name = "::comet::StaticArray", length = "GetSize", sequence = true }
 
 [native."comet.geometry"]
 include = "comet/runtime/geometry/mesh.h"

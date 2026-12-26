@@ -41,8 +41,8 @@ Without a generator, Prism only validates the source and its imports.
 ## Property validation annotations
 
 The compiler checks annotation syntax, types, bounds and explicit numeric
-literal defaults. It retains typed constraints in the semantic model. This
-stage does not yet emit C++ validators or enforce constraints in assetc.
+literal defaults. The C++ generator uses the same typed bounds to emit a
+free `ValidatePrism` overload in each record's namespace.
 
 ```prism
 namespace game;
@@ -66,6 +66,28 @@ struct Settings {
 
 Annotations do not synthesize defaults. An omitted initializer or an external
 constant has no literal value for the compiler to check.
+
+Call validation explicitly after filling a record. Serialization and assetc
+do not invoke it automatically.
+
+```cpp
+const char* invalid_property{nullptr};
+if (!ValidatePrism(settings, &invalid_property)) {
+  // For example, invalid_property points to "game.Settings.angle".
+  return false;
+}
+```
+
+Validation stops at the first failing property in declaration order. The
+optional output points to a string literal naming the failing property on
+its declaring type, including for nested records. It omits array indices and
+is cleared on success. Use `ValidatePrism(settings)` for a boolean alone.
+
+In a C++ native type binding, `length` names the method supplying the length
+(default `size`). Comet binds `GetLength` for `TString` and `GetSize` for
+arrays. Set `sequence = true` for a range whose first type argument is its
+element type. Validation follows nested sequences of records in iteration
+order. Other native types are opaque even when they expose a length.
 
 ## Prism schemas
 

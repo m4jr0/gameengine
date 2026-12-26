@@ -32,6 +32,11 @@ TEST_CASE("Prism generates deterministic C++", "[prism][generator]") {
       "#include <cstdint>\n\n"
       "namespace game {\nnamespace logic {\n"
       "struct Health {\n  float value{};\n};\n"
+      "\n[[nodiscard]] inline bool ValidatePrism(\n"
+      "    [[maybe_unused]] const Health& value, "
+      "const char** invalid_property = nullptr) {\n"
+      "  if (invalid_property) *invalid_property = nullptr;\n"
+      "  return true;\n}\n"
       "}  // namespace logic\n}  // namespace game\n\n"
       "#endif  // GAME_HEALTH_GENERATED_H_\n"};
 
@@ -315,6 +320,10 @@ Limit = { name = "::game::kLimit", include = "limits.h" }
   CHECK(bindings.native_constants.at("game.Limit").include == "limits.h");
 
   const std::string_view invalid[]{
+      "[native.other.types]\nItem = { name = 'Item', include = 'item.h', "
+      "length = 'size()' }",
+      "[native.other.types]\nItem = { name = 'Item', include = 'item.h', "
+      "sequence = 'yes' }",
       "native = true",
       "[native.game]\ninclude = 42",
       "[native.game]\ninclude = 'game.h'\ntypes = []",
@@ -433,4 +442,20 @@ after = ["Transform"]
     reject("type='class'\nfields=['sounds']", "invalid handler");
     reject("type='Sound'\nfields=['sounds']\naftre=['Rig']", "invalid handler");
   }
+}
+
+TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
+  const auto result{prism::Compile(
+      "struct View { @finite @range(-2, 2) property f32 x; }")};
+  REQUIRE(result.Succeeded());
+  std::ostringstream output{};
+  std::string error{};
+  const prism::CppGenerator generator{};
+  REQUIRE(generator.Generate(result.model, "view.h", output, error));
+  const auto code{output.str()};
+  CHECK(code.find("#include <cmath>") != std::string::npos);
+  CHECK(code.find("::std::isfinite(value.x)") != std::string::npos);
+  CHECK(code.find("value.x >=") != std::string::npos);
+  CHECK(code.find("value.x <=") != std::string::npos);
+  CHECK(code.find("View.x") != std::string::npos);
 }

@@ -109,9 +109,6 @@ void WriteBoolDefault(bool value, std::ostream& output) {
   output << (value ? "true" : "false");
 }
 
-void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
-                  std::ostream& output);
-
 void WriteConstructorDefault(const ConstructorDefault& literal,
                              const CppBindings& bindings,
                              std::ostream& output) {
@@ -140,6 +137,8 @@ void WriteConstantDefault(const DeclaredConstant& literal,
   output << bindings.native_constants.at(QualifiedName(literal)).type;
 }
 
+}  // namespace
+
 void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
                   std::ostream& output) {
   std::visit(
@@ -163,6 +162,7 @@ void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
       value);
 }
 
+namespace {
 void WriteType(const Type& type, const CppBindings& bindings,
                std::ostream& output) {
   if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {

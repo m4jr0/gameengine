@@ -1,6 +1,7 @@
 namespace prism_test.generated;
 
 import comet.Array;
+import comet.TString;
 import comet.StaticArray;
 import comet.Map;
 import comet.Pair;
@@ -39,4 +40,15 @@ struct FixedSerializationFixture {
   property StaticArray<StaticArray<f32, 2>, 2> matrix;
   property Pair<u32, f32> pair;
   property StaticArray<u32, 0> empty;
+}
+
+struct ValidatedSettings {
+  @finite @range(-180.0, 180) property f32 angle;
+  @finite property f32 weight;
+  @min(0.0) property f64 speed;
+  @min(-9223372036854775808) @max(0) property s64 low;
+  @min(18446744073709551614) @max(18446744073709551615) property u64 high = 18446744073709551615;
+  @nonempty @max_length(5) property TString label;
+  @nonempty @max_length(2) property Array<u32> ids;
+  property Item child;
 }

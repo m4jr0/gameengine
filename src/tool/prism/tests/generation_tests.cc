@@ -22,6 +22,7 @@
 #include <bit>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -1213,4 +1214,81 @@ TEST_CASE(
   prism::schema::Value decoded{};
   REQUIRE(codec.Deserialize(*type, bytes, decoded, error));
   CHECK(value == decoded);
+}
+
+TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") {
+  using namespace comet;
+  prism_test::generated::ValidatedSettings value{};
+  const char* invalid{nullptr};
+  value.angle = std::numeric_limits<f32>::infinity();
+  CHECK_FALSE(ValidatePrism(value, &invalid));
+  REQUIRE(invalid != nullptr);
+  CHECK(std::string_view{invalid} ==
+        "prism_test.generated.ValidatedSettings.angle");
+
+  value.angle = -180.0f;
+  value.child.id = 1;
+  value.ids = Array<u32>{&memory::GetDefaultAllocator()};
+  CHECK_FALSE(ValidatePrism(value));
+  value.label = TString{COMET_TCHAR("hello")};
+  CHECK_FALSE(ValidatePrism(value));
+  value.ids.PushLast(u32{1});
+  REQUIRE(ValidatePrism(value, &invalid));
+  CHECK(invalid == nullptr);
+  value.angle = 180.0f;
+  value.ids.PushLast(u32{2});
+  REQUIRE(ValidatePrism(value));
+
+  SECTION("Numeric bounds retain their native precision") {
+    value.low = 1;
+    CHECK_FALSE(ValidatePrism(value));
+    value.low = std::numeric_limits<s64>::min();
+    --value.high;
+    CHECK(ValidatePrism(value));
+    --value.high;
+    CHECK_FALSE(ValidatePrism(value));
+  }
+
+  SECTION("Finite and range checks are independent") {
+    value.angle = 181.0f;
+    CHECK_FALSE(ValidatePrism(value));
+    value.angle = 0.0f;
+    value.weight = std::numeric_limits<f32>::infinity();
+    CHECK_FALSE(ValidatePrism(value));
+  }
+
+  SECTION("A one-sided bound rejects NaN") {
+    value.speed = std::numeric_limits<f64>::quiet_NaN();
+    CHECK_FALSE(ValidatePrism(value));
+  }
+
+  SECTION("Length limits use the bound container API") {
+    value.label = TString{COMET_TCHAR("longer")};
+    CHECK_FALSE(ValidatePrism(value));
+    value.label = TString{COMET_TCHAR("ok")};
+    value.ids.PushLast(u32{3});
+    CHECK_FALSE(ValidatePrism(value));
+  }
+
+  SECTION("Imported records report the failing leaf") {
+    value.child.id = 0;
+    CHECK_FALSE(ValidatePrism(value, &invalid));
+    REQUIRE(invalid != nullptr);
+    CHECK(std::string_view{invalid} == "prism_test.generic.Item.id");
+  }
+}
+
+TEST_CASE("Prism follows nested sequences of records", "[prism][validation]") {
+  using namespace comet;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  prism_test::generated::GenericFixture value{};
+  value.nested = Array<Array<prism_test::generic::Item>>{allocator};
+  auto& item{value.nested.EmplaceLast(allocator).EmplaceLast()};
+  const char* invalid{nullptr};
+  CHECK_FALSE(ValidatePrism(value, &invalid));
+  REQUIRE(invalid != nullptr);
+  CHECK(std::string_view{invalid} == "prism_test.generic.Item.id");
+  item.id = 1;
+  CHECK(ValidatePrism(value, &invalid));
+  CHECK(invalid == nullptr);
 }

@@ -120,14 +120,28 @@ bool ReadOptionalNativeHeader(const toml::table& table, std::string& header) {
 }
 
 bool ParseNativeEntry(const toml::node& node, std::string_view inherited,
-                      CppNativeBinding& binding) {
+                      CppNativeBinding& binding, bool is_type) {
   std::string header{inherited};
   auto name{node.value<std::string>()};
 
   if (const auto* entry{node.as_table()}) {
-    if (!ValidateKeys(*entry, {kName, kInclude}) ||
+    if (!ValidateKeys(*entry, {kName, kInclude, "length", "sequence"}) ||
         !ReadOptionalNativeHeader(*entry, header)) {
       return false;
+    }
+
+    if (entry->contains("length")) {
+      auto method{(*entry)["length"].value<std::string>()};
+      if (!is_type || !method || !cpp_detail::IsCppIdentifier(*method)) {
+        return false;
+      }
+      binding.length_method = std::move(*method);
+    }
+
+    if (entry->contains("sequence")) {
+      const auto sequence{(*entry)["sequence"].value<bool>()};
+      if (!is_type || !sequence) return false;
+      binding.sequence = *sequence;
     }
 
     name = (*entry)[kName].value<std::string>();
@@ -135,13 +149,14 @@ bool ParseNativeEntry(const toml::node& node, std::string_view inherited,
 
   if (!name || !IsText(*name) || !IsHeader(header)) return false;
 
-  binding = {.type = std::move(*name), .include = std::move(header)};
+  binding.type = std::move(*name);
+  binding.include = std::move(header);
   return true;
 }
 
 // Parse native entries, e.g. Vec3 = "::comet::math::Vec3".
 bool ParseNativeEntries(const toml::table& table, std::string_view scope,
-                        std::string_view inherited,
+                        std::string_view inherited, bool is_type,
                         std::map<std::string, CppNativeBinding>& bindings) {
   for (const auto& [key, node] : table) {
     if (key.str().empty() || key.str().find('.') != std::string_view::npos) {
@@ -149,7 +164,7 @@ bool ParseNativeEntries(const toml::table& table, std::string_view scope,
     }
 
     CppNativeBinding binding{};
-    if (!ParseNativeEntry(node, inherited, binding)) return false;
+    if (!ParseNativeEntry(node, inherited, binding, is_type)) return false;
 
     std::string qualified{};
     qualified.reserve(scope.size() + !scope.empty() + key.str().size());
@@ -172,7 +187,7 @@ bool ParseOptionalNativeEntries(
   if (!group.contains(key)) return true;
 
   const auto* entries{group[key].as_table()};
-  return entries && ParseNativeEntries(*entries, scope, header, bindings);
+  return entries && ParseNativeEntries(*entries, scope, header, key == kTypes, bindings);
 }
 
 // Parse namespace groups such as [native."comet.math"].

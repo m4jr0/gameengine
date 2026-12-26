@@ -52,6 +52,8 @@ bool IsUnsignedInteger(PrimitiveType type);
 bool IsFloatingPoint(PrimitiveType type);
 bool IsNumericType(PrimitiveType type);
 
+// Number of value bits, excluding the sign for signed integers.
+[[nodiscard]] int GetPrecision(PrimitiveType type);
 bool CanImplicitlyConvert(PrimitiveType from, PrimitiveType to);
 bool CanRepresentInteger(PrimitiveType type, std::uint64_t value);
 bool CanRepresentNegativeInteger(PrimitiveType type, std::uint64_t magnitude);

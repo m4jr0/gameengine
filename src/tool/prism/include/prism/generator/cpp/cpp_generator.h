@@ -18,6 +18,8 @@ namespace prism {
 struct CppNativeBinding {
   std::string type{};
   std::string include{};
+  std::string length_method{"size"};
+  bool sequence{false};
 };
 
 struct CppBindings {

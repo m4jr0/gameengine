@@ -39,6 +39,12 @@ void WriteNamespaceClosing(std::span<const std::string> segments,
                            std::ostream& output);
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output);
+void WriteValidationIncludes(const SemanticModel& model,
+                             const CppBindings& bindings, std::ostream& output);
+void WriteValidators(const SemanticModel& model, const CppBindings& bindings,
+                     std::ostream& output);
+void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
+                  std::ostream& output);
 void WriteReflection(const SemanticModel& model, std::ostream& output);
 void WriteFooter(std::string_view guard, std::ostream& output);
 }  // namespace cpp_detail
