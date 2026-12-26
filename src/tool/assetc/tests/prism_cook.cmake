@@ -64,6 +64,15 @@ set(scene [=[
 ]}
 ]=])
 string(CONFIGURE "${scene}" scene @ONLY)
+# Only the first player has its required Stats component.
+set(missing [=[
+{"version":1,"schemas":@schemas@,"entities":[
+  {"id":"@root@","prefab":"hero.cprefab"},
+  {"id":"@child@","components":{"game.Player":{"name":"A","slots":[[2,3]]}}}
+]}
+]=])
+string(CONFIGURE "${missing}" missing @ONLY)
+file(WRITE "${assets}/missing.cscene" "${missing}")
 file(WRITE "${assets}/party.cscene" "${scene}")
 cook(0)
 file(READ "${metadata}/party.cscene.meta" scene_meta)

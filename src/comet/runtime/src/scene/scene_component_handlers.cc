@@ -18,6 +18,28 @@
 
 namespace comet {
 namespace scene {
+const void* SceneComponentContext::FindGameValues(
+    resource::ResourceTypeName name, const void* type, u32 index,
+    usize& row) const {
+  if (!tables_) return nullptr;
+
+  // Cooked tables and their owner indices are sorted and unique.
+  const auto pos{LowerBoundIndex(
+      *tables_, name, [](const internal::PreparedTable& table,
+                       resource::ResourceTypeName key) {
+        return resource::GetComponentName(*table.source) < key;
+      })};
+  if (pos == tables_->GetSize()) return nullptr;
+  const auto& table{(*tables_)[pos]};
+  if (table.type != type || resource::GetComponentName(*table.source) != name)
+    return nullptr;
+
+  const auto& indices{table.source->entity_indices};
+  row = LowerBoundIndex(indices, index);
+  if (row == indices.GetSize() || indices[row] != index) return nullptr;
+  return table.values;
+}
+
 namespace internal {
 namespace {
 constexpr usize kMeshesPerBatch{64};
@@ -61,16 +83,21 @@ bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
         source.data.GetData(), source.data.GetSize(), tables_.GetAllocator(),
         limits.storage, limits.elements};
     reader.SetCollectionLimit(limits.collection, limits.byte_collection);
-    if (!entry->prepare(table, scene, reader)) return false;
+    if (!entry->decode(table, reader)) return false;
     limits.storage = reader.GetRemainingStorage();
     limits.elements = reader.GetRemainingElements();
+  }
+
+  // No relationship may observe a partially decoded or unchecked table.
+  for (const auto& table : tables_) {
+    if (!table.validate(table, scene, tables_)) return false;
   }
   return true;
 }
 
 bool GameComponentHandler::Attach(const InstantiationContext& context) const {
   for (const auto& table : tables_)
-    if (!table.attach(table, context.scene, context.entities)) return false;
+    if (!table.attach(table, context.scene, tables_, context.entities)) return false;
   return true;
 }
 

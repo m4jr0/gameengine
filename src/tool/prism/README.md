@@ -298,6 +298,31 @@ runtime. The game handler checks relationships such as allowing only one sun.
 Register each type using `SceneManager::RegisterComponent<T, Handler>()` during
 client initialization. See `src/sandbox/scene_components.cc` for both handlers.
 
+Comet decodes all game tables and checks their properties before evaluating
+relationships. A handler can declare an optional `Relationships` alias. For
+example, a player may require stats and exclude a light on the same entity.
+
+```cpp
+using Relationships = scene::ComponentRelationships<
+    scene::RequireComponent<game::Stats>,
+    scene::ExcludeComponent<resource::SceneResourceLight>>;
+```
+
+Use `scene::SingleOwner` to allow at most one owner of the current type in
+the scene. A game can supply its own rule with a static
+`bool Validate(const scene::SceneComponentContext&)`. Rules run in declaration
+order before the handler's value check. They run in the game at load time,
+so assetc needs no game code.
+
+Both callbacks can use `context.Has<T>()` and `context.Find<T>()` for the
+current entity, or `context.Find<T>(index)` for another cooked entity index.
+Use the Prism record type for a game component and the cooked row type for
+a built-in sparse table. For example, `context.Find<resource::SceneResourceCamera>()`
+returns a row whose `data` holds the camera settings. An absent row or invalid
+index returns `nullptr`. All results are read-only and borrowed. Mutual
+requirements work regardless of table order because lookups never invoke
+another handler.
+
 - `Validate(context, value)` runs before entity reservation. Keep it free of
   side effects. The context provides the authored entity, its cooked index,
   and the number of owners of this type.

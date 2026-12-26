@@ -172,10 +172,47 @@ struct PartyFixture : PrismFixture {
   }
 };
 
+TEST_CASE("Scene relationship rules inspect the selected owner",
+          "[prism][scene]") {
+  memory::SystemAllocator allocator{};
+  SceneResource scene_data{};
+  scene_data.entities = Array<SceneResourceEntity>{&allocator};
+  scene_data.entities.Resize(2);
+  scene_data.cameras = Array<SceneResourceCamera>{&allocator};
+  auto& camera{scene_data.cameras.EmplaceLast()};
+  camera.entity_index = 1;
+  camera.data.is_main = true;
+
+  const scene::SceneComponentContext first{scene_data, 0, 2};
+  const scene::SceneComponentContext second{scene_data, 1, 1};
+  using Camera = scene::RequireComponent<SceneResourceCamera>;
+  using NoCamera = scene::ExcludeComponent<SceneResourceCamera>;
+  CHECK_FALSE(Camera::Validate(first));
+  CHECK(NoCamera::Validate(first));
+  CHECK(Camera::Validate(second));
+  CHECK_FALSE(NoCamera::Validate(second));
+  CHECK_FALSE(scene::SingleOwner::Validate(first));
+  CHECK(scene::SingleOwner::Validate(second));
+  CHECK(first.Find<SceneResourceCamera>(1) == &camera);
+  CHECK_FALSE(first.Find<SceneResourceCamera>(kSceneRootIndex));
+  CHECK_FALSE(first.Find<game::Stats>());
+}
+
 struct PlayerTag {};
 struct PlayerHandler {
+  using Relationships = scene::ComponentRelationships<
+      scene::RequireComponent<game::Stats>,
+      scene::ExcludeComponent<SceneResourceLight>>;
+
   static bool Validate(
       const scene::SceneComponentContext& context, const game::Player& player) {
+    // Player sorts before Stats. Read both the override and its parent.
+    const auto parent{context.GetEntity().parent_index};
+    if (parent != kSceneRootIndex) {
+      const auto* inherited{context.Find<game::Stats>(parent)};
+      const auto* own{context.Find<game::Stats>()};
+      if (!inherited || !own || own->health >= inherited->health) return false;
+    }
     return scene::IsValid(context.GetEntity().id) &&
            player.name == COMET_TCHAR("A") &&
            player.slots.GetSize() == 1 &&
@@ -183,8 +220,9 @@ struct PlayerHandler {
   }
 
   static bool Attach(
-      const scene::SceneComponentContext&, entity::EntityId id,
+      const scene::SceneComponentContext& context, entity::EntityId id,
       const game::Player&) {
+    if (!context.Has<game::Stats>()) return false;
     entity::EntityManager::Get().AddComponents(id, PlayerTag{});
     return true;
   }
@@ -195,8 +233,8 @@ struct StatsHandler {
   static inline bool allow_attachment{false};
 
   static bool Validate(
-      const scene::SceneComponentContext&, const game::Stats& stats) {
-    return stats.health >= minimum_health;
+      const scene::SceneComponentContext& context, const game::Stats& stats) {
+    return context.Has<game::Player>() && stats.health >= minimum_health;
   }
   static bool Attach(
       const scene::SceneComponentContext&, entity::EntityId id,
@@ -239,8 +277,14 @@ TEST_CASE_METHOD(
   REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
   REQUIRE(entities.GetEntityCount() == baseline);
 
-  // A valid scene envelope can still contain a truncated or overlong row.
+  // Another owner having Stats cannot satisfy Player's same-owner rule.
   StatsHandler::allow_attachment = true;
+  CHECK_FALSE(scenes.LoadSceneResource(COMET_CTSTRING_VIEW("missing.cscene")));
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
+  CHECK(entities.GetEntityCount() == baseline);
+
+  // A valid scene envelope can still contain a truncated or overlong row.
   memory::SystemAllocator allocator{};
   SceneResource malformed{};
   malformed.id = GetRaw(
