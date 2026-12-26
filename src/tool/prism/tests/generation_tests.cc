@@ -412,7 +412,7 @@ TEST_CASE("Prism serializes dynamic nested arrays", "[prism][serialization]") {
   input.ids.PushLast(u32{42});
   input.nested = Array<Array<prism_test::generic::Item>>{allocator};
   input.nested.EmplaceLast(allocator).EmplaceLast();
-  usize size{};
+  usize size{0};
   REQUIRE(GetSerializedSize(input, size));
 
   auto bytes{Array<u8>::WithCapacity(allocator, size)};
@@ -457,7 +457,7 @@ TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {
   REQUIRE(Deserialize(reader, value));
   CHECK(reader.GetRemainingSize() == 0);
 
-  usize size{};
+  usize size{0};
   REQUIRE(GetSerializedSize(value, size));
   REQUIRE(size == sizeof(bytes));
 
@@ -493,7 +493,7 @@ TEST_CASE("Remaining containers serialize logical contents",
   u8 bytes[256]{};
 
   auto round_trip = [&](const auto& input, auto& output) {
-    usize size{};
+    usize size{0};
     REQUIRE(GetSerializedSize(input, size));
     REQUIRE(size <= sizeof(bytes));
 
@@ -601,7 +601,7 @@ TEST_CASE("Serialized counts reject the invalid-size sentinel",
   check(bits);
 
   // The maximum value remains valid when decoded as an ordinary scalar.
-  u64 scalar{};
+  u64 scalar{0};
   BinaryReader reader{bytes, sizeof(bytes)};
   REQUIRE(Deserialize(reader, scalar));
   CHECK(scalar == static_cast<u64>(kInvalidSize));
@@ -655,7 +655,7 @@ TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
     REQUIRE(Serialize(reference, first));
     REQUIRE(Serialize(reference, second));
 
-    usize size{};
+    usize size{0};
     REQUIRE(GetSerializedSize(input, size));
     REQUIRE(size == sizeof(actual));
 
@@ -756,13 +756,42 @@ TEST_CASE("Exact array decoding rejects every truncated prefix",
   }
 }
 
+TEST_CASE("Boolean arrays validate the byte count and individual values",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+
+  auto* allocator{&memory::GetDefaultAllocator()};
+  u8 bytes[sizeof(u64) + 2]{2};
+  bytes[sizeof(u64)] = 1;
+  Array<bool> output{allocator};
+  BinaryReader truncated{bytes, sizeof(bytes) - 1, allocator, 64, 2};
+  CHECK_FALSE(Deserialize(truncated, output));
+  CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
+  CHECK(truncated.GetRemainingStorage() == 64);
+  CHECK(truncated.GetRemainingElements() == 2);
+
+  BinaryReader valid{bytes, sizeof(bytes), allocator, 64, 2};
+  REQUIRE(DeserializeExact(valid, output));
+  REQUIRE(output.GetSize() == 2);
+  CHECK(output[0]);
+  CHECK_FALSE(output[1]);
+
+  bytes[sizeof(u64) + 1] = 2;
+  BinaryReader invalid{bytes, sizeof(bytes), allocator, 64, 2};
+  CHECK_FALSE(Deserialize(invalid, output));
+  CHECK(invalid.GetError() == ArchiveError::InvalidValue);
+  REQUIRE(output.GetSize() == 2);
+  CHECK_FALSE(output[1]);
+}
+
 TEST_CASE("Heap strings retain their decoding allocator",
           "[prism][serialization]") {
   using namespace comet;
   using namespace comet::serialization;
 
   struct TrackingAllocator : memory::Allocator {
-    usize live{};
+    usize live{0};
     void* AllocateAligned(usize size, memory::Alignment alignment) override {
       auto* ptr{memory::GetDefaultAllocator().AllocateAligned(size, alignment)};
       ++live;
@@ -837,7 +866,7 @@ TEST_CASE("Character code units preserve their wire representation",
   CHECK(bytes[3] == 0);
   CHECK(bytes[4] == 0);
 
-  schar narrow_output{};
+  schar narrow_output{0};
   wchar wide_output{};
   BinaryReader reader{bytes, sizeof(bytes)};
   REQUIRE(Deserialize(reader, narrow_output));
@@ -864,7 +893,7 @@ TEST_CASE("Text buffers decode without allocation", "[prism][serialization]") {
   CHECK(bytes[0] == sizeof(input));
 
   wchar wide[5]{};
-  usize length{};
+  usize length{0};
   BinaryReader reader{bytes, sizeof(bytes)};
   REQUIRE(DeserializeText(reader, wide, 5, length));
   CHECK(length == (sizeof(wchar) == 2 ? 4 : 3));
@@ -940,7 +969,7 @@ TEST_CASE("String allocator bindings follow ownership transfers",
       memory::GetDefaultAllocator().Deallocate(ptr);
     }
 
-    usize allocations{}, deallocations{};
+    usize allocations{0}, deallocations{0};
   } first, second;
 
   {
@@ -1003,8 +1032,8 @@ TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
 
   for (const auto& entry : cases) {
     CAPTURE(entry.code);
-    usize offset{};
-    u32 code{};
+    usize offset{0};
+    u32 code{0};
 
     REQUIRE(unicode::DecodeUtf8(entry.bytes, entry.size, offset, code));
     CHECK(code == entry.code);
@@ -1018,7 +1047,7 @@ TEST_CASE("UTF-8 scalar boundaries preserve canonical bytes",
     u8 wire[12]{static_cast<u8>(entry.size)};
     comet::memory::CopyMemory(wire + 8, entry.bytes, entry.size);
     wchar wide[3]{};
-    usize length{};
+    usize length{0};
     BinaryReader reader{wire, 8 + entry.size};
     REQUIRE(DeserializeText(reader, wide, 3, length));
     CHECK(length == (sizeof(wchar) == 2 && code >= 0x10000 ? 2 : 1));

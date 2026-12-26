@@ -31,9 +31,9 @@ bool CppGenerator::Generate(const SemanticModel& model,
   const auto guard{MakeIncludeGuard(header_path)};
   WriteHeader(guard, bindings_, output);
   WriteDependencyIncludes(model, bindings_, output);
-  WriteNamespaceOpening(model, output);
+  WriteNamespaceOpening(model.namespace_segments, output);
   WriteStructures(model, bindings_, output);
-  WriteNamespaceClosing(model, output);
+  WriteNamespaceClosing(model.namespace_segments, output);
   if (bindings_.comet_reflection) WriteReflection(model, output);
   WriteFooter(guard, output);
 

@@ -43,7 +43,7 @@ Mat4 Scale(const Mat4& model, const Vec3& scale_factors);
 Mat4 ToScaleMatrix(const Vec3& scale);
 Mat4 ToScaleMatrix(f32 scale_factor);
 
-Quat ToQuaternion(const glm::mat3& rotation_matrix);
+Quat ToQuaternion(const Mat3& rotation_matrix);
 
 Vec3 ExtractTranslation(const Mat4& transform);
 Vec3 ExtractScale(const Mat4& transform);

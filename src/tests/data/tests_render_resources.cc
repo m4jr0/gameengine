@@ -7,7 +7,8 @@
 #include "comet/data/resource/material/material_resource.h"
 #include "comet/data/resource/prism/prism_resource.h"
 
-namespace comet::comettests {
+namespace comet {
+namespace comettests {
 namespace {
 using namespace resource;
 
@@ -121,4 +122,5 @@ TEST_CASE(
   }
 }
 }  // namespace
-}  // namespace comet::comettests
+}  // namespace comettests
+}  // namespace comet

@@ -11,7 +11,7 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline.h"
+#include "comet/data/render/pipeline_types.h"
 #include "comet/render/driver/vulkan/type/vulkan_descriptor.h"
 #include "comet/render/render_handle.h"
 

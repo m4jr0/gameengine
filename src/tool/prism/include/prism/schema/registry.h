@@ -17,7 +17,8 @@
 
 #include "prism/semantic/symbol.h"
 
-namespace prism::schema {
+namespace prism {
+namespace schema {
 struct Source {
   std::string_view name{};
   std::string_view json{};
@@ -85,6 +86,7 @@ class Registry {
   std::map<std::string, Type, std::less<>> types_{};
   std::map<std::string, Constant, std::less<>> constants_{};
 };
-}  // namespace prism::schema
+}  // namespace schema
+}  // namespace prism
 
 #endif  // PRISM_SCHEMA_REGISTRY_H_

@@ -301,7 +301,7 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
 
   if (!generator) return true;
 
-  for (std::size_t i{}; i < requests.size(); ++i) {
+  for (std::size_t i{0}; i < requests.size(); ++i) {
     auto output_options{options};
     output_options.output = requests[i].output;
     output_options.header_path = requests[i].header;

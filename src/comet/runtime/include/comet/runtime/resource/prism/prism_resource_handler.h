@@ -8,7 +8,8 @@
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/runtime/resource/resource_handler.h"
 
-namespace comet::resource {
+namespace comet {
+namespace resource {
 template <PrismRecord T>
 class PrismResourceHandler final
     : public ResourceHandler<PrismResourceTag<T>, PrismResource<T>> {
@@ -31,6 +32,7 @@ class PrismResourceHandler final
     }
   }
 };
-}  // namespace comet::resource
+}  // namespace resource
+}  // namespace comet
 
 #endif  // COMET_RUNTIME_RESOURCE_PRISM_PRISM_RESOURCE_HANDLER_H_

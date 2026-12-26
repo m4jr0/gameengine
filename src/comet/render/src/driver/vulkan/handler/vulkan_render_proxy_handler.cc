@@ -18,7 +18,7 @@
 #include "comet/core/container/ordered_set.h"
 #include "comet/core/math/matrix.h"
 #include "comet/core/memory/memory_utils.h"
-#include "comet/data/render/shader.h"
+#include "comet/data/render/shader_types.h"
 #include "comet/render/driver/vulkan/type/vulkan_mesh.h"
 #include "comet/render/driver/vulkan/utils/vulkan_buffer_utils.h"
 #include "comet/runtime/profiler/profiler.h"

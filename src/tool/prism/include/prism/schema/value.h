@@ -19,7 +19,8 @@
 
 #include "prism/schema/registry.h"
 
-namespace prism::schema {
+namespace prism {
+namespace schema {
 // Values own their contents. The schema supplies scalar widths and field order.
 struct Value {
   using Array = std::vector<Value>;
@@ -35,12 +36,12 @@ enum class Container { Utf8, Array, FixedArray };
 // each component to a different position in authored JSON.
 struct ScalarTuple {
   PrimitiveType component{};
-  std::size_t count{};
+  std::size_t count{0};
   std::size_t (*json_index)(std::size_t){nullptr};
 };
 
 struct BoundedUtf8 {
-  std::size_t max_bytes{};
+  std::size_t max_bytes{0};
 };
 
 struct ValueCodec {
@@ -67,6 +68,7 @@ struct ValueCodec {
       const Type& type, std::span<const std::uint8_t> bytes, Value& output,
       std::string& error) const;
 };
-}  // namespace prism::schema
+}  // namespace schema
+}  // namespace prism
 
 #endif  // PRISM_SCHEMA_VALUE_H_

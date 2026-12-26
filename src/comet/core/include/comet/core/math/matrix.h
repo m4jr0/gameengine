@@ -26,6 +26,31 @@ using Mat3x2 = glm::mat3x2;
 using Mat3x4 = glm::mat3x4;
 using Mat4x2 = glm::mat4x2;
 using Mat4x3 = glm::mat4x3;
+
+template <glm::length_t C, glm::length_t R, typename T, glm::qualifier Q>
+[[nodiscard]] constexpr s32 GetColumnCount(const glm::mat<C, R, T, Q>&) {
+  return C;
+}
+
+[[nodiscard]] inline Mat3 GetInverse(const Mat3& matrix) {
+  return glm::inverse(matrix);
+}
+
+[[nodiscard]] inline Mat4 GetInverse(const Mat4& matrix) {
+  return glm::inverse(matrix);
+}
+
+[[nodiscard]] inline Mat3 GetTransposedCopy(const Mat3& matrix) {
+  return glm::transpose(matrix);
+}
+
+[[nodiscard]] inline f32 GetDeterminant(const Mat3& matrix) {
+  return glm::determinant(matrix);
+}
+
+[[nodiscard]] inline f32 GetDeterminant(const Mat4& matrix) {
+  return glm::determinant(matrix);
+}
 }  // namespace math
 }  // namespace comet
 

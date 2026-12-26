@@ -11,7 +11,9 @@
 #include "comet/data/render/shader_types.h"
 #include "comet/data/resource/common.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 namespace {
 using prism::PrimitiveType;
 using prism::schema::Container;
@@ -160,4 +162,6 @@ const ValueCodec& GetCometValueCodec() {
   static const auto codec{MakeCodec()};
   return codec;
 }
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet

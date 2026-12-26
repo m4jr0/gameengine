@@ -13,7 +13,9 @@
 #include "nlohmann/json.hpp"
 #include "prism/schema/registry.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 // Tool-only state for a single expanded scene or prefab.
 class SceneComponents {
  public:
@@ -35,6 +37,8 @@ class SceneComponents {
   prism::schema::Registry registry_{};
   std::map<std::string, std::vector<Row>> tables_{};
 };
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet
 
 #endif  // COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_COMPONENTS_H_

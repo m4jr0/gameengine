@@ -10,8 +10,6 @@
 #include "comet/data/animation/utils/animation_clip_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "glm/gtc/packing.hpp"
-
 #include "comet/core/compression/compression.h"
 #include "comet/core/math/math_compression.h"
 #include "comet/core/math/math_scalar.h"
@@ -44,7 +42,7 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   compressed_pose.rotation_z = static_cast<u16>(
       CompressF32Rl(rotation.z, -1.0f, 1.0f, kCompressionBitCount));
 
-  compressed_pose.scale = glm::packHalf1x16(pose.scale);
+  compressed_pose.scale = math::PackHalf(pose.scale);
 
   return compressed_pose;
 }
@@ -69,7 +67,7 @@ JointPose DecompressJointPose(const CompressedJointPose& compressed_pose) {
       math::Quat{rotation_w, rotation_vec.x, rotation_vec.y, rotation_vec.z};
   math::Normalize(pose.rotation);
 
-  pose.scale = glm::unpackHalf1x16(compressed_pose.scale);
+  pose.scale = math::UnpackHalf(compressed_pose.scale);
 
   return pose;
 }

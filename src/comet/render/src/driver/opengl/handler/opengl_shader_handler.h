@@ -11,8 +11,8 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline.h"
-#include "comet/data/render/shader.h"
+#include "comet/data/render/pipeline_types.h"
+#include "comet/data/render/shader_types.h"
 #include "comet/data/resource/shader/shader_resource.h"
 #include "comet/render/driver/opengl/handler/opengl_handler.h"
 #include "comet/render/driver/opengl/handler/opengl_material_handler.h"

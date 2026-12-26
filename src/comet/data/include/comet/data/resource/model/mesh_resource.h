@@ -21,20 +21,13 @@ struct SkinnedMeshResource : MeshResource {};
 }  // namespace resource
 
 namespace serialization {
-template <typename T>
-  requires(
-      is_same_v<T, resource::StaticMeshResource> ||
-      is_same_v<T, resource::SkinnedMeshResource>)
-struct SerializationTraits<T> {
-  template <typename A>
-  static bool Write(A& archive, const T& mesh) {
-    return Serialize(archive, static_cast<const resource::MeshData&>(mesh));
-  }
+template <>
+struct SerializationTraits<resource::StaticMeshResource>
+    : SerializeAs<resource::MeshData> {};
 
-  static bool Read(BinaryReader& reader, T& mesh) {
-    return Deserialize(reader, static_cast<resource::MeshData&>(mesh));
-  }
-};
+template <>
+struct SerializationTraits<resource::SkinnedMeshResource>
+    : SerializeAs<resource::MeshData> {};
 }  // namespace serialization
 }  // namespace comet
 

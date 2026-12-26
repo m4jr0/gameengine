@@ -33,8 +33,10 @@ void WriteHeader(std::string_view guard, const CppBindings& bindings,
                  std::ostream& output);
 void WriteDependencyIncludes(const SemanticModel& model,
                              const CppBindings& bindings, std::ostream& output);
-void WriteNamespaceOpening(const SemanticModel& model, std::ostream& output);
-void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output);
+void WriteNamespaceOpening(std::span<const std::string> segments,
+                           std::ostream& output);
+void WriteNamespaceClosing(std::span<const std::string> segments,
+                           std::ostream& output);
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output);
 void WriteReflection(const SemanticModel& model, std::ostream& output);

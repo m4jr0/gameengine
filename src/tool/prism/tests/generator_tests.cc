@@ -392,7 +392,10 @@ after = ["Transform"]
     const auto code{output.str()};
     CHECK(code.find("#include \"runtime/handlers.h\"") != std::string::npos);
     CHECK(code.find("#include \"game/audio.h\"") != std::string::npos);
-    CHECK(code.find("namespace game::internal {") != std::string::npos);
+    CHECK(code.find("namespace game {\nnamespace internal {") !=
+          std::string::npos);
+    CHECK(code.find("}  // namespace internal\n}  // namespace game") !=
+          std::string::npos);
     CHECK(code.find("using SceneHandlers = Group<\n    Transform,\n    Rig,\n"
                     "    Skin,\n    Sound>;") != std::string::npos);
     output.str("");

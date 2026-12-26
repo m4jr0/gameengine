@@ -7,8 +7,10 @@
 
 #include "sandbox_components.h"
 
-namespace comet::sandbox {
+namespace comet {
+namespace sandbox {
 [[nodiscard]] bool RegisterSceneComponents();
-}  // namespace comet::sandbox
+}  // namespace sandbox
+}  // namespace comet
 
 #endif  // COMET_SANDBOX_SCENE_COMPONENTS_H_

@@ -8,7 +8,6 @@
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
 #include "comet/data/render/driver.h"
-#include "comet/data/render/shader.h"
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_file.h"
 #include "comet/data/resource/resource_id.h"

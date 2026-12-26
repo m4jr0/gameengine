@@ -6,7 +6,7 @@
 #define COMET_RENDER_DRIVER_OPENGL_TYPE_OPENGL_PIPELINE_H_
 
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline.h"
+#include "comet/data/render/pipeline_types.h"
 
 namespace comet {
 namespace render {

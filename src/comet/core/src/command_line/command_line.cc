@@ -81,7 +81,7 @@ bool CanReadSeparateValue(const schar* value, std::span<Option> options) {
   }
 
   const auto* end{value + GetLength(value)};
-  double number{};
+  double number{0};
   const auto result{std::from_chars(value, end, number)};
 
   if (result.ptr != end || (result.ec != std::errc{} &&

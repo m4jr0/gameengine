@@ -8,7 +8,9 @@
 
 #include "exporter/prism/prism_exporter.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 bool SceneComponents::Load(
     const TString& root, const nlohmann::json& paths,
     memory::Allocator* allocator, nlohmann::json& metadata) {
@@ -67,4 +69,6 @@ void SceneComponents::Cook(
     }
   }
 }
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet

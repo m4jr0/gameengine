@@ -21,7 +21,8 @@
 #include "comet/runtime/transform/component/transform_component.h"
 #include "sandbox.h"
 
-namespace comet::sandbox {
+namespace comet {
+namespace sandbox {
 namespace {
 using scene::SceneInstanceState;
 
@@ -202,4 +203,5 @@ TEST_CASE_METHOD(
   CHECK(entities.GetEntityCount() == baseline);
 }
 }  // namespace
-}  // namespace comet::sandbox
+}  // namespace sandbox
+}  // namespace comet

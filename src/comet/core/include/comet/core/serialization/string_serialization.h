@@ -18,13 +18,15 @@ namespace serialization {
 // Preserve narrow code units, including individual UTF-8 continuation bytes.
 template <>
 struct SerializationTraits<schar> {
+  static constexpr bool kUseNativeArrayLayout{true};
+
   template <typename A>
   static bool Write(A& archive, schar value) {
     return Serialize(archive, std::bit_cast<u8>(value));
   }
 
   static bool Read(BinaryReader& archive, schar& value) {
-    u8 encoded{};
+    u8 encoded{0};
     if (!Deserialize(archive, encoded)) return false;
 
     value = std::bit_cast<schar>(encoded);
@@ -46,7 +48,7 @@ struct SerializationTraits<wchar> {
   static bool Read(BinaryReader& archive, wchar& value) {
     using UnsignedChar = make_unsigned_t<wchar>;
 
-    u32 encoded{};
+    u32 encoded{0};
     if (!Deserialize(archive, encoded)) return false;
 
     if (encoded > kUnsignedWCharMax) {
@@ -66,7 +68,7 @@ bool ValidateAndGetUtf8Size(A& archive, const Char* data, usize length,
   usize byte_count{0};
 
   for (usize i{0}; i < length;) {
-    u32 code{};
+    u32 code{0};
     if (!unicode::DecodeNative(data, length, i, code)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
@@ -99,7 +101,7 @@ bool WriteUtf8Payload(A& archive, const Char* data, usize length, usize size) {
     return archive.WriteBytes(nullptr, size);
   } else {
     for (usize i{0}; i < length;) {
-      u32 code{};
+      u32 code{0};
       if (!unicode::DecodeNative(data, length, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }
@@ -120,7 +122,7 @@ bool ValidateAndGetNativeLength(BinaryReader& archive, const u8* data,
   usize unit_count{0};
 
   for (usize i{0}; i < size;) {
-    u32 code{};
+    u32 code{0};
     if (!unicode::DecodeUtf8(data, size, i, code)) {
       return archive.Fail(ArchiveError::InvalidValue);
     }
@@ -142,7 +144,7 @@ bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
                   usize& length) {
   static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
 
-  u64 encoded{};
+  u64 encoded{0};
   if (!Deserialize(archive, encoded)) return false;
 
   if (encoded > archive.GetRemainingSize()) {
@@ -166,7 +168,7 @@ bool DecodeText(BinaryReader& archive, const u8* data, usize size,
     usize out{0};
 
     for (usize i{0}; i < size;) {
-      u32 code{};
+      u32 code{0};
       if (!unicode::DecodeUtf8(data, size, i, code)) {
         return archive.Fail(ArchiveError::InvalidValue);
       }

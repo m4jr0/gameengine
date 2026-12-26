@@ -7,8 +7,12 @@
 
 #include "prism/schema/value.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 [[nodiscard]] const prism::schema::ValueCodec& GetCometValueCodec();
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet
 
 #endif  // COMET_TOOL_ASSETC_EXPORTER_PRISM_COMET_BINDINGS_H_

@@ -51,15 +51,17 @@ void WriteHeader(std::string_view guard, const CppBindings& bindings,
   if (!bindings.includes.empty() || bindings.comet_reflection) output << '\n';
 }
 
-void WriteNamespaceOpening(const SemanticModel& model, std::ostream& output) {
-  for (const auto& segment : model.namespace_segments) {
+void WriteNamespaceOpening(std::span<const std::string> segments,
+                           std::ostream& output) {
+  for (const auto& segment : segments) {
     output << "namespace " << segment << " {\n";
   }
 }
 
-void WriteNamespaceClosing(const SemanticModel& model, std::ostream& output) {
-  for (auto it = model.namespace_segments.rbegin();
-       it != model.namespace_segments.rend(); ++it) {
+void WriteNamespaceClosing(std::span<const std::string> segments,
+                           std::ostream& output) {
+  for (auto it = segments.rbegin();
+       it != segments.rend(); ++it) {
     output << "}  // namespace " << *it << '\n';
   }
 }

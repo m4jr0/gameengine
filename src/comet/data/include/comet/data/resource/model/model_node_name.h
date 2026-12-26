@@ -6,42 +6,21 @@
 #define COMET_DATA_RESOURCE_MODEL_MODEL_NODE_NAME_H_
 
 #include "comet/core/container/array.h"
-#include "comet/core/serialization/serialization.h"
+#include "comet/core/serialization/array_serialization.h"
+#include "comet/core/serialization/string_serialization.h"
 
 namespace comet {
 namespace resource {
+// Length-prefixed bytes without a trailing null character.
 struct ModelNodeName : Array<schar> {
-  using Array::operator=;  // Unterminated.
+  using Array::operator=;
 };
 }  // namespace resource
 
 namespace serialization {
 template <>
-struct SerializationTraits<resource::ModelNodeName> {
-  template <typename A>
-  static bool Write(A& archive, const resource::ModelNodeName& name) {
-    return Serialize(archive, static_cast<u64>(name.GetSize())) &&
-           archive.WriteBytes(name.GetData(), name.GetSize());
-  }
-
-  static bool Read(BinaryReader& reader, resource::ModelNodeName& name) {
-    u64 count{0};
-
-    if (!Deserialize(reader, count) ||
-        count > reader.GetRemainingSize() ||
-        !reader.GetAllocator() ||
-        !reader.ClaimCollection(count, sizeof(schar))) {
-      return false;
-    }
-
-    Array<schar> bytes{reader.GetAllocator()};
-    bytes.Resize(count);
-    if (!reader.ReadBytes(bytes.GetData(), count)) return false;
-
-    name = std::move(bytes);
-    return true;
-  }
-};
+struct SerializationTraits<resource::ModelNodeName>
+    : SerializationTraits<Array<schar>> {};
 }  // namespace serialization
 }  // namespace comet
 

@@ -147,7 +147,7 @@ sptrdiff Fiber::GetCurrentStackSize() const {
     return stack_capacity_;
   }
 
-  u8 anchor{};
+  u8 anchor{0};
   return &anchor - stack_;
 }
 

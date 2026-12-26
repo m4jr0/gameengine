@@ -13,7 +13,8 @@
 
 #include "decode.h"
 
-namespace prism::schema {
+namespace prism {
+namespace schema {
 namespace {
 using detail::Array;
 using detail::Json;
@@ -301,4 +302,5 @@ const Property* Type::FindProperty(std::string_view name) const {
       [&](const Property& property) { return property.name == name; })};
   return it == properties.end() ? nullptr : &*it;
 }
-}  // namespace prism::schema
+}  // namespace schema
+}  // namespace prism

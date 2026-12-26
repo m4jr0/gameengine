@@ -6,7 +6,8 @@
 #define COMET_DATA_RENDER_UTILS_SHADER_UTILS_H_
 
 #include "comet/core/essentials.h"
-#include "comet/data/render/shader.h"
+#include "comet/data/render/shader_data.h"
+#include "comet/data/render/shader_types.h"
 
 namespace comet {
 namespace render {

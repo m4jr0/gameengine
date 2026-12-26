@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline.h"
+#include "comet/data/render/pipeline_types.h"
 #include "comet/data/resource/shader/shader_module_resource.h"
 #include "comet/render/driver/opengl/handler/opengl_handler.h"
 #include "comet/render/driver/opengl/type/opengl_shader.h"

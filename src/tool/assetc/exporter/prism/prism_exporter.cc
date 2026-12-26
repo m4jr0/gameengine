@@ -12,7 +12,9 @@
 #include "exporter/prism/comet_bindings.h"
 #include "prism/schema/json.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 namespace {
 using Json = nlohmann::json;
 }  // namespace
@@ -143,4 +145,6 @@ void PrismExporter::PopulateFiles(ResourceFilesContext& context) const {
         context.asset_descr.asset_abs_path, "error", error.c_str());
   }
 }
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet

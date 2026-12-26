@@ -21,7 +21,7 @@ namespace comet {
 namespace serialization {
 namespace container_detail {
 inline bool ReadCount(BinaryReader& archive, usize& count) {
-  u64 encoded{};
+  u64 encoded{0};
   if (!Deserialize(archive, encoded)) return false;
 
   // Reserve kInvalidSize for an unread count.
@@ -247,7 +247,7 @@ struct SerializationTraits<Bitset> {
     if (!Serialize(archive, static_cast<u64>(count))) return false;
 
     for (usize i{0}; i < count;) {
-      u8 byte{};
+      u8 byte{0};
 
       for (usize bit{0}; bit < kCharBit && i < count; ++bit, ++i) {
         if (value.Test(i)) byte |= static_cast<u8>(1u << bit);

@@ -67,8 +67,8 @@ void CollectMeshBindTransforms(const aiNode* node, const math::Mat4& parent,
 }
 
 bool AreBindMatricesEqual(const math::Mat4& a, const math::Mat4& b) {
-  for (glm::length_t col{0}; col < 4; ++col) {
-    for (glm::length_t row{0}; row < 4; ++row) {
+  for (s32 col{0}; col < math::GetColumnCount(a); ++col) {
+    for (s32 row{0}; row < math::GetComponentCount(a[col]); ++row) {
       const auto tolerance{.0001f *
                            math::Max(1.0f, math::Max(math::Abs(a[col][row]),
                                                      math::Abs(b[col][row])))};
@@ -82,8 +82,8 @@ void BakeSkinBindSpace(const math::Mat4& bind, resource::SkinnedMeshResource& me
                        math::Vec3& min_extents, math::Vec3& max_extents) {
   if (bind == math::Mat4{1.0f}) return;
   const math::Mat3 linear{bind};
-  const auto normal_matrix{glm::transpose(glm::inverse(linear))};
-  const auto handedness{glm::determinant(linear) < .0f ? -1.0f : 1.0f};
+  const auto normal_matrix{math::GetTransposedCopy(math::GetInverse(linear))};
+  const auto handedness{math::GetDeterminant(linear) < .0f ? -1.0f : 1.0f};
   min_extents = math::Vec3{kF32Max};
   max_extents = math::Vec3{-kF32Max};
   for (auto& vertex : mesh.vertices) {
@@ -180,8 +180,9 @@ void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
       if (!AreStringsEqual(bone->mName.C_Str(), node_name)) continue;
 
       // If v_model = B * v_source, the model-space inverse bind is O * B^-1.
-      const auto candidate{ToMat4x4(bone->mOffsetMatrix) *
-                           glm::inverse(model_export.mesh_bind_transforms[i])};
+      const auto candidate{
+          ToMat4x4(bone->mOffsetMatrix) *
+          math::GetInverse(model_export.mesh_bind_transforms[i])};
       if (has_offset && !AreBindMatricesEqual(inverse_bind, candidate)) {
         COMET_LOG_ERROR(LoggerType::External,
                         "model_exporter_utils::RegisterJoint",
@@ -207,7 +208,7 @@ void RegisterJoint(SkeletalModelExport& model_export, const aiNode* node,
     joint.bind_pose_inv = inverse_bind;
   } else {
     const auto global_bind_transform{GenerateGlobalTransform(node)};
-    joint.bind_pose_inv = glm::inverse(ToMat4x4(global_bind_transform));
+    joint.bind_pose_inv = math::GetInverse(ToMat4x4(global_bind_transform));
   }
 
   for (u32 i{0}; i < node->mNumChildren; ++i) {
@@ -405,7 +406,7 @@ SkeletalModelResources LoadSkeletalModel(memory::Allocator* allocator,
   for (u32 i{0}; i < scene->mNumMeshes; ++i) {
     if (!scene->mMeshes[i]->HasBones()) continue;
     auto& bind{model_export.mesh_bind_transforms[i]};
-    const auto determinant{glm::determinant(bind)};
+    const auto determinant{math::GetDeterminant(bind)};
     if (!math::IsFinite(determinant) || determinant == .0f) {
       COMET_LOG_ERROR(LoggerType::External,
                       "model_exporter_utils::LoadSkeletalModel",

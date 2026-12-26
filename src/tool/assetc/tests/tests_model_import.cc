@@ -32,7 +32,7 @@ constexpr auto kImportFlags{
 
 TString ResourcePath(RawResourceId id) {
   tchar buffer[GetCharCount<RawResourceId>() + 1]{};
-  usize length{};
+  usize length{0};
   ConvertToStr(id, buffer, sizeof(buffer) / sizeof(tchar), &length);
   return TString{COMET_TCHAR("resources")} / buffer;
 }

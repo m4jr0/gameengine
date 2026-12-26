@@ -11,7 +11,9 @@
 #include "exporter/asset_exporter.h"
 #include "prism/schema/registry.h"
 
-namespace comet::tool::assetc {
+namespace comet {
+namespace tool {
+namespace assetc {
 class PrismExporter final : public AssetExporter {
  public:
   PrismExporter() { compression_mode_ = resource::CompressionMode::None; }
@@ -28,6 +30,8 @@ class PrismExporter final : public AssetExporter {
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;
 };
-}  // namespace comet::tool::assetc
+}  // namespace assetc
+}  // namespace tool
+}  // namespace comet
 
 #endif  // COMET_TOOL_ASSETC_EXPORTER_PRISM_PRISM_EXPORTER_H_

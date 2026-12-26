@@ -30,6 +30,20 @@ bool Serialize(A& archive, const T& value);
 template <typename T>
 bool Deserialize(BinaryReader& archive, T& value);
 
+// Explicitly select a serializable base when a runtime wrapper adds fields
+// that must never appear in the archive.
+template <typename Base>
+struct SerializeAs {
+  template <typename A>
+  static bool Write(A& archive, const Base& value) {
+    return Serialize(archive, value);
+  }
+
+  static bool Read(BinaryReader& reader, Base& value) {
+    return Deserialize(reader, value);
+  }
+};
+
 namespace serialization_detail {
 template <typename A, typename T>
 bool SerializeCustom(A& archive, const T& value) {
@@ -234,12 +248,15 @@ concept BulkScalar =
     is_trivially_copyable_v<T> &&
     (std::endian::native == std::endian::little || sizeof(T) == 1);
 
+// Native arrays require the same binary layout on both ends. Trivial
+// copyability alone says nothing about padding, pointers or byte order.
 template <typename T>
-inline constexpr bool kNativeArrayElement{false};
+concept NativeArrayElement = is_trivially_copyable_v<T> && requires {
+  requires SerializationTraits<T>::kUseNativeArrayLayout;
+};
 
 template <typename T>
-concept BulkElement =
-    BulkScalar<T> || (kNativeArrayElement<T> && is_trivially_copyable_v<T>);
+concept BulkElement = BulkScalar<T> || NativeArrayElement<T>;
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {

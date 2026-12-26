@@ -11,7 +11,8 @@
 #include "comet/data/resource/resource.h"
 #include "comet/data/resource/resource_archive.h"
 
-namespace comet::resource {
+namespace comet {
+namespace resource {
 inline constexpr schar kPrismResourcePrefix[]{"prism:"};
 
 template <typename T>
@@ -186,6 +187,7 @@ template <PrismRecord T>
   out = std::move(decoded);
   return true;
 }
-}  // namespace comet::resource
+}  // namespace resource
+}  // namespace comet
 
 #endif  // COMET_DATA_RESOURCE_PRISM_PRISM_RESOURCE_H_

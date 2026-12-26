@@ -13,7 +13,7 @@
 #include "comet/core/container/map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/hash/hash.h"
-#include "comet/data/render/shader.h"
+#include "comet/data/render/shader_types.h"
 #include "comet/data/resource/material/material_resource.h"
 #include "comet/data/resource/shader/shader_resource.h"
 #include "comet/render/common.h"

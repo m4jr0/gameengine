@@ -14,7 +14,9 @@
 
 #include "prism/schema/format.h"
 
-namespace prism::schema::detail {
+namespace prism {
+namespace schema {
+namespace detail {
 namespace {
 PrimitiveType DecodePrimitive(const Json& value) {
   PrimitiveType type{};
@@ -226,4 +228,6 @@ Default DecodeDefault(
   }
   return result;
 }
-}  // namespace prism::schema::detail
+}  // namespace detail
+}  // namespace schema
+}  // namespace prism

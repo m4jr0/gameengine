@@ -14,7 +14,8 @@
 #include "decode.h"
 #include "prism/schema/json.h"
 
-namespace prism::schema {
+namespace prism {
+namespace schema {
 namespace {
 using Bytes = std::vector<std::uint8_t>;
 using detail::Json;
@@ -494,4 +495,5 @@ bool ValueCodec::Deserialize(
     output = std::move(next);
   });
 }
-}  // namespace prism::schema
+}  // namespace schema
+}  // namespace prism

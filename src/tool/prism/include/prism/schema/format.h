@@ -5,9 +5,11 @@
 #ifndef PRISM_SCHEMA_FORMAT_H_
 #define PRISM_SCHEMA_FORMAT_H_
 
-namespace prism::schema {
+namespace prism {
+namespace schema {
 inline constexpr unsigned kFormatVersion{1};
 inline constexpr char kGenerator[]{"prismc/schema"};
-}  // namespace prism::schema
+}  // namespace schema
+}  // namespace prism
 
 #endif  // PRISM_SCHEMA_FORMAT_H_

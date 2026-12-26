@@ -9,7 +9,8 @@
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/runtime/entity/entity_id.h"
 
-namespace comet::scene {
+namespace comet {
+namespace scene {
 // All views and decoded values are borrowed for this synchronous load.
 // Attach must transfer any persistent state into ECS-owned storage.
 struct SceneComponentContext {
@@ -130,6 +131,7 @@ class SceneComponentRegistry {
 
   Array<Entry> entries_{};
 };
-}  // namespace comet::scene
+}  // namespace scene
+}  // namespace comet
 
 #endif  // COMET_RUNTIME_SCENE_SCENE_COMPONENT_REGISTRY_H_

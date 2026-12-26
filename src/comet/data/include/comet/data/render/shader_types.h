@@ -143,7 +143,7 @@ struct SerializationTraits<render::ShaderText<N>> {
   }
 
   static bool Read(BinaryReader& reader, render::ShaderText<N>& text) {
-    u64 length{};
+    u64 length{0};
     if (!Deserialize(reader, length) || length > N) return false;
     if (!reader.ReadBytes(text.data, length)) return false;
     text.data[length] = '\0';

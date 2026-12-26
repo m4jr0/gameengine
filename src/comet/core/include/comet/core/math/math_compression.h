@@ -5,11 +5,23 @@
 #ifndef COMET_CORE_MATH_COMPRESSION_H_
 #define COMET_CORE_MATH_COMPRESSION_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include "glm/gtc/packing.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/essentials.h"
 #include "comet/core/math/vector.h"
 
 namespace comet {
 namespace math {
+[[nodiscard]] inline u16 PackHalf(f32 value) {
+  return glm::packHalf1x16(value);
+}
+
+[[nodiscard]] inline f32 UnpackHalf(u16 value) {
+  return glm::unpackHalf1x16(value);
+}
+
 void CompressVec2Rl(const Vec2& vec, u32 bit_count, u32& out_x, u32& out_y);
 void CompressVec2Rl(const Vec2& vec, f32 min, f32 max, u32 bit_count,
                     u32& out_x, u32& out_y);

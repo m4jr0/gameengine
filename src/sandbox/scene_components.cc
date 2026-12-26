@@ -8,7 +8,8 @@
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
 
-namespace comet::sandbox {
+namespace comet {
+namespace sandbox {
 namespace {
 using scene::SceneComponentContext;
 
@@ -60,4 +61,5 @@ bool RegisterSceneComponents() {
     return false;
   return scenes.RegisterComponent<SunOrientation, SunHandler>();
 }
-}  // namespace comet::sandbox
+}  // namespace sandbox
+}  // namespace comet

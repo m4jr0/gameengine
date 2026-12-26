@@ -22,7 +22,7 @@ struct SerializationTraits<Array<T>> {
   }
 
   static bool Read(BinaryReader& archive, Array<T>& value) {
-    u64 encoded{};
+    u64 encoded{0};
 
     if (!Deserialize(archive, encoded)) return false;
 
@@ -36,8 +36,8 @@ struct SerializationTraits<Array<T>> {
       return archive.Fail(ArchiveError::MissingAllocator);
     }
 
-    // Reject truncated fixed-width arrays before allocating.
-    // Encode bool as one byte regardless of its native size.
+    // Check the encoded count against the bytes remaining before reserving
+    // storage. Booleans use one byte and are validated individually.
     if constexpr (Scalar<T> || BulkElement<T>) {
       constexpr usize kEncodedSize{is_same_v<T, bool> ? sizeof(u8) : sizeof(T)};
       if (count > archive.GetRemainingSize() / kEncodedSize) {

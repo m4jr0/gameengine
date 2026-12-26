@@ -133,7 +133,7 @@ void ModuleResolver::ParseModules(std::vector<IndexedModule>& indexed,
 bool ModuleResolver::ConsolidateDeclarations(
     std::vector<IndexedModule>& indexed) {
   // Reserve space for the declaration index before consolidating results.
-  std::size_t declaration_count{};
+  std::size_t declaration_count{0};
   for (const auto& entry : indexed) {
     declaration_count += entry.declarations.size();
   }

@@ -102,7 +102,7 @@ bool ParseInteger(std::string_view spelling, PrimitiveType type,
   const bool negative{spelling.front() == '-'};
   if (negative) spelling.remove_prefix(1);
 
-  std::uint64_t magnitude{};
+  std::uint64_t magnitude{0};
   if (!ParseNumber(spelling, magnitude)) return false;
 
   return ConvertInteger(magnitude, negative, type, value);

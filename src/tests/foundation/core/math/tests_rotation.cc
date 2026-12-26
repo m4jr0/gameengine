@@ -13,11 +13,24 @@ namespace {
 using namespace comet;
 
 void CheckVector(const math::Vec3& actual, const math::Vec3& expected) {
-  for (glm::length_t i{0}; i < 3; ++i) {
+  for (s32 i{0}; i < math::GetComponentCount(actual); ++i) {
     CHECK(std::abs(actual[i] - expected[i]) < .0001f);
   }
 }
 }  // namespace
+
+TEST_CASE("Tolerance bounds admit rounding on the correct side",
+          "[comet][math][tolerance]") {
+  using namespace comet::math;
+  CHECK(IsAtLeastWithinTolerance(.875f, 1.0f, .125f));
+  CHECK_FALSE(IsAtLeastWithinTolerance(.75f, 1.0f, .125f));
+  CHECK(IsAtLeastWithinTolerance(2.0f, 1.0f, .125f));
+  CHECK(IsAtMostWithinTolerance(1.125f, 1.0f, .125f));
+  CHECK_FALSE(IsAtMostWithinTolerance(1.25f, 1.0f, .125f));
+  CHECK(IsAtMostWithinTolerance(.5f, 1.0f, .125f));
+  CHECK_FALSE(AreNearlyEqual(2.0f, 1.0f, .125f));
+  CHECK_FALSE(AreNearlyEqual(.5f, 1.0f, .125f));
+}
 
 TEST_CASE("Matrix to quaternion preserves rotation in every trace branch",
           "[comet][math][rotation]") {
@@ -34,7 +47,7 @@ TEST_CASE("Matrix to quaternion preserves rotation in every trace branch",
         {c, s, 0, -s, c, 0, 0, 0, 1}};
     for (const auto& matrix : matrices) {
       const auto q{math::ToQuaternion(matrix)};
-      for (glm::length_t i{0}; i < 3; ++i) {
+      for (s32 i{0}; i < math::GetColumnCount(matrix); ++i) {
         math::Vec3 axis{.0f};
         axis[i] = 1.0f;
         CheckVector(q * axis, matrix[i]);
@@ -50,7 +63,7 @@ TEST_CASE("Matrix to quaternion preserves rotation in every trace branch",
                                extracted_rotation, extracted_scale);
       CheckVector(extracted_position, position);
       CheckVector(extracted_scale, scale);
-      for (glm::length_t i{0}; i < 3; ++i) {
+      for (s32 i{0}; i < math::GetColumnCount(matrix); ++i) {
         math::Vec3 axis{.0f};
         axis[i] = 1.0f;
         CheckVector(extracted_rotation * axis, matrix[i]);

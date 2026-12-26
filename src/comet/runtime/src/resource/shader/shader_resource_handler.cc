@@ -13,8 +13,6 @@
 #include "comet/core/container/array.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/string/tstring.h"
-#include "comet/data/render/pipeline.h"
-#include "comet/data/render/shader.h"
 #include "comet/data/render/utils/shader_utils.h"
 
 namespace comet {

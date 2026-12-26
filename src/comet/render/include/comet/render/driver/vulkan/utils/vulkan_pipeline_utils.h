@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline.h"
+#include "comet/data/render/pipeline_types.h"
 
 namespace comet {
 namespace render {

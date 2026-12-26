@@ -37,7 +37,7 @@ struct StaticGenerationJobParams {
   EntityId parent_id{kInvalidEntityId};
   const resource::StaticMeshResource* mesh{nullptr};
   resource::MaterialResourceId material_resource_id{};
-  u32 reference_index{};
+  u32 reference_index{0};
 };
 
 struct SkeletalGenerationJobParams {
@@ -48,7 +48,7 @@ struct SkeletalGenerationJobParams {
   const resource::SkinnedMeshResource* mesh{nullptr};
   math::Mat4 local{1.0f};
   resource::MaterialResourceId material_resource_id{};
-  u32 reference_index{};
+  u32 reference_index{0};
 };
 }  // namespace internal
 
@@ -162,7 +162,8 @@ class ModelHandler : public Handler {
       for (const auto& reference : model.mesh_references) {
         if (model.meshes[reference.mesh_index].type != geometry::MeshType::Skinned ||
             seen[reference.mesh_index]) continue;
-        skin_corrections[reference.mesh_index] = glm::inverse(globals[reference.node_index]);
+        skin_corrections[reference.mesh_index] =
+            math::GetInverse(globals[reference.node_index]);
         seen[reference.mesh_index] = true;
       }
     }

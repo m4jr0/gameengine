@@ -17,10 +17,18 @@ constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
 
+// One-sided bounds allow a small error on the rejected side.
+// Use AreNearlyEqual for a tolerance on both sides.
 template <typename T>
 [[nodiscard]] constexpr bool IsAtLeastWithinTolerance(
     T value, T target, T eps = kEpsilonV<T>) noexcept {
   return value >= target - eps;
+}
+
+template <typename T>
+[[nodiscard]] constexpr bool IsAtMostWithinTolerance(
+    T value, T target, T eps = kEpsilonV<T>) noexcept {
+  return value <= target + eps;
 }
 
 template <typename T>

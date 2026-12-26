@@ -154,7 +154,7 @@ Mat4 ToScaleMatrix(f32 scale_factor) {
   return result;
 }
 
-Quat ToQuaternion(const glm::mat3& rotation_matrix) {
+Quat ToQuaternion(const Mat3& rotation_matrix) {
   // https://www.euclideanspace.com/maths/geometry/rotations/conversions/matrixToQuaternion/
   Quat quaternion{};
 
@@ -219,8 +219,8 @@ Vec3 ExtractTranslation(const Mat4& transform) {
 }
 
 bool IsFinite(const Mat4& transform) {
-  for (glm::length_t col{0}; col < transform.length(); ++col) {
-    for (glm::length_t row{0}; row < transform[col].length(); ++row) {
+  for (s32 col{0}; col < GetColumnCount(transform); ++col) {
+    for (s32 row{0}; row < GetComponentCount(transform[col]); ++row) {
       if (!IsFinite(transform[col][row])) return false;
     }
   }

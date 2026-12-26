@@ -53,7 +53,7 @@ bool ReadId(const Json& value, scene::SceneEntityId& id) {
       if (c != '-') return false;
       continue;
     }
-    u64 digit{};
+    u64 digit{0};
     if (c >= '0' && c <= '9') digit = c - '0';
     else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
     else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
@@ -75,7 +75,7 @@ bool ReadString(const Json& value, TString& str, memory::Allocator* allocator) {
   str.Resize(raw.size());
   usize written{0};
   for (usize offset{0}; offset < raw.size();) {
-    u32 code{};
+    u32 code{0};
     if (!unicode::DecodeUtf8(reinterpret_cast<const u8*>(raw.data()),
                              raw.size(), offset, code)) return false;
     written += unicode::EncodeWide(code, str.GetTStr() + written);

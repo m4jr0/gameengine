@@ -12,7 +12,9 @@
 
 #include "prism/schema/registry.h"
 
-namespace prism::schema::detail {
+namespace prism {
+namespace schema {
+namespace detail {
 using Json = nlohmann::json;
 
 [[nodiscard]] Json ParseJson(
@@ -29,6 +31,8 @@ void DecodeExternal(const Json& declaration, Type& type);
     const Json& value, const Registry& registry);
 [[nodiscard]] Default DecodeDefault(
     const Json& value, const Type& type, const Registry& registry);
-}  // namespace prism::schema::detail
+}  // namespace detail
+}  // namespace schema
+}  // namespace prism
 
 #endif  // PRISM_SRC_SCHEMA_DECODE_H_

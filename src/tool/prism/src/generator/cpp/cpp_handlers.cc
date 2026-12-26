@@ -26,17 +26,20 @@ struct Handler {
 struct Registry {
   std::string document{};
   std::string collection{};
-  std::string scope{};
+  std::vector<std::string> namespace_segments{};
   std::string alias{};
   std::string group{};
   std::vector<std::string> headers{};
   std::vector<Handler> handlers{};
 };
 
-bool IsQualified(std::string_view name, std::string_view separator) {
+bool ParseQualifiedName(std::string_view name, std::string_view separator,
+                        std::vector<std::string>* segments = nullptr) {
   while (true) {
     const auto position{name.find(separator)};
-    if (!IsCppIdentifier(name.substr(0, position))) return false;
+    const auto segment{name.substr(0, position)};
+    if (!IsCppIdentifier(segment)) return false;
+    if (segments) segments->emplace_back(segment);
     if (position == std::string_view::npos) return true;
     name.remove_prefix(position + separator.size());
   }
@@ -72,12 +75,12 @@ bool ParseRegistry(const toml::table& table, Registry& registry, bool extension,
     }
     registry.document = table["document"].value_or("");
     registry.collection = table["collection"].value_or("");
-    registry.scope = table["namespace"].value_or("");
+    const auto scope{table["namespace"].value_or("")};
     registry.alias = table["alias"].value_or("");
     registry.group = table["template"].value_or("");
-    if (!IsQualified(registry.document, ".") ||
-        !IsQualified(registry.collection, ".") ||
-        !IsQualified(registry.scope, "::") ||
+    if (!ParseQualifiedName(registry.document, ".") ||
+        !ParseQualifiedName(registry.collection, ".") ||
+        !ParseQualifiedName(scope, "::", &registry.namespace_segments) ||
         !IsCppIdentifier(registry.alias) || !IsCppIdentifier(registry.group)) {
       error = "invalid document, collection or C++ registry name";
       return false;
@@ -217,13 +220,15 @@ class HandlerGenerator final : public Generator {
     WriteHeader(guard, {}, output);
     for (const auto& header : registry_.headers)
       output << "#include \"" << header << "\"\n";
-    output << "\nnamespace " << registry_.scope << " {\nusing "
-           << registry_.alias << " = " << registry_.group << "<\n";
+    output << '\n';
+    WriteNamespaceOpening(registry_.namespace_segments, output);
+    output << "using " << registry_.alias << " = " << registry_.group << "<\n";
     for (std::size_t i{0}; i < registry_.handlers.size(); ++i) {
       if (i) output << ",\n";
       output << "    " << registry_.handlers[i].type;
     }
-    output << ">;\n}  // namespace " << registry_.scope << '\n';
+    output << ">;\n";
+    WriteNamespaceClosing(registry_.namespace_segments, output);
     WriteFooter(guard, output);
     if (output) return true;
     error = "cannot write C++ handler registry";
