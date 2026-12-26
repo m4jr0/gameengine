@@ -26,7 +26,7 @@ class SceneComponents {
       memory::Allocator* allocator, nlohmann::json& metadata);
   [[nodiscard]] bool Read(
       scene::SceneEntityId owner, const std::string& name,
-      const nlohmann::json& value);
+      const nlohmann::json& value, std::string& error);
   void Cook(resource::SceneResource& scene, memory::Allocator* allocator);
 
  private:

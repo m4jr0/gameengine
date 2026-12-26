@@ -67,6 +67,8 @@ else()
   check_invalid_setting(angle 1 SunOrientation azimuth_offset_degrees 181)
 
   # These values are valid individually. Their owners violate game rules.
+  string(JSON bad REMOVE "${scene}" entities 0 components comet.scene.Camera)
+  file(WRITE "${assets}/missing_camera.cscene" "${bad}")
   string(JSON bad SET "${scene}" entities 0 components comet.scene.Camera main false)
   file(WRITE "${assets}/secondary.cscene" "${bad}")
   string(JSON bad SET "${scene}" entities 0 components comet.sandbox.SunOrientation "{}")

@@ -95,32 +95,79 @@ struct SceneComponentContext {
   const Array<internal::PreparedTable>* tables_{nullptr};
 };
 
+// Messages and related type names are borrowed string literals. Success
+// carries no reason. Legacy predicates can continue to return bool.
+struct ComponentValidationResult {
+  const schar* reason{nullptr};
+  const schar* related_component{nullptr};
+
+  constexpr operator bool() const noexcept { return reason == nullptr; }
+};
+
+namespace internal {
+constexpr ComponentValidationResult ToValidationResult(
+    ComponentValidationResult result, const schar*) {
+  return result;
+}
+
+constexpr ComponentValidationResult ToValidationResult(
+    bool valid, const schar* failure) {
+  return {valid ? nullptr : failure};
+}
+}  // namespace internal
+
 // Handlers may declare a Relationships alias. Rules only inspect the
 // decoded scene, so circular requirements need no dependency ordering.
-template <resource::PrismRecord T>
+// Inspect the required component in the same lookup when presence alone
+// is insufficient (for example, when the owner needs the main camera).
+template <resource::PrismRecord T, auto Check = nullptr>
 struct RequireComponent {
-  static bool Validate(const SceneComponentContext& context) {
-    return context.Has<T>();
+  static ComponentValidationResult Validate(
+      const SceneComponentContext& context) {
+    const auto* value{context.Find<T>()};
+    constexpr auto name{reflection::ReflectionTraits<T>::kPrismName};
+    if (!value) return {"missing required component", name};
+    if constexpr (!is_same_v<decltype(Check), decltype(nullptr)>) {
+      auto result{internal::ToValidationResult(
+          Check(*value), "required component check failed")};
+      if (!result && !result.related_component) result.related_component = name;
+      return result;
+    }
+    return {};
   }
 };
 
 template <resource::PrismRecord T>
 struct ExcludeComponent {
-  static bool Validate(const SceneComponentContext& context) {
-    return !context.Has<T>();
+  static ComponentValidationResult Validate(
+      const SceneComponentContext& context) {
+    if (!context.Has<T>()) return {};
+    return {
+        "excluded component present",
+        reflection::ReflectionTraits<T>::kPrismName};
   }
 };
 
 struct SingleOwner {
-  static bool Validate(const SceneComponentContext& context) {
-    return context.owner_count == 1;
+  static ComponentValidationResult Validate(
+      const SceneComponentContext& context) {
+    if (context.owner_count == 1) return {};
+    return {"expected exactly one component owner"};
   }
 };
 
 template <typename... Rules>
 struct ComponentRelationships {
-  static bool Validate(const SceneComponentContext& context) {
-    return (Rules::Validate(context) && ...);
+  static ComponentValidationResult Validate(
+      const SceneComponentContext& context) {
+    ComponentValidationResult result{};
+    const auto check{[&](auto validation) {
+      result = internal::ToValidationResult(
+          validation, "component relationship failed");
+      return static_cast<bool>(result);
+    }};
+    (void)(check(Rules::Validate(context)) && ...);
+    return result;
   }
 };
 }  // namespace scene

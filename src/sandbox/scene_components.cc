@@ -28,21 +28,19 @@ struct SettingsHandler {
   }
 };
 
+scene::ComponentValidationResult CheckMainCamera(
+    const resource::SceneResourceCamera& camera) {
+  if (!camera.data.is_main) return {"camera controls require the main camera"};
+  return {};
+}
+
 struct ControlsHandler : SettingsHandler<CameraControls> {
-  static bool Validate(
-      const SceneComponentContext& context, const CameraControls&) {
-    const auto* camera{resource::FindSceneComponent(
-        context.scene.cameras, context.entity_index)};
-    return camera && camera->data.is_main;
-  }
+  using Relationships =
+      scene::RequireComponent<resource::SceneResourceCamera, CheckMainCamera>;
 };
 
 struct SunHandler : SettingsHandler<SunOrientation> {
-  static bool Validate(
-      const SceneComponentContext& context, const SunOrientation&) {
-    // Sandbox has a single environment, so two owners would be ambiguous.
-    return context.owner_count == 1;
-  }
+  using Relationships = scene::SingleOwner;
 };
 }  // namespace
 

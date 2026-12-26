@@ -81,6 +81,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/texture/texture_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_document.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation_result.cc"
 )
 
 target_sources(${COMET_DATA_TARGET}

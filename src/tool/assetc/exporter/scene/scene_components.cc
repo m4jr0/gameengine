@@ -34,17 +34,10 @@ bool SceneComponents::Load(
 
 bool SceneComponents::Read(
     scene::SceneEntityId owner, const std::string& name,
-    const nlohmann::json& value) {
+    const nlohmann::json& value, std::string& error) {
   auto& row{tables_[name].emplace_back()};
   row.owner = owner;
-  std::string error{};
-  if (!PrismExporter::EncodeValue(registry_, name, value, row.bytes, error)) {
-    COMET_LOG_ERROR(
-        LoggerType::External, "SceneComponents::Read", "invalid component",
-        "type", name.c_str(), "error", error.c_str());
-    return false;
-  }
-  return true;
+  return PrismExporter::EncodeValue(registry_, name, value, row.bytes, error);
 }
 
 void SceneComponents::Cook(

@@ -88,6 +88,7 @@ TEST_CASE_METHOD(
   const auto initial{environment.GetAzimuthOffsetRadians()};
   for (const auto path :
        {COMET_CTSTRING_VIEW("negative.cscene"),
+        COMET_CTSTRING_VIEW("missing_camera.cscene"),
         COMET_CTSTRING_VIEW("secondary.cscene"),
         COMET_CTSTRING_VIEW("angle.cscene"),
         COMET_CTSTRING_VIEW("duplicate.cscene")}) {

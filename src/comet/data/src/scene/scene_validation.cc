@@ -285,14 +285,47 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
     auto& state{states[*index]};
     if (state.has_animation)
       return {SceneValidationError::DuplicateAnimation, entry.entity_id};
-    if (!state.skeleton_asset ||
-        *state.skeleton_asset != entry.data.asset_path ||
-        entry.data.clip.IsEmpty() ||
-        !ValidatePrism(entry.data))
-      return {SceneValidationError::InvalidAnimation, entry.entity_id};
+    if (!state.skeleton_asset || *state.skeleton_asset != entry.data.asset_path)
+      return {SceneValidationError::InvalidAnimation, entry.entity_id,
+              "animation requires a skeleton from the same asset"};
+    if (entry.data.clip.IsEmpty())
+      return {SceneValidationError::InvalidAnimation, entry.entity_id,
+              "animation clip name is empty"};
+    const schar* property{nullptr};
+    if (!ValidatePrism(entry.data, &property))
+      return {SceneValidationError::InvalidAnimation, entry.entity_id, property};
     state.has_animation = true;
   }
   return {};
+}
+
+const schar* GetLightError(const SceneLight& data) {
+  const schar* property{nullptr};
+  if (!ValidatePrism(data, &property)) return property;
+
+  const auto& color{data.color};
+  if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
+    return "light color must be finite and nonnegative";
+  if (data.range <= .0f) return "light range must be positive";
+  if (data.shadow_max_distance <= .0f)
+    return "light shadow distance must be positive";
+  if (data.inner_angle > data.outer_angle)
+    return "light inner angle exceeds outer angle";
+  if (data.outer_angle >= static_cast<f32>(math::kHalfPi))
+    return "light outer angle must be less than 90 degrees";
+
+  constexpr u8 kSpotLight{2};
+  if (data.type == kSpotLight && data.outer_angle <= .0f)
+    return "spot light outer angle must be positive";
+  return nullptr;
+}
+
+const schar* GetCameraError(const SceneCamera& data) {
+  const schar* property{nullptr};
+  if (!ValidatePrism(data, &property)) return property;
+  if (data.far_plane <= data.near_plane)
+    return "camera far plane must exceed near plane";
+  return nullptr;
 }
 
 SceneValidationResult ValidateViews(const SceneDocument& document,
@@ -304,7 +337,8 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
     if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
     auto& state{states[*index]};
     if (state.has_light) return {SceneValidationError::DuplicateLight, entry.entity_id};
-    if (!IsValidSceneLight(entry.data)) return {SceneValidationError::InvalidLight, entry.entity_id};
+    if (const auto* error{GetLightError(entry.data)})
+      return {SceneValidationError::InvalidLight, entry.entity_id, error};
     state.has_light = true;
   }
   for (const auto& entry : document.cameras) {
@@ -312,7 +346,8 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
     if (!index) return {SceneValidationError::MissingComponentEntity, entry.entity_id};
     auto& state{states[*index]};
     if (state.has_camera) return {SceneValidationError::DuplicateCamera, entry.entity_id};
-    if (!IsValidSceneCamera(entry.data)) return {SceneValidationError::InvalidCamera, entry.entity_id};
+    if (const auto* error{GetCameraError(entry.data)})
+      return {SceneValidationError::InvalidCamera, entry.entity_id, error};
     if (entry.data.is_main && has_main) return {SceneValidationError::MultipleMainCameras, entry.entity_id};
     has_main |= entry.data.is_main;
     state.has_camera = true;
@@ -323,24 +358,11 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
 }  // namespace
 
 bool IsValidSceneLight(const SceneLight& data) {
-  if (!ValidatePrism(data)) return false;
-
-  // Native vector components and strict or dependent bounds stay here.
-  const auto& color{data.color};
-  if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
-    return false;
-  if (data.range <= .0f || data.shadow_max_distance <= .0f) return false;
-  if (data.inner_angle > data.outer_angle ||
-      data.outer_angle >= static_cast<f32>(math::kHalfPi)) {
-    return false;
-  }
-
-  constexpr u8 kSpotLight{2};
-  return data.type != kSpotLight || data.outer_angle > .0f;
+  return GetLightError(data) == nullptr;
 }
 
 bool IsValidSceneCamera(const SceneCamera& data) {
-  return ValidatePrism(data) && data.far_plane > data.near_plane;
+  return GetCameraError(data) == nullptr;
 }
 
 SceneValidationResult ValidateSceneDocument(

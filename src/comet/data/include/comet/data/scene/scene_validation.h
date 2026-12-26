@@ -48,6 +48,10 @@ enum class SceneValidationError : u8 {
 struct SceneValidationResult {
   SceneValidationError error{SceneValidationError::None};
   SceneEntityId entity_id{kInvalidSceneEntityId};
+  // A generated property name or a more specific rule, both static strings.
+  const schar* detail{nullptr};
+
+  [[nodiscard]] const schar* GetMessage() const noexcept;
 
   constexpr bool IsValid() const noexcept {
     return error == SceneValidationError::None;

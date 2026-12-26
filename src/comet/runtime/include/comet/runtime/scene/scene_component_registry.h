@@ -14,8 +14,11 @@ namespace internal {
 class GameComponentHandler;
 
 [[nodiscard]] bool ReportComponentError(
-    const resource::SceneComponentTable& table, const schar* reason,
-    u32 entity_index = resource::kSceneRootIndex);
+    const resource::SceneComponentTable& table, const schar* reason);
+[[nodiscard]] bool ReportComponentError(
+    const resource::SceneComponentTable& table,
+    const resource::SceneResource& scene, u32 index,
+    ComponentValidationResult failure);
 
 struct PreparedTable {
   const resource::SceneComponentTable* source{nullptr};
@@ -41,7 +44,7 @@ class SceneComponentRegistry {
   SceneComponentRegistry& operator=(const SceneComponentRegistry&) = delete;
 
   // Decode and check all properties before inspecting relationships.
-  // Handler::Relationships and Handler::Validate run before reservation.
+  // Supply Relationships, Validate, or both. Rules run first.
   // Handler::Attach(context, entity, value) runs after the built-in handlers.
   // Failed attachments use the regular scene rollback.
   template <resource::PrismRecord T, typename Handler>
@@ -67,7 +70,8 @@ class SceneComponentRegistry {
   using Table = internal::PreparedTable;
   struct Entry {
     resource::ResourceTypeName name{};
-    bool (*decode)(Table&, serialization::BinaryReader&){nullptr};
+    bool (*decode)(Table&, const resource::SceneResource&,
+                   serialization::BinaryReader&){nullptr};
   };
 
   [[nodiscard]] const Entry* Find(resource::ResourceTypeName name) const {
@@ -77,7 +81,8 @@ class SceneComponentRegistry {
   }
 
   template <typename T, typename Handler>
-  static bool Decode(Table& table, serialization::BinaryReader& reader) {
+  static bool Decode(Table& table, const resource::SceneResource& scene,
+                     serialization::BinaryReader& reader) {
     const auto& indices{table.source->entity_indices};
     if (!reader.ClaimCollection(indices.GetSize(), sizeof(T)))
       return internal::ReportComponentError(
@@ -97,19 +102,40 @@ class SceneComponentRegistry {
       auto& value{values->EmplaceLast()};
       if (!serialization::Deserialize(reader, value))
         return internal::ReportComponentError(
-            *table.source, "invalid component data", index);
+            *table.source, scene, index, {"invalid component data"});
       // Older reflected records can supply only the game handler.
       const char* invalid_property{nullptr};
       if constexpr (requires { ValidatePrism(value, &invalid_property); }) {
         if (!ValidatePrism(value, &invalid_property))
           return internal::ReportComponentError(
-              *table.source, invalid_property, index);
+              *table.source, scene, index, {invalid_property});
       }
     }
     if (reader.GetRemainingSize() != 0)
       return internal::ReportComponentError(
           *table.source, "trailing component data");
     return true;
+  }
+
+  template <typename T, typename Handler>
+  static ComponentValidationResult Check(
+      const SceneComponentContext& context, const T& value) {
+    constexpr bool has_rules{requires { typename Handler::Relationships; }};
+    if constexpr (has_rules) {
+      const auto result{internal::ToValidationResult(
+          Handler::Relationships::Validate(context),
+          "component relationship failed")};
+      if (!result) return result;
+    }
+
+    if constexpr (requires { Handler::Validate(context, value); }) {
+      return internal::ToValidationResult(
+          Handler::Validate(context, value), "component validation failed");
+    } else {
+      static_assert(has_rules && !requires { &Handler::Validate; },
+                    "provide Relationships or Validate(context, value)");
+      return {};
+    }
   }
 
   template <typename T, typename Handler>
@@ -120,14 +146,9 @@ class SceneComponentRegistry {
     for (usize i{0}; i < values.GetSize(); ++i) {
       const auto index{table.source->entity_indices[i]};
       const SceneComponentContext context{scene, index, values.GetSize(), tables};
-      if constexpr (requires { typename Handler::Relationships; }) {
-        if (!Handler::Relationships::Validate(context))
-          return internal::ReportComponentError(
-              *table.source, "component relationship failed", index);
-      }
-      if (!Handler::Validate(context, values[i]))
-        return internal::ReportComponentError(
-            *table.source, "validation failed", index);
+      const auto result{Check<T, Handler>(context, values[i])};
+      if (!result)
+        return internal::ReportComponentError(*table.source, scene, index, result);
     }
     return true;
   }
@@ -142,7 +163,7 @@ class SceneComponentRegistry {
       const SceneComponentContext context{scene, index, values.GetSize(), tables};
       if (!Handler::Attach(context, entities[index], values[i]))
         return internal::ReportComponentError(
-            *table.source, "attachment failed", index);
+            *table.source, scene, index, {"attachment failed"});
     }
     return true;
   }

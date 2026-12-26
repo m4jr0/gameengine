@@ -309,12 +309,34 @@ using Relationships = scene::ComponentRelationships<
 ```
 
 Use `scene::SingleOwner` to allow at most one owner of the current type in
-the scene. A game can supply its own rule with a static
-`bool Validate(const scene::SceneComponentContext&)`. Rules run in declaration
-order before the handler's value check. They run in the game at load time,
-so assetc needs no game code.
+the scene. Supply a predicate to `RequireComponent` to inspect the required
+row in the same lookup. Sandbox uses this to distinguish a missing camera
+from a camera that is present but is not the main view.
 
-Both callbacks can use `context.Has<T>()` and `context.Find<T>()` for the
+```cpp
+scene::ComponentValidationResult CheckMainCamera(
+    const resource::SceneResourceCamera& camera) {
+  if (!camera.data.is_main) return {"camera controls require the main camera"};
+  return {};
+}
+
+// Inside the controls handler
+using Relationships =
+    scene::RequireComponent<resource::SceneResourceCamera, CheckMainCamera>;
+```
+
+A handler supplies `Relationships`, `Validate(context, value)`, or both. Custom
+rules implement a static `Validate(const scene::SceneComponentContext&)`.
+Rules, predicates and handler validation can return `bool` or
+`scene::ComponentValidationResult`. Use string literals for a failure reason
+and optional related type name. An empty result means success.
+
+Rules run in declaration order before the optional handler check. The first
+failure stops loading before entity reservation. The runtime logs the component,
+stable scene entity ID, cooked index and reason. Relationship checks run in the
+game at load time, so assetc needs no game code.
+
+Validation and attachment callbacks can use `context.Has<T>()` and `context.Find<T>()` for the
 current entity, or `context.Find<T>(index)` for another cooked entity index.
 Use the Prism record type for a game component and the cooked row type for
 a built-in sparse table. For example, `context.Find<resource::SceneResourceCamera>()`

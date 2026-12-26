@@ -46,14 +46,25 @@ constexpr usize kMeshesPerBatch{64};
 }  // namespace
 
 bool ReportComponentError(const resource::SceneComponentTable& table,
-                          const schar* reason, u32 entity_index) {
+                          const schar* reason) {
+  COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", reason,
+                  "component", resource::GetComponentName(table));
+  return false;
+}
+
+bool ReportComponentError(const resource::SceneComponentTable& table,
+                          const resource::SceneResource& scene, u32 index,
+                          ComponentValidationResult failure) {
   const auto name{resource::GetComponentName(table)};
-  if (entity_index == resource::kSceneRootIndex) {
-    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", reason,
-                    "component", name);
+  const auto owner{scene.entities[index].id};
+  if (failure.related_component) {
+    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", failure.reason,
+                    "component", name, "entity_id", owner, "entity_index", index,
+                    "related_component", failure.related_component);
   } else {
-    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", reason,
-                    "component", name, "entity_index", entity_index);
+    COMET_LOG_ERROR(LoggerType::Core, "GameComponentHandler", failure.reason,
+                    "component", name, "entity_id", owner, "entity_index", index,
+                    "owner_count", table.entity_indices.GetSize());
   }
   return false;
 }
@@ -83,7 +94,7 @@ bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
         source.data.GetData(), source.data.GetSize(), tables_.GetAllocator(),
         limits.storage, limits.elements};
     reader.SetCollectionLimit(limits.collection, limits.byte_collection);
-    if (!entry->decode(table, reader)) return false;
+    if (!entry->decode(table, scene, reader)) return false;
     limits.storage = reader.GetRemainingStorage();
     limits.elements = reader.GetRemainingElements();
   }

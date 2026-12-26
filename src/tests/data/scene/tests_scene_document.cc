@@ -17,6 +17,7 @@
 #include "comet/core/serialization/array_serialization.h"
 #include "comet/core/serialization/math_serialization.h"
 #include "comet/core/serialization/string_serialization.h"
+#include "comet/core/string/c_string.h"
 
 namespace comet {
 namespace comettests {
@@ -26,6 +27,37 @@ using namespace scene;
 constexpr SceneEntityId kRootId{1, 23};
 constexpr SceneEntityId kChildId{2, 23};
 constexpr SceneEntityId kMissingId{3, 23};
+
+TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
+          "[comet][scene]") {
+  using Formatter = BufferFormatter<SceneEntityId>;
+  constexpr SceneEntityId kOwner{0x0123456789abcdefull, 0x0011223344556677ull};
+  schar id[37]{};
+  REQUIRE(Formatter::Format(kOwner, id, sizeof(id)) == 36);
+  CHECK(AreStringsEqual(id, "01234567-89ab-cdef-0011-223344556677"));
+  CHECK(Formatter::Format(kOwner, id, 10) == 9);
+  CHECK(AreStringsEqual(id, "01234567-"));
+  CHECK(Formatter::Format(kOwner, nullptr, 0) == 0);
+
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  document.entities.EmplaceLast().id = kOwner;
+  auto& camera{document.cameras.EmplaceLast()};
+  camera.entity_id = kOwner;
+  camera.data.fov = 180.0f;
+  auto result{ValidateSceneDocument(document, &allocator)};
+  REQUIRE(result.error == SceneValidationError::InvalidCamera);
+  CHECK(result.entity_id == kOwner);
+  CHECK(AreStringsEqual(result.GetMessage(), "comet.scene.SceneCamera.fov"));
+  camera.data.fov = 90.0f;
+  camera.data.far_plane = camera.data.near_plane;
+  result = ValidateSceneDocument(document, &allocator);
+  CHECK(AreStringsEqual(result.GetMessage(),
+                        "camera far plane must exceed near plane"));
+  document.entities.EmplaceLast().id = kOwner;
+  result = ValidateSceneDocument(document, &allocator);
+  CHECK(AreStringsEqual(result.GetMessage(), "duplicate entity ID"));
+}
 
 SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
   auto document{GenerateSceneDocument(allocator)};

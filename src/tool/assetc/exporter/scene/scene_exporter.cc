@@ -180,7 +180,8 @@ bool ReadCamera(const Json& value, scene::SceneCamera& camera) {
 bool ReadComponent(
     const std::string& name, const Json& value, scene::SceneEntityId owner,
     scene::SceneDocument& document, memory::Allocator* allocator,
-    std::set<Json::string_t>& mesh_assets, SceneComponents& custom) {
+    std::set<Json::string_t>& mesh_assets, SceneComponents& custom,
+    std::string& error) {
   if (name == "comet.scene.Transform") {
     scene::SceneTransformEntry entry{};
     entry.entity_id = owner;
@@ -283,11 +284,11 @@ bool ReadComponent(
     return true;
   }
   return resource::IsValidGameComponentName(name.data(), name.size()) &&
-         custom.Read(owner, name, value);
+         custom.Read(owner, name, value, error);
 }
 
 bool ReadDocument(
-    const Json& value, scene::SceneDocument& document,
+    CTStringView path, const Json& value, scene::SceneDocument& document,
     memory::Allocator* allocator, std::set<Json::string_t>& mesh_assets,
     SceneComponents& custom) {
   if (!HasOnlyKeys(value, {"version", "name", "entities", "schemas"}) ||
@@ -318,15 +319,28 @@ bool ReadDocument(
       const auto& components{raw["components"]};
       if (!components.is_object()) return false;
       for (const auto& [name, component] : components.items()) {
+        std::string error{};
         if (!ReadComponent(
                 name, component, entity.id, document, allocator, mesh_assets,
-                custom))
+                custom, error)) {
+          COMET_LOG_ERROR(
+              LoggerType::External, "SceneExporter::ReadDocument",
+              "invalid component", "asset_path", path, "component", name.c_str(),
+              "entity_id", entity.id, "error",
+              error.empty() ? "unknown component or invalid value" : error.c_str());
           return false;
+        }
       }
     }
     document.entities.PushLast(std::move(entity));
   }
-  return true;
+
+  const auto result{scene::ValidateSceneDocument(document, allocator)};
+  if (result.IsValid()) return true;
+  COMET_LOG_ERROR(LoggerType::External, "SceneExporter::ReadDocument",
+                  "scene validation failed", "asset_path", path,
+                  "entity_id", result.entity_id, "error", result.GetMessage());
+  return false;
 }
 
 using EntityKey = Json::string_t;
@@ -426,8 +440,8 @@ class PrefabExpander {
       SceneComponents custom{};
       Json metadata{};
       if (!custom.Load(root_, result["schemas"], allocator_, metadata) ||
-          !ReadDocument(result, doc, allocator_, unused, custom) ||
-          !scene::ValidateSceneDocument(doc, allocator_).IsValid()) return false;
+          !ReadDocument(stack_.back(), result, doc, allocator_, unused, custom))
+        return false;
       usize roots{0};
       for (const auto& entity : doc.entities)
         if (!scene::IsValid(entity.parent_id)) ++roots;
@@ -724,16 +738,9 @@ bool ReadScene(
     return false;
 
   std::set<EntityKey> paths{};
-  if (!ReadDocument(source, document, context.allocator, paths, custom))
+  if (!ReadDocument(asset.asset_abs_path, source, document, context.allocator,
+                    paths, custom))
     return false;
-  const auto result{scene::ValidateSceneDocument(document, context.allocator)};
-  if (!result.IsValid()) {
-    COMET_LOG_ERROR(
-        LoggerType::External, "SceneExporter::ReadScene",
-        "scene validation failed", "asset_path", asset.asset_abs_path, "error",
-        ToUnderlying(result.error));
-    return false;
-  }
 
   // Check each unique source before opening any model catalogs. This also
   // covers whole-model entries which do not need a mesh lookup.

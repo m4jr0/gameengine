@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/string/c_string.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/runtime/conf/config_keys.h"
 #include "comet/runtime/continuation/continuation_manager.h"
@@ -187,10 +188,19 @@ TEST_CASE("Scene relationship rules inspect the selected owner",
   const scene::SceneComponentContext second{scene_data, 1, 1};
   using Camera = scene::RequireComponent<SceneResourceCamera>;
   using NoCamera = scene::ExcludeComponent<SceneResourceCamera>;
-  CHECK_FALSE(Camera::Validate(first));
+  using Rules = scene::ComponentRelationships<Camera, scene::SingleOwner>;
+  const auto missing{Rules::Validate(first)};
+  REQUIRE_FALSE(missing);
+  REQUIRE(missing.related_component != nullptr);
+  CHECK(AreStringsEqual(missing.related_component,
+                        "comet.resource.SceneResourceCamera"));
+  CHECK(AreStringsEqual(missing.reason, "missing required component"));
   CHECK(NoCamera::Validate(first));
   CHECK(Camera::Validate(second));
-  CHECK_FALSE(NoCamera::Validate(second));
+  const auto conflict{NoCamera::Validate(second)};
+  REQUIRE_FALSE(conflict);
+  CHECK(AreStringsEqual(conflict.reason, "excluded component present"));
+  CHECK(AreStringsEqual(conflict.related_component, missing.related_component));
   CHECK_FALSE(scene::SingleOwner::Validate(first));
   CHECK(scene::SingleOwner::Validate(second));
   CHECK(first.Find<SceneResourceCamera>(1) == &camera);
