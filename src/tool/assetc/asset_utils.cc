@@ -18,24 +18,14 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset.h"
+#include "comet/data/resource/asset_path.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
 bool IsRelativeAssetPath(std::string_view path) {
-  if (path.empty() ||
-      path.size() > kMaxPathLength ||
-      path.find_first_of("\\:") != std::string_view::npos ||
-      path.find('\0') != std::string_view::npos)
-    return false;
-  usize start{0};
-  for (usize i{0}; i <= path.size(); ++i) {
-    if (i != path.size() && path[i] != '/') continue;
-    const auto part{path.substr(start, i - start)};
-    if (part.empty() || part == "." || part == "..") return false;
-    start = i + 1;
-  }
-  return true;
+  return path.size() <= kMaxPathLength &&
+         resource::IsCanonicalAssetPath(path.data(), path.size());
 }
 
 // Preserve filesystem precision. Comparing whole seconds against the cook

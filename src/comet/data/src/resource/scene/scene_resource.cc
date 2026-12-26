@@ -10,8 +10,8 @@
 #include "comet/data/resource/scene/scene_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "../../scene/scene_validation_internal.h"
 #include "comet/core/algorithm/sort.h"
-#include "comet/core/container/map.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/scene/scene_validation.h"
 #include "scene_resource_internal.h"
@@ -74,62 +74,25 @@ SceneResource MakeScene(memory::Allocator* allocator) {
   return scene;
 }
 
-using SceneIndices = Map<scene::SceneEntityId, u32>;
+using SceneIndices = scene::internal::EntityIndices;
 
 void CookHierarchy(
-    const scene::SceneDocument& document, memory::Allocator* allocator,
+    const scene::SceneDocument& document, const Array<u32>& parent_first,
     SceneIndices& indices, Array<SceneResourceEntity>& cooked) {
-  if (!document.entities.IsEmpty()) {
-    indices.Reserve(document.entities.GetSize());
-  }
-
-  Array<SceneResourceEntity> source{allocator};
-  source.Resize(document.entities.GetSize());
-
-  for (u32 i{0}; i < source.GetSize(); ++i) {
-    source[i].id = document.entities[i].id;
-    indices.Set(source[i].id, i);
-  }
-
-  for (u32 i{0}; i < source.GetSize(); ++i) {
-    const auto parent{document.entities[i].parent_id};
-    if (scene::IsValid(parent)) {
-      source[i].parent_index = indices.Get(parent);
+  cooked.Reserve(parent_first.GetSize());
+  for (const auto index : parent_first) {
+    const auto& source{document.entities[index]};
+    auto& entity{cooked.EmplaceLast()};
+    entity.id = source.id;
+    // The parent has already been remapped to its cooked position.
+    if (scene::IsValid(source.parent_id)) {
+      entity.parent_index = indices.Get(source.parent_id);
     }
+    indices.Set(entity.id, static_cast<u32>(cooked.GetSize() - 1));
   }
 
   for (const auto& entry : document.transforms) {
-    source[indices.Get(entry.entity_id)].transform = entry.data;
-  }
-
-  Array<u32> remap{allocator};
-  remap.Resize(source.GetSize());
-  for (auto& index : remap) index = kSceneRootIndex;
-
-  Array<u32> stack{allocator};
-  cooked.Reserve(source.GetSize());
-  for (u32 i{0}; i < source.GetSize(); ++i) {
-    auto index{i};
-    while (index != kSceneRootIndex && remap[index] == kSceneRootIndex) {
-      stack.PushLast(index);
-      index = source[index].parent_index;
-    }
-
-    while (!stack.IsEmpty()) {
-      index = stack.TakeLast();
-      auto entity{source[index]};
-      if (entity.parent_index != kSceneRootIndex) {
-        entity.parent_index = remap[entity.parent_index];
-      }
-
-      remap[index] = static_cast<u32>(cooked.GetSize());
-      cooked.PushLast(entity);
-    }
-  }
-
-  // Subsequent tables resolve IDs directly to their parent-first positions.
-  for (u32 i{0}; i < cooked.GetSize(); ++i) {
-    indices.Set(cooked[i].id, i);
+    cooked[indices.Get(entry.entity_id)].transform = entry.data;
   }
 }
 
@@ -218,17 +181,20 @@ void CookTables(
 
 bool CookSceneResource(
     const scene::SceneDocument& document, SceneResourceId id,
-    memory::Allocator* allocator, SceneResource& resource) {
-  if (!id ||
-      document.entities.GetSize() > kMaxSceneEntityCount ||
-      !scene::ValidateSceneDocument(document, allocator).IsValid()) {
-    return false;
-  }
+    memory::Allocator* allocator, SceneResource& resource,
+    scene::SceneValidationResult* validation) {
+  if (validation) *validation = {};
+  if (!id || !allocator) return false;
+
+  SceneIndices indices{allocator};
+  Array<u32> parent_first{allocator};
+  const auto result{
+      scene::internal::ValidateAndIndex(document, indices, &parent_first)};
+  if (validation) *validation = result;
+  if (!result.IsValid()) return false;
 
   auto payload{MakeScene(allocator)};
-  SceneIndices indices{allocator};
-
-  CookHierarchy(document, allocator, indices, payload.entities);
+  CookHierarchy(document, parent_first, indices, payload.entities);
   CookTables(document, allocator, indices, payload);
 
   if (!ValidateSceneResource(payload, allocator)) return false;

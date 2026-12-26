@@ -11,7 +11,7 @@ import comet.scene.SceneEntityId;
 // that skeleton; each entity owns its own playback clock.
 struct SceneAnimation {
   property TString asset_path;
-  property TString clip;
+  @nonempty property TString clip;
   @finite @min(0) property f32 speed = 1.0;
   // 0 = clip default, 1 = once, 2 = loop.
   @max(2) property u8 loop_mode = 0;

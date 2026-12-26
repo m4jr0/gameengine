@@ -11,13 +11,14 @@
 #include "comet/data/resource/scene/scene_data.h"
 #include "comet/data/scene/scene_document.h"
 #include "comet/data/scene/scene_entity_id.h"
+#include "comet/data/scene/scene_validation.h"
 
 namespace comet {
 namespace resource {
 struct SceneResourceTag {};
 using SceneResourceId = ResourceIdT<SceneResourceTag>;
 inline constexpr u32 kSceneRootIndex{kU32Max};
-inline constexpr u32 kMaxSceneEntityCount{1000000};
+using scene::kMaxSceneEntityCount;
 
 [[nodiscard]] inline ResourceTypeName GetComponentName(
     const SceneComponentTable& table) {
@@ -58,7 +59,8 @@ template <typename Row>
 
 [[nodiscard]] bool CookSceneResource(
     const scene::SceneDocument& document, SceneResourceId id,
-    memory::Allocator* allocator, SceneResource& resource);
+    memory::Allocator* allocator, SceneResource& resource,
+    scene::SceneValidationResult* validation = nullptr);
 [[nodiscard]] ResourceFile PackSceneResource(
     const SceneResource& resource, memory::Allocator* allocator);
 [[nodiscard]] bool TryUnpackSceneResource(

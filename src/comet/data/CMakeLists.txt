@@ -38,6 +38,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/render/utils/shader_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/render/utils/texture_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/animation/animation_resource.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/asset_path.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/common.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/label/common_label.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/resource/material/material_resource.h"
@@ -81,6 +82,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/texture/texture_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_document.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation_internal.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/scene/scene_validation_result.cc"
 )
 

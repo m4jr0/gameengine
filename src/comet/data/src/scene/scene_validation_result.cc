@@ -17,6 +17,8 @@ const schar* SceneValidationResult::GetMessage() const noexcept {
   switch (error) {
     case SceneValidationError::None:
       return "valid scene";
+    case SceneValidationError::TooManyEntities:
+      return "scene entity limit exceeded";
     case SceneValidationError::UnsupportedVersion:
       return "unsupported scene version";
     case SceneValidationError::InvalidEntityId:

@@ -8,6 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/string/c_string.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/scene/scene_validation.h"
@@ -188,6 +189,49 @@ TEST_CASE("Prism scene values are validated before publication",
   CHECK(decoded.meshes.GetAllocator() == &payload);
 }
 
+TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
+          "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  constexpr SceneEntityId kOtherRoot{1, 4};
+  constexpr SceneEntityId kSibling{1, 5};
+  document.entities.EmplaceLast().id = kGrandchild;
+  document.entities.EmplaceLast().id = kOtherRoot;
+  document.entities.EmplaceLast().id = kSibling;
+  document.entities.EmplaceLast().id = kChild;
+  document.entities.EmplaceLast().id = kRoot;
+  document.entities[0].parent_id = kChild;
+  document.entities[2].parent_id = kChild;
+  document.entities[3].parent_id = kRoot;
+  auto& transform{document.transforms.EmplaceLast()};
+  transform.entity_id = kSibling;
+  transform.data.position.x = 5.0f;
+
+  SceneResource cooked{};
+  SceneValidationResult validation{};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked, &validation));
+  REQUIRE(validation.IsValid());
+  REQUIRE(cooked.entities.GetSize() == 5);
+  CHECK(cooked.entities[0].id == kRoot);
+  CHECK(cooked.entities[1].id == kChild);
+  CHECK(cooked.entities[1].parent_index == 0);
+  CHECK(cooked.entities[2].id == kGrandchild);
+  CHECK(cooked.entities[2].parent_index == 1);
+  CHECK(cooked.entities[3].id == kOtherRoot);
+  CHECK(cooked.entities[3].parent_index == kSceneRootIndex);
+  CHECK(cooked.entities[4].id == kSibling);
+  CHECK(cooked.entities[4].parent_index == 1);
+  CHECK(cooked.entities[4].transform.position.x == 5.0f);
+
+  document.entities[4].parent_id = kGrandchild;
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked,
+                                &validation));
+  CHECK(validation.error == SceneValidationError::CyclicHierarchy);
+  CHECK(validation.entity_id == kGrandchild);
+  REQUIRE(cooked.entities.GetSize() == 5);
+  CHECK(cooked.entities[0].parent_index == kSceneRootIndex);
+}
+
 TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
           "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
@@ -316,6 +360,22 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   decoded.animations[0].speed = std::numeric_limits<f32>::infinity();
   CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
 
+  cooked.skinned_meshes[1].skeleton_index = 2;
+  document.animations[0].data.clip = TString{};
+  SceneValidationResult validation{};
+  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked,
+                                &validation));
+  CHECK(validation.error == SceneValidationError::InvalidAnimation);
+  CHECK(validation.entity_id == kRoot);
+  CHECK(AreStringsEqual(validation.GetMessage(),
+                        "comet.scene.SceneAnimation.clip"));
+  REQUIRE(cooked.animations.GetSize() == 1);
+  CHECK(cooked.animations[0].speed == 2.0f);
+
+  CHECK(IsValidScenePlayback(0.0f, 2));
+  CHECK_FALSE(IsValidScenePlayback(1.0f, 3));
+  CHECK_FALSE(IsValidScenePlayback(-1.0f, 0));
+  document.animations[0].data.clip = TString{COMET_TCHAR("Walk")};
   document.animations[0].data.speed = -1.0f;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
 }

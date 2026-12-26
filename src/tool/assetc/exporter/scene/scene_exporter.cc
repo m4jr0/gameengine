@@ -291,14 +291,7 @@ bool ReadDocument(
     CTStringView path, const Json& value, scene::SceneDocument& document,
     memory::Allocator* allocator, std::set<Json::string_t>& mesh_assets,
     SceneComponents& custom) {
-  if (!HasOnlyKeys(value, {"version", "name", "entities", "schemas"}) ||
-      !value.contains("version") ||
-      !value["version"].is_number_unsigned() ||
-      value["version"] != scene::kSceneDocumentVersion ||
-      !value.contains("entities") ||
-      !value["entities"].is_array() ||
-      value["entities"].size() > resource::kMaxSceneEntityCount)
-    return false;
+  // The expander has already checked the envelope and bounded the rows.
   if (value.contains("name") &&
       !ReadString(value["name"], document.name, allocator))
     return false;
@@ -335,8 +328,11 @@ bool ReadDocument(
     document.entities.PushLast(std::move(entity));
   }
 
-  const auto result{scene::ValidateSceneDocument(document, allocator)};
-  if (result.IsValid()) return true;
+  return true;
+}
+
+bool ReportValidationError(CTStringView path,
+                           const scene::SceneValidationResult& result) {
   COMET_LOG_ERROR(LoggerType::External, "SceneExporter::ReadDocument",
                   "scene validation failed", "asset_path", path,
                   "entity_id", result.entity_id, "error", result.GetMessage());
@@ -434,7 +430,15 @@ class PrefabExpander {
     }
     result["schemas"] = schemas;
     if (is_prefab) {
-      // Validate each template before overrides can hide malformed fields.
+      usize roots{0};
+      for (const auto& entity : entities) {
+        if (!entity.contains("parent") || entity["parent"].is_null()) ++roots;
+      }
+      if (roots != 1) return Fail("expected one prefab root", stack_.back());
+
+      // The top-level document is validated by the cooker. Nested templates
+      // must also be validated before an override can hide malformed fields.
+      if (stack_.size() == 1) return true;
       auto doc{scene::GenerateSceneDocument(allocator_)};
       std::set<EntityKey> unused{};
       SceneComponents custom{};
@@ -442,10 +446,9 @@ class PrefabExpander {
       if (!custom.Load(root_, result["schemas"], allocator_, metadata) ||
           !ReadDocument(stack_.back(), result, doc, allocator_, unused, custom))
         return false;
-      usize roots{0};
-      for (const auto& entity : doc.entities)
-        if (!scene::IsValid(entity.parent_id)) ++roots;
-      if (roots != 1) return false;
+      const auto validation{scene::ValidateSceneDocument(doc, allocator_)};
+      if (!validation.IsValid())
+        return ReportValidationError(stack_.back(), validation);
     }
     return true;
   }
@@ -727,7 +730,8 @@ bool ValidateRigReferences(
 
 bool ReadScene(
     ResourceFilesContext& context, const TString& root, bool is_prefab,
-    scene::SceneDocument& document, SceneComponents& custom) {
+    scene::SceneDocument& document, SceneComponents& custom,
+    std::set<EntityKey>& paths) {
   auto& asset{context.asset_descr};
   auto& prefabs{asset.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets]};
   prefabs = Json::object();
@@ -737,11 +741,12 @@ bool ReadScene(
   if (!custom.Load(root, source["schemas"], context.allocator, asset.metadata))
     return false;
 
-  std::set<EntityKey> paths{};
-  if (!ReadDocument(asset.asset_abs_path, source, document, context.allocator,
-                    paths, custom))
-    return false;
+  return ReadDocument(asset.asset_abs_path, source, document, context.allocator,
+                      paths, custom);
+}
 
+bool TrackModelInputs(AssetDescr& asset, const TString& root,
+                      const std::set<EntityKey>& paths) {
   // Check each unique source before opening any model catalogs. This also
   // covers whole-model entries which do not need a mesh lookup.
   auto& models{asset.metadata[kCometEditorAssetMetadataKeySceneMeshAssets]};
@@ -750,7 +755,7 @@ bool ReadScene(
     const auto file{TrackAssetInput(root, path, models)};
     if (file.IsEmpty() || !IsModelAssetExtension(GetExtension(file))) {
       COMET_LOG_ERROR(
-          LoggerType::External, "SceneExporter::ReadScene",
+          LoggerType::External, "SceneExporter::TrackModelInputs",
           "missing or unsupported model asset", "model_path", path.c_str());
       return false;
     }
@@ -764,16 +769,24 @@ bool CookScene(ResourceFilesContext& context, const ModelInputs& inputs) {
       GetExtension(asset.asset_abs_path) == COMET_TCHAR("cprefab")};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   SceneComponents custom{};
-  if (!ReadScene(context, inputs.root, is_prefab, document, custom))
+  std::set<EntityKey> paths{};
+  if (!ReadScene(context, inputs.root, is_prefab, document, custom, paths))
     return false;
-  if (!ValidateStaticMeshes(document, inputs)) return false;
-  if (!ValidateRigReferences(document, inputs)) return false;
 
   resource::SceneResource cooked{};
   const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
       asset.asset_path)};
-  if (!resource::CookSceneResource(document, id, context.allocator, cooked))
+  scene::SceneValidationResult validation{};
+  if (!resource::CookSceneResource(document, id, context.allocator, cooked,
+                                   &validation)) {
+    if (!validation.IsValid())
+      return ReportValidationError(asset.asset_abs_path, validation);
     return false;
+  }
+
+  if (!TrackModelInputs(asset, inputs.root, paths)) return false;
+  if (!ValidateStaticMeshes(document, inputs)) return false;
+  if (!ValidateRigReferences(document, inputs)) return false;
 
   asset.metadata[kCometEditorAssetMetadataKeySceneCompilerVersion] =
       kSceneSourceCompilerVersion;

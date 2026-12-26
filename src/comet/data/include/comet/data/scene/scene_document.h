@@ -11,6 +11,7 @@
 namespace comet {
 namespace scene {
 inline constexpr u32 kSceneDocumentVersion{1};
+inline constexpr u32 kMaxSceneEntityCount{1000000};
 
 // Initialize the document's owning containers with a caller-owned allocator.
 SceneDocument GenerateSceneDocument(memory::Allocator* allocator);
