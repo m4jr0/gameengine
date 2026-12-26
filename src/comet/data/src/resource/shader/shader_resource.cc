@@ -65,23 +65,20 @@ bool IsShaderEngineDefineSet(
 ResourceFile PackShaderResource(
     const ShaderResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
-  return internal::PackPrismValue(
-      resource, resource.descr, allocator, compression_mode);
+  return PackPrismValue(
+      resource, resource.descr, compression_mode, allocator);
 }
 
 bool TryUnpackShaderResource(
     const ResourceFile& file, memory::Allocator* allocator,
     ShaderResource* resource) {
   if (!resource) return false;
-  ShaderResource decoded{};
+
   // Account for fixed-size name buffers even when the stored text is empty.
   constexpr usize kStorageFactor{16};
-  if (!internal::TryReadPrismValue(
-          file, allocator, allocator, decoded, decoded.descr,
-          internal::RecordLimits(file, kUSizeMax, kStorageFactor)))
-    return false;
-  *resource = std::move(decoded);
-  return true;
+  return TryUnpackPrismValue(
+      file, allocator, allocator, &ShaderResource::descr,
+      *resource, GetPrismRecordLimits(file, kUSizeMax, kStorageFactor));
 }
 }  // namespace resource
 }  // namespace comet

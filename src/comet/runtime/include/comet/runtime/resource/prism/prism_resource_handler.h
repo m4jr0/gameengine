@@ -15,22 +15,27 @@ class PrismResourceHandler final
     : public ResourceHandler<PrismResourceTag<T>, PrismResource<T>> {
  public:
   using Base = ResourceHandler<PrismResourceTag<T>, PrismResource<T>>;
-  using Base::Base;
+  explicit PrismResourceHandler(
+      const ResourceHandlerDescr& descr, PrismReadLimits limits = {})
+      : Base{descr}, limits_{limits} {}
 
   [[nodiscard]] ResourceFile Pack(
       const PrismResource<T>& resource, CompressionMode mode) override {
-    if (mode != CompressionMode::None) return {};
-    return PackPrismResource(resource, this->byte_allocator_);
+    return PackPrismResource(resource, mode, this->byte_allocator_);
   }
 
   void Unpack(
       const ResourceFile& file, ResourceLifeSpan life_span,
       PrismResource<T>* resource) override {
     auto* allocator{this->ResolveAllocator(this->byte_allocator_, life_span)};
-    if (TryUnpackPrismResource(file, allocator, *resource)) {
+    if (TryUnpackPrismResource(
+            file, this->byte_allocator_, allocator, *resource, limits_)) {
       resource->life_span = life_span;
     }
   }
+
+ private:
+  PrismReadLimits limits_{};
 };
 }  // namespace resource
 }  // namespace comet

@@ -19,6 +19,37 @@ template <typename T>
 concept PrismRecord = reflection::Reflected<T> &&
                       requires { reflection::ReflectionTraits<T>::kPrismName; };
 
+// Reader budgets limit cumulative decoded allocations and element counts.
+// Collection limits apply to each individual array.
+inline constexpr usize kDefaultPrismStorageBudget{128 * 1024 * 1024};
+inline constexpr usize kDefaultPrismElementBudget{64 * 1024 * 1024};
+inline constexpr usize kDefaultPrismStorageFactor{8};
+
+struct PrismReadLimits {
+  usize storage{kDefaultPrismStorageBudget};
+  usize elements{kDefaultPrismElementBudget};
+  usize collection{kUSizeMax};
+  usize byte_collection{collection};
+};
+
+// In-memory arrays can be larger than their wire counts. Reject allocation
+// on overflow rather than allowing a wrapped or unlimited budget.
+[[nodiscard]] constexpr usize GetPrismStorageBudget(
+    usize size, usize factor = kDefaultPrismStorageFactor) noexcept {
+  if (!factor || size > kUSizeMax / factor) return 0;
+  return size * factor;
+}
+
+[[nodiscard]] inline PrismReadLimits GetPrismRecordLimits(
+    const ResourceFile& file, usize collection = kUSizeMax,
+    usize storage_factor = kDefaultPrismStorageFactor) {
+  return {
+      .storage = GetPrismStorageBudget(file.data_size, storage_factor),
+      .elements = file.data_size,
+      .collection = collection,
+  };
+}
+
 namespace internal {
 template <usize N>
 consteval ResourceTypeId PrismTypeId(const schar (&name)[N]) {
@@ -67,11 +98,14 @@ template <typename Write>
 
   return file;
 }
+}  // namespace internal
 
+// Encode the selected Prism payload and resource identity. The caller owns
+// any domain-specific validation required before packing.
 template <typename R, PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismValue(
-    const R& resource, const T& value, memory::Allocator* allocator,
-    CompressionMode mode = CompressionMode::None) {
+    const R& resource, const T& value, CompressionMode mode,
+    memory::Allocator* allocator) {
   if (resource.type_id != R::kResourceTypeId) return {};
 
   usize size{0};
@@ -82,7 +116,7 @@ template <typename R, PrismRecord T>
     return {};
   }
 
-  auto file{PackPrismRecord(
+  auto file{internal::PackPrismRecord(
       resource.id, resource.type_id,
       reflection::ReflectionTraits<T>::kPrismName, size, allocator,
       [&](serialization::BinaryWriter& writer) {
@@ -107,6 +141,13 @@ template <typename R, PrismRecord T>
   return packed;
 }
 
+template <typename R, PrismRecord T>
+[[nodiscard]] ResourceFile PackPrismValue(
+    const R& resource, const T& value, memory::Allocator* allocator) {
+  return PackPrismValue(resource, value, CompressionMode::None, allocator);
+}
+
+namespace internal {
 template <PrismRecord T>
 [[nodiscard]] bool MatchesPrismDescriptor(const ResourceFile& file) {
   constexpr ResourceTypeName name{reflection::ReflectionTraits<T>::kPrismName};
@@ -125,27 +166,6 @@ template <PrismRecord T>
   }
 
   return memory::CompareMemory(bytes, name.data(), name.size()) == 0;
-}
-
-struct PrismReadLimits {
-  usize storage{128 * 1024 * 1024};
-  usize elements{64 * 1024 * 1024};
-  usize collection{kUSizeMax};
-  usize byte_collection{collection};
-};
-
-[[nodiscard]] inline PrismReadLimits RecordLimits(
-    const ResourceFile& file, usize collection = kUSizeMax,
-    usize storage_factor = 8) {
-  const auto size{file.data_size};
-
-  return {
-      .storage = !storage_factor || size > kUSizeMax / storage_factor
-                     ? 0
-                     : size * storage_factor,
-      .elements = size,
-      .collection = collection,
-  };
 }
 
 template <typename R, PrismRecord T>
@@ -176,6 +196,25 @@ template <typename R, PrismRecord T>
 }
 }  // namespace internal
 
+// Decode into a temporary so an invalid record cannot partially replace out.
+// Resources with additional invariants must validate before publication.
+template <typename R, PrismRecord T>
+[[nodiscard]] bool TryUnpackPrismValue(
+    const ResourceFile& file, memory::Allocator* scratch,
+    memory::Allocator* allocator, T R::* member, R& out,
+    PrismReadLimits limits = {}) {
+  if (!member) return false;
+
+  R decoded{};
+  if (!internal::TryReadPrismValue(
+          file, scratch, allocator, decoded, decoded.*member, limits)) {
+    return false;
+  }
+
+  out = std::move(decoded);
+  return true;
+}
+
 template <PrismRecord T>
 struct PrismResourceTag {};
 
@@ -196,24 +235,31 @@ struct PrismResource final : Resource {
 
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
+    const PrismResource<T>& resource, CompressionMode mode,
+    memory::Allocator* allocator) {
+  return PackPrismValue(resource, resource.value, mode, allocator);
+}
+
+template <PrismRecord T>
+[[nodiscard]] ResourceFile PackPrismResource(
     const PrismResource<T>& resource, memory::Allocator* allocator) {
-  return internal::PackPrismValue(resource, resource.value, allocator);
+  return PackPrismResource(resource, CompressionMode::None, allocator);
+}
+
+template <PrismRecord T>
+[[nodiscard]] bool TryUnpackPrismResource(
+    const ResourceFile& file, memory::Allocator* scratch,
+    memory::Allocator* allocator, PrismResource<T>& out,
+    PrismReadLimits limits = {}) {
+  return TryUnpackPrismValue(
+      file, scratch, allocator, &PrismResource<T>::value, out, limits);
 }
 
 template <PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismResource(
     const ResourceFile& file, memory::Allocator* allocator,
-    PrismResource<T>& out) {
-  if (file.compression_mode != CompressionMode::None) return false;
-
-  PrismResource<T> decoded{};
-  if (!internal::TryReadPrismValue(
-          file, allocator, allocator, decoded, decoded.value)) {
-    return false;
-  }
-
-  out = std::move(decoded);
-  return true;
+    PrismResource<T>& out, PrismReadLimits limits = {}) {
+  return TryUnpackPrismResource(file, allocator, allocator, out, limits);
 }
 }  // namespace resource
 }  // namespace comet

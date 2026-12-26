@@ -2,8 +2,13 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// Precompiled. ////////////////////////////////////////////////////////////////
 #include "comet_runtime_pch.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// Header. /////////////////////////////////////////////////////////////////////
 #include "scene_component_handlers.h"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/logger/logging.h"
 #include "comet/core/math/geometry.h"
@@ -41,16 +46,21 @@ bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
   if (scene.components.IsEmpty()) return true;
   tables_.Reserve(scene.components.GetSize());
   // Charge all game tables against one load budget, including nested values.
-  resource::internal::PrismReadLimits limits{};
+  if (!registry) {
+    return ReportComponentError(scene.components[0], "unregistered component");
+  }
+
+  auto limits{registry->limits_};
   for (const auto& source : scene.components) {
     const auto name{resource::GetComponentName(source)};
-    const auto* entry{registry ? registry->Find(name) : nullptr};
+    const auto* entry{registry->Find(name)};
     if (!entry) return ReportComponentError(source, "unregistered component");
     auto& table{tables_.EmplaceLast()};
     table.source = &source;
     serialization::BinaryReader reader{
         source.data.GetData(), source.data.GetSize(), tables_.GetAllocator(),
         limits.storage, limits.elements};
+    reader.SetCollectionLimit(limits.collection, limits.byte_collection);
     if (!entry->prepare(table, scene, reader)) return false;
     limits.storage = reader.GetRemainingStorage();
     limits.elements = reader.GetRemainingElements();

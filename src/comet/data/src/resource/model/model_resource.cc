@@ -136,9 +136,9 @@ ResourceFile PackModel(
   ModelMeshLookup lookup{};
   if (!BuildMeshLookup(model, allocator, lookup)) return {};
 
-  return internal::PackPrismValue(
-      model, static_cast<const typename Model::Data&>(model), allocator,
-      compression_mode);
+  return PackPrismValue(
+      model, static_cast<const typename Model::Data&>(model),
+      compression_mode, allocator);
 }
 
 template <typename Model>
@@ -150,7 +150,7 @@ bool TryUnpackModel(
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, model,
           static_cast<typename Model::Data&>(model),
-          internal::RecordLimits(file, kU32Max)))
+          GetPrismRecordLimits(file, kU32Max)))
     return false;
 
   for (auto& mesh : model.meshes) mesh.resource_id = model.id;
@@ -265,7 +265,7 @@ ResourceFile PackSkeletonResource(
     const SkeletonResource& resource, CompressionMode mode,
     memory::Allocator* allocator) {
   if (!ValidateSkeleton(resource)) return {};
-  return internal::PackPrismValue(resource, resource.skeleton, allocator, mode);
+  return PackPrismValue(resource, resource.skeleton, mode, allocator);
 }
 
 bool TryUnpackStaticModelResource(
@@ -288,7 +288,7 @@ bool TryUnpackSkeletonResource(
   SkeletonResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, decoded, decoded.skeleton,
-          internal::RecordLimits(file, geometry::kInvalidSkeletonJointIndex))) {
+          GetPrismRecordLimits(file, geometry::kInvalidSkeletonJointIndex))) {
     return false;
   }
 

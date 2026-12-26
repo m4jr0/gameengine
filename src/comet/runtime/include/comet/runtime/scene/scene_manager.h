@@ -35,6 +35,16 @@ class SceneManager : public Manager {
            components_.Register<T, Handler>();
   }
 
+  // The budget is shared by all game component tables in one scene load.
+  [[nodiscard]] bool SetComponentReadLimits(resource::PrismReadLimits limits) {
+    if (!IsRunning() || instance_.GetState() != SceneInstanceState::Empty) {
+      return false;
+    }
+
+    components_.SetReadLimits(limits);
+    return true;
+  }
+
   // Cooked scene lifecycle. Call from the serialized logic update.
   // Unloading releases all authored scene entities and owned handles.
   [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);

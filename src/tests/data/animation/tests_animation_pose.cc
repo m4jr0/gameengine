@@ -2,16 +2,37 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
 #include <limits>
-
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/math/math_compression.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/data/animation/utils/animation_clip_utils.h"
 #include "comet/data/resource/animation/animation_resource.h"
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/resource/prism/prism_resource.h"
+
+TEST_CASE("Half floats preserve the cooked pose encoding",
+          "[comet][animation]") {
+  using namespace comet;
+  STATIC_REQUIRE(math::PackHalf(1.0f) == 0x3c00);
+  STATIC_REQUIRE(math::PackHalf(-.0f) == 0x8000);
+  STATIC_REQUIRE(math::PackHalf(1.0f + 0x1p-11f) == 0x3c01);
+  STATIC_REQUIRE(math::PackHalf(0x1p-25f) == 1);
+  STATIC_REQUIRE(math::PackHalf(65520.0f) == 0x7c00);
+  STATIC_REQUIRE(math::UnpackHalf(1) == 0x1p-24f);
+  STATIC_REQUIRE(math::UnpackHalf(0x7bff) == 65504.0f);
+
+  for (u32 bits{0}; bits <= kU16Max; ++bits) {
+    const auto half{static_cast<u16>(bits)};
+    if (math::PackHalf(math::UnpackHalf(half)) != half) {
+      FAIL("Half-float round trip failed for " << bits);
+    }
+  }
+}
 
 TEST_CASE("Compressed joint poses preserve quaternion hemisphere and scale",
           "[comet][animation]") {
@@ -105,7 +126,7 @@ TEST_CASE(
       std::numeric_limits<f32>::infinity();
   CHECK(PackSkeletonResource(skeleton, CompressionMode::None, &allocator)
             .data.IsEmpty());
-  const auto invalid{resource::internal::PackPrismValue(
+  const auto invalid{resource::PackPrismValue(
       skeleton, skeleton.skeleton, &allocator)};
   REQUIRE_FALSE(invalid.data.IsEmpty());
   CHECK_FALSE(TryUnpackSkeletonResource(invalid, &allocator, &allocator, &loaded));

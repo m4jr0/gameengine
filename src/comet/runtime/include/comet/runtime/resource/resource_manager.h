@@ -41,7 +41,9 @@ class ResourceManager : public Manager {
   // Register game types during startup, before starting concurrent loads.
   // Repeated registration of the same C++ type returns its existing handler.
   template <PrismRecord T>
-  [[nodiscard]] PrismResourceHandler<T>* RegisterPrism(usize capacity = 32);
+  // The first registration sets capacity and read limits for this type.
+  [[nodiscard]] PrismResourceHandler<T>* RegisterPrism(
+      usize capacity = 32, PrismReadLimits limits = {});
 
   template <PrismRecord T>
   [[nodiscard]] PrismResourceHandler<T>* GetPrism();
@@ -115,7 +117,8 @@ PrismResourceHandler<T>* ResourceManager::GetPrism() {
 }
 
 template <PrismRecord T>
-PrismResourceHandler<T>* ResourceManager::RegisterPrism(usize capacity) {
+PrismResourceHandler<T>* ResourceManager::RegisterPrism(
+    usize capacity, PrismReadLimits limits) {
   using Handler = PrismResourceHandler<T>;
   constexpr auto id{PrismResource<T>::kResourceTypeId};
   if (!IsRunning() ||
@@ -130,7 +133,7 @@ PrismResourceHandler<T>* ResourceManager::RegisterPrism(usize capacity) {
   // Destroying a free list releases its entire heap tag. Share one pool
   // across game types so no type can free another handler's storage.
   descr.instance_allocator = &ptr_allocator_;
-  auto* handler{ptr_allocator_.AllocateOneAndPopulate<Handler>(descr)};
+  auto* handler{ptr_allocator_.AllocateOneAndPopulate<Handler>(descr, limits)};
   handler->Initialize();
   prism_handlers_.Set(
       id, PrismEntry{

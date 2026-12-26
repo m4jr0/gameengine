@@ -67,9 +67,9 @@ ResourceFile PackTextureResource(
     const TextureResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
   if (!ValidateTexture(resource)) return {};
-  return internal::PackPrismValue(
-      resource, static_cast<const TextureResourceData&>(resource), allocator,
-      compression_mode);
+  return PackPrismValue(
+      resource, static_cast<const TextureResourceData&>(resource),
+      compression_mode, allocator);
 }
 
 bool TryUnpackTextureResource(

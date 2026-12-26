@@ -2,7 +2,10 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/data/resource/material/material_resource.h"
 #include "comet/data/resource/prism/prism_resource.h"
@@ -82,9 +85,9 @@ TEST_CASE(
 
     const auto reject_texture{[&] {
       CHECK(PackTextureResource(texture, mode, &scratch).data.IsEmpty());
-      const auto malformed{resource::internal::PackPrismValue(
-          texture, static_cast<const TextureResourceData&>(texture), &scratch,
-          mode)};
+      const auto malformed{resource::PackPrismValue(
+          texture, static_cast<const TextureResourceData&>(texture), mode,
+          &scratch)};
       REQUIRE_FALSE(malformed.data.IsEmpty());
       const auto* previous{pixels.data.GetData()};
       CHECK_FALSE(
@@ -105,9 +108,9 @@ TEST_CASE(
 
     module.data.Resize(15);
     CHECK(PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
-    const auto malformed{resource::internal::PackPrismValue(
-        module, static_cast<const ShaderModuleResourceData&>(module), &scratch,
-        mode)};
+    const auto malformed{resource::PackPrismValue(
+        module, static_cast<const ShaderModuleResourceData&>(module), mode,
+        &scratch)};
     REQUIRE_FALSE(malformed.data.IsEmpty());
     const auto* previous{shader.data.GetData()};
     CHECK_FALSE(

@@ -54,6 +54,7 @@ struct SceneValidationResult {
   }
 };
 
+[[nodiscard]] bool IsValidScenePlayback(f32 speed, u8 loop_mode);
 [[nodiscard]] bool IsValidSceneLight(const SceneLight& data);
 [[nodiscard]] bool IsValidSceneCamera(const SceneCamera& data);
 [[nodiscard]] bool IsValidSceneTransform(const SceneTransform& data);

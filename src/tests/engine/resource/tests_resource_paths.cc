@@ -2,6 +2,10 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "tests_pch.h"
+////////////////////////////////////////////////////////////////////////////////
+
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/data/animation/animation_id.h"
 #include "comet/runtime/resource/resource_file_loader.h"
@@ -10,7 +14,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <fstream>
-
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -66,6 +69,7 @@ TEST_CASE("Resource I/O leaves fiber-only allocation on the caller",
   loaded.data = Array<u8>{&fixture.allocator};
   REQUIRE(LoadResourceFile(TString{path.GetCTStr(), path.GetLength()}, loaded));
   REQUIRE(loaded.resource_type_id == written.resource_type_id);
+  CHECK(loaded.resource_id == kInvalidRawResourceId);
   REQUIRE(loaded.data.GetSize() == 2);
   REQUIRE(loaded.data[0] == 42);
   REQUIRE(loaded.data[1] == 87);

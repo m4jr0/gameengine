@@ -52,9 +52,9 @@ ResourceFile PackShaderModuleResource(
     const ShaderModuleResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
   if (!ValidateShaderModule(resource)) return {};
-  return internal::PackPrismValue(
+  return PackPrismValue(
       resource, static_cast<const ShaderModuleResourceData&>(resource),
-      allocator, compression_mode);
+      compression_mode, allocator);
 }
 
 bool TryUnpackShaderModuleResource(

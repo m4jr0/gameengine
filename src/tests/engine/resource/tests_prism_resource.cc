@@ -2,7 +2,10 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/runtime/conf/conf_manager.h"
 #include "comet/runtime/conf/config_keys.h"
@@ -105,7 +108,19 @@ TEST_CASE_METHOD(
   REQUIRE(TryUnpackPrismResource(file, &allocator, decoded));
   REQUIRE(decoded.value.slots.GetSize() == 1);
   const auto id{decoded.id};
+  const auto compressed{players->Pack(decoded, CompressionMode::Lz4)};
+  REQUIRE_FALSE(compressed.data.IsEmpty());
+  Player copy{};
+  REQUIRE(TryUnpackPrismResource(compressed, &allocator, copy));
+  REQUIRE(copy.id == id);
+  REQUIRE(copy.value.slots.GetSize() == 1);
   decoded.value.stats.health = 7;
+  CHECK_FALSE(TryUnpackPrismResource(
+      file, &allocator, decoded, {.storage = 0}));
+  CHECK(decoded.value.stats.health == 7);
+  STATIC_REQUIRE(GetPrismStorageBudget(kUSizeMax) == 0);
+  STATIC_REQUIRE(GetPrismStorageBudget(64, 0) == 0);
+  STATIC_REQUIRE(GetPrismStorageBudget(64, 4) == 256);
 
   SECTION("descriptor") { file.descr[0] ^= 1; }
   SECTION("type ID") { file.resource_type_id ^= 1; }
@@ -254,10 +269,18 @@ TEST_CASE_METHOD(
     CHECK_FALSE(entities.HasPendingStructuralChanges());
   }
 
+  // Reject the whole scene before publication if its game data exceeds budget.
+  REQUIRE(scenes.SetComponentReadLimits({.storage = 0}));
+  CHECK_FALSE(scenes.LoadSceneResource(path));
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
+  REQUIRE(scenes.SetComponentReadLimits({}));
+
   // Retry with the same registrations and check defaults and overrides.
   REQUIRE(scenes.LoadSceneResource(path));
   Advance();
   REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
+  CHECK_FALSE(scenes.SetComponentReadLimits({}));
   const auto root{instance.GetEntity({0, 2})};
   const auto child{instance.GetEntity({0, 3})};
   REQUIRE(entities.GetComponent<PlayerTag>(root));

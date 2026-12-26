@@ -126,24 +126,17 @@ usize GetMaterialResourceSize(const MaterialResource& resource) {
 ResourceFile PackMaterialResource(
     const MaterialResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
-  return internal::PackPrismValue(
-      resource, resource.descr, allocator, compression_mode);
+  return PackPrismValue(
+      resource, resource.descr, compression_mode, allocator);
 }
 
 bool TryUnpackMaterialResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, MaterialResource* resource) {
   if (!resource) return false;
-
-  MaterialResource decoded{};
-  if (!internal::TryReadPrismValue(
-          file, scratch_allocator, payload_allocator, decoded, decoded.descr,
-          {.storage = file.data_size, .elements = file.data_size})) {
-    return false;
-  }
-
-  *resource = std::move(decoded);
-  return true;
+  return TryUnpackPrismValue(
+      file, scratch_allocator, payload_allocator, &MaterialResource::descr,
+      *resource, {.storage = file.data_size, .elements = file.data_size});
 }
 }  // namespace resource
 }  // namespace comet

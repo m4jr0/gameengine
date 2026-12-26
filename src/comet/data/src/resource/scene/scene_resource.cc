@@ -2,15 +2,19 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "comet_data_pch.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// Header. /////////////////////////////////////////////////////////////////////
 #include "comet/data/resource/scene/scene_resource.h"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/algorithm/sort.h"
 #include "comet/core/container/map.h"
-#include "comet/core/math/geometry.h"
-#include "comet/core/math/math_scalar.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/scene/scene_validation.h"
-#include "comet_data_pch.h"
+#include "scene_resource_internal.h"
 
 namespace comet {
 namespace resource {
@@ -18,191 +22,6 @@ const SceneResource::TypeId SceneResource::kResourceTypeId{
     COMET_STRING_ID(kResourceTypeName.data())};
 
 namespace {
-template <typename Scene, typename Visit>
-bool VisitComponents(Scene& scene, Visit visit) {
-  bool valid{true};
-
-  reflection::ForEachProperty<SceneResourceData>([&](const auto& property) {
-    auto& table{scene.*property.member};
-    if constexpr (requires { table[0].entity_index; }) {
-      valid = valid && visit(table);
-    }
-  });
-
-  return valid;
-}
-
-template <typename T, typename Index>
-bool ValidateOwners(const Array<T>& rows, usize count, Index index) {
-  if (rows.GetSize() > count) return false;
-
-  for (usize i{0}; i < rows.GetSize(); ++i) {
-    if (index(rows[i]) >= count) return false;
-    if (i && index(rows[i - 1]) >= index(rows[i])) return false;
-  }
-
-  return true;
-}
-
-bool ValidateTables(const SceneResource& scene) {
-  const auto count{scene.entities.GetSize()};
-  ResourceTypeName previous{};
-
-  for (const auto& table : scene.components) {
-    const auto name{GetComponentName(table)};
-    if (name <= previous ||
-        name.find('\0') != ResourceTypeName::npos ||
-        name.starts_with("comet.scene.") ||
-        table.entity_indices.IsEmpty()) {
-      return false;
-    }
-
-    if (!ValidateOwners(
-            table.entity_indices, count, [](u32 index) { return index; })) {
-      return false;
-    }
-
-    previous = name;
-  }
-
-  return VisitComponents(scene, [count](const auto& table) {
-    return ValidateOwners(
-        table, count, [](const auto& row) { return row.entity_index; });
-  });
-}
-
-template <typename T>
-void OrderRows(Array<T>& table) {
-  if (table.GetSize() < 2) return;
-
-  Sort(
-      table.GetData(), table.GetData() + table.GetSize(),
-      [](const T& a, const T& b) { return a.entity_index < b.entity_index; });
-}
-
-bool ValidateViews(
-    const SceneResource& resource, memory::Allocator* allocator) {
-  bool has_main{false};
-
-  for (const auto& row : resource.lights) {
-    if (!scene::IsValidSceneLight(row.data)) return false;
-  }
-
-  for (const auto& row : resource.cameras) {
-    if (!scene::IsValidSceneCamera(row.data) ||
-        (row.data.is_main && has_main)) {
-      return false;
-    }
-
-    has_main |= row.data.is_main;
-  }
-
-  if (resource.lights.IsEmpty() && resource.cameras.IsEmpty()) {
-    return true;
-  }
-
-  Array<math::Mat4> globals{allocator};
-  globals.Reserve(resource.entities.GetSize());
-
-  for (const auto& entry : resource.entities) {
-    const auto local{math::ComposeTransform(
-        entry.transform.position, entry.transform.rotation,
-        entry.transform.scale)};
-
-    globals.PushLast(
-        entry.parent_index == kSceneRootIndex
-            ? local
-            : globals[entry.parent_index] * local);
-  }
-
-  for (const auto& entry : resource.lights) {
-    if (!math::HasValidForwardAxis(globals[entry.entity_index])) {
-      return false;
-    }
-  }
-
-  for (const auto& entry : resource.cameras) {
-    if (!math::HasProperRotationBasis(globals[entry.entity_index])) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-bool ValidateScene(
-    const SceneResource& resource, memory::Allocator* allocator) {
-  const auto& entities{resource.entities};
-  const auto count{entities.GetSize()};
-  if (count > kMaxSceneEntityCount) return false;
-
-  Map<scene::SceneEntityId, bool> ids{allocator};
-  if (count) ids.Reserve(count);
-
-  for (usize i{0}; i < count; ++i) {
-    const auto& entity{entities[i]};
-
-    if ((entity.parent_index != kSceneRootIndex && entity.parent_index >= i) ||
-        !scene::IsValid(entity.id) ||
-        ids.TryGet(entity.id) ||
-        !scene::IsValidSceneTransform(entity.transform)) {
-      return false;
-    }
-
-    ids.Set(entity.id, true);
-  }
-
-  if (!ValidateTables(resource)) return false;
-
-  // Geometry roles are mutually exclusive. Animation belongs to a skeleton,
-  // and a mesh can reference any skeleton, including a later entity.
-  Array<u8> occupied{allocator};
-  occupied.Resize(count);
-
-  const auto claim{[&](u32 index) {
-    if (occupied[index]) return false;
-    occupied[index] = 1;
-    return true;
-  }};
-
-  for (const auto& row : resource.static_models) {
-    if (!claim(row.entity_index) || !row.model_id) return false;
-  }
-
-  for (const auto& row : resource.meshes) {
-    if (!claim(row.entity_index) ||
-        !row.model_id ||
-        !IsValidMeshSubassetId(row.mesh_id)) {
-      return false;
-    }
-  }
-
-  for (const auto& row : resource.skeletons) {
-    if (!claim(row.entity_index) || !row.skeleton_id) return false;
-  }
-
-  for (const auto& row : resource.skinned_meshes) {
-    if (!claim(row.entity_index) ||
-        !row.model_id ||
-        !IsValidMeshSubassetId(row.mesh_id) ||
-        !FindSceneComponent(resource.skeletons, row.skeleton_index)) {
-      return false;
-    }
-  }
-
-  for (const auto& row : resource.animations) {
-    if (!FindSceneComponent(resource.skeletons, row.entity_index) ||
-        !row.clip_id ||
-        !math::IsFinite(row.speed) ||
-        row.speed < 0.0f ||
-        row.loop_mode > 2) {
-      return false;
-    }
-  }
-
-  return ValidateViews(resource, allocator);
-}
-
 template <typename T>
 void PublishRows(
     Array<T>& target, Array<T>& source, memory::Allocator* allocator) {
@@ -388,8 +207,10 @@ void CookTables(
         SceneResourceCamera{indices.Get(entry.entity_id), entry.data});
   }
 
-  VisitComponents(payload, [](auto& table) {
-    OrderRows(table);
+  internal::VisitSceneComponentTables(payload, [](auto& table) {
+    Sort(table, [](const auto& a, const auto& b) {
+      return a.entity_index < b.entity_index;
+    });
     return true;
   });
 }
@@ -410,7 +231,7 @@ bool CookSceneResource(
   CookHierarchy(document, allocator, indices, payload.entities);
   CookTables(document, allocator, indices, payload);
 
-  if (!ValidateScene(payload, allocator)) return false;
+  if (!ValidateSceneResource(payload, allocator)) return false;
 
   Publish(resource, payload, allocator, GetRaw(id));
   return true;
@@ -418,11 +239,12 @@ bool CookSceneResource(
 
 ResourceFile PackSceneResource(
     const SceneResource& resource, memory::Allocator* allocator) {
-  if (!allocator || !resource.GetId() || !ValidateScene(resource, allocator)) {
+  if (!allocator || !resource.GetId() ||
+      !ValidateSceneResource(resource, allocator)) {
     return {};
   }
 
-  return internal::PackPrismValue(
+  return PackPrismValue(
       resource, static_cast<const SceneResourceData&>(resource), allocator);
 }
 
@@ -437,7 +259,7 @@ bool TryUnpackSceneResource(
 
   // Component byte streams can exceed the row count limit. Their byte
   // lengths are checked against the remaining input and storage budget.
-  auto limits{internal::RecordLimits(file, kMaxSceneEntityCount)};
+  auto limits{GetPrismRecordLimits(file, kMaxSceneEntityCount)};
   limits.byte_collection = file.data_size;
   SceneResource decoded{};
 
@@ -447,7 +269,7 @@ bool TryUnpackSceneResource(
     return false;
   }
 
-  if (!ValidateScene(decoded, scratch_allocator)) return false;
+  if (!ValidateSceneResource(decoded, scratch_allocator)) return false;
 
   Publish(resource, decoded, payload_allocator, decoded.id);
   return true;

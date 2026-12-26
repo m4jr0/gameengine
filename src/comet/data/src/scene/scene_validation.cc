@@ -111,6 +111,11 @@ bool IsFinite(const math::Vec3& vector) {
 
 }  // namespace
 
+bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
+  constexpr u8 kMaxLoopMode{2};
+  return math::IsFinite(speed) && speed >= .0f && loop_mode <= kMaxLoopMode;
+}
+
 bool IsValidSceneTransform(const SceneTransform& data) {
   if (!IsFinite(data.position) || !IsFinite(data.scale)) return false;
 
@@ -280,9 +285,7 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
     if (!state.skeleton_asset ||
         *state.skeleton_asset != entry.data.asset_path ||
         entry.data.clip.IsEmpty() ||
-        !math::IsFinite(entry.data.speed) ||
-        entry.data.speed < 0.0f ||
-        entry.data.loop_mode > 2)
+        !IsValidScenePlayback(entry.data.speed, entry.data.loop_mode))
       return {SceneValidationError::InvalidAnimation, entry.entity_id};
     state.has_animation = true;
   }

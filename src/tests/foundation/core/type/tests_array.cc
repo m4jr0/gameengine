@@ -14,6 +14,8 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/algorithm/search.h"
+#include "comet/core/algorithm/sort.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 
@@ -21,6 +23,23 @@ namespace comet {
 namespace comettests {
 namespace {
 comet::memory::SystemAllocator array_allocator{};
+
+TEST_CASE("Sorted array lookup returns the first matching index",
+          "[comet][array][algorithm]") {
+  Array<u32> values{&array_allocator};
+  Sort(values);
+  CHECK(LowerBoundIndex(values, 1u) == 0);
+  values.PushLast(4u);
+  values.PushLast(2u);
+  values.PushLast(4u);
+  values.PushLast(1u);
+  Sort(values);
+  CHECK(LowerBoundIndex(values, 0u) == 0);
+  CHECK(LowerBoundIndex(values, 2u) == 1);
+  CHECK(LowerBoundIndex(values, 3u) == 2);
+  CHECK(LowerBoundIndex(values, 4u) == 2);
+  CHECK(LowerBoundIndex(values, 5u) == values.GetSize());
+}
 
 struct TrackedArrayValue {
   inline static s32 alive_count{0};

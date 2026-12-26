@@ -49,7 +49,7 @@ ResourceFile PackAnimationClipResource(
     const AnimationClipResource& resource, CompressionMode mode,
     memory::Allocator* allocator) {
   if (!ValidateClip(resource)) return {};
-  return internal::PackPrismValue(resource, resource.clip, allocator, mode);
+  return PackPrismValue(resource, resource.clip, mode, allocator);
 }
 
 bool TryUnpackAnimationClipResource(
@@ -60,7 +60,7 @@ bool TryUnpackAnimationClipResource(
   AnimationClipResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, decoded, decoded.clip,
-          internal::RecordLimits(file))) {
+          GetPrismRecordLimits(file))) {
     return false;
   }
 

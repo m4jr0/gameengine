@@ -2,22 +2,29 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#include "exporter/scene/scene_exporter.h"
+// Precompiled. ////////////////////////////////////////////////////////////////
+#include "assetc_pch.h"
+////////////////////////////////////////////////////////////////////////////////
 
+// Header. /////////////////////////////////////////////////////////////////////
+#include "exporter/scene/scene_exporter.h"
+////////////////////////////////////////////////////////////////////////////////
+
+// External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
 #include <map>
 #include <set>
 #include <vector>
+#include "assimp/Importer.hpp"
+#include "nlohmann/json.hpp"
+////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
-#include "assetc_pch.h"
-#include "assimp/Importer.hpp"
 #include "comet/core/string/unicode.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
 #include "exporter/scene/scene_components.h"
-#include "nlohmann/json.hpp"
 
 namespace comet {
 namespace tool {
@@ -275,7 +282,8 @@ bool ReadComponent(
     document.cameras.PushLast(std::move(entry));
     return true;
   }
-  return !name.starts_with("comet.scene.") && custom.Read(owner, name, value);
+  return resource::IsValidGameComponentName(name.data(), name.size()) &&
+         custom.Read(owner, name, value);
 }
 
 bool ReadDocument(

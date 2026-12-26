@@ -2,9 +2,11 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+// External. ///////////////////////////////////////////////////////////////////
 #include <limits>
-
 #include "catch2/catch_test_macros.hpp"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
@@ -177,7 +179,7 @@ TEST_CASE("Prism scene values are validated before publication",
 
   CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
   // Bypass the scene cooker to simulate structurally valid but inconsistent data.
-  const auto file{resource::internal::PackPrismValue(
+  const auto file{resource::PackPrismValue(
       cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
   REQUIRE(file.resource_id == GetRaw(kSceneId));
   CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
@@ -405,9 +407,16 @@ TEST_CASE("Game component tables retain their payload and reject invalid owners"
   SECTION("Out of range") { table.entity_indices[0] = 3; }
   SECTION("Missing owner") { table.entity_indices.Clear(); }
   SECTION("Embedded null") { table.type_name[1] = 0; }
+  SECTION("Empty name") { table.type_name.Clear(); }
+  SECTION("Reserved namespace") {
+    constexpr schar kReserved[]{"comet.scene.Player"};
+    table.type_name = Array<u8>::FromData(
+        &scratch, reinterpret_cast<const u8*>(kReserved),
+        sizeof(kReserved) - 1);
+  }
 
   CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
-  const auto file{resource::internal::PackPrismValue(
+  const auto file{resource::PackPrismValue(
       cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
   CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
   REQUIRE(decoded.components[0].data.GetData() == previous);

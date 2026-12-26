@@ -72,6 +72,8 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/label/common_label.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/material/material_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/scene/scene_resource.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/scene/scene_resource_validation.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/scene/scene_resource_internal.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/model/model_resource.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/resource_file.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/resource/shader/shader_module_resource.cc"

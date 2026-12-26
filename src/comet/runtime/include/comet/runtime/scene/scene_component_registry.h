@@ -57,13 +57,19 @@ class SceneComponentRegistry {
   [[nodiscard]] bool Register() {
     constexpr resource::ResourceTypeName name{
         reflection::ReflectionTraits<T>::kPrismName};
-    if (name.empty() || name.starts_with("comet.scene.") || Find(name))
+    if (!resource::IsValidGameComponentName(name.data(), name.size()) ||
+        Find(name))
       return false;
     entries_.PushLast(Entry{name, &Prepare<T, Handler>});
     return true;
   }
 
-  void Clear() { entries_ = Array<Entry>{entries_.GetAllocator()}; }
+  void SetReadLimits(resource::PrismReadLimits limits) { limits_ = limits; }
+
+  void Clear() {
+    entries_ = Array<Entry>{entries_.GetAllocator()};
+    limits_ = {};
+  }
 
  private:
   friend class internal::GameComponentHandler;
@@ -130,6 +136,7 @@ class SceneComponentRegistry {
   }
 
   Array<Entry> entries_{};
+  resource::PrismReadLimits limits_{};
 };
 }  // namespace scene
 }  // namespace comet
