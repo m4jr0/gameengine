@@ -39,13 +39,36 @@ else()
   string(JSON scene SET "${scene}" entities 0 components comet.sandbox.CameraControls mouse_scroll 0.25)
   file(WRITE "${assets}/scenes/sandbox.cscene" "${scene}")
 
-  # These are well-typed Prism values. Only the game knows why they are invalid.
-  string(JSON bad SET "${scene}" entities 0 components comet.sandbox.CameraControls mouse_pan -1)
-  file(WRITE "${assets}/negative.cscene" "${bad}")
+  # Simulate values cooked before the game tightened its property rules.
+  # Only the two invalid fixtures use this schema. The client must still
+  # reject them before reserving any entities.
+  file(READ "${CMAKE_CURRENT_LIST_DIR}/../components/sandbox_components.prism" declarations)
+  string(REGEX REPLACE "@[a-z_]+(\\([^)]*\\))? " "" unchecked "${declarations}")
+  file(WRITE "${TEST_ROOT}/unchecked.prism" "${unchecked}")
+  execute_process(COMMAND "${PRISMC}" -g schema -i "${TEST_ROOT}/unchecked.prism"
+    -o "${assets}/schemas/unchecked.schema.json" COMMAND_ERROR_IS_FATAL ANY)
+
+  function(check_invalid_setting name index component field value)
+    string(JSON bad SET "${scene}" entities ${index} components
+      "comet.sandbox.${component}" "${field}" "${value}")
+    set(path "${assets}/${name}.cscene")
+    file(WRITE "${path}" "${bad}")
+    execute_process(COMMAND "${ASSETC}" -a "${assets}" -r "${TEST_ROOT}/resources"
+      -m "${TEST_ROOT}/metadata" RESULT_VARIABLE status)
+    if(NOT status STREQUAL "1")
+      message(FATAL_ERROR "Expected assetc to reject ${component}.${field}")
+    endif()
+
+    string(JSON bad SET "${bad}" schemas 0 [["schemas/unchecked.schema.json"]])
+    file(WRITE "${path}" "${bad}")
+  endfunction()
+
+  check_invalid_setting(negative 0 CameraControls mouse_pan -1)
+  check_invalid_setting(angle 1 SunOrientation azimuth_offset_degrees 181)
+
+  # These values are valid individually. Their owners violate game rules.
   string(JSON bad SET "${scene}" entities 0 components comet.scene.Camera main false)
   file(WRITE "${assets}/secondary.cscene" "${bad}")
-  string(JSON bad SET "${scene}" entities 1 components comet.sandbox.SunOrientation azimuth_offset_degrees 181)
-  file(WRITE "${assets}/angle.cscene" "${bad}")
   string(JSON bad SET "${scene}" entities 0 components comet.sandbox.SunOrientation "{}")
   file(WRITE "${assets}/duplicate.cscene" "${bad}")
 endif()

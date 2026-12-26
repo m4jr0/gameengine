@@ -59,7 +59,7 @@ bool ValidateTables(const SceneResource& scene) {
     const auto* name{reinterpret_cast<const schar*>(table.type_name.GetData())};
     const auto length{table.type_name.GetSize()};
     if (!IsValidGameComponentName(name, length)) return false;
-    if (table.entity_indices.IsEmpty()) return false;
+    if (!ValidatePrism(table)) return false;
 
     // Strict lexical order makes duplicate component types impossible.
     if (previous) {
@@ -198,7 +198,7 @@ bool ValidateSceneResource(
   for (const auto& row : resource.animations) {
     if (!FindSceneComponent(resource.skeletons, row.entity_index) ||
         !row.clip_id ||
-        !scene::IsValidScenePlayback(row.speed, row.loop_mode)) {
+        !ValidatePrism(row)) {
       return false;
     }
   }

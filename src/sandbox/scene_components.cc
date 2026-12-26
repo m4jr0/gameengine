@@ -10,7 +10,6 @@
 #include "scene_components.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/math/math_scalar.h"
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
 
@@ -29,32 +28,18 @@ struct SettingsHandler {
   }
 };
 
-bool IsSensitivityValid(f32 value) {
-  return math::IsFinite(value) && value >= .0f;
-}
-
 struct ControlsHandler : SettingsHandler<CameraControls> {
   static bool Validate(
-      const SceneComponentContext& context, const CameraControls& controls) {
+      const SceneComponentContext& context, const CameraControls&) {
     const auto* camera{resource::FindSceneComponent(
         context.scene.cameras, context.entity_index)};
-    if (!camera || !camera->data.is_main) return false;
-    return IsSensitivityValid(controls.keyboard_movement) &&
-           IsSensitivityValid(controls.mouse_orbit) &&
-           IsSensitivityValid(controls.mouse_rotation) &&
-           IsSensitivityValid(controls.mouse_pan) &&
-           IsSensitivityValid(controls.mouse_zoom) &&
-           IsSensitivityValid(controls.mouse_scroll);
+    return camera && camera->data.is_main;
   }
 };
 
 struct SunHandler : SettingsHandler<SunOrientation> {
   static bool Validate(
-      const SceneComponentContext& context, const SunOrientation& sun) {
-    const auto degrees{sun.azimuth_offset_degrees};
-    if (!math::IsFinite(degrees) || degrees < -180.0f || degrees > 180.0f)
-      return false;
-
+      const SceneComponentContext& context, const SunOrientation&) {
     // Sandbox has a single environment, so two owners would be ambiguous.
     return context.owner_count == 1;
   }

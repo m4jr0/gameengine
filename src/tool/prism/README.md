@@ -289,7 +289,11 @@ For example, the following document sets the sun angle for Sandbox.
 
 The cooker resolves a prefab's own schemas before applying overrides and
 tracks those dependencies in the containing scene. It validates field names,
-types and ranges. Game rules such as allowing only one sun belong to the game.
+types and property constraints. For example, Sandbox declares its sun angle
+with `@finite @range(-180, 180)`. At load time Comet also calls the generated
+`ValidatePrism` on each decoded game component before invoking its handler.
+This catches data cooked with older constraints without loading a schema at
+runtime. The game handler checks relationships such as allowing only one sun.
 
 Register each type using `SceneManager::RegisterComponent<T, Handler>()` during
 client initialization. See `src/sandbox/scene_components.cc` for both handlers.

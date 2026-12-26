@@ -50,7 +50,8 @@ class SceneComponentRegistry {
   SceneComponentRegistry(const SceneComponentRegistry&) = delete;
   SceneComponentRegistry& operator=(const SceneComponentRegistry&) = delete;
 
-  // Handler::Validate(context, value) runs before any entity is reserved.
+  // Generated property checks run before Handler::Validate(context, value).
+  // Both run before any entity is reserved.
   // Handler::Attach(context, entity, value) runs after the built-in handlers.
   // Both return bool. Failed attachments use the regular scene rollback.
   template <resource::PrismRecord T, typename Handler>
@@ -109,6 +110,13 @@ class SceneComponentRegistry {
       if (!serialization::Deserialize(reader, value))
         return internal::ReportComponentError(
             *table.source, "invalid component data", index);
+      // Older reflected records can supply only the game handler.
+      const char* invalid_property{nullptr};
+      if constexpr (requires { ValidatePrism(value, &invalid_property); }) {
+        if (!ValidatePrism(value, &invalid_property))
+          return internal::ReportComponentError(
+              *table.source, invalid_property, index);
+      }
       const SceneComponentContext context{scene, index, indices.GetSize()};
       if (!Handler::Validate(context, static_cast<const T&>(value)))
         return internal::ReportComponentError(

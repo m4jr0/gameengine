@@ -310,8 +310,47 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   document.skinned_meshes[0].data.skeleton_entity_id = kChild;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   document.skinned_meshes[0].data.skeleton_entity_id = kRoot;
+  decoded.animations[0].loop_mode = 3;
+  CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
+  decoded.animations[0].loop_mode = 2;
+  decoded.animations[0].speed = std::numeric_limits<f32>::infinity();
+  CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
+
   document.animations[0].data.speed = -1.0f;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+}
+
+TEST_CASE("Scene property bounds compose with dependent view checks",
+          "[comet][scene][resource]") {
+  SceneCamera camera{};
+  camera.fov = 179.0f;
+  camera.near_plane = .001f;
+  CHECK(IsValidSceneCamera(camera));
+  camera.fov = 180.0f;
+  CHECK_FALSE(IsValidSceneCamera(camera));
+  camera.fov = 1.0f;
+  camera.far_plane = camera.near_plane;
+  CHECK(ValidatePrism(camera));
+  CHECK_FALSE(IsValidSceneCamera(camera));
+
+  SceneLight light{};
+  light.cascade_lambda = 1.0f;
+  CHECK(IsValidSceneLight(light));
+  light.cascade_count = 5;
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.cascade_count = 1;
+  light.intensity = std::numeric_limits<f32>::infinity();
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.intensity = 0.0f;
+  light.range = 0.0f;
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.range = 1.0f;
+  light.type = 2;
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.outer_angle = .5f;
+  CHECK(IsValidSceneLight(light));
+  light.color.x = -1.0f;
+  CHECK_FALSE(IsValidSceneLight(light));
 }
 
 TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",

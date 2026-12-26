@@ -5,14 +5,14 @@
 namespace comet.sandbox;
 
 struct CameraControls {
-  property f32 keyboard_movement = 0.05;
-  property f32 mouse_orbit = 0.002;
-  property f32 mouse_rotation = 0.0005;
-  property f32 mouse_pan = 0.01;
-  property f32 mouse_zoom = 0.05;
-  property f32 mouse_scroll = 1.0;
+  @finite @min(0) property f32 keyboard_movement = 0.05;
+  @finite @min(0) property f32 mouse_orbit = 0.002;
+  @finite @min(0) property f32 mouse_rotation = 0.0005;
+  @finite @min(0) property f32 mouse_pan = 0.01;
+  @finite @min(0) property f32 mouse_zoom = 0.05;
+  @finite @min(0) property f32 mouse_scroll = 1.0;
 }
 
 struct SunOrientation {
-  property f32 azimuth_offset_degrees = 0.0;
+  @finite @range(-180, 180) property f32 azimuth_offset_degrees = 0.0;
 }

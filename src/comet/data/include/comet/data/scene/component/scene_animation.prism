@@ -12,9 +12,9 @@ import comet.scene.SceneEntityId;
 struct SceneAnimation {
   property TString asset_path;
   property TString clip;
-  property f32 speed = 1.0;
+  @finite @min(0) property f32 speed = 1.0;
   // 0 = clip default, 1 = once, 2 = loop.
-  property u8 loop_mode = 0;
+  @max(2) property u8 loop_mode = 0;
 }
 
 struct SceneAnimationEntry {

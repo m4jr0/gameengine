@@ -12,6 +12,7 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
+#include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
@@ -112,8 +113,10 @@ bool IsFinite(const math::Vec3& vector) {
 }  // namespace
 
 bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
-  constexpr u8 kMaxLoopMode{2};
-  return math::IsFinite(speed) && speed >= .0f && loop_mode <= kMaxLoopMode;
+  SceneAnimation playback{};
+  playback.speed = speed;
+  playback.loop_mode = loop_mode;
+  return ValidatePrism(playback);
 }
 
 bool IsValidSceneTransform(const SceneTransform& data) {
@@ -285,7 +288,7 @@ SceneValidationResult ValidateSkinning(const SceneDocument& document,
     if (!state.skeleton_asset ||
         *state.skeleton_asset != entry.data.asset_path ||
         entry.data.clip.IsEmpty() ||
-        !IsValidScenePlayback(entry.data.speed, entry.data.loop_mode))
+        !ValidatePrism(entry.data))
       return {SceneValidationError::InvalidAnimation, entry.entity_id};
     state.has_animation = true;
   }
@@ -320,39 +323,24 @@ SceneValidationResult ValidateViews(const SceneDocument& document,
 }  // namespace
 
 bool IsValidSceneLight(const SceneLight& data) {
-  const auto nonnegative{
-      [](f32 value) { return math::IsFinite(value) && value >= 0.0f; }};
-  return data.type >= 1 &&
-         data.type <= 3 &&
-         nonnegative(data.color.x) &&
-         nonnegative(data.color.y) &&
-         nonnegative(data.color.z) &&
-         nonnegative(data.intensity) &&
-         math::IsFinite(data.range) &&
-         data.range > 0.0f &&
-         nonnegative(data.inner_angle) &&
-         nonnegative(data.outer_angle) &&
-         data.inner_angle <= data.outer_angle &&
-         data.outer_angle < 1.570796327f &&
-         (data.type != 2 || data.outer_angle > 0.0f) &&
-         math::IsFinite(data.shadow_max_distance) &&
-         data.shadow_max_distance > 0.0f &&
-         nonnegative(data.shadow_bias_constant) &&
-         nonnegative(data.shadow_bias_slope) &&
-         data.cascade_count >= 1 &&
-         data.cascade_count <= 4 &&
-         nonnegative(data.cascade_lambda) &&
-         data.cascade_lambda <= 1.0f;
+  if (!ValidatePrism(data)) return false;
+
+  // Native vector components and strict or dependent bounds stay here.
+  const auto& color{data.color};
+  if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
+    return false;
+  if (data.range <= .0f || data.shadow_max_distance <= .0f) return false;
+  if (data.inner_angle > data.outer_angle ||
+      data.outer_angle >= static_cast<f32>(math::kHalfPi)) {
+    return false;
+  }
+
+  constexpr u8 kSpotLight{2};
+  return data.type != kSpotLight || data.outer_angle > .0f;
 }
 
 bool IsValidSceneCamera(const SceneCamera& data) {
-  return math::IsFinite(data.fov) &&
-         data.fov >= 1.0f &&
-         data.fov <= 179.0f &&
-         math::IsFinite(data.near_plane) &&
-         data.near_plane >= 0.001f &&
-         math::IsFinite(data.far_plane) &&
-         data.far_plane > data.near_plane;
+  return ValidatePrism(data) && data.far_plane > data.near_plane;
 }
 
 SceneValidationResult ValidateSceneDocument(
