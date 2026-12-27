@@ -95,11 +95,11 @@ constexpr auto kUnsignedWCharMax{
 constexpr auto kF32Min{std::numeric_limits<f32>::min()};
 constexpr auto kF32Max{std::numeric_limits<f32>::max()};
 
-// IEEE 754 fields, most significant bit first. The exponent mask applies
-// after shifting the stored fraction out of the way.
-// binary16: s eeeee      ffffffffff
-// binary32: s eeeeeeee   fffffffffffffffffffffff
-// binary64: s eeeeeeeeeee ffffffffffffffffffffffffffffffffffffffffffffffffffff
+// IEEE 754 fields, most significant bit first.
+// The exponent mask applies after shifting the stored fraction out of the way.
+// Binary16: s eeeee       ffffffffff
+// Binary32: s eeeeeeee    fffffffffffffffffffffff
+// Binary64: s eeeeeeeeeee ffffffffffffffffffffffffffffffffffffffffffffffffffff
 template <typename UInt, u32 ExponentBits, u32 FractionBits>
 struct BinaryFloatLayout {
   static_assert(is_integral_v<UInt> && !is_signed_v<UInt>);
@@ -188,58 +188,58 @@ struct is_char_pointer<schar*> : true_type {};
 template <>
 struct is_char_pointer<wchar*> : true_type {};
 
-static_assert(sizeof(u8) * kCharBit == 8,
-              "u8 is not 8 bits on this architecture");
-static_assert(sizeof(u16) * kCharBit == 16,
-              "u16 is not 16 bits on this architecture");
-static_assert(sizeof(u32) * kCharBit == 32,
-              "u32 is not 32 bits on this architecture");
-static_assert(sizeof(u64) * kCharBit == 64,
-              "u64 is not 64 bits on this architecture");
+static_assert(
+    sizeof(u8) * kCharBit == 8, "u8 is not 8 bits on this architecture");
+static_assert(
+    sizeof(u16) * kCharBit == 16, "u16 is not 16 bits on this architecture");
+static_assert(
+    sizeof(u32) * kCharBit == 32, "u32 is not 32 bits on this architecture");
+static_assert(
+    sizeof(u64) * kCharBit == 64, "u64 is not 64 bits on this architecture");
 
-static_assert(sizeof(s8) * kCharBit == 8,
-              "s8 is not 8 bits on this architecture");
-static_assert(sizeof(s16) * kCharBit == 16,
-              "s16 is not 16 bits on this architecture");
-static_assert(sizeof(s32) * kCharBit == 32,
-              "s32 is not 32 bits on this architecture");
-static_assert(sizeof(s64) * kCharBit == 64,
-              "s64 is not 64 bits on this architecture");
+static_assert(
+    sizeof(s8) * kCharBit == 8, "s8 is not 8 bits on this architecture");
+static_assert(
+    sizeof(s16) * kCharBit == 16, "s16 is not 16 bits on this architecture");
+static_assert(
+    sizeof(s32) * kCharBit == 32, "s32 is not 32 bits on this architecture");
+static_assert(
+    sizeof(s64) * kCharBit == 64, "s64 is not 64 bits on this architecture");
 
-static_assert(std::numeric_limits<f32>::is_iec559,
-              "f32 does not conform to IEEE 754");
-static_assert(std::numeric_limits<f64>::is_iec559,
-              "f64 does not conform to IEEE 754");
+static_assert(
+    std::numeric_limits<f32>::is_iec559, "f32 does not conform to IEEE 754");
+static_assert(
+    std::numeric_limits<f64>::is_iec559, "f64 does not conform to IEEE 754");
 
-static_assert(sizeof(f32) * kCharBit == 32,
-              "f32 is not 32 bits on this architecture");
-static_assert(sizeof(f64) * kCharBit == 64,
-              "f64 is not 64 bits on this architecture");
+static_assert(
+    sizeof(f32) * kCharBit == 32, "f32 is not 32 bits on this architecture");
+static_assert(
+    sizeof(f64) * kCharBit == 64, "f64 is not 64 bits on this architecture");
 
-static_assert(sizeof(schar) * kCharBit == 8,
-              "schar is not 8 bits on this architecture");
-static_assert(sizeof(uchar) * kCharBit == 8,
-              "uchar is not 8 bits on this architecture");
+static_assert(
+    sizeof(schar) * kCharBit == 8, "schar is not 8 bits on this architecture");
+static_assert(
+    sizeof(uchar) * kCharBit == 8, "uchar is not 8 bits on this architecture");
 
-static_assert(sizeof(b8) * kCharBit == 8,
-              "b8 is not 8 bits on this architecture");
-static_assert(sizeof(b32) * kCharBit == 32,
-              "b32 is not 32 bits on this architecture");
+static_assert(
+    sizeof(b8) * kCharBit == 8, "b8 is not 8 bits on this architecture");
+static_assert(
+    sizeof(b32) * kCharBit == 32, "b32 is not 32 bits on this architecture");
 
 #ifdef COMET_64
-static_assert(sizeof(ux) * kCharBit == 64,
-              "ux is not 64 bits on this architecture");
-static_assert(sizeof(sx) * kCharBit == 64,
-              "sx is not 64 bits on this architecture");
-static_assert(sizeof(fx) * kCharBit == 64,
-              "fx is not 64 bits on this architecture");
+static_assert(
+    sizeof(ux) * kCharBit == 64, "ux is not 64 bits on this architecture");
+static_assert(
+    sizeof(sx) * kCharBit == 64, "sx is not 64 bits on this architecture");
+static_assert(
+    sizeof(fx) * kCharBit == 64, "fx is not 64 bits on this architecture");
 #else
-static_assert(sizeof(ux) * kCharBit == 32,
-              "ux is not 32 bits on this architecture");
-static_assert(sizeof(sx) * kCharBit == 32,
-              "sx is not 32 bits on this architecture");
-static_assert(sizeof(fx) * kCharBit == 32,
-              "fx is not 32 bits on this architecture");
+static_assert(
+    sizeof(ux) * kCharBit == 32, "ux is not 32 bits on this architecture");
+static_assert(
+    sizeof(sx) * kCharBit == 32, "sx is not 32 bits on this architecture");
+static_assert(
+    sizeof(fx) * kCharBit == 32, "fx is not 32 bits on this architecture");
 #endif  // COMET_64
 
 constexpr auto kInvalidSize{kUSizeMax};

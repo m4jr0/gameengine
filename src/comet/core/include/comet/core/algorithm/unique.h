@@ -41,8 +41,9 @@ template <typename T, typename Project>
     const HashValue hash{GenerateHash(key)};
     auto& head{links[hash % count].head};
 
-    // Equal keys must land in the same bucket. Walk only its earlier
-    // rows, comparing actual keys because a collision need not be a match.
+    // Equal keys must land in the same bucket.
+    // Walk only its earlier rows, comparing actual keys because a collision
+    // need not be a match.
     for (auto j{head}; j != kInvalidIndex; j = links[j].next) {
       if (project(rows[j]) == key) return false;
     }

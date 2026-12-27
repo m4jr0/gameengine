@@ -300,9 +300,11 @@ void ConvertAddressToHex(uptr address, schar* buffer, usize buffer_len) {
   static_assert(kHexAddressLength == 2 + kU64HexDigitCount);
   buffer[0] = '0';
   buffer[1] = 'x';
+
   for (usize i{0}; i < kU64HexDigitCount; ++i) {
     buffer[2 + i] = GetHexDigit(address, i);
   }
+
   buffer[kHexAddressLength] = '\0';
 }
 

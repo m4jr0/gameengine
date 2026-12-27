@@ -17,18 +17,47 @@ constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
 
-// Divide by 2^shift, rounding to nearest with ties upward. The highest
-// discarded bit decides whether to round up. Adding after the shift avoids
-// overflow even at the largest unsigned value.
+// Divide an unsigned integer by 2^shift, rounding to the nearest integer.
+// Halfway values are rounded upward.
+//
+// Examples:
+//   * RoundShiftRight(13u, 2) == 3  (3.25 -> 3)
+//   * RoundShiftRight(14u, 2) == 4  (3.50 -> 4)
+//   * RoundShiftRight(15u, 2) == 4  (3.75 -> 4)
 template <typename T>
   requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
 [[nodiscard]] constexpr T RoundShiftRight(T value, u32 shift) noexcept {
   constexpr u32 kWidth{sizeof(T) * kCharBit};
+
+  // Case: no bits are discarded (value is unchanged).
   if (shift == 0) return value;
+
+  // Case: more bits are discarded than the type contains.
   if (shift > kWidth) return 0;
 
+  // Extract the most significant discarded bit.
+  //
+  // When dividing by 2^shift, the discarded bits form the remainder.
+  // The highest discarded bit has a weight of 2^(shift - 1), which is exactly
+  // half the divisor.
+  //
+  // If this bit is set, the remainder is at least half the divisor, so we round
+  // up. Otherwise, even if all lower bits are set, the remainder is strictly
+  // below half the divisor.
+  //
+  // Example: dividing by 8 (shift == 3).
+  //   * 011 = 3 -> below half -> round down.
+  //   * 100 = 4 -> exactly half -> round up.
+  //   * 101 = 5 -> above half -> round up.
   const auto increment{(value >> (shift - 1)) & T{1}};
+
+  // Case: all bits are discarded.
   if (shift == kWidth) return static_cast<T>(increment);
+
+  // Case: only some bits are discarded.
+  // Truncate the value first, then apply the rounding increment.
+  // Adding before shifting could overflow when the original value is close to
+  // the maximum representable unsigned integer.
   return static_cast<T>((value >> shift) + increment);
 }
 
