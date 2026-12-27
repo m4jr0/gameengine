@@ -77,9 +77,12 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   camera.data.fov = 90.0f;
   camera.data.far_plane = camera.data.near_plane;
   result = ValidateSceneDocument(document, &allocator, &diagnostic);
-  CHECK(diagnostic.GetPath().empty());
-  CHECK(AreStringsEqual(result.GetMessage(),
-                        "camera far plane must exceed near plane"));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.far_plane");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::GreaterThan);
+  CHECK(AreStringsEqual(diagnostic.violation.related_property, "near_plane"));
+  CHECK(std::get<f32>(diagnostic.violation.bound) == camera.data.near_plane);
+  CHECK(AreStringsEqual(
+      result.GetMessage(), "comet.scene.SceneCamera.far_plane"));
   document.entities.EmplaceLast().id = kOwner;
   result = ValidateSceneDocument(document, &allocator);
   CHECK(AreStringsEqual(result.GetMessage(), "duplicate entity ID"));

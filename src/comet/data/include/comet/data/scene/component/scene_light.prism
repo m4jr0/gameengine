@@ -14,9 +14,10 @@ struct SceneLight {
   @finite @min(0) property Vec3 color = Vec3(1.0, 1.0, 1.0);
   @finite @min(0) property f32 intensity = 1.0;
   @finite @positive property f32 range = 10.0;
-  @finite @min(0) property f32 inner_angle = 0.0;
+  @finite @min(0) @less_equal(outer_angle) property f32 inner_angle = 0.0;
   // Cone angles are in radians, strictly below pi/2.
-  @finite @min(0) @exclusive_max(1.5707963267948966) property f32 outer_angle = 0.0;
+  @finite @min(0) @exclusive_max(1.5707963267948966) @positive_if(type, 2)
+  property f32 outer_angle = 0.0;
   property bool shadows = false;
   @finite @positive property f32 shadow_max_distance = 30.0;
   @finite @min(0) property f32 shadow_bias_constant = 0.0005;

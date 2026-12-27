@@ -11,7 +11,7 @@ import comet.scene.SceneEntityId;
 struct SceneCamera {
   @finite @range(1, 179) property f32 fov = 45.0;
   @finite @min(0.001) property f32 near_plane = 0.1;
-  @finite property f32 far_plane = 1000.0;
+  @finite @greater_than(near_plane) property f32 far_plane = 1000.0;
   property bool is_main = false;
 }
 

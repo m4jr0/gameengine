@@ -10,11 +10,15 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
+#include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/semantic/type.h"
+#include "prism/semantic/symbol.h"
+#include "prism/validation.h"
 
 namespace prism {
 // Bounds use the property's literal representation.
@@ -57,6 +61,68 @@ struct NumericConstraints {
       }
       return AcceptsMaximum(first);
     }
+  }
+};
+
+struct RelationKind {
+  std::string_view name;
+  ValidationRule rule;
+  const char* cpp_name;
+  const char* comparison;
+};
+
+inline constexpr RelationKind kRelationKinds[]{
+    {"less_than", ValidationRule::LessThan, "LessThan", "<"},
+    {"less_equal", ValidationRule::LessEqual, "LessEqual", "<="},
+    {"greater_than", ValidationRule::GreaterThan, "GreaterThan", ">"},
+    {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual", ">="},
+    {"positive_if", ValidationRule::PositiveIf, "PositiveIf", nullptr},
+};
+
+[[nodiscard]] inline const RelationKind* FindRelation(std::string_view name) {
+  for (const auto& kind : kRelationKinds)
+    if (kind.name == name) return &kind;
+  return nullptr;
+}
+
+struct PropertyRelation {
+  const RelationKind* kind{nullptr};
+  std::string other{};
+  PrimitiveValue trigger{};
+
+  [[nodiscard]] bool IsConditional() const {
+    return kind->rule == ValidationRule::PositiveIf;
+  }
+
+  [[nodiscard]] bool AcceptsTypes(
+      PrimitiveType source, PrimitiveType target) const {
+    if (!IsNumericType(source)) return false;
+    return IsConditional()
+               ? IsSignedInteger(target) || IsUnsignedInteger(target)
+               : source == target;
+  }
+
+  [[nodiscard]] bool Accepts(
+      const PrimitiveValue& value, const PrimitiveValue& reference) const {
+    if (IsConditional() && reference != trigger) return true;
+    return std::visit(
+        [&](auto number) {
+          if (IsConditional()) return number > 0;
+          const auto limit{std::get<decltype(number)>(reference)};
+          switch (kind->rule) {
+            case ValidationRule::LessThan:
+              return number < limit;
+            case ValidationRule::LessEqual:
+              return number <= limit;
+            case ValidationRule::GreaterThan:
+              return number > limit;
+            case ValidationRule::GreaterEqual:
+              return number >= limit;
+            default:
+              return false;
+          }
+        },
+        value);
   }
 };
 

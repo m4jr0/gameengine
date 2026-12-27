@@ -320,7 +320,7 @@ bool ReportValidationError(
     CTStringView path, const scene::SceneValidationResult& result,
     const prism::ValidationDiagnostic& diagnostic) {
   if (diagnostic.violation.rule != prism::ValidationRule::None) {
-    schar reason[128]{};
+    schar reason[192]{};
     diagnostic.violation.Format(reason, sizeof(reason));
     COMET_LOG_ERROR(
         LoggerType::External, "SceneExporter::ReadDocument",

@@ -635,7 +635,8 @@ bool AnalyzeStructure(const StructureDeclaration& declaration,
     if (!AnalyzeProperty(field, structure, symbols, diagnostics)) return false;
   }
 
-  return true;
+  return semantic_detail::AnalyzeRelationships(
+      declaration, structure, diagnostics);
 }
 
 bool AnalyzeStructures(const CompilationUnit& unit, SemanticModel& model,

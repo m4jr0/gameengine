@@ -54,6 +54,7 @@ struct Property {
   TypeReference type{};
   Default default_value{};
   PropertyConstraints constraints{};
+  std::vector<PropertyRelation> relations{};
 };
 
 enum class Kind { Primitive, External, Structure };

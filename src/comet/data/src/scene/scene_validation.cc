@@ -138,30 +138,6 @@ const schar* GetTransformError(
   return nullptr;
 }
 
-const schar* GetLightError(
-    const SceneLight& data, prism::ValidationDiagnostic* diagnostic = nullptr) {
-  const schar* property{nullptr};
-  if (!ValidatePrism(data, &property, diagnostic)) return property;
-
-  if (data.inner_angle > data.outer_angle)
-    return "light inner angle exceeds outer angle";
-
-  constexpr u8 kSpotLight{2};
-  if (data.type == kSpotLight && data.outer_angle <= .0f)
-    return "spot light outer angle must be positive";
-  return nullptr;
-}
-
-const schar* GetCameraError(
-    const SceneCamera& data,
-    prism::ValidationDiagnostic* diagnostic = nullptr) {
-  const schar* property{nullptr};
-  if (!ValidatePrism(data, &property, diagnostic)) return property;
-  if (data.far_plane <= data.near_plane)
-    return "camera far plane must exceed near plane";
-  return nullptr;
-}
-
 using Error = SceneValidationError;
 
 struct ComponentValidator {
@@ -257,16 +233,18 @@ struct ComponentValidator {
 
   SceneValidationResult Check(const SceneLight& data, EntityState& state) {
     if (state.has_light) return {Error::DuplicateLight};
-    if (const auto* error{GetLightError(data, diagnostic)})
-      return {Error::InvalidLight, kInvalidSceneEntityId, error};
+    const schar* property{nullptr};
+    if (!ValidatePrism(data, &property, diagnostic))
+      return {Error::InvalidLight, kInvalidSceneEntityId, property};
     state.has_light = true;
     return {};
   }
 
   SceneValidationResult Check(const SceneCamera& data, EntityState& state) {
     if (state.has_camera) return {Error::DuplicateCamera};
-    if (const auto* error{GetCameraError(data, diagnostic)})
-      return {Error::InvalidCamera, kInvalidSceneEntityId, error};
+    const schar* property{nullptr};
+    if (!ValidatePrism(data, &property, diagnostic))
+      return {Error::InvalidCamera, kInvalidSceneEntityId, property};
     if (data.is_main && has_main) return {Error::MultipleMainCameras};
     has_main |= data.is_main;
     state.has_camera = true;
@@ -280,13 +258,9 @@ bool IsValidSceneTransform(const SceneTransform& data) {
   return GetTransformError(data) == nullptr;
 }
 
-bool IsValidSceneLight(const SceneLight& data) {
-  return GetLightError(data) == nullptr;
-}
+bool IsValidSceneLight(const SceneLight& data) { return ValidatePrism(data); }
 
-bool IsValidSceneCamera(const SceneCamera& data) {
-  return GetCameraError(data) == nullptr;
-}
+bool IsValidSceneCamera(const SceneCamera& data) { return ValidatePrism(data); }
 
 SceneValidationResult ValidateSceneDocument(
     const SceneDocument& document, memory::Allocator* scratch_allocator,

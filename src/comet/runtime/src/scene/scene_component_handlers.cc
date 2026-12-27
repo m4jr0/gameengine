@@ -73,7 +73,7 @@ bool ReportPrismError(
     const resource::SceneComponentTable& table,
     const resource::SceneResource& scene, u32 index,
     const prism::ValidationDiagnostic& diagnostic) {
-  schar message[128]{};
+  schar message[192]{};
   diagnostic.violation.Format(message, sizeof(message));
   COMET_LOG_ERROR(
       LoggerType::Core, "GameComponentHandler", message, "component",

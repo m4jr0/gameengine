@@ -24,7 +24,12 @@ enum class ValidationRule : std::uint8_t {
   ExclusiveMinimum,
   ExclusiveMaximum,
   Nonempty,
-  MaxLength
+  MaxLength,
+  LessThan,
+  LessEqual,
+  GreaterThan,
+  GreaterEqual,
+  PositiveIf
 };
 
 // Preserve integer precision, including the full unsigned 64-bit range.
@@ -35,6 +40,9 @@ struct Violation {
   ValidationRule rule{ValidationRule::None};
   ValidationNumber actual{};
   ValidationNumber bound{};
+  // Owned so diagnostics can outlive a dynamically loaded schema.
+  char related_property[65]{};
+  bool related_property_truncated{false};
 
   template <typename T>
   static ValidationNumber Number(T value) noexcept {
@@ -53,6 +61,15 @@ struct Violation {
   template <typename T, typename U>
   Violation(ValidationRule rule, T value, U limit) noexcept
       : rule{rule}, actual{Number(value)}, bound{Number(limit)} {}
+
+  template <typename T, typename U>
+  Violation(
+      ValidationRule rule, T value, U limit, std::string_view other) noexcept
+      : Violation{rule, value, limit} {
+    constexpr auto capacity{sizeof(related_property) - 1};
+    related_property_truncated = other.size() > capacity;
+    other.copy(related_property, capacity);
+  }
 
   // Formatting is explicit so callers can localize messages or skip them.
   std::size_t Format(char* buffer, std::size_t capacity) const noexcept {
@@ -91,6 +108,21 @@ struct Violation {
       case ValidationRule::ExclusiveMaximum:
         append("expected a value less than ");
         break;
+      case ValidationRule::LessThan:
+        append("expected a value less than ");
+        break;
+      case ValidationRule::LessEqual:
+        append("expected a value at most ");
+        break;
+      case ValidationRule::GreaterThan:
+        append("expected a value greater than ");
+        break;
+      case ValidationRule::GreaterEqual:
+        append("expected a value at least ");
+        break;
+      case ValidationRule::PositiveIf:
+        append("expected a positive value when ");
+        break;
       case ValidationRule::Nonempty:
         append("expected a nonempty value");
         break;
@@ -98,7 +130,13 @@ struct Violation {
         append("expected max_length of ");
         break;
     }
+    if (related_property[0]) {
+      append(related_property);
+      if (related_property_truncated) append("...");
+      append(rule == ValidationRule::PositiveIf ? " equals " : " (");
+    }
     std::visit(number, bound);
+    if (related_property[0] && rule != ValidationRule::PositiveIf) append(")");
     if (rule != ValidationRule::None) {
       append(", got ");
       std::visit(number, actual);

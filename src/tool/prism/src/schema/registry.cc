@@ -268,6 +268,22 @@ class Loader {
           detail::CheckNumeric(property.constraints, *literal);
         }
       }
+      // References can point forward. Resolve them after all fields and
+      // defaults.
+      const auto& fields{Array(declaration, "properties")};
+      for (std::size_t i{0}; i < fields.size(); ++i) {
+        const auto& field{fields[i]};
+        if (!field.contains("constraints") ||
+            !field.at("constraints").contains("relations"))
+          continue;
+        context_ = std::string{module.source} +
+                   ": " +
+                   type.name +
+                   "." +
+                   type.properties[i].name;
+        detail::DecodeRelationships(
+            field.at("constraints"), type, type.properties[i]);
+      }
     }
   }
 

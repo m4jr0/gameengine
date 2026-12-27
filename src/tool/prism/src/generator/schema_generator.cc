@@ -152,6 +152,16 @@ Json EncodeProperty(const Property& property) {
         }
       },
       property.constraints);
+  if (!property.relations.empty()) {
+    result["constraints"]["relations"] =
+        EncodeArray(property.relations, [](const PropertyRelation& relation) {
+          Json item{
+              {"rule", relation.kind->name}, {"property", relation.other}};
+          if (relation.IsConditional())
+            item["equals"] = EncodeLiteral(relation.trigger);
+          return item;
+        });
+  }
   return result;
 }
 

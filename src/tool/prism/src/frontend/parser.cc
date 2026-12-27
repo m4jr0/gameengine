@@ -410,8 +410,8 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
   Advance();
   if (Match(TokenType::kLeftParen)) {
     do {
-      if (!Check(TokenType::kNumber)) {
-        return Error("expected numeric annotation argument", diagnostics);
+      if (!Check(TokenType::kNumber) && !Check(TokenType::kIdentifier)) {
+        return Error("expected number or property name", diagnostics);
       }
 
       if (mode_ == Mode::kFull) annotation.arguments.push_back(current_.lexeme);

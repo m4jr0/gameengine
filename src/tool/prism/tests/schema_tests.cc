@@ -154,6 +154,10 @@ TEST_CASE(
     id["constraints"] = {{"min", 0}, {"exclusive_min", 0}};
   }
   SECTION("empty interval") { id["constraints"] = {{"exclusive_min", 255}}; }
+  SECTION("invalid relationship reference") {
+    id["constraints"]["relations"] = {
+        {{"rule", "less_than"}, {"property", "missing"}}};
+  }
   SECTION("unknown rule") { id["constraints"] = {{"minimum", 0}}; }
   SECTION("empty rules") { id["constraints"] = nlohmann::json::object(); }
   SECTION("wrong type") { id["constraints"] = {{"finite", true}}; }

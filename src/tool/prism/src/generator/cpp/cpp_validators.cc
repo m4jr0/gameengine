@@ -133,6 +133,25 @@ struct FieldCheck {
     }
   }
 
+  void WriteRelation(const PropertyRelation& relation) const {
+    const auto value{"value." + field.name};
+    const auto other{"value." + relation.other};
+    out << "  if (";
+    if (relation.IsConditional()) {
+      out << other << " == "
+          << std::visit(
+                 [&](auto trigger) { return Literal(trigger); },
+                 relation.trigger)
+          << " && !(" << value << " > 0)";
+    } else {
+      out << "!(" << value << ' ' << relation.kind->comparison << ' ' << other
+          << ')';
+    }
+    out << ")\n    return context.Fail(\"" << record << '.' << field.name
+        << "\", ::prism::ValidationRule::" << relation.kind->cpp_name << ", "
+        << value << ", " << other << ", \"" << relation.other << "\");\n";
+  }
+
   void operator()(std::monostate) const {}
 };
 
@@ -218,6 +237,10 @@ void WriteValidators(
       std::visit(
           FieldCheck{field, bindings, record, output}, field.constraints);
       WriteNestedCheck(field, bindings, output);
+    }
+    for (const auto& field : structure.properties) {
+      for (const auto& relation : field.relations)
+        FieldCheck{field, bindings, record, output}.WriteRelation(relation);
     }
 
     output << "  return true;\n}\n"

@@ -491,3 +491,22 @@ TEST_CASE(
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
 }
+
+TEST_CASE(
+    "Prism resolves typed sibling relationships and literal defaults",
+    "[prism]") {
+  for (const auto* field :
+       {"@less_than(missing) property u8 x;", "@greater_than(x) property u8 x;",
+        "@less_equal(limit) property s8 x;",
+        "@greater_equal(limit) property f32 x;",
+        "@less_than(limit) property u8 x = 1;",
+        "@positive_if(limit, 1) property f32 x = 0;",
+        "@positive_if(limit, 256) property f32 x;",
+        "@less_than(limit) @less_than(limit) property u8 x;",
+        "@greater_than(limit, 2) property u8 x;"}) {
+    CAPTURE(field);
+    const auto result{prism::Compile(
+        std::string{"struct S { "} + field + " property u8 limit = 1; }")};
+    CHECK_FALSE(result.Succeeded());
+  }
+}

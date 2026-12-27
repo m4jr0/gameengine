@@ -415,7 +415,7 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   CHECK_FALSE(IsValidSceneCamera(camera));
   camera.fov = 1.0f;
   camera.far_plane = camera.near_plane;
-  CHECK(ValidatePrism(camera));
+  CHECK_FALSE(ValidatePrism(camera));
   CHECK_FALSE(IsValidSceneCamera(camera));
 
   SceneLight light{};
@@ -431,9 +431,21 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   CHECK_FALSE(IsValidSceneLight(light));
   light.range = 1.0f;
   light.type = 2;
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE_FALSE(ValidatePrism(light, diagnostic));
+  CHECK(diagnostic.GetProperty() == "outer_angle");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
+  light.outer_angle = .5f;
+  light.inner_angle = .5f;
+  CHECK(IsValidSceneLight(light));
+  light.inner_angle = .6f;
+  REQUIRE_FALSE(ValidatePrism(light, diagnostic));
+  CHECK(diagnostic.GetProperty() == "inner_angle");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::LessEqual);
+  light.inner_angle = .0f;
+  light.outer_angle = 1.5707963267948966f;
   CHECK_FALSE(IsValidSceneLight(light));
   light.outer_angle = .5f;
-  CHECK(IsValidSceneLight(light));
   light.color.x = -1.0f;
   CHECK_FALSE(IsValidSceneLight(light));
 }

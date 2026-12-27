@@ -33,6 +33,12 @@ struct Fixture {
       struct Tint { @finite @min(0) property Pair color; }
       extern type Id { constructor(u32); }
       extern const u32 Limit;
+      struct Window {
+        @less_than(end) property u64 start = 1;
+        @greater_equal(start) property u64 end = 2;
+        @positive_if(mode, 2) property f32 amount = 0;
+        property u8 mode = 1;
+      }
       struct Player {
         property bool visible = true;
         property List<Fixed<Item, 2>> slots;
@@ -50,11 +56,11 @@ struct Fixture {
         @nonempty @max_length(2) property Label name;
         @nonempty @max_length(1) property List<Item> items;
       }
-struct OpenInterval {
+      struct OpenInterval {
         @negative property s32 offset = -1;
-  @positive @exclusive_max(2) property f32 amount = 1;
-  @exclusive_min(18446744073709551614) property u64 id = 18446744073709551615;
-}
+        @positive @exclusive_max(2) property f32 amount = 1;
+        @exclusive_min(18446744073709551614) property u64 id = 18446744073709551615;
+      }
       struct Bounds {
         @max(-9223372036854775807) property s64 low = -9223372036854775808;
         @min(18446744073709551614) property u64 high = 18446744073709551615;
@@ -65,7 +71,9 @@ struct OpenInterval {
     REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
     const auto json{stream.str()};
     const Source sources[]{{"game", json}};
-    REQUIRE(registry.Load(sources, error));
+    const bool loaded{registry.Load(sources, error)};
+    INFO(error);
+    REQUIRE(loaded);
     codec.layouts["game.List"] = Container::Array;
     codec.layouts["game.Fixed"] = Container::FixedArray;
     codec.layouts["game.Label"] = Container::Utf8;
@@ -335,5 +343,37 @@ TEST_CASE_METHOD(
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
   codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
   CHECK_FALSE(codec.MakeDefault(type, value, error));
+}
+TEST_CASE_METHOD(
+    Fixture, "Relationships apply to JSON, edited values and binary input",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Window")};
+  Value value{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(codec.MakeDefault(type, value, error));
+  CHECK_FALSE(codec.Parse(type, R"({"start":2})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Window.start");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::LessThan);
+  CHECK(error.find("less than end (2), got 2") != std::string::npos);
+  REQUIRE(codec.Parse(
+      type, R"({"start":18446744073709551614,"end":18446744073709551615})",
+      value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  REQUIRE(bytes.size() == 21);
+  const auto original{value};
+  bytes.back() = 2;
+  CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
+  CHECK(value == original);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
+  CHECK(error.find("when mode equals 2") != std::string::npos);
+  auto& fields{std::get<Value::Object>(value.data)};
+  fields["start"] = fields.at("end");
+  const auto before{bytes};
+  CHECK_FALSE(codec.Serialize(type, value, bytes, error, &diagnostic));
+  CHECK(bytes == before);
+  CHECK(
+      std::get<std::uint64_t>(diagnostic.violation.bound) ==
+      std::numeric_limits<std::uint64_t>::max());
 }
 }  // namespace

@@ -175,6 +175,10 @@ bool ValidateType(const Type& type, const Structure& structure,
   if (!ValidateTypeArguments(declared, structure, model, bindings)) return false;
 
   if (declared.is_external) {
+    if (declared.components) {
+      for (const auto& member : declared.components->names)
+        if (!IsCppIdentifier(member)) return false;
+    }
     return bindings.native_types.contains(QualifiedName(declared));
   }
 

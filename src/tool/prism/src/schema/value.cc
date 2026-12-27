@@ -252,6 +252,7 @@ void ValidateUtf8(std::string_view text) {
 // A missing JSON node requests the schema default. An explicit null is invalid.
 struct Builder {
   Value& output;
+  const Value& Record() const { return output; }
   Reader* binary{nullptr};
   const Json* json{nullptr};
 
@@ -311,6 +312,7 @@ struct Builder {
 struct Encoder {
   const Value& value;
   Writer& writer;
+  const Value& Record() const { return value; }
 
   template <typename T>
   const T& Require() const {
@@ -398,6 +400,7 @@ class Traversal {
           throw;
         }
       }
+      CheckRelationships(**record, cursor.Record());
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
       const auto count{cursor.Count(sequence->count)};
       if (sequence->count && count != *sequence->count) {
@@ -444,6 +447,26 @@ class Traversal {
   }
 
  private:
+  void CheckRelationships(const Type& type, const Value& record) {
+    const auto& fields{std::get<Value::Object>(record.data)};
+    for (const auto& field : type.properties) {
+      if (field.relations.empty()) continue;
+      const auto& value{std::get<PrimitiveValue>(fields.at(field.name).data)};
+      for (const auto& relation : field.relations) {
+        const auto& reference{
+            std::get<PrimitiveValue>(fields.at(relation.other).data)};
+        if (relation.Accepts(value, reference)) continue;
+        suffix_.insert(0, "." + field.name);
+        std::visit(
+            [&](auto actual, auto bound) {
+              throw detail::ConstraintError(
+                  {relation.kind->rule, actual, bound, relation.other});
+            },
+            value, reference);
+      }
+    }
+  }
+
   void CheckNumber(const Property& property, const Value& value) {
     if (std::holds_alternative<std::monostate>(property.constraints)) return;
     const auto& components{property.type.definition->components};

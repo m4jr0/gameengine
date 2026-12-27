@@ -34,6 +34,7 @@ struct Property {
   Type type{};
   DefaultValue default_value{};
   PropertyConstraints constraints{};
+  std::vector<PropertyRelation> relations{};
 };
 
 struct Structure {

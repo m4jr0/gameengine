@@ -24,6 +24,9 @@ inline bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
 
 bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
                     DefaultValue& value);
+bool AnalyzeRelationships(
+    const StructureDeclaration& declaration, Structure& record,
+    std::vector<Diagnostic>& diagnostics);
 bool AnalyzeConstraints(const PropertyDeclaration& field, Property& property,
                         std::vector<Diagnostic>& diagnostics);
 }  // namespace semantic_detail

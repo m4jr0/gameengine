@@ -72,6 +72,24 @@ struct Settings {
   use `@nonempty` and `@max_length(n)`, where `n` is an unsigned integer.
   The capability follows the declaration through imports and generic use.
 
+Relationships compare numeric properties of the same primitive type on one
+record. Use `@less_than(end)`, `@less_equal(end)`, `@greater_than(start)` or
+`@greater_equal(start)`. References can point forward. The compiler checks
+literal defaults together and validators check relationships after all local
+constraints. `@positive_if(type, 2)` requires a positive value when an integer
+sibling equals the specified literal. Other values leave local bounds intact.
+
+```prism
+struct Lens {
+  @finite @positive property f32 near_plane = 0.1;
+  @finite @greater_than(near_plane) property f32 far_plane = 1000.0;
+}
+```
+
+For relationships, `violation.related_property` retains up to 64 bytes of the
+other name and `related_property_truncated` flags longer names. The bound is
+the other value, or the matching integer for a conditional rule.
+
 Annotations do not synthesize defaults. An omitted initializer or an external
 constant has no literal value for the compiler to check.
 

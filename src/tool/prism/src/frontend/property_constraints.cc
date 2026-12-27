@@ -11,9 +11,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,6 +49,8 @@ bool AnalyzeNumericConstraints(const PropertyDeclaration& field,
   auto& bounds{property.constraints.emplace<NumericConstraints<T>>()};
   for (const auto& annotation : field.annotations) {
     const auto name{annotation.name};
+    if (FindRelation(name))
+      continue;  // Resolved after all properties are known.
     if (name == "finite") {
       if (!IsFloatingPoint(type) || !annotation.arguments.empty()) {
         return ReportError(diagnostics, annotation.span,
@@ -185,6 +189,72 @@ bool AnalyzeConstraints(const PropertyDeclaration& field, Property& property,
   return ReportError(
       diagnostics, field.annotations.front().span,
       "validation requires a numeric, @components or @sized type");
+}
+
+namespace {
+std::optional<PrimitiveValue> Literal(const DefaultValue& value) {
+  return std::visit(
+      [](const auto& item) -> std::optional<PrimitiveValue> {
+        if constexpr (std::is_constructible_v<PrimitiveValue, decltype(item)>)
+          return PrimitiveValue{item};
+        return {};
+      },
+      value);
+}
+}  // namespace
+
+bool AnalyzeRelationships(
+    const StructureDeclaration& declaration, Structure& record,
+    std::vector<Diagnostic>& diagnostics) {
+  for (std::size_t i{0}; i < record.properties.size(); ++i) {
+    auto& field{record.properties[i]};
+    for (const auto& annotation : declaration.properties[i].annotations) {
+      const auto* kind{FindRelation(annotation.name)};
+      if (!kind) continue;
+      PropertyRelation relation{.kind = kind};
+      if (annotation.arguments.size() != (relation.IsConditional() ? 2u : 1u))
+        return ReportError(
+            diagnostics, annotation.span,
+            "invalid property comparison arguments");
+      relation.other = annotation.arguments[0];
+      const auto& fields{record.properties};
+      const auto other{std::find_if(
+          fields.begin(), fields.end(), [&](const Property& candidate) {
+            return candidate.name == relation.other;
+          })};
+      if (other == fields.end() || field.name == relation.other)
+        return ReportError(
+            diagnostics, annotation.span,
+            "expected another property in this record");
+      const auto* source{std::get_if<PrimitiveType>(&field.type)};
+      const auto* target{std::get_if<PrimitiveType>(&other->type)};
+      if (!source || !target || !relation.AcceptsTypes(*source, *target))
+        return ReportError(
+            diagnostics, annotation.span,
+            "incompatible property comparison types");
+      if (relation.IsConditional()) {
+        DefaultValue trigger{};
+        if (!AnalyzeDefault(annotation.arguments[1], *target, trigger))
+          return ReportError(
+              diagnostics, annotation.span, "invalid condition value");
+        relation.trigger = *Literal(trigger);
+      }
+      for (const auto& prior : field.relations)
+        if (prior.other == relation.other &&
+            prior.kind == kind &&
+            prior.trigger == relation.trigger)
+          return ReportError(
+              diagnostics, annotation.span, "duplicate property comparison");
+      const auto value{Literal(field.default_value)};
+      const auto reference{Literal(other->default_value)};
+      if (value && reference && !relation.Accepts(*value, *reference))
+        return ReportError(
+            diagnostics, annotation.span,
+            "defaults violate property comparison");
+      field.relations.push_back(std::move(relation));
+    }
+  }
+  return true;
 }
 }  // namespace semantic_detail
 }  // namespace prism
