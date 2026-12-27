@@ -11,7 +11,7 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/essentials.h"
-#include "comet/core/memory/memory_utils.h"
+#include "comet/core/math/numeric_utils.h"
 #include "comet/data/geometry/mesh.h"
 #include "comet/render/driver/opengl/handler/opengl_handler.h"
 #include "comet/render/driver/opengl/type/opengl_mesh.h"
@@ -78,8 +78,8 @@ class MeshHandler : public Handler {
   static constexpr usize kVertexCountPerBlock_{2048};
   static constexpr usize kIndexCountPerBlock_{3 * kVertexCountPerBlock_};
   static constexpr usize kDefaultVertexCount_{
-      memory::RoundUpToMultiple(3'000'000, kVertexCountPerBlock_)};
-  static constexpr usize kDefaultIndexCount_{memory::RoundUpToMultiple(
+      math::RoundUpToMultiple(3'000'000, kVertexCountPerBlock_)};
+  static constexpr usize kDefaultIndexCount_{math::RoundUpToMultiple(
       3 * kDefaultVertexCount_, kIndexCountPerBlock_)};
   static constexpr usize kDefaultStagingBufferSize_{
       kDefaultVertexCount_ * sizeof(geometry::SkinnedVertex) +

@@ -14,8 +14,9 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/runtime/memory/memory_tag.h"
+#include "comet/core/math/numeric_utils.h"
 #include "comet/core/memory/memory_utils.h"
+#include "comet/runtime/memory/memory_tag.h"
 #include "comet/runtime/memory/tagged_heap.h"
 
 #if defined(COMET_DEBUG_FREE_LIST_ALLOCATOR) && \
@@ -301,7 +302,7 @@ FiberFreeListAllocator::Block* FiberFreeListAllocator::Grow(usize size) {
   const auto region_id{next_region_id_++};
 #endif  // COMET_DEBUG_FREE_LIST_ALLOCATOR
 
-  const auto requested_size{memory::RoundUpToMultiple(size, block_size_)};
+  const auto requested_size{math::RoundUpToMultiple(size, block_size_)};
 
   auto actual_size{requested_size};
   auto* head_block{static_cast<Block*>(TaggedHeap::Get().AllocateAligned(
@@ -311,7 +312,7 @@ FiberFreeListAllocator::Block* FiberFreeListAllocator::Grow(usize size) {
                "allocation failed", "requested_size", requested_size,
                "actual_size", actual_size, "block_size", block_size_);
 
-  const auto usable_size{memory::RoundDownToMultiple(actual_size, block_size_)};
+  const auto usable_size{math::RoundDownToMultiple(actual_size, block_size_)};
 
   COMET_ASSERT(usable_size >= requested_size, "FiberFreeListAllocator::Grow",
                "usable grown size is smaller than requested", "requested_size",

@@ -51,33 +51,6 @@ inline usize AlignSize(usize size, Alignment align) {
   return (size + mask) & ~mask;
 }
 
-constexpr usize RoundUpToMultiple(usize value, usize multiple) {
-  COMET_ASSERT(
-      multiple > 0, "memory_utils::RoundUpToMultiple",
-      "multiple must be greater than zero");
-
-  return ((value + multiple - 1) / multiple) * multiple;
-}
-
-constexpr usize RoundDownToMultiple(usize value, usize multiple) {
-  COMET_ASSERT(
-      multiple > 0, "RoundDownToMultiple", "multiple must be greater than zero",
-      "multiple", multiple);
-
-  return value - (value % multiple);
-}
-
-constexpr usize RoundDownToMultiplePow2(usize value, usize multiple) {
-  COMET_ASSERT(
-      multiple > 0, "memory_utils::RoundDownToMultiplePow2",
-      "multiple must be greater than zero", "multiple", multiple);
-  COMET_ASSERT(
-      (multiple & (multiple - 1)) == 0, "memory_utils::RoundDownToMultiplePow2",
-      "multiple is not a power of 2", "multiple", multiple);
-
-  return value & ~(multiple - 1);
-}
-
 template <typename T>
 T* AlignPointer(T* ptr, Alignment align) {
   return reinterpret_cast<T*>(AlignAddress(reinterpret_cast<uptr>(ptr), align));

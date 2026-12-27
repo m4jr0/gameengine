@@ -10,7 +10,7 @@
 #include "comet/core/container/region_map.h"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/memory/memory_utils.h"
+#include "comet/core/math/numeric_utils.h"
 
 namespace comet {
 RegionMap::RegionMap(memory::Allocator* allocator, usize block_size, usize size)
@@ -40,7 +40,7 @@ void RegionMap::Resize(usize size) {
 
 usize RegionMap::Claim(usize size) {
   COMET_ASSERT(size > 0, "RegionMap::Claim", "claimed size is zero");
-  size = memory::RoundUpToMultiple(size, block_size_);
+  size = math::RoundUpToMultiple(size, block_size_);
 
   COMET_ASSERT(size % block_size_ == 0, "RegionMap::Claim",
                "claimed size is not divisible by block size", "size", size,
@@ -80,7 +80,7 @@ void RegionMap::Release(usize offset, usize size) {
 
   const auto index_offset{offset / block_size_};
   COMET_ASSERT(size > 0, "RegionMap::Release", "released size is zero");
-  size = memory::RoundUpToMultiple(size, block_size_);
+  size = math::RoundUpToMultiple(size, block_size_);
 
   COMET_ASSERT(size % block_size_ == 0, "RegionMap::Release",
                "released size is not divisible by block size", "size", size,

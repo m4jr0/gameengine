@@ -12,6 +12,7 @@
 #include "comet/core/container/region_map.h"
 #include "comet/core/essentials.h"
 #include "comet/core/logger/logging.h"
+#include "comet/core/math/numeric_utils.h"
 #include "comet/core/memory/allocator/allocator.h"
 #include "comet/core/memory/memory_utils.h"
 #include "comet/render/driver/opengl/opengl_debug.h"
@@ -162,7 +163,7 @@ struct RegionGpuBuffer {
     COMET_PROFILE("RegionGpuBuffer<T>::Resize");
 
     new_element_count =
-        memory::RoundUpToMultiple(new_element_count, element_block_count_);
+        math::RoundUpToMultiple(new_element_count, element_block_count_);
 
     if (new_element_count <= element_count_ && is_initialized_) {
       return;

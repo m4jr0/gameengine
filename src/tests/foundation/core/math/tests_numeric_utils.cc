@@ -47,6 +47,26 @@ TEST_CASE("Powers of two span normal and subnormal values", "[comet][math]") {
   CheckPowersOfTwo<f32>();
   CheckPowersOfTwo<f64>();
 }
+
+TEST_CASE("Rounding to multiples preserves exact values", "[comet][math]") {
+  STATIC_REQUIRE(math::RoundUpToMultiple(0, 5) == 0);
+  STATIC_REQUIRE(math::RoundUpToMultiple(10, 5) == 10);
+  STATIC_REQUIRE(math::RoundUpToMultiple(11, 5) == 15);
+  STATIC_REQUIRE(math::RoundDownToMultiple(10, 5) == 10);
+  STATIC_REQUIRE(math::RoundDownToMultiple(14, 5) == 10);
+  STATIC_REQUIRE(math::RoundDownToMultiple(4, 5) == 0);
+
+  STATIC_REQUIRE(math::RoundUpToMultiple(kUSizeMax, kUSizeMax) == kUSizeMax);
+  STATIC_REQUIRE(
+      math::RoundUpToMultiple(kUSizeMax - 1, kUSizeMax) == kUSizeMax);
+  STATIC_REQUIRE(math::RoundUpToMultiple(kUSizeMax, 2) == 0);
+
+  for (usize value{0}; value <= 32; ++value) {
+    CHECK(
+        math::RoundDownToMultiplePow2(value, 8) ==
+        math::RoundDownToMultiple(value, 8));
+  }
+}
 }  // namespace
 }  // namespace comettests
 }  // namespace comet

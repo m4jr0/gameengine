@@ -49,6 +49,43 @@ template <typename T>
   return std::bit_cast<T>(biased << Layout::kFractionBits);
 }
 
+// Return zero if the next multiple cannot be represented.
+[[nodiscard]] constexpr usize RoundUpToMultiple(
+    usize value, usize multiple) noexcept {
+  COMET_ASSERT(
+      multiple > 0, "math::RoundUpToMultiple",
+      "multiple must be greater than zero", "multiple", multiple);
+
+  // Adding multiple - 1 up front can overflow even when the result fits.
+  const auto remainder{value % multiple};
+  if (remainder == 0) return value;
+
+  const auto padding{multiple - remainder};
+  return value > kUSizeMax - padding ? 0 : value + padding;
+}
+
+[[nodiscard]] constexpr usize RoundDownToMultiple(
+    usize value, usize multiple) noexcept {
+  COMET_ASSERT(
+      multiple > 0, "math::RoundDownToMultiple",
+      "multiple must be greater than zero", "multiple", multiple);
+
+  return value - (value % multiple);
+}
+
+[[nodiscard]] constexpr usize RoundDownToMultiplePow2(
+    usize value, usize multiple) noexcept {
+  COMET_ASSERT(
+      multiple > 0, "math::RoundDownToMultiplePow2",
+      "multiple must be greater than zero", "multiple", multiple);
+  COMET_ASSERT(
+      (multiple & (multiple - 1)) == 0, "math::RoundDownToMultiplePow2",
+      "multiple is not a power of 2", "multiple", multiple);
+
+  // For a power of two, multiple - 1 masks off just the remainder bits.
+  return value & ~(multiple - 1);
+}
+
 // Divide an unsigned integer by 2^shift, rounding to the nearest integer.
 // Halfway values are rounded upward.
 //
