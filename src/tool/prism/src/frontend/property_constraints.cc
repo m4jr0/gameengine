@@ -60,36 +60,55 @@ bool AnalyzeNumericConstraints(const PropertyDeclaration& field,
       continue;
     }
 
-    const bool range{name == "range"};
-    if (!range && name != "min" && name != "max") {
-      return ReportError(diagnostics, annotation.span,
-                         "expected @finite, @min, @max or @range");
-    }
-    if (annotation.arguments.size() != (range ? 2u : 1u)) {
-      return ReportError(diagnostics, annotation.span,
-                         "expected one bound for @min/@max or two for @range");
+    if (name == "positive" || name == "negative") {
+      const bool positive{name == "positive"};
+      auto& bound{positive ? bounds.minimum : bounds.maximum};
+      if (bound || !annotation.arguments.empty())
+        return ReportError(
+            diagnostics, annotation.span,
+            "duplicate bound or unexpected sign constraint arguments");
+      bound = T{0};
+      (positive ? bounds.exclusive_min : bounds.exclusive_max) = true;
+      continue;
     }
 
-    if ((range || name == "min") &&
+    const bool range{name == "range"};
+    const bool lower{name == "min" || name == "exclusive_min"};
+    const bool upper{name == "max" || name == "exclusive_max"};
+    if (!range && !lower && !upper) {
+      return ReportError(
+          diagnostics, annotation.span,
+          "expected @finite, @positive, @negative, @min, @max, @exclusive_min, "
+          "@exclusive_max or "
+          "@range");
+    }
+    if (annotation.arguments.size() != (range ? 2u : 1u)) {
+      return ReportError(
+          diagnostics, annotation.span, "expected one bound or two for @range");
+    }
+
+    if ((range || lower) &&
         !ReadBound(annotation, 0, type, bounds.minimum, diagnostics)) {
       return false;
     }
-    if ((range || name == "max") &&
-        !ReadBound(annotation, range ? 1 : 0, type, bounds.maximum,
-                   diagnostics)) {
+    if ((range || upper) &&
+        !ReadBound(
+            annotation, range ? 1 : 0, type, bounds.maximum, diagnostics)) {
       return false;
     }
-    if (bounds.minimum && bounds.maximum && *bounds.minimum > *bounds.maximum) {
-      return ReportError(diagnostics, annotation.span,
-                         "minimum exceeds maximum");
-    }
+    if (lower) bounds.exclusive_min = name == "exclusive_min";
+    if (upper) bounds.exclusive_max = name == "exclusive_max";
+  }
+  if (!bounds.IsSatisfiable(type)) {
+    return ReportError(
+        diagnostics, field.annotations.back().span,
+        "validation bounds admit no representable value");
   }
 
   // Constants are resolved by native bindings. Only literal defaults are
   // available for checking during semantic analysis.
   if (const auto* value{std::get_if<T>(&property.default_value)}) {
-    if ((bounds.minimum && *value < *bounds.minimum) ||
-        (bounds.maximum && *value > *bounds.maximum)) {
+    if (!bounds.AcceptsMinimum(*value) || !bounds.AcceptsMaximum(*value)) {
       return ReportError(diagnostics, field.default_span,
                          "default value violates validation bounds");
     }

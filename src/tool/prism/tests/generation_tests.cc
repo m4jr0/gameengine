@@ -1383,3 +1383,19 @@ TEST_CASE(
   CHECK(diagnostic.GetPath().empty());
   CHECK(diagnostic.violation.rule == ValidationRule::None);
 }
+
+TEST_CASE(
+    "Generated validation keeps open endpoints strict", "[prism][validation]") {
+  prism_test::generated::OpenInterval value{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(ValidatePrism(value));
+  value.amount = -0.0f;
+  CHECK_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
+  value.amount = 2.0f;
+  CHECK_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMaximum);
+  value.amount = 1.0f;
+  --value.id;
+  CHECK_FALSE(ValidatePrism(value));
+}

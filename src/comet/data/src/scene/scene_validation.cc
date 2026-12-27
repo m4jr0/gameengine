@@ -12,7 +12,6 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
-#include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
@@ -158,13 +157,8 @@ const schar* GetLightError(
   const auto& color{data.color};
   if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
     return "light color must be finite and nonnegative";
-  if (data.range <= .0f) return "light range must be positive";
-  if (data.shadow_max_distance <= .0f)
-    return "light shadow distance must be positive";
   if (data.inner_angle > data.outer_angle)
     return "light inner angle exceeds outer angle";
-  if (data.outer_angle >= static_cast<f32>(math::kHalfPi))
-    return "light outer angle must be less than 90 degrees";
 
   constexpr u8 kSpotLight{2};
   if (data.type == kSpotLight && data.outer_angle <= .0f)

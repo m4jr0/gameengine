@@ -82,13 +82,19 @@ struct FieldCheck {
       Emit(finite + value + ")", "Finite", value);
     }
     // Negate positive comparisons so NaN fails even a one-sided bound.
-    if (bounds.minimum && !IsDomainLimit(type, *bounds.minimum, true)) {
+    if (bounds.minimum &&
+        (bounds.exclusive_min || !IsDomainLimit(type, *bounds.minimum, true))) {
       const auto bound{Literal(*bounds.minimum)};
-      Emit(value + " >= " + bound, "Minimum", value, bound);
+      Emit(
+          value + (bounds.exclusive_min ? " > " : " >= ") + bound,
+          bounds.exclusive_min ? "ExclusiveMinimum" : "Minimum", value, bound);
     }
-    if (bounds.maximum && !IsDomainLimit(type, *bounds.maximum, false)) {
+    if (bounds.maximum && (bounds.exclusive_max ||
+                           !IsDomainLimit(type, *bounds.maximum, false))) {
       const auto bound{Literal(*bounds.maximum)};
-      Emit(value + " <= " + bound, "Maximum", value, bound);
+      Emit(
+          value + (bounds.exclusive_max ? " < " : " <= ") + bound,
+          bounds.exclusive_max ? "ExclusiveMaximum" : "Maximum", value, bound);
     }
   }
 

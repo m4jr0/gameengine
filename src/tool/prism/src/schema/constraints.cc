@@ -20,9 +20,11 @@ template <typename T>
 NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
   NumericConstraints<T> bounds{};
   for (const auto& [key, value] : rules.items()) {
-    if (key == "min") {
+    if ((key == "min" || key == "exclusive_min") && !bounds.minimum) {
+      bounds.exclusive_min = key == "exclusive_min";
       bounds.minimum = std::get<T>(DecodeLiteral(value, type));
-    } else if (key == "max") {
+    } else if ((key == "max" || key == "exclusive_max") && !bounds.maximum) {
+      bounds.exclusive_max = key == "exclusive_max";
       bounds.maximum = std::get<T>(DecodeLiteral(value, type));
     } else if (key == "finite" && IsFloatingPoint(type) && value == true) {
       bounds.finite = true;
@@ -31,8 +33,8 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
     }
   }
 
-  if (bounds.minimum && bounds.maximum && *bounds.minimum > *bounds.maximum)
-    throw std::runtime_error("minimum exceeds maximum");
+  if (!bounds.IsSatisfiable(type))
+    throw std::runtime_error("validation bounds admit no representable value");
   return bounds;
 }
 
@@ -64,10 +66,16 @@ void CheckBounds(
   }
 
   // Positive comparisons also reject NaN for one-sided bounds.
-  if (bounds.minimum && !(*number >= *bounds.minimum))
-    throw ConstraintError({ValidationRule::Minimum, *number, *bounds.minimum});
-  if (bounds.maximum && !(*number <= *bounds.maximum))
-    throw ConstraintError({ValidationRule::Maximum, *number, *bounds.maximum});
+  if (!bounds.AcceptsMinimum(*number))
+    throw ConstraintError(
+        {bounds.exclusive_min ? ValidationRule::ExclusiveMinimum
+                              : ValidationRule::Minimum,
+         *number, *bounds.minimum});
+  if (!bounds.AcceptsMaximum(*number))
+    throw ConstraintError(
+        {bounds.exclusive_max ? ValidationRule::ExclusiveMaximum
+                              : ValidationRule::Maximum,
+         *number, *bounds.maximum});
 }
 
 std::string Describe(Violation violation) {

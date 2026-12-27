@@ -52,3 +52,8 @@ struct ValidatedSettings {
   @nonempty @max_length(2) property Array<u32> ids;
   property Item child;
 }
+
+struct OpenInterval {
+  @exclusive_min(0) @exclusive_max(2) property f32 amount = 1;
+  @exclusive_min(18446744073709551614) property u64 id = 18446744073709551615;
+}

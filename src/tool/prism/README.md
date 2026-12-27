@@ -57,6 +57,9 @@ struct Settings {
 ```
 
 - `@finite` applies to `f32` and `f64`.
+- `@positive` and `@negative` are shorthand for strict lower and upper bounds of zero.
+- `@exclusive_min(x)` and `@exclusive_max(y)` require strict `>` and `<` comparisons.
+  They can be combined with an inclusive bound on the opposite side.
 - `@min(x)`, `@max(y)` and `@range(x, y)` apply to numeric primitives.
   Bounds are inclusive and use the property's literal conversion rules.
   Each endpoint can be set only once.

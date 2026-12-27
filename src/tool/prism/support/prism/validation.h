@@ -21,6 +21,8 @@ enum class ValidationRule : std::uint8_t {
   Finite,
   Minimum,
   Maximum,
+  ExclusiveMinimum,
+  ExclusiveMaximum,
   Nonempty,
   MaxLength
 };
@@ -82,6 +84,12 @@ struct Violation {
         break;
       case ValidationRule::Maximum:
         append("expected a maximum of ");
+        break;
+      case ValidationRule::ExclusiveMinimum:
+        append("expected a value greater than ");
+        break;
+      case ValidationRule::ExclusiveMaximum:
+        append("expected a value less than ");
         break;
       case ValidationRule::Nonempty:
         append("expected a nonempty value");

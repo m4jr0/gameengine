@@ -150,6 +150,10 @@ TEST_CASE(
   }
   SECTION("unresolved type") { id["type"] = "Missing"; }
   SECTION("invalid default") { id["default"] = 256; }
+  SECTION("overlapping lower bounds") {
+    id["constraints"] = {{"min", 0}, {"exclusive_min", 0}};
+  }
+  SECTION("empty interval") { id["constraints"] = {{"exclusive_min", 255}}; }
   SECTION("unknown rule") { id["constraints"] = {{"minimum", 0}}; }
   SECTION("empty rules") { id["constraints"] = nlohmann::json::object(); }
   SECTION("wrong type") { id["constraints"] = {{"finite", true}}; }

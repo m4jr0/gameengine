@@ -104,8 +104,10 @@ template <typename T>
 Json EncodeConstraints(const NumericConstraints<T>& bounds) {
   auto result = Json::object();
   if (bounds.finite) result["finite"] = true;
-  if (bounds.minimum) result["min"] = *bounds.minimum;
-  if (bounds.maximum) result["max"] = *bounds.maximum;
+  if (bounds.minimum)
+    result[bounds.exclusive_min ? "exclusive_min" : "min"] = *bounds.minimum;
+  if (bounds.maximum)
+    result[bounds.exclusive_max ? "exclusive_max" : "max"] = *bounds.maximum;
   return result;
 }
 
