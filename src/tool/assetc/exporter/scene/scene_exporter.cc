@@ -11,10 +11,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <cmath>
+#include <initializer_list>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
+
 #include "assimp/Importer.hpp"
 #include "nlohmann/json.hpp"
 #include "picosha2.h"
@@ -23,8 +25,10 @@
 #include "asset_utils.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/id/id128.h"
+#include "comet/core/reflection/reflection.h"
+#include "comet/core/string/c_string.h"
 #include "comet/core/string/unicode.h"
-#include "comet/data/resource/model/mesh_subasset_id.h"
+#include "comet/core/type_trait.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
@@ -88,198 +92,163 @@ bool ReadFloats(const Json& value, f32* out, usize count) {
   return true;
 }
 
-bool ReadTransform(const Json& value, scene::SceneTransform& transform) {
-  if (!HasOnlyKeys(value, {"position", "rotation", "scale"})) return false;
+// Prism owns field names, types and defaults. Only the scene file's public
+// spellings and mandatory fields differ from the generated records.
+struct AuthoredField {
+  const schar* key;
+  bool required{false};
+};
+
+AuthoredField GetAuthoredField(const schar* name) {
+  if (AreStringsEqual(name, "asset_path")) return {"asset", true};
+  if (AreStringsEqual(name, "skeleton_entity_id")) return {"skeleton", true};
+  if (AreStringsEqual(name, "loop_mode")) return {"loop"};
+  if (AreStringsEqual(name, "is_main")) return {"main"};
+  return {
+      name, AreStringsEqual(name, "clip") || AreStringsEqual(name, "mesh_id")};
+}
+
+bool ReadField(const Json& value, f32& out) {
+  if (!value.is_number()) return false;
+  out = value.get<f32>();
+  return true;
+}
+
+bool ReadField(const Json& value, bool& out) {
+  if (!value.is_boolean()) return false;
+  out = value.get<bool>();
+  return true;
+}
+
+bool ReadField(const Json& value, u32& out) {
+  // Check representability before narrowing. The domain owns reserved IDs.
+  if (!value.is_number_unsigned() || value.get<u64>() > kU32Max) return false;
+  out = value.get<u32>();
+  return true;
+}
+
+bool ReadField(const Json& value, math::Vec3& out) {
+  f32 values[3]{};
+  if (!ReadFloats(value, values, 3)) return false;
+  out = math::Vec3{values[0], values[1], values[2]};
+  return true;
+}
+
+bool ReadField(const Json& value, math::Quat& out) {
+  // The scene uses constructor order (w, x, y, z), independent of storage.
   f32 values[4]{};
-  if (value.contains("position")) {
-    if (!ReadFloats(value["position"], values, 3)) return false;
-    transform.position = math::Vec3{values[0], values[1], values[2]};
-  }
-  if (value.contains("rotation")) {
-    if (!ReadFloats(value["rotation"], values, 4)) return false;
-    // JSON rotation uses the quaternion constructor order: w, x, y, z.
-    transform.rotation = math::Quat{values[0], values[1], values[2], values[3]};
-  }
-  if (value.contains("scale")) {
-    if (!ReadFloats(value["scale"], values, 3)) return false;
-    transform.scale = math::Vec3{values[0], values[1], values[2]};
-  }
+  if (!ReadFloats(value, values, 4)) return false;
+  out = math::Quat{values[0], values[1], values[2], values[3]};
   return true;
 }
 
+bool ReadField(const Json& value, scene::SceneEntityId& out) {
+  return ReadId(value, out);
+}
 
-bool ReadFloat(const Json& value, const schar* key, f32& out) {
-  if (!value.contains(key)) return true;
-  if (!value[key].is_number()) return false;
-  out = value[key].get<f32>();
+bool ReadLightType(const Json& value, u8& out) {
+  if (value == "directional")
+    out = 1;
+  else if (value == "spot")
+    out = 2;
+  else if (value == "point")
+    out = 3;
+  else
+    return false;
   return true;
 }
 
-bool ReadBool(const Json& value, const schar* key, bool& out) {
-  if (!value.contains(key)) return true;
-  if (!value[key].is_boolean()) return false;
-  out = value[key].get<bool>();
-  return true;
-}
+struct BuiltInReader {
+  const Json& value;
+  scene::SceneEntityId owner;
+  memory::Allocator* allocator;
+  std::set<Json::string_t>* model_paths;
+  std::string& error;
 
-bool ReadLight(const Json& value, scene::SceneLight& light) {
-  if (!HasOnlyKeys(value, {"type", "color", "intensity", "range",
-      "inner_angle", "outer_angle", "shadows", "shadow_max_distance",
-      "shadow_bias_constant", "shadow_bias_slope", "cascade_count",
-      "cascade_lambda"})) return false;
-  if (value.contains("type")) {
-    if (value["type"] == "directional") light.type = 1;
-    else if (value["type"] == "spot") light.type = 2;
-    else if (value["type"] == "point") light.type = 3;
-    else return false;
+  template <typename T>
+  bool Decode(const Json& field, const schar* key, T& out) const {
+    if constexpr (is_same_v<T, TString>) {
+      if (!ReadString(field, out, allocator)) return false;
+      if (model_paths && AreStringsEqual(key, "asset"))
+        model_paths->insert(field.get_ref<const Json::string_t&>());
+      return true;
+    } else if constexpr (is_same_v<T, u8>) {
+      if (AreStringsEqual(key, "type")) return ReadLightType(field, out);
+      if (!AreStringsEqual(key, "loop") || !field.is_boolean()) return false;
+      out = field.get<bool>() ? 2 : 1;
+      return true;
+    } else {
+      return ReadField(field, out);
+    }
   }
-  if (value.contains("color")) {
-    f32 color[3]{};
-    if (!ReadFloats(value["color"], color, 3)) return false;
-    light.color = {color[0], color[1], color[2]};
-  }
-  if (value.contains("cascade_count")) {
-    if (!value["cascade_count"].is_number_unsigned() ||
-        value["cascade_count"] > kU32Max) return false;
-    light.cascade_count = value["cascade_count"].get<u32>();
-  }
-  return ReadFloat(value, "intensity", light.intensity) &&
-      ReadFloat(value, "range", light.range) &&
-      ReadFloat(value, "inner_angle", light.inner_angle) &&
-      ReadFloat(value, "outer_angle", light.outer_angle) &&
-      ReadBool(value, "shadows", light.shadows) &&
-      ReadFloat(value, "shadow_max_distance", light.shadow_max_distance) &&
-      ReadFloat(value, "shadow_bias_constant", light.shadow_bias_constant) &&
-      ReadFloat(value, "shadow_bias_slope", light.shadow_bias_slope) &&
-      ReadFloat(value, "cascade_lambda", light.cascade_lambda);
-}
 
-bool ReadCamera(const Json& value, scene::SceneCamera& camera) {
-  return HasOnlyKeys(value, {"fov", "near_plane", "far_plane", "main"}) &&
-      ReadFloat(value, "fov", camera.fov) &&
-      ReadFloat(value, "near_plane", camera.near_plane) &&
-      ReadFloat(value, "far_plane", camera.far_plane) &&
-      ReadBool(value, "main", camera.is_main);
-}
+  template <typename Entry>
+  bool Read(Array<Entry>& table) const {
+    if (!value.is_object()) {
+      error = "expected a component object";
+      return false;
+    }
+
+    Entry entry{};
+    entry.entity_id = owner;
+    usize matched{0};
+    reflection::ForEachProperty<decltype(entry.data)>(
+        [&](const auto& property) {
+          if (!error.empty()) return;
+          const auto field{GetAuthoredField(property.name)};
+          const auto it{value.find(field.key)};
+          if (it == value.end()) {
+            if (field.required)
+              error = std::string{"missing field "} + field.key;
+            return;
+          }
+
+          if (!Decode(*it, field.key, entry.data.*property.member)) {
+            error = std::string{"invalid field "} + field.key;
+            return;
+          }
+          ++matched;
+        });
+    if (!error.empty()) return false;
+    if (matched != value.size()) {
+      error = "unknown component field";
+      return false;
+    }
+
+    table.PushLast(std::move(entry));
+    return true;
+  }
+};
 
 bool ReadComponent(
     const std::string& name, const Json& value, scene::SceneEntityId owner,
     scene::SceneDocument& document, memory::Allocator* allocator,
-    std::set<Json::string_t>& mesh_assets, SceneComponents& custom,
+    std::set<Json::string_t>* model_paths, SceneComponents& custom,
     std::string& error) {
-  if (name == "comet.scene.Transform") {
-    scene::SceneTransformEntry entry{};
-    entry.entity_id = owner;
-    if (!ReadTransform(value, entry.data)) return false;
-    document.transforms.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.StaticModel") {
-    const auto& model{value};
-    scene::SceneStaticModelEntry entry{};
-    entry.entity_id = owner;
-    if (!HasOnlyKeys(model, {"asset"}) ||
-        !model.contains("asset") ||
-        !ReadString(model["asset"], entry.data.asset_path, allocator))
-      return false;
-    mesh_assets.insert(model["asset"].get<Json::string_t>());
-    document.static_models.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.Mesh") {
-    const auto& mesh{value};
-    scene::SceneMeshEntry entry{};
-    entry.entity_id = owner;
-    if (!HasOnlyKeys(mesh, {"asset", "mesh_id"}) ||
-        !mesh.contains("asset") ||
-        !mesh.contains("mesh_id") ||
-        !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
-        !mesh["mesh_id"].is_number_unsigned() ||
-        !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
-      return false;
-    entry.data.mesh_id = mesh["mesh_id"].get<u32>();
-    mesh_assets.insert(mesh["asset"].get<Json::string_t>());
-    document.meshes.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.Skeleton") {
-    const auto& skeleton{value};
-    scene::SceneSkeletonEntry entry{};
-    entry.entity_id = owner;
-    if (!HasOnlyKeys(skeleton, {"asset"}) ||
-        !skeleton.contains("asset") ||
-        !ReadString(skeleton["asset"], entry.data.asset_path, allocator))
-      return false;
-    mesh_assets.insert(skeleton["asset"].get<Json::string_t>());
-    document.skeletons.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.SkinnedMesh") {
-    const auto& mesh{value};
-    scene::SceneSkinnedMeshEntry entry{};
-    entry.entity_id = owner;
-    if (!HasOnlyKeys(mesh, {"asset", "mesh_id", "skeleton"}) ||
-        !mesh.contains("asset") ||
-        !mesh.contains("mesh_id") ||
-        !mesh.contains("skeleton") ||
-        !ReadString(mesh["asset"], entry.data.asset_path, allocator) ||
-        !ReadId(mesh["skeleton"], entry.data.skeleton_entity_id) ||
-        !mesh["mesh_id"].is_number_unsigned() ||
-        !resource::IsValidMeshSubassetId(mesh["mesh_id"].get<u64>()))
-      return false;
-    entry.data.mesh_id = mesh["mesh_id"].get<u32>();
-    mesh_assets.insert(mesh["asset"].get<Json::string_t>());
-    document.skinned_meshes.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.Animation") {
-    const auto& anim{value};
-    scene::SceneAnimationEntry entry{};
-    entry.entity_id = owner;
-    if (!HasOnlyKeys(anim, {"asset", "clip", "speed", "loop"}) ||
-        !anim.contains("asset") ||
-        !anim.contains("clip") ||
-        !ReadString(anim["asset"], entry.data.asset_path, allocator) ||
-        !ReadString(anim["clip"], entry.data.clip, allocator))
-      return false;
-    if (anim.contains("speed")) {
-      if (!anim["speed"].is_number()) return false;
-      entry.data.speed = anim["speed"].get<f32>();
-    }
-    if (anim.contains("loop")) {
-      if (!anim["loop"].is_boolean()) return false;
-      entry.data.loop_mode = anim["loop"].get<bool>() ? 2 : 1;
-    }
-    mesh_assets.insert(anim["asset"].get<Json::string_t>());
-    document.animations.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.Light") {
-    scene::SceneLightEntry entry{};
-    entry.entity_id = owner;
-    if (!ReadLight(value, entry.data)) return false;
-    document.lights.PushLast(std::move(entry));
-    return true;
-  }
-  if (name == "comet.scene.Camera") {
-    scene::SceneCameraEntry entry{};
-    entry.entity_id = owner;
-    if (!ReadCamera(value, entry.data)) return false;
-    document.cameras.PushLast(std::move(entry));
-    return true;
-  }
+  const BuiltInReader reader{value, owner, allocator, model_paths, error};
+  if (name == "comet.scene.Transform") return reader.Read(document.transforms);
+  if (name == "comet.scene.StaticModel")
+    return reader.Read(document.static_models);
+  if (name == "comet.scene.Mesh") return reader.Read(document.meshes);
+  if (name == "comet.scene.Skeleton") return reader.Read(document.skeletons);
+  if (name == "comet.scene.SkinnedMesh")
+    return reader.Read(document.skinned_meshes);
+  if (name == "comet.scene.Animation") return reader.Read(document.animations);
+  if (name == "comet.scene.Light") return reader.Read(document.lights);
+  if (name == "comet.scene.Camera") return reader.Read(document.cameras);
   return resource::IsValidGameComponentName(name.data(), name.size()) &&
          custom.Read(owner, name, value, error);
 }
 
 bool ReadDocument(
     CTStringView path, const Json& value, scene::SceneDocument& document,
-    memory::Allocator* allocator, std::set<Json::string_t>& mesh_assets,
+    memory::Allocator* allocator, std::set<Json::string_t>* model_paths,
     SceneComponents& custom) {
   // The expander has already checked the envelope and bounded the rows.
   if (value.contains("name") &&
       !ReadString(value["name"], document.name, allocator))
     return false;
+  document.entities.Reserve(value["entities"].size());
   for (const auto& raw : value["entities"]) {
     if (!HasOnlyKeys(raw, {"id", "parent", "name", "components"}) ||
         !raw.contains("id"))
@@ -299,7 +268,7 @@ bool ReadDocument(
       for (const auto& [name, component] : components.items()) {
         std::string error{};
         if (!ReadComponent(
-                name, component, entity.id, document, allocator, mesh_assets,
+                name, component, entity.id, document, allocator, model_paths,
                 custom, error)) {
           COMET_LOG_ERROR(
               LoggerType::External, "SceneExporter::ReadDocument",
@@ -447,11 +416,11 @@ class PrefabExpander {
       // must also be validated before an override can hide malformed fields.
       if (stack_.size() == 1) return true;
       auto doc{scene::GenerateSceneDocument(allocator_)};
-      std::set<EntityKey> unused{};
       SceneComponents custom{};
       Json metadata{};
       if (!custom.Load(root_, result["schemas"], allocator_, metadata) ||
-          !ReadDocument(stack_.back(), result, doc, allocator_, unused, custom))
+          !ReadDocument(
+              stack_.back(), result, doc, allocator_, nullptr, custom))
         return false;
       prism::ValidationDiagnostic diagnostic{};
       const auto validation{
@@ -726,12 +695,8 @@ bool ValidateRigReferences(
   for (const auto& entry : document.animations) {
     const auto* catalog{catalogs.TryGet(skeleton_id(entry.data.asset_path))};
     if (!catalog) return false;
-    auto qualified{TString::WithAllocator(inputs.allocator)};
-    qualified.Append(entry.data.asset_path);
-    qualified.Append(COMET_TCHAR("|"));
-    qualified.Append(entry.data.clip);
-    const auto clip{
-        animation::GenerateAnimationClipId(CTStringView{qualified})};
+    const auto clip{animation::GenerateQualifiedAnimationClipId(
+        entry.data.asset_path, entry.data.clip, inputs.allocator)};
     if (!catalog->clips.contains(resource::GetRaw(clip))) return false;
   }
   return true;
@@ -750,8 +715,9 @@ bool ReadScene(
   if (!custom.Load(root, source["schemas"], context.allocator, asset.metadata))
     return false;
 
-  return ReadDocument(asset.asset_abs_path, source, document, context.allocator,
-                      paths, custom);
+  return ReadDocument(
+      asset.asset_abs_path, source, document, context.allocator, &paths,
+      custom);
 }
 
 bool TrackModelInputs(AssetDescr& asset, const TString& root,

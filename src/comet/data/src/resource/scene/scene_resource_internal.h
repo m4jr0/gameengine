@@ -11,6 +11,11 @@
 namespace comet {
 namespace resource {
 namespace internal {
+// Only for freshly mapped, validated documents or after revalidating all
+// published properties, IDs and camera ownership at the resource boundary.
+[[nodiscard]] bool ValidateCookedLayout(
+    const SceneResource& resource, memory::Allocator* scratch);
+
 // Prism reflection enumerates sparse built-in tables in schema order.
 // The entity list and game tables have their own storage and ownership rules.
 template <typename Scene, typename Visit>

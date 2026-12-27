@@ -512,6 +512,59 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidCamera);
 }
 
+TEST_CASE(
+    "View validation follows shared ancestors across unrelated branches",
+    "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  constexpr SceneEntityId kUnused{1, 4};
+  constexpr SceneEntityId kSibling{1, 5};
+  document.entities.EmplaceLast().id = kUnused;
+  document.entities.EmplaceLast().id = kRoot;
+  for (const auto id : {kChild, kSibling}) {
+    auto& entity{document.entities.EmplaceLast()};
+    entity.id = id;
+    entity.parent_id = kRoot;
+  }
+
+  auto& singular{document.transforms.EmplaceLast()};
+  singular.entity_id = kUnused;
+  singular.data.scale.z = .0f;
+  document.lights.EmplaceLast().entity_id = kChild;
+  auto& camera{document.cameras.EmplaceLast()};
+  camera.entity_id = kSibling;
+  camera.data.is_main = true;
+
+  SceneResource cooked{};
+  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked));
+  REQUIRE(ValidateSceneResource(cooked, &allocator));
+  SECTION("A singular shared ancestor invalidates both views") {
+    singular.entity_id = kRoot;
+    CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
+    CHECK(ValidateSceneResource(cooked, &allocator));
+    cooked.entities[1].transform.scale.z = .0f;
+  }
+  SECTION("A second main camera is invalid even with distinct sorted owners") {
+    auto& second{cooked.cameras.EmplaceLast()};
+    second.entity_index = 3;
+    cooked.cameras[0].entity_index = 2;
+    second.data.is_main = true;
+  }
+  SECTION("All local rotations still require unit length") {
+    cooked.entities[0].transform.rotation.w = 2.0f;
+  }
+  SECTION("Cooked light properties use nested Prism validation") {
+    cooked.lights[0].data.color.z = -1.0f;
+  }
+  SECTION("A malformed owner cannot index the pose cache") {
+    cooked.cameras[0].entity_index = kU32Max;
+  }
+  CHECK_FALSE(ValidateSceneResource(cooked, &allocator));
+  CHECK(
+      PackSceneResource(cooked, &allocator).resource_id ==
+      kInvalidRawResourceId);
+}
+
 TEST_CASE("Game component tables retain their payload and reject invalid owners",
           "[comet][scene][resource]") {
   memory::SystemAllocator scratch{};

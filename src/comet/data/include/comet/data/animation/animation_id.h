@@ -15,8 +15,13 @@ struct AnimationClipTag {};
 
 using AnimationClipId = resource::ResourceIdT<AnimationClipTag>;
 
-AnimationClipId GenerateQualifiedAnimationClipId(CTStringView file_path,
-                                                 const schar* animation_name);
+[[nodiscard]] AnimationClipId GenerateQualifiedAnimationClipId(
+    CTStringView file_path, const schar* animation_name);
+// Authored clip names already use the native character type. Borrow scratch
+// storage for names that exceed the inline buffer.
+[[nodiscard]] AnimationClipId GenerateQualifiedAnimationClipId(
+    CTStringView file_path, CTStringView animation_name,
+    memory::Allocator* scratch_allocator);
 
 // qualified_name format: "<resource_path>|<animation_name>".
 AnimationClipId GenerateAnimationClipId(const schar* qualified_name);

@@ -241,6 +241,19 @@ file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001",
    "components":{"comet.scene.StaticModel":{"asset":"models/missing.obj"}}}]}]=])
 run_assetc(FALSE ${asset_args})
+# Generated field lists keep the scene spelling, required keys and strict JSON types.
+foreach(component IN ITEMS
+    [=["comet.scene.Camera":{"is_main":true}]=]
+    [=["comet.scene.Camera":{"main":1}]=]
+    [=["comet.scene.Light":{"type":2}]=]
+    [=["comet.scene.Light":{"cascade_count":4294967297}]=]
+    [=["comet.scene.Light":{"shadows":true,"typo":1}]=]
+    [=["comet.scene.Transform":{"rotation":[1,0,0]}]=]
+    [=["comet.scene.StaticModel":{"asset_path":"models/triangle.obj"}]=]
+    [=["comet.scene.Mesh":{"asset":"models/triangle.obj"}]=])
+  file(WRITE "${bad_scene}" "{\"version\":1,\"entities\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"components\":{${component}}}]}")
+  run_assetc(FALSE ${asset_args})
+endforeach()
 foreach(invalid_mesh_id IN ITEMS 0 -1 2 4294967295 4294967296 1.5)
   file(WRITE "${bad_scene}" "{\"version\":1,\"entities\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"components\":{\"comet.scene.Mesh\":{\"asset\":\"models/triangle.obj\",\"mesh_id\":${invalid_mesh_id}}}}]}")
   run_assetc(FALSE ${asset_args})

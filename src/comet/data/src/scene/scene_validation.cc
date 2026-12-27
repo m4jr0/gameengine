@@ -12,9 +12,9 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
-#include "comet/core/math/math_scalar.h"
 #include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
+#include "comet/core/reflection/reflection_traits.h"
 #include "comet/data/resource/asset_path.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/scene/scene_data.h"
@@ -24,6 +24,9 @@
 namespace comet {
 namespace scene {
 namespace {
+using Error = SceneValidationError;
+using internal::EntityIndices;
+
 enum class VisitState : u8 { Unvisited = 0, Visiting, Visited };
 
 constexpr u32 kNoParent{kU32Max};
@@ -34,13 +37,11 @@ struct EntityState {
   u32 parent_index{kNoParent};
   VisitState visit{VisitState::Unvisited};
   Geometry geometry{Geometry::None};
-  bool has_transform{false};
-  bool has_animation{false};
-  bool has_light{false};
-  bool has_camera{false};
+  bool has_transform : 1 {false};
+  bool has_animation : 1 {false};
+  bool has_light : 1 {false};
+  bool has_camera : 1 {false};
 };
-
-using internal::EntityIndices;
 
 SceneValidationResult IndexEntities(const SceneDocument& document,
                                     EntityIndices& indices) {
@@ -49,11 +50,11 @@ SceneValidationResult IndexEntities(const SceneDocument& document,
     const auto id{document.entities[i].id};
 
     if (!IsValid(id)) {
-      return {SceneValidationError::InvalidEntityId, id};
+      return {Error::InvalidEntityId, id};
     }
 
     if (indices.TryGet(id) != nullptr) {
-      return {SceneValidationError::DuplicateEntityId, id};
+      return {Error::DuplicateEntityId, id};
     }
 
     indices.Set(id, i);
@@ -75,7 +76,7 @@ SceneValidationResult ValidateHierarchy(const SceneDocument& document,
     const auto* parent_index{indices.TryGet(entity.parent_id)};
 
     if (parent_index == nullptr) {
-      return {SceneValidationError::MissingParent, entity.id};
+      return {Error::MissingParent, entity.id};
     }
 
     states[i].parent_index = *parent_index;
@@ -97,8 +98,7 @@ SceneValidationResult ValidateHierarchy(const SceneDocument& document,
 
     if (index != kNoParent &&
         states[index].visit == VisitState::Visiting) {
-      return {SceneValidationError::CyclicHierarchy,
-              document.entities[index].id};
+      return {Error::CyclicHierarchy, document.entities[index].id};
     }
 
     index = i;
@@ -115,36 +115,34 @@ SceneValidationResult ValidateHierarchy(const SceneDocument& document,
   return {};
 }
 
-}  // namespace
-
-bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
-  // Check only playback, independent of the authored path and clip name.
-  resource::SceneResourceAnimation playback{};
-  playback.speed = speed;
-  playback.loop_mode = loop_mode;
-  return ValidatePrism(playback);
-}
-
-namespace {
-const schar* GetTransformError(
-    const SceneTransform& data,
-    prism::ValidationDiagnostic* diagnostic = nullptr) {
+// The caller clears the diagnostic once per document. A successful property
+// check must not clear its fixed-size path and message buffers for every row.
+template <typename T>
+SceneValidationResult ValidateProperties(
+    const T& data, Error invalid, prism::ValidationDiagnostic* diagnostic) {
   const schar* property{nullptr};
-  if (!ValidatePrism(data, &property, diagnostic)) return property;
-  constexpr f32 kRotationTolerance{0.001f};
-  const auto length_squared{math::Dot(data.rotation, data.rotation)};
-  if (!math::AreNearlyEqual(length_squared, 1.0f, kRotationTolerance))
-    return "rotation must be a unit quaternion";
-  return nullptr;
+  if (ValidatePrism(data, prism::ValidationContext{&property, diagnostic}))
+    return {};
+  if (diagnostic)
+    diagnostic->Prepend(reflection::ReflectionTraits<T>::kPrismName);
+  return {invalid, kInvalidSceneEntityId, property};
 }
-
-using Error = SceneValidationError;
 
 struct ComponentValidator {
   const EntityIndices& indices;
   Array<EntityState>& states;
   prism::ValidationDiagnostic* diagnostic;
   bool has_main{false};
+
+  template <typename Table, typename... Rest>
+  SceneValidationResult ValidateTables(
+      const Table& table, const Rest&... rest) {
+    const auto result{ValidateTable(table)};
+    if constexpr (sizeof...(rest) > 0) {
+      if (result.IsValid()) return ValidateTables(rest...);
+    }
+    return result;
+  }
 
   template <typename Entry>
   SceneValidationResult ValidateTable(const Array<Entry>& entries) {
@@ -163,8 +161,13 @@ struct ComponentValidator {
 
   SceneValidationResult Check(const SceneTransform& data, EntityState& state) {
     if (state.has_transform) return {Error::DuplicateTransform};
-    if (const auto* error{GetTransformError(data, diagnostic)})
-      return {Error::InvalidTransform, kInvalidSceneEntityId, error};
+    const auto result{
+        ValidateProperties(data, Error::InvalidTransform, diagnostic)};
+    if (!result.IsValid()) return result;
+    if (!internal::HasUnitRotation(data))
+      return {
+          Error::InvalidTransform, kInvalidSceneEntityId,
+          "rotation must be a unit quaternion"};
     state.has_transform = true;
     return {};
   }
@@ -224,29 +227,29 @@ struct ComponentValidator {
       return {Error::InvalidAnimation, kInvalidSceneEntityId,
               "animation requires a skeleton from the same asset"};
 
-    const schar* property{nullptr};
-    if (!ValidatePrism(data, &property, diagnostic))
-      return {Error::InvalidAnimation, kInvalidSceneEntityId, property};
+    const auto result{
+        ValidateProperties(data, Error::InvalidAnimation, diagnostic)};
+    if (!result.IsValid()) return result;
     state.has_animation = true;
     return {};
   }
 
   SceneValidationResult Check(const SceneLight& data, EntityState& state) {
     if (state.has_light) return {Error::DuplicateLight};
-    const schar* property{nullptr};
-    if (!ValidatePrism(data, &property, diagnostic))
-      return {Error::InvalidLight, kInvalidSceneEntityId, property};
+    const auto result{
+        ValidateProperties(data, Error::InvalidLight, diagnostic)};
+    if (!result.IsValid()) return result;
     state.has_light = true;
     return {};
   }
 
   SceneValidationResult Check(const SceneCamera& data, EntityState& state) {
     if (state.has_camera) return {Error::DuplicateCamera};
-    const schar* property{nullptr};
-    if (!ValidatePrism(data, &property, diagnostic))
-      return {Error::InvalidCamera, kInvalidSceneEntityId, property};
-    if (data.is_main && has_main) return {Error::MultipleMainCameras};
-    has_main |= data.is_main;
+    const auto result{
+        ValidateProperties(data, Error::InvalidCamera, diagnostic)};
+    if (!result.IsValid()) return result;
+    if (!internal::ClaimMainCamera(data, has_main))
+      return {Error::MultipleMainCameras};
     state.has_camera = true;
     return {};
   }
@@ -254,8 +257,30 @@ struct ComponentValidator {
 
 }  // namespace
 
+bool internal::HasUnitRotation(const SceneTransform& transform) {
+  constexpr f32 kSquaredLengthTolerance{0.001f};
+  const auto& rotation{transform.rotation};
+  return math::AreNearlyEqual(
+      math::Dot(rotation, rotation), 1.0f, kSquaredLengthTolerance);
+}
+
+bool internal::ClaimMainCamera(const SceneCamera& camera, bool& has_main) {
+  if (!camera.is_main) return true;
+  if (has_main) return false;
+  has_main = true;
+  return true;
+}
+
+bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
+  // Check only playback, independent of the authored path and clip name.
+  resource::SceneResourceAnimation playback{};
+  playback.speed = speed;
+  playback.loop_mode = loop_mode;
+  return ValidatePrism(playback);
+}
+
 bool IsValidSceneTransform(const SceneTransform& data) {
-  return GetTransformError(data) == nullptr;
+  return ValidatePrism(data) && internal::HasUnitRotation(data);
 }
 
 bool IsValidSceneLight(const SceneLight& data) { return ValidatePrism(data); }
@@ -277,11 +302,11 @@ SceneValidationResult internal::ValidateAndIndex(
     Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic) {
   if (diagnostic) diagnostic->Clear();
   if (document.version != kSceneDocumentVersion) {
-    return {SceneValidationError::UnsupportedVersion};
+    return {Error::UnsupportedVersion};
   }
 
   if (document.entities.GetSize() > kMaxSceneEntityCount) {
-    return {SceneValidationError::TooManyEntities};
+    return {Error::TooManyEntities};
   }
 
   auto result{IndexEntities(document, indices)};
@@ -295,21 +320,10 @@ SceneValidationResult internal::ValidateAndIndex(
 
   // Establish skeleton ownership before resolving mesh and animation links.
   ComponentValidator validator{indices, states, diagnostic};
-  result = validator.ValidateTable(document.transforms);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.static_models);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.meshes);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.skeletons);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.skinned_meshes);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.animations);
-  if (!result.IsValid()) return result;
-  result = validator.ValidateTable(document.lights);
-  if (!result.IsValid()) return result;
-  return validator.ValidateTable(document.cameras);
+  return validator.ValidateTables(
+      document.transforms, document.static_models, document.meshes,
+      document.skeletons, document.skinned_meshes, document.animations,
+      document.lights, document.cameras);
 }
 }  // namespace scene
 }  // namespace comet

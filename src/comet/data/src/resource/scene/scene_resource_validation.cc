@@ -10,8 +10,9 @@
 #include "comet/data/resource/scene/scene_resource.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "../../scene/scene_validation_internal.h"
 #include "comet/core/container/bitset.h"
-#include "comet/core/container/map.h"
+#include "comet/core/container/hash_set.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/string/c_string.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
@@ -60,7 +61,6 @@ bool ValidateTables(const SceneResource& scene) {
   for (const auto& table : scene.components) {
     const auto name{GetComponentName(table)};
     if (!IsValidGameComponentName(name.data(), name.size())) return false;
-    if (!ValidatePrism(table)) return false;
 
     // Strict lexical order makes duplicate component types impossible.
     if (!previous.empty() &&
@@ -82,85 +82,75 @@ bool ValidateTables(const SceneResource& scene) {
   });
 }
 
-bool ValidateViews(
-    const SceneResource& resource, memory::Allocator* allocator) {
-  // Check authored light parameters before building world transforms.
-  for (const auto& row : resource.lights) {
-    if (!scene::IsValidSceneLight(row.data)) return false;
-  }
+bool ValidateViewPoses(
+    const SceneResource& resource, memory::Allocator* scratch) {
+  if (resource.lights.IsEmpty() && resource.cameras.IsEmpty()) return true;
 
-  // A scene can have several cameras, but at most one main view.
-  bool has_main{false};
-  for (const auto& row : resource.cameras) {
-    if (!scene::IsValidSceneCamera(row.data)) return false;
-    if (row.data.is_main && has_main) return false;
-    has_main |= row.data.is_main;
-  }
+  // Parent and owner indices have already been checked. Mark only paths to
+  // views, stopping as soon as two paths meet. Most meshes need no matrix.
+  Array<u32> slots{scratch};
+  slots.Resize(resource.entities.GetSize());
+  usize matrix_count{0};
+  const auto mark_path{[&](u32 index) {
+    while (index != kSceneRootIndex && !slots[index]) {
+      slots[index] = 1;
+      ++matrix_count;
+      index = resource.entities[index].parent_index;
+    }
+  }};
+  for (const auto& light : resource.lights) mark_path(light.entity_index);
+  for (const auto& camera : resource.cameras) mark_path(camera.entity_index);
 
-  if (resource.lights.IsEmpty() && resource.cameras.IsEmpty()) {
-    return true;
-  }
-
-  // A parent can invalidate an otherwise valid local light or camera pose.
-  Array<math::Mat4> globals{allocator};
-  globals.Reserve(resource.entities.GetSize());
-
-  for (const auto& entry : resource.entities) {
+  // Parent-first order lets each mark become the computed matrix's slot.
+  auto globals{Array<math::Mat4>::WithCapacity(scratch, matrix_count)};
+  for (usize i{0}; i < slots.GetSize(); ++i) {
+    if (!slots[i]) continue;
+    const auto& entry{resource.entities[i]};
+    const auto& transform{entry.transform};
     const auto local{math::ComposeTransform(
-        entry.transform.position, entry.transform.rotation,
-        entry.transform.scale)};
-
+        transform.position, transform.rotation, transform.scale)};
+    slots[i] = static_cast<u32>(globals.GetSize());
     globals.PushLast(
         entry.parent_index == kSceneRootIndex
             ? local
-            : globals[entry.parent_index] * local);
+            : globals[slots[entry.parent_index]] * local);
   }
 
-  // Lights need a usable direction, cameras need a full rotation basis.
-  for (const auto& entry : resource.lights) {
-    if (!math::HasValidForwardAxis(globals[entry.entity_index])) {
+  for (const auto& light : resource.lights) {
+    if (!math::HasValidForwardAxis(globals[slots[light.entity_index]]))
       return false;
-    }
   }
-
-  for (const auto& entry : resource.cameras) {
-    if (!math::HasProperRotationBasis(globals[entry.entity_index])) {
+  for (const auto& camera : resource.cameras) {
+    if (!math::HasProperRotationBasis(globals[slots[camera.entity_index]]))
       return false;
-    }
   }
-
   return true;
 }
-}  // namespace
 
-bool ValidateSceneResource(
-    const SceneResource& resource, memory::Allocator* allocator) {
-  if (!allocator) return false;
-  const auto& entities{resource.entities};
-  const auto count{entities.GetSize()};
-  if (count > kMaxSceneEntityCount) return false;
-
-  Map<scene::SceneEntityId, bool> ids{allocator};
+bool ValidateEntities(
+    const SceneResource& resource, memory::Allocator* scratch) {
+  const auto count{resource.entities.GetSize()};
+  HashSet<scene::SceneEntityId> ids{scratch};
   if (count) ids.Reserve(count);
-
-  for (usize i{0}; i < count; ++i) {
-    const auto& entity{entities[i]};
-
-    if ((entity.parent_index != kSceneRootIndex && entity.parent_index >= i) ||
-        !scene::IsValid(entity.id) ||
-        ids.TryGet(entity.id) ||
-        !scene::IsValidSceneTransform(entity.transform)) {
-      return false;
-    }
-
-    ids.Set(entity.id, true);
+  for (const auto& entity : resource.entities) {
+    if (!scene::IsValid(entity.id)) return false;
+    if (!scene::internal::HasUnitRotation(entity.transform)) return false;
+    ids.Add(entity.id);
   }
+  return ids.GetEntryCount() == count;
+}
 
-  if (!ValidateTables(resource)) return false;
+bool ValidateGeometry(
+    const SceneResource& resource, memory::Allocator* scratch) {
+  if (resource.static_models.IsEmpty() &&
+      resource.meshes.IsEmpty() &&
+      resource.skeletons.IsEmpty() &&
+      resource.skinned_meshes.IsEmpty())
+    return resource.animations.IsEmpty();
 
   // Geometry roles are mutually exclusive. Animation belongs to a skeleton,
   // and a mesh can reference any skeleton, including a later entity.
-  auto occupied{Bitset::WithSize(allocator, count)};
+  auto occupied{Bitset::WithSize(scratch, resource.entities.GetSize())};
 
   const auto claim{[&](u32 index) {
     if (occupied.Test(index)) return false;
@@ -195,13 +185,42 @@ bool ValidateSceneResource(
 
   for (const auto& row : resource.animations) {
     if (!FindSceneComponent(resource.skeletons, row.entity_index) ||
-        !row.clip_id ||
-        !ValidatePrism(row)) {
+        !row.clip_id) {
       return false;
     }
   }
 
-  return ValidateViews(resource, allocator);
+  return true;
+}
+}  // namespace
+
+bool internal::ValidateCookedLayout(
+    const SceneResource& resource, memory::Allocator* scratch) {
+  for (usize i{0}; i < resource.entities.GetSize(); ++i) {
+    const auto parent{resource.entities[i].parent_index};
+    if (parent != kSceneRootIndex && parent >= i) return false;
+  }
+  if (!ValidateTables(resource)) return false;
+  if (!ValidateGeometry(resource, scratch)) return false;
+  return ValidateViewPoses(resource, scratch);
+}
+
+bool ValidateSceneResource(
+    const SceneResource& resource, memory::Allocator* scratch_allocator) {
+  if (!scratch_allocator || resource.entities.GetSize() > kMaxSceneEntityCount)
+    return false;
+
+  // At public boundaries rows may have changed since cooking. Prism walks
+  // the complete data record, including nested views and game table metadata.
+  if (!ValidatePrism(static_cast<const SceneResourceData&>(resource)))
+    return false;
+  if (!ValidateEntities(resource, scratch_allocator)) return false;
+
+  bool has_main{false};
+  for (const auto& row : resource.cameras) {
+    if (!scene::internal::ClaimMainCamera(row.data, has_main)) return false;
+  }
+  return internal::ValidateCookedLayout(resource, scratch_allocator);
 }
 }  // namespace resource
 }  // namespace comet

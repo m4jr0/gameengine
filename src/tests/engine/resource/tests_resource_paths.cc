@@ -134,4 +134,15 @@ TEST_CASE("Qualified animation IDs preserve the inline and scratch boundary",
   check_id(507);
   REQUIRE(scratch.allocations == 1);
   REQUIRE(scratch.deallocations == 1);
+
+  // A bounded clip view need not end at a terminator. Long names must
+  // borrow the supplied allocator, leaving the thread scratch untouched.
+  memory::SystemAllocator caller{};
+  const TString path{507, COMET_TCHAR('a')};
+  const CTStringView clip_view{COMET_TCHAR("idle-extra"), 4};
+  TString expected{path};
+  expected.Append(COMET_TCHAR("|idle"));
+  REQUIRE(GenerateQualifiedAnimationClipId(path, clip_view, &caller) ==
+          GenerateAnimationClipId(CTStringView{expected}));
+  REQUIRE(scratch.allocations == 1);
 }

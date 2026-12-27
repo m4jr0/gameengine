@@ -144,15 +144,11 @@ void CookTables(
   payload.animations.Reserve(document.animations.GetSize());
 
   for (const auto& entry : document.animations) {
-    auto qualified{TString::WithAllocator(allocator)};
-    qualified.Append(entry.data.asset_path);
-    qualified.Append(COMET_TCHAR("|"));
-    qualified.Append(entry.data.clip);
-
     payload.animations.PushLast(
         SceneResourceAnimation{
             indices.Get(entry.entity_id),
-            animation::GenerateAnimationClipId(CTStringView{qualified}),
+            animation::GenerateQualifiedAnimationClipId(
+                entry.data.asset_path, entry.data.clip, allocator),
             entry.data.speed, entry.data.loop_mode});
   }
 
@@ -188,18 +184,22 @@ bool CookSceneResource(
   if (validation) *validation = {};
   if (!id || !allocator) return false;
 
-  SceneIndices indices{allocator};
-  Array<u32> parent_first{allocator};
-  const auto result{scene::internal::ValidateAndIndex(
-      document, indices, &parent_first, diagnostic)};
-  if (validation) *validation = result;
-  if (!result.IsValid()) return false;
-
   auto payload{MakeScene(allocator)};
-  CookHierarchy(document, parent_first, indices, payload.entities);
-  CookTables(document, allocator, indices, payload);
+  {
+    SceneIndices indices{allocator};
+    Array<u32> parent_first{allocator};
+    const auto result{scene::internal::ValidateAndIndex(
+        document, indices, &parent_first, diagnostic)};
+    if (validation) *validation = result;
+    if (!result.IsValid()) return false;
 
-  if (!ValidateSceneResource(payload, allocator)) return false;
+    CookHierarchy(document, parent_first, indices, payload.entities);
+    CookTables(document, allocator, indices, payload);
+  }
+
+  // ValidateAndIndex already checked the copied properties and unique IDs.
+  // Cooking introduces new parent indices, resource links and world poses.
+  if (!internal::ValidateCookedLayout(payload, allocator)) return false;
 
   Publish(resource, payload, allocator, GetRaw(id));
   return true;
