@@ -11,8 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "../../scene/scene_validation_internal.h"
+#include "comet/core/algorithm/unique.h"
 #include "comet/core/container/bitset.h"
-#include "comet/core/container/hash_set.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/string/c_string.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
@@ -129,15 +129,14 @@ bool ValidateViewPoses(
 
 bool ValidateEntities(
     const SceneResource& resource, memory::Allocator* scratch) {
-  const auto count{resource.entities.GetSize()};
-  HashSet<scene::SceneEntityId> ids{scratch};
-  if (count) ids.Reserve(count);
   for (const auto& entity : resource.entities) {
     if (!scene::IsValid(entity.id)) return false;
     if (!scene::internal::HasUnitRotation(entity.transform)) return false;
-    ids.Add(entity.id);
   }
-  return ids.GetEntryCount() == count;
+
+  return HasUniqueKeys(
+      resource.entities, scratch,
+      [](const SceneResourceEntity& entity) { return entity.id; });
 }
 
 bool ValidateGeometry(

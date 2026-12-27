@@ -8,6 +8,7 @@
 
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/numeric_utils.h"
+#include "comet/core/math/quaternion.h"
 #include "comet/runtime/animation/animation_manager.h"
 #include "comet/runtime/camera/camera_manager.h"
 #include "comet/runtime/conf/conf_manager.h"
@@ -138,6 +139,14 @@ TEST_CASE_METHOD(
   const auto camera{cameras.GetMainCamera()};
   CHECK(camera != previous_camera);
   CHECK(cameras.GetPosition(camera) == math::Vec3{4.491f, 1.285f, 1.995f});
+  // q and -q describe the same orientation.
+  const math::Quat authored{.83385626f, .0f, .55189043f, .01003437f};
+  CHECK(
+      math::AreNearlyEqual(
+          math::Abs(math::Dot(cameras.GetRotation(camera), authored)), 1.0f));
+  CHECK(cameras.GetFov(camera) == 45.0f);
+  CHECK(cameras.GetNearPlane(camera) == .1f);
+  CHECK(cameras.GetFarPlane(camera) == 1000.0f);
   CHECK(
       math::AreNearlyEqual(
           environment.GetAzimuthOffsetRadians(),
@@ -185,6 +194,25 @@ TEST_CASE_METHOD(
   CHECK(static_count == 103);
   CHECK(skinned_count == 2);
   auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+  light::LightManager::Get().Update(packet);
+  usize sun_count{0};
+  usize spot_count{0};
+  for (const auto& added : *packet->added_lights) {
+    if (added.props.type == light::LightType::Directional) {
+      ++sun_count;
+      CHECK(added.shadow.is_enabled);
+      continue;
+    }
+    REQUIRE(added.props.type == light::LightType::Spot);
+    ++spot_count;
+    CHECK(added.props.intensity == 6.0f);
+    CHECK(added.props.range == 12.0f);
+    CHECK(math::AreNearlyEqual(added.props.direction.y, -1.0f));
+  }
+
+  CHECK(sun_count == 1);
+  CHECK(spot_count == light_count);
+
   const auto meshes{packet->added_geometries->GetSize()};
   CHECK(meshes == static_count + skinned_count);
   packet->lag = .125;
@@ -196,6 +224,36 @@ TEST_CASE_METHOD(
     for (usize i{0}; i < palette.skinning_matrix_count; ++i)
       CHECK(math::IsFinite(palette.skinning_matrices[i]));
   }
+
+  // The frame allocator keeps both samples alive until the frame ends.
+  // Match by owner so the test is independent of animation job order.
+  const auto get_palette{[&](scene::SceneEntityId id) {
+    const auto owner{instance.GetEntity(id)};
+    for (const auto& binding : *packet->skinning_bindings) {
+      if (binding.entity_id == owner)
+        return packet->matrix_palettes->Get(binding.matrix_offset);
+    }
+    return animation::MatrixPalette{};
+  }};
+  const auto eve{get_palette(kEve)};
+  const auto vampire{get_palette(kVampire)};
+  packet->lag = .375;
+  animation::AnimationManager::Get().Update(packet);
+  const auto check_motion{
+      [&](scene::SceneEntityId id, const animation::MatrixPalette& before) {
+        const auto after{get_palette(id)};
+        REQUIRE(before.skinning_matrix_count > 0);
+        REQUIRE(before.skinning_matrix_count == after.skinning_matrix_count);
+        REQUIRE(after.skinning_matrices);
+        bool changed{false};
+        for (usize i{0}; i < after.skinning_matrix_count; ++i) {
+          CHECK(math::IsFinite(after.skinning_matrices[i]));
+          changed |= before.skinning_matrices[i] != after.skinning_matrices[i];
+        }
+        CHECK(changed);
+      }};
+  check_motion(kEve, eve);
+  check_motion(kVampire, vampire);
 
   REQUIRE(scenes.UnloadSceneResource());
   Advance();

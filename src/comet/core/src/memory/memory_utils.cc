@@ -85,7 +85,10 @@ void AVXMemset(void* ptr, u8 value, usize size) {
 }
 
 void FastMemset(void* ptr, u8 value, usize size) {
-  if (IsAVXSupported()) {
+  // CPU feature detection serializes the processor. Query once, even when
+  // clearing many small temporary arrays during resource loading.
+  static const bool has_avx{IsAVXSupported()};
+  if (has_avx) {
     AVXMemset(ptr, value, size);
   } else {
     Memset(ptr, value, size);

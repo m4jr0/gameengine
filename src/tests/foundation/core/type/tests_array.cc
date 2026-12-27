@@ -16,6 +16,7 @@
 
 #include "comet/core/algorithm/search.h"
 #include "comet/core/algorithm/sort.h"
+#include "comet/core/algorithm/unique.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/memory/memory.h"
 
@@ -39,6 +40,29 @@ TEST_CASE("Sorted array lookup returns the first matching index",
   CHECK(LowerBoundIndex(values, 3u) == 2);
   CHECK(LowerBoundIndex(values, 4u) == 2);
   CHECK(LowerBoundIndex(values, 5u) == values.GetSize());
+}
+
+struct CollidingKey {
+  u32 value{0};
+  bool operator==(const CollidingKey&) const = default;
+};
+
+constexpr HashValue GenerateHash(CollidingKey) { return 0; }
+
+TEST_CASE("Unique keys compare every row in a collision chain",
+          "[comet][array][algorithm]") {
+  Array<u32> rows{&array_allocator};
+  const auto key{[](u32 row) { return CollidingKey{row}; }};
+  CHECK(HasUniqueKeys(rows, &array_allocator, key));
+  rows.PushLast(7u);
+  CHECK(HasUniqueKeys(rows, &array_allocator, key));
+  rows.PushLast(3u);
+  rows.PushLast(5u);
+  CHECK(HasUniqueKeys(rows, &array_allocator, key));
+  rows.PushLast(7u);
+  CHECK_FALSE(HasUniqueKeys(rows, &array_allocator, key));
+  CHECK(rows[0] == 7u);
+  CHECK(rows[1] == 3u);
 }
 
 struct TrackedArrayValue {
