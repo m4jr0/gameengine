@@ -10,6 +10,7 @@
 #include "comet/runtime/entity/factory/handler/entity_mesh_handler.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/runtime/entity/entity_changes_fence.h"
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/frame/frame_manager.h"

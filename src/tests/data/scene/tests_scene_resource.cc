@@ -9,6 +9,7 @@
 
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/string/c_string.h"
+#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/scene/scene_validation.h"

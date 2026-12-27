@@ -14,12 +14,15 @@ template <typename Char>
     const Char* path, usize length) noexcept {
   if (!path || !length) return false;
 
+  // Asset references use the same spelling on every host.
+  constexpr auto is_forbidden_character{[](Char ch) noexcept {
+    return ch == '\\' || ch == ':' || ch == '\0';
+  }};
+
   usize start{0};
   for (usize i{0}; i <= length; ++i) {
     if (i < length && path[i] != '/') {
-      if (path[i] == '\\' || path[i] == ':' || path[i] == '\0') {
-        return false;
-      }
+      if (is_forbidden_character(path[i])) return false;
 
       continue;
     }

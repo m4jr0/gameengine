@@ -21,14 +21,16 @@
 
 namespace comet {
 namespace resource {
+namespace {
+constexpr schar kBuiltInPrefix[]{"comet.scene."};
+constexpr usize kBuiltInPrefixLength{sizeof(kBuiltInPrefix) - 1};
+}  // namespace
+
 bool IsValidGameComponentName(const schar* name, usize length) {
   if (!name || !length) return false;
 
-  // This namespace belongs to Comet's built-in tables.
-  constexpr schar kReservedPrefix[]{"comet.scene."};
-  constexpr usize kPrefixLength{sizeof(kReservedPrefix) - 1};
-  if (length >= kPrefixLength &&
-      Compare(name, kReservedPrefix, kPrefixLength) == 0) {
+  if (length >= kBuiltInPrefixLength &&
+      Compare(name, kBuiltInPrefix, kBuiltInPrefixLength) == 0) {
     return false;
   }
 
