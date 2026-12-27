@@ -31,9 +31,10 @@ static_assert(kBiasDelta > Binary16::kFractionBits);
 
 inline constexpr u32 kMinRoundingExponent{kBiasDelta - Binary16::kFractionBits};
 
-// A subnormal has no implicit leading bit. Its least significant bit
-// represents 2^(1 - bias - fraction bits), or 2^-24 for binary16.
-inline constexpr f32 kSubnormalStep{0x1p-24f};
+// Each binary16 subnormal is an integer multiple of 2^-24. This step is
+// exactly representable as a normal binary32 value.
+inline constexpr f32 kSubnormalStep{
+    PowerOfTwo<f32>(Binary16::kSubnormalExponent)};
 }  // namespace half
 }  // namespace internal
 

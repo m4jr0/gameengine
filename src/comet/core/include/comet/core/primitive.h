@@ -102,6 +102,8 @@ constexpr auto kF32Max{std::numeric_limits<f32>::max()};
 // Binary64: s eeeeeeeeeee ffffffffffffffffffffffffffffffffffffffffffffffffffff
 template <typename UInt, u32 ExponentBits, u32 FractionBits>
 struct BinaryFloatLayout {
+  using Storage = UInt;
+
   static_assert(is_integral_v<UInt> && !is_signed_v<UInt>);
   static_assert(ExponentBits > 1 && FractionBits > 0);
   static_assert(1 + ExponentBits + FractionBits == sizeof(UInt) * kCharBit);
@@ -115,6 +117,16 @@ struct BinaryFloatLayout {
   static constexpr UInt kFractionMask{kImplicitBit - 1};
   static constexpr UInt kInfinity{kExponentMask << FractionBits};
   static constexpr u32 kBias{kExponentMask >> 1};
+
+  // Normal values reserve the all-zero and all-ones exponent fields.
+  // Subtract the bias in signed arithmetic to allow negative exponents.
+  static constexpr s32 kMinNormalExponent{1 - static_cast<s32>(kBias)};
+  static constexpr s32 kMaxNormalExponent{static_cast<s32>(kBias)};
+
+  // Subnormals use the smallest normal exponent without the implicit 1.
+  // The lowest fraction bit is another kFractionBits places to the right.
+  static constexpr s32 kSubnormalExponent{
+      kMinNormalExponent - static_cast<s32>(kFractionBits)};
 };
 
 using Binary16 = BinaryFloatLayout<u16, 5, 10>;

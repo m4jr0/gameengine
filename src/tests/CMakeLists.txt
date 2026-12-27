@@ -11,6 +11,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/tests_main_foundation.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/job/tests_scheduler_config.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/tests_compression.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/math/tests_numeric_utils.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/math/tests_rotation.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/reflection/tests_reflection.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_command_line.cc"

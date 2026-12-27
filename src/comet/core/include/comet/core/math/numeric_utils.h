@@ -5,6 +5,10 @@
 #ifndef COMET_CORE_MATH_NUMERIC_UTILS_H_
 #define COMET_CORE_MATH_NUMERIC_UTILS_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <bit>
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/essentials.h"
 #include "comet/core/math/math_scalar.h"
 
@@ -16,6 +20,34 @@ constexpr T kEpsilonV{static_cast<T>(1e-6)};
 constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
+
+// Construct 2^exponent exactly in the requested IEEE 754 format.
+// Outside its representable range, return positive zero or positive infinity.
+template <typename T>
+  requires(is_same_v<T, f32> || is_same_v<T, f64>)
+[[nodiscard]] constexpr T PowerOfTwo(s32 exponent) noexcept {
+  using Layout = conditional_t<is_same_v<T, f32>, Binary32, Binary64>;
+  using UInt = typename Layout::Storage;
+
+  // Case: underflow or overflow. Check before doing any exponent arithmetic.
+  if (exponent < Layout::kSubnormalExponent) return T{0};
+  if (exponent > Layout::kMaxNormalExponent) {
+    return std::bit_cast<T>(Layout::kInfinity);
+  }
+
+  // Case: subnormal. The exponent field stays zero. Each step to the left
+  // doubles the value, starting at bit 0 for the smallest subnormal.
+  if (exponent < Layout::kMinNormalExponent) {
+    const auto shift{exponent - Layout::kSubnormalExponent};
+    return std::bit_cast<T>(UInt{1} << shift);
+  }
+
+  // Case: normal. The implicit 1 supplies the entire significand, so only
+  // the biased exponent field needs to be set.
+  const auto biased{
+      static_cast<UInt>(exponent + static_cast<s32>(Layout::kBias))};
+  return std::bit_cast<T>(biased << Layout::kFractionBits);
+}
 
 // Divide an unsigned integer by 2^shift, rounding to the nearest integer.
 // Halfway values are rounded upward.
