@@ -14,51 +14,86 @@
 
 namespace comet {
 namespace math {
-// IEEE binary16 has a 5-bit exponent and 10 stored fraction bits.
-// Preserve the cooked pose format's nearest rounding, ties away from zero.
-[[nodiscard]] constexpr u16 PackHalf(f32 value) noexcept {
-  constexpr u32 kDiscardedBits{23 - 10};
-  constexpr u32 kBiasDelta{127 - 15};
-  const auto bits{std::bit_cast<u32>(value)};
-  const auto sign{(bits >> 16) & 0x8000u};
-  const auto exponent{(bits >> 23) & 0xffu};
-  const auto fraction{bits & 0x7fffffu};
+namespace internal {
+namespace half {
+// IEEE binary16 stores a sign, a 5-bit exponent and a 10-bit fraction.
+inline constexpr u32 kHalfFractionBits{10};
+inline constexpr u32 kHalfBias{15};
+inline constexpr u32 kHalfSignMask{0x8000u};
+inline constexpr u32 kHalfExponentMask{0x1fu};
+inline constexpr u32 kHalfFractionMask{0x3ffu};
+inline constexpr u32 kHalfInfinity{kHalfExponentMask << kHalfFractionBits};
+inline constexpr f32 kSubnormalStep{0x1p-24f};
 
-  if (exponent == 0xffu && fraction) {
+// IEEE binary32 stores a sign, an 8-bit exponent and a 23-bit fraction.
+inline constexpr u32 kFloatFractionBits{23};
+inline constexpr u32 kFloatBias{127};
+inline constexpr u32 kFloatExponentMask{0xffu};
+inline constexpr u32 kFloatFractionMask{0x7fffffu};
+inline constexpr u32 kImplicitBit{1u << kFloatFractionBits};
+
+inline constexpr u32 kSignShift{16};
+inline constexpr u32 kDiscardedBits{kFloatFractionBits - kHalfFractionBits};
+inline constexpr u32 kBiasDelta{kFloatBias - kHalfBias};
+
+// Round the unsigned magnitude to nearest. Adding half a step before the
+// shift preserves the cooked pose format's ties away from zero.
+[[nodiscard]] constexpr u32 RoundMagnitude(u32 value, u32 shift) noexcept {
+  return (value + (1u << (shift - 1))) >> shift;
+}
+}  // namespace half
+}  // namespace internal
+
+[[nodiscard]] constexpr u16 PackHalf(f32 value) noexcept {
+  using namespace internal::half;
+  const auto bits{std::bit_cast<u32>(value)};
+  const auto sign{(bits >> kSignShift) & kHalfSignMask};
+  const auto exponent{(bits >> kFloatFractionBits) & kFloatExponentMask};
+  const auto fraction{bits & kFloatFractionMask};
+
+  if (exponent == kFloatExponentMask && fraction) {
     // Preserve the high payload bits, keeping NaNs distinct from infinity.
     const auto payload{fraction >> kDiscardedBits};
-    return static_cast<u16>(sign | 0x7c00u | (payload ? payload : 1u));
+    return static_cast<u16>(sign | kHalfInfinity | (payload ? payload : 1u));
   }
 
-  if (exponent >= kBiasDelta + 31) return static_cast<u16>(sign | 0x7c00u);
+  if (exponent >= kBiasDelta + kHalfExponentMask) {
+    return static_cast<u16>(sign | kHalfInfinity);
+  }
 
   if (exponent <= kBiasDelta) {
-    // Subnormal halves have a fixed step of 2^-24.
-    if (exponent < 127 - 25) return static_cast<u16>(sign);
+    // Below half a subnormal step (2^-25), round to signed zero.
+    constexpr u32 kMinRoundingExponent{kBiasDelta - kHalfFractionBits};
+    if (exponent < kMinRoundingExponent) return static_cast<u16>(sign);
+
+    // Restore the implicit leading bit and align it to the fixed 2^-24 step.
     const auto shift{kDiscardedBits + 1 + kBiasDelta - exponent};
-    const auto mantissa{0x800000u | fraction};
-    const auto rounded{(mantissa + (1u << (shift - 1))) >> shift};
+    const auto rounded{RoundMagnitude(kImplicitBit | fraction, shift)};
     return static_cast<u16>(sign | rounded);
   }
 
-  const auto magnitude{(exponent - kBiasDelta) << 10};
-  const auto rounded{
-      (fraction + (1u << (kDiscardedBits - 1))) >> kDiscardedBits};
+  const auto magnitude{(exponent - kBiasDelta) << kHalfFractionBits};
+  const auto rounded{RoundMagnitude(fraction, kDiscardedBits)};
+  // Addition carries a rounded fraction into the next exponent.
   return static_cast<u16>(sign | (magnitude + rounded));
 }
 
 [[nodiscard]] constexpr f32 UnpackHalf(u16 value) noexcept {
-  const auto sign{static_cast<u32>(value & 0x8000u) << 16};
-  const auto exponent{(value >> 10) & 0x1fu};
-  const auto fraction{value & 0x3ffu};
+  using namespace internal::half;
+  const auto sign{(value & kHalfSignMask) << kSignShift};
+  const auto exponent{(value >> kHalfFractionBits) & kHalfExponentMask};
+  const auto fraction{value & kHalfFractionMask};
 
   if (!exponent) {
-    const auto magnitude{static_cast<f32>(fraction) * 0x1p-24f};
+    const auto magnitude{static_cast<f32>(fraction) * kSubnormalStep};
     return sign ? -magnitude : magnitude;
   }
 
-  const auto biased{exponent == 31 ? 255u : exponent + (127 - 15)};
-  return std::bit_cast<f32>(sign | (biased << 23) | (fraction << 13));
+  // Map the reserved exponent for infinities and NaNs without rebiasing it.
+  const auto biased{exponent == kHalfExponentMask ? kFloatExponentMask
+                                                  : exponent + kBiasDelta};
+  return std::bit_cast<f32>(
+      sign | (biased << kFloatFractionBits) | (fraction << kDiscardedBits));
 }
 
 void CompressVec2Rl(const Vec2& vec, u32 bit_count, u32& out_x, u32& out_y);

@@ -34,6 +34,26 @@ TEST_CASE("Half floats preserve the cooked pose encoding",
   }
 }
 
+TEST_CASE("Half-float midpoints round away from zero", "[comet][animation]") {
+  using namespace comet;
+  STATIC_REQUIRE(math::PackHalf(0x1p-26f) == 0);
+  STATIC_REQUIRE(math::PackHalf(-0x1p-26f) == 0x8000);
+  STATIC_REQUIRE(math::PackHalf(-65520.0f) == 0xfc00);
+
+  // Every midpoint between adjacent finite halves is exact in binary32.
+  constexpr u16 kMaxFinite{0x7bff};
+  constexpr u16 kSign{0x8000};
+  for (u16 lower{0}; lower < kMaxFinite; ++lower) {
+    const auto upper{static_cast<u16>(lower + 1)};
+    const auto midpoint{
+        (math::UnpackHalf(lower) + math::UnpackHalf(upper)) * .5f};
+    if (math::PackHalf(midpoint) != upper ||
+        math::PackHalf(-midpoint) != (upper | kSign)) {
+      FAIL("Incorrect midpoint rounding above half " << lower);
+    }
+  }
+}
+
 TEST_CASE("Compressed joint poses preserve quaternion hemisphere and scale",
           "[comet][animation]") {
   using namespace comet;
