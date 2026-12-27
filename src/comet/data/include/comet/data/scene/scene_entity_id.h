@@ -13,7 +13,10 @@ namespace scene {
 inline constexpr SceneEntityId kInvalidSceneEntityId{};
 
 [[nodiscard]] constexpr Id128 ToId128(SceneEntityId id) noexcept {
-  return {id.high, id.low};
+  return {
+      .high = id.high,
+      .low = id.low,
+  };
 }
 
 constexpr bool operator==(SceneEntityId lhs, SceneEntityId rhs) noexcept {

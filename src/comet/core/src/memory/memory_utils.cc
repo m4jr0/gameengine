@@ -85,8 +85,6 @@ void AVXMemset(void* ptr, u8 value, usize size) {
 }
 
 void FastMemset(void* ptr, u8 value, usize size) {
-  // CPU feature detection serializes the processor. Query once, even when
-  // clearing many small temporary arrays during resource loading.
   static const bool has_avx{IsAVXSupported()};
   if (has_avx) {
     AVXMemset(ptr, value, size);
@@ -97,13 +95,13 @@ void FastMemset(void* ptr, u8 value, usize size) {
 
 void ClearMemory(void* ptr, usize size) { FastMemset(ptr, 0, size); }
 
-void* StoreShiftAndReturnAligned(void* ptr, [[maybe_unused]] usize data_size,
-                                 [[maybe_unused]] usize allocation_size,
-                                 Alignment align) {
-  COMET_ASSERT(allocation_size > data_size,
-               "memory_utils::StoreShiftAndReturnAligned",
-               "allocation size is too small to store shift", "allocation_size",
-               allocation_size, "data_size", data_size);
+void* StoreShiftAndReturnAligned(
+    void* ptr, [[maybe_unused]] usize data_size,
+    [[maybe_unused]] usize allocation_size, Alignment align) {
+  COMET_ASSERT(
+      allocation_size > data_size, "memory_utils::StoreShiftAndReturnAligned",
+      "allocation size is too small to store shift", "allocation_size",
+      allocation_size, "data_size", data_size);
 
   const auto cast_ptr{static_cast<u8*>(ptr)};
   auto* aligned_ptr{AlignPointer(cast_ptr, align)};
@@ -116,10 +114,10 @@ void* StoreShiftAndReturnAligned(void* ptr, [[maybe_unused]] usize data_size,
 
   const auto shift{aligned_ptr - cast_ptr};
 
-  COMET_ASSERT(shift > 0 && shift <= kMaxAlignment,
-               "memory_utils::StoreShiftAndReturnAligned",
-               "alignment shift is invalid", "shift", shift, "max_alignment",
-               kMaxAlignment);
+  COMET_ASSERT(
+      shift > 0 && shift <= kMaxAlignment,
+      "memory_utils::StoreShiftAndReturnAligned", "alignment shift is invalid",
+      "shift", shift, "max_alignment", kMaxAlignment);
 
 #ifdef COMET_GCC
 #pragma GCC diagnostic push
@@ -150,10 +148,11 @@ void* ResolveNonAligned(void* ptr) {
   return aligned_ptr - shift;
 }
 
-void GetMemorySizeString(ssize size, schar* buffer, usize buffer_len,
-                         usize* out_len) {
-  COMET_ASSERT(buffer_len > 2, "memory_utils::GetMemorySizeString",
-               "buffer is too small", "buffer_len", buffer_len);
+void GetMemorySizeString(
+    ssize size, schar* buffer, usize buffer_len, usize* out_len) {
+  COMET_ASSERT(
+      buffer_len > 2, "memory_utils::GetMemorySizeString",
+      "buffer is too small", "buffer_len", buffer_len);
 
   if (size < 0) {
     buffer[0] = '-';
@@ -171,9 +170,10 @@ void GetMemorySizeString(ssize size, schar* buffer, usize buffer_len,
     n = n / 1024;
   }
 
-  COMET_ASSERT(l < kUnits.GetSize(), "memory_utils::GetMemorySizeString",
-               "size unit index is out of bounds", "size", size, "unit_index",
-               l, "unit_count", kUnits.GetSize());
+  COMET_ASSERT(
+      l < kUnits.GetSize(), "memory_utils::GetMemorySizeString",
+      "size unit index is out of bounds", "size", size, "unit_index", l,
+      "unit_count", kUnits.GetSize());
 
   usize len;
   ConvertToStr(n, n < 10 && l > 0 ? 1 : 0, buffer, buffer_len, &len);
@@ -198,8 +198,9 @@ void Poison(void* ptr, usize size) {
   constexpr auto kPoisonLen{kPoison.GetSize()};
 
 #ifdef COMET_INVESTIGATE_MEMORY_CORRUPTION
-  static_assert(std::atomic<u64>::is_always_lock_free,
-                "std::atomic<u64> must be always lock-free");
+  static_assert(
+      std::atomic<u64>::is_always_lock_free,
+      "std::atomic<u64> must be always lock-free");
   static std::atomic<u64> allocation_id_counter{0};
 
   const auto allocation_id{
@@ -242,8 +243,9 @@ MemoryDescr GetMemoryDescr() {
 
   [[maybe_unused]] const auto is_ok{
       GetPhysicallyInstalledSystemMemory(&total_memory_in_kilobytes)};
-  COMET_ASSERT(is_ok, "memory_utils::GetMemoryDescr",
-               "could not retrieve total system memory");
+  COMET_ASSERT(
+      is_ok, "memory_utils::GetMemoryDescr",
+      "could not retrieve total system memory");
 
   descr.total_memory_size =
       static_cast<usize>(total_memory_in_kilobytes * 1024);
@@ -290,10 +292,10 @@ MemoryDescr GetMemoryDescr() {
 }
 
 void ConvertAddressToHex(uptr address, schar* buffer, usize buffer_len) {
-  COMET_ASSERT(buffer_len >= kHexAddressBufferLen,
-               "memory_utils::ConvertAddressToHex", "buffer is too small",
-               "buffer_len", buffer_len, "required_buffer_len",
-               kHexAddressBufferLen);
+  COMET_ASSERT(
+      buffer_len >= kHexAddressBufferLen, "memory_utils::ConvertAddressToHex",
+      "buffer is too small", "buffer_len", buffer_len, "required_buffer_len",
+      kHexAddressBufferLen);
 #ifdef COMET_WINDOWS
   std::snprintf(buffer, buffer_len, "0x%016llx", address);
 #else

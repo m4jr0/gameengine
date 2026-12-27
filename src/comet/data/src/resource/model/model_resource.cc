@@ -83,8 +83,9 @@ bool ValidateModelGeometry(const Model& model) {
 
   for (const auto& reference : model.mesh_references) {
     if (reference.node_index >= model.nodes.GetSize() ||
-        reference.mesh_index >= model.meshes.GetSize())
+        reference.mesh_index >= model.meshes.GetSize()) {
       return false;
+    }
   }
 
   return true;
@@ -137,8 +138,8 @@ ResourceFile PackModel(
   if (!BuildMeshLookup(model, allocator, lookup)) return {};
 
   return PackPrismValue(
-      model, static_cast<const typename Model::Data&>(model),
-      compression_mode, allocator);
+      model, static_cast<const typename Model::Data&>(model), compression_mode,
+      allocator);
 }
 
 template <typename Model>
@@ -146,12 +147,14 @@ bool TryUnpackModel(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, Model* out) {
   if (!out) return false;
+
   Model model{};
   if (!internal::TryReadPrismValue(
           file, scratch, allocator, model,
           static_cast<typename Model::Data&>(model),
-          GetPrismRecordLimits(file, kU32Max)))
+          GetPrismRecordLimits(file, kU32Max))) {
     return false;
+  }
 
   for (auto& mesh : model.meshes) mesh.resource_id = model.id;
   if (!ValidateModel(model)) return false;
@@ -170,6 +173,7 @@ auto TryResolveMesh(const Model& model, u32 id, MaterialResourceId& material)
   constexpr auto kType{
       is_same_v<Model, StaticModelResource> ? geometry::MeshType::Static
                                             : geometry::MeshType::Skinned};
+
   if (!IsValidMeshSubassetId(id)) return nullptr;
 
   const auto* binding{model.mesh_lookup.TryGet(id)};

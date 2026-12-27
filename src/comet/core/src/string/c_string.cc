@@ -40,32 +40,35 @@ s32 Compare(const wchar* str1, const wchar* str2, usize length) {
 
 namespace {
 template <typename Char>
-s32 CompareRanges(const Char* lhs, usize lhs_length, const Char* rhs,
-                  usize rhs_length) {
-  const auto common{math::Min(lhs_length, rhs_length)};
+s32 CompareRanges(
+    const Char* str1, usize str1_length, const Char* str2, usize str2_length) {
+  const auto common{math::Min(str1_length, str2_length)};
   if (common) {
     s32 order{0};
     if constexpr (is_same_v<Char, schar>) {
-      order = memory::CompareMemory(lhs, rhs, common);
+      order = memory::CompareMemory(str1, str2, common);
     } else {
-      order = std::wmemcmp(lhs, rhs, common);
+      order = std::wmemcmp(str1, str2, common);
     }
+
     if (order != 0) return order;
   }
 
-  if (lhs_length == rhs_length) return 0;
-  return lhs_length < rhs_length ? -1 : 1;
+  if (str1_length == str2_length) return 0;
+  return str1_length < str2_length ? -1 : 1;
 }
 }  // namespace
 
-s32 Compare(const schar* lhs, usize lhs_length, const schar* rhs,
-            usize rhs_length) {
-  return CompareRanges(lhs, lhs_length, rhs, rhs_length);
+s32 Compare(
+    const schar* str1, usize str1_length, const schar* str2,
+    usize str2_length) {
+  return CompareRanges(str1, str1_length, str2, str2_length);
 }
 
-s32 Compare(const wchar* lhs, usize lhs_length, const wchar* rhs,
-            usize rhs_length) {
-  return CompareRanges(lhs, lhs_length, rhs, rhs_length);
+s32 Compare(
+    const wchar* str1, usize str1_length, const wchar* str2,
+    usize str2_length) {
+  return CompareRanges(str1, str1_length, str2, str2_length);
 }
 
 bool AreStringsEqual(const schar* str1, const schar* str2) {
@@ -92,8 +95,8 @@ bool AreStringsEqual(const wchar* str1, const wchar* str2) {
   return Compare(str1, str2) == 0;
 }
 
-bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,
-                     usize str2_len) {
+bool AreStringsEqual(
+    const schar* str1, usize str1_len, const schar* str2, usize str2_len) {
   if (str1_len != str2_len) {
     return false;
   }
@@ -109,8 +112,8 @@ bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,
   return Compare(str1, str1_len, str2, str2_len) == 0;
 }
 
-bool AreStringsEqual(const wchar* str1, usize str1_len, const wchar* str2,
-                     usize str2_len) {
+bool AreStringsEqual(
+    const wchar* str1, usize str1_len, const wchar* str2, usize str2_len) {
   if (str1_len != str2_len) {
     return false;
   }
@@ -182,8 +185,8 @@ bool AreStringsEqualInsensitive(const wchar* str1, const wchar* str2) {
   return CompareInsensitive(str1, str2) == 0;
 }
 
-bool AreStringsEqualInsensitive(const schar* str1, usize str1_len,
-                                const schar* str2, usize str2_len) {
+bool AreStringsEqualInsensitive(
+    const schar* str1, usize str1_len, const schar* str2, usize str2_len) {
   if (str1_len != str2_len) {
     return false;
   }
@@ -199,8 +202,8 @@ bool AreStringsEqualInsensitive(const schar* str1, usize str1_len,
   return CompareInsensitive(str1, str2, str1_len) == 0;
 }
 
-bool AreStringsEqualInsensitive(const wchar* str1, usize str1_len,
-                                const wchar* str2, usize str2_len) {
+bool AreStringsEqualInsensitive(
+    const wchar* str1, usize str1_len, const wchar* str2, usize str2_len) {
   if (str1_len != str2_len) {
     return false;
   }
@@ -290,8 +293,9 @@ bool IsEmpty(const wchar* str, usize str_len) {
   return str_len == 0 || str[0] == L'\0';
 }
 
-schar* Copy(schar* dst, const schar* src, usize length, usize dst_offset,
-            usize src_offset) {
+schar* Copy(
+    schar* dst, const schar* src, usize length, usize dst_offset,
+    usize src_offset) {
   COMET_ASSERT(src != nullptr, "c_string::Copy", "source string is null");
   COMET_ASSERT(dst != nullptr, "c_string::Copy", "destination string is null");
 
@@ -306,8 +310,9 @@ schar* Copy(schar* dst, const schar* src, usize length, usize dst_offset,
   return dst;
 }
 
-wchar* Copy(wchar* dst, const schar* src, usize length, usize dst_offset,
-            usize src_offset) {
+wchar* Copy(
+    wchar* dst, const schar* src, usize length, usize dst_offset,
+    usize src_offset) {
   COMET_ASSERT(src != nullptr, "c_string::Copy", "source string is null");
   COMET_ASSERT(dst != nullptr, "c_string::Copy", "destination string is null");
 
@@ -323,8 +328,9 @@ wchar* Copy(wchar* dst, const schar* src, usize length, usize dst_offset,
   return dst;
 }
 
-schar* Copy(schar* dst, const wchar* src, usize length, usize dst_offset,
-            usize src_offset) {
+schar* Copy(
+    schar* dst, const wchar* src, usize length, usize dst_offset,
+    usize src_offset) {
   COMET_ASSERT(src != nullptr, "c_string::Copy", "source string is null");
   COMET_ASSERT(dst != nullptr, "c_string::Copy", "destination string is null");
 
@@ -340,8 +346,9 @@ schar* Copy(schar* dst, const wchar* src, usize length, usize dst_offset,
   return dst;
 }
 
-wchar* Copy(wchar* dst, const wchar* src, usize length, usize dst_offset,
-            usize src_offset) {
+wchar* Copy(
+    wchar* dst, const wchar* src, usize length, usize dst_offset,
+    usize src_offset) {
   COMET_ASSERT(src != nullptr, "c_string::Copy", "source string is null");
   COMET_ASSERT(dst != nullptr, "c_string::Copy", "destination string is null");
 
@@ -380,23 +387,25 @@ wchar* Trim(wchar* str, usize length, usize* new_length) {
   return internal::Trim(str, length, new_length);
 }
 
-void GetSubString(schar* dst, const schar* src, usize src_length, usize offset,
-                  usize length) {
+void GetSubString(
+    schar* dst, const schar* src, usize src_length, usize offset,
+    usize length) {
   return internal::GetSubString(dst, src, src_length, offset, length);
 }
 
-void GetSubString(wchar* dst, const wchar* src, usize src_length, usize offset,
-                  usize length) {
+void GetSubString(
+    wchar* dst, const wchar* src, usize src_length, usize offset,
+    usize length) {
   return internal::GetSubString(dst, src, src_length, offset, length);
 }
 
-void FillWith(schar* str, usize str_length, schar c, usize offset,
-              usize length) {
+void FillWith(
+    schar* str, usize str_length, schar c, usize offset, usize length) {
   internal::FillWith(str, str_length, c, offset, length);
 }
 
-void FillWith(wchar* str, usize str_length, wchar c, usize offset,
-              usize length) {
+void FillWith(
+    wchar* str, usize str_length, wchar c, usize offset, usize length) {
   internal::FillWith(str, str_length, c, offset, length);
 }
 
@@ -428,16 +437,18 @@ usize GetLastIndexOf(const wchar* str, usize length, wchar c, usize offset) {
   return internal::GetLastIndexOf(str, length, c, offset);
 }
 
-usize GetNthToLastIndexOf(const schar* str, usize str_length, schar to_search,
-                          usize count, usize offset) {
-  return internal::GetNthToLastIndexOf(str, str_length, to_search, count,
-                                       offset);
+usize GetNthToLastIndexOf(
+    const schar* str, usize str_length, schar to_search, usize count,
+    usize offset) {
+  return internal::GetNthToLastIndexOf(
+      str, str_length, to_search, count, offset);
 }
 
-usize GetNthToLastIndexOf(const wchar* str, usize str_length, wchar to_search,
-                          usize count, usize offset) {
-  return internal::GetNthToLastIndexOf(str, str_length, to_search, count,
-                                       offset);
+usize GetNthToLastIndexOf(
+    const wchar* str, usize str_length, wchar to_search, usize count,
+    usize offset) {
+  return internal::GetNthToLastIndexOf(
+      str, str_length, to_search, count, offset);
 }
 
 usize GetFirstNonWhiteSpaceIndex(const schar* str, usize str_len) {
@@ -448,13 +459,13 @@ usize GetFirstNonWhiteSpaceIndex(const wchar* str, usize str_len) {
   return internal::GetFirstNonWhiteSpaceIndex(str, str_len);
 }
 
-usize GetFirstDifferentCharacterIndex(const schar* str, usize str_len,
-                                      schar c) {
+usize GetFirstDifferentCharacterIndex(
+    const schar* str, usize str_len, schar c) {
   return internal::GetFirstDifferentCharacterIndex(str, str_len, c);
 }
 
-usize GetFirstDifferentCharacterIndex(const wchar* str, usize str_len,
-                                      wchar c) {
+usize GetFirstDifferentCharacterIndex(
+    const wchar* str, usize str_len, wchar c) {
   return internal::GetFirstDifferentCharacterIndex(str, str_len, c);
 }
 
@@ -769,8 +780,8 @@ void ConvertToStr(s64 number, wchar* buffer, usize buffer_len, usize* out_len) {
   }
 }
 
-void ConvertToStr(bool boolean, schar* buffer, usize buffer_len,
-                  usize* out_len) {
+void ConvertToStr(
+    bool boolean, schar* buffer, usize buffer_len, usize* out_len) {
   std::snprintf(buffer, buffer_len, "%s", boolean ? "true" : "false");
 
   if (out_len != nullptr) {
@@ -778,18 +789,18 @@ void ConvertToStr(bool boolean, schar* buffer, usize buffer_len,
   }
 }
 
-void ConvertToStr(bool boolean, wchar* buffer, usize buffer_len,
-                  usize* out_len) {
-  std::swprintf(buffer, buffer_len, L"%ls",
-                boolean == true ? L"true" : L"false");
+void ConvertToStr(
+    bool boolean, wchar* buffer, usize buffer_len, usize* out_len) {
+  std::swprintf(
+      buffer, buffer_len, L"%ls", boolean == true ? L"true" : L"false");
 
   if (out_len != nullptr) {
     *out_len = GetLength(buffer);
   }
 }
 
-s32 VFormatToBuffer(schar* buffer, usize buffer_size, const schar* format,
-                    va_list args) {
+s32 VFormatToBuffer(
+    schar* buffer, usize buffer_size, const schar* format, va_list args) {
   if (buffer == nullptr || buffer_size == 0 || format == nullptr) {
     return -1;
   }

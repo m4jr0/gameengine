@@ -27,9 +27,11 @@ template <typename T, typename Project>
 
   Array<Link> links{scratch};
   links.Resize(count);
+
   for (usize i{0}; i < count; ++i) {
     const auto& key{project(rows[i])};
     auto& head{links[GenerateHash(key) % count].head};
+
     for (auto j{head}; j != kInvalidIndex; j = links[j].next) {
       if (project(rows[j]) == key) return false;
     }

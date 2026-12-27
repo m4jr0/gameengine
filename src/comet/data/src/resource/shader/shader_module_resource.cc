@@ -27,11 +27,13 @@ bool ValidateShaderModule(const ShaderModuleResource& module) {
   const auto stage{module.descr.stage};
   if (stage != render::ShaderStage::Compute &&
       stage != render::ShaderStage::Vertex &&
-      stage != render::ShaderStage::Fragment)
+      stage != render::ShaderStage::Fragment) {
     return false;
+  }
 
   const auto size{module.data.GetSize()};
   if (!size) return false;
+
   switch (module.descr.driver_type) {
     case render::DriverType::Vulkan:
       return size % sizeof(u32) == 0;
@@ -61,13 +63,17 @@ bool TryUnpackShaderModuleResource(
     const ResourceFile& file, memory::Allocator* scratch_allocator,
     memory::Allocator* payload_allocator, ShaderModuleResource* resource) {
   if (!resource) return false;
+
   ShaderModuleResource decoded{};
   if (!internal::TryReadPrismValue(
           file, scratch_allocator, payload_allocator, decoded,
           static_cast<ShaderModuleResourceData&>(decoded),
-          {.storage = file.data_size, .elements = file.data_size}))
+          {.storage = file.data_size, .elements = file.data_size})) {
     return false;
+  }
+
   if (!ValidateShaderModule(decoded)) return false;
+
   *resource = std::move(decoded);
   return true;
 }

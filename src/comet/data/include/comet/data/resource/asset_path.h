@@ -15,9 +15,8 @@ template <typename Char>
   if (!path || !length) return false;
 
   // Asset references use the same spelling on every host.
-  constexpr auto is_forbidden_character{[](Char ch) noexcept {
-    return ch == '\\' || ch == ':' || ch == '\0';
-  }};
+  constexpr auto is_forbidden_character{
+      [](Char ch) noexcept { return ch == '\\' || ch == ':' || ch == '\0'; }};
 
   usize start{0};
   for (usize i{0}; i <= length; ++i) {

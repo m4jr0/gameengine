@@ -201,7 +201,6 @@ template <typename R, PrismRecord T>
 }  // namespace internal
 
 // Decode into a temporary so an invalid record cannot partially replace out.
-// Resources with additional invariants must validate before publication.
 template <typename R, PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismValue(
     const ResourceFile& file, memory::Allocator* scratch,
@@ -250,8 +249,6 @@ template <PrismRecord T>
 }
 }  // namespace internal
 
-// The generic resource owns its validation boundary. Domain-specific
-// resources can still use the raw value codec and their own invariants.
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
     const PrismResource<T>& resource, CompressionMode mode,
@@ -277,11 +274,15 @@ template <PrismRecord T>
     PrismReadLimits limits = {},
     prism::ValidationDiagnostic* diagnostic = nullptr) {
   if (diagnostic) diagnostic->Clear();
+
   PrismResource<T> decoded{};
   if (!internal::TryReadPrismValue(
-          file, scratch, allocator, decoded, decoded.value, limits))
+          file, scratch, allocator, decoded, decoded.value, limits)) {
     return false;
+  }
+
   if (!internal::ValidateRecord(decoded.value, diagnostic)) return false;
+
   out = std::move(decoded);
   return true;
 }

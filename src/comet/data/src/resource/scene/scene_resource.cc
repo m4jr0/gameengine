@@ -33,7 +33,6 @@ void PublishRows(
   }
 }
 
-// Never let an inner array retain the scratch allocator after publication.
 void PublishRows(
     Array<SceneComponentTable>& target, Array<SceneComponentTable>& source,
     memory::Allocator* allocator) {
@@ -207,7 +206,8 @@ bool CookSceneResource(
 
 ResourceFile PackSceneResource(
     const SceneResource& resource, memory::Allocator* allocator) {
-  if (!allocator || !resource.GetId() ||
+  if (!allocator ||
+      !resource.GetId() ||
       !ValidateSceneResource(resource, allocator)) {
     return {};
   }

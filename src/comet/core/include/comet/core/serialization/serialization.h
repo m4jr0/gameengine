@@ -231,7 +231,8 @@ bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
   // A custom enum reader can recurse even though a plain enum reads an integer.
-  constexpr bool kComposite{HasCustomReader<T> || (!Scalar<T> && !is_enum_v<T>)};
+  constexpr bool kComposite{
+      HasCustomReader<T> || (!Scalar<T> && !is_enum_v<T>)};
 
   BinaryReader::DepthGuard<kComposite> guard{archive};
   if (!guard.IsValid()) return false;
@@ -256,8 +257,9 @@ bool Deserialize(BinaryReader& archive, T& value) {
   }
 }
 
-// Booleans use one byte on the wire. Read each byte to reject values
-// other than 0 and 1 before storing them in native bool objects.
+// Booleans use one byte on the wire.
+// Read each byte to reject values other than 0 and 1 before storing them in
+// native bool objects.
 template <typename T>
 concept BulkScalar =
     Scalar<T> &&

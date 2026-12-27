@@ -120,7 +120,7 @@ enum class ShaderImageBindingSemantic : u8 {
 
 constexpr auto kMaxShaderCount{256};
 constexpr auto kMaxShaderTextureMapCount{32};
-// Keep a fixed, terminated buffer in memory and encode only the used prefix.
+
 template <usize MaxLength>
 struct ShaderText {
   schar data[MaxLength + 1]{};

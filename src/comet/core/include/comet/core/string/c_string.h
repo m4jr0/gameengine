@@ -52,34 +52,31 @@ constexpr auto kBoolMaxCharCountDigits10{5};  // true or false.
 constexpr auto kB8MaxCharCountDigits10{kBoolMaxCharCountDigits10};
 constexpr auto kB32MaxCharCountDigits10{kBoolMaxCharCountDigits10};
 
-s32 Compare(const schar* str1, const schar* str2);
-s32 Compare(const wchar* str1, const wchar* str2);
-s32 Compare(const schar* str1, const schar* str2, usize length);
-s32 Compare(const wchar* str1, const wchar* str2, usize length);
-
-// Compare exactly the supplied ranges, including embedded nulls. A pointer
-// may be null for an empty range. Equal prefixes sort by length.
-[[nodiscard]] s32 Compare(const schar* lhs, usize lhs_length, const schar* rhs,
-                          usize rhs_length);
-[[nodiscard]] s32 Compare(const wchar* lhs, usize lhs_length, const wchar* rhs,
-                          usize rhs_length);
+[[nodiscard]] s32 Compare(const schar* str1, const schar* str2);
+[[nodiscard]] s32 Compare(const wchar* str1, const wchar* str2);
+[[nodiscard]] s32 Compare(const schar* str1, const schar* str2, usize length);
+[[nodiscard]] s32 Compare(const wchar* str1, const wchar* str2, usize length);
+[[nodiscard]] s32 Compare(
+    const schar* str1, usize str1_length, const schar* str2, usize str2_length);
+[[nodiscard]] s32 Compare(
+    const wchar* str1, usize str1_length, const wchar* str2, usize str2_length);
 
 bool AreStringsEqual(const schar* str1, const schar* str2);
 bool AreStringsEqual(const wchar* str1, const wchar* str2);
-bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,
-                     usize str2_len);
-bool AreStringsEqual(const wchar* str1, usize str1_len, const wchar* str2,
-                     usize str2_len);
+bool AreStringsEqual(
+    const schar* str1, usize str1_len, const schar* str2, usize str2_len);
+bool AreStringsEqual(
+    const wchar* str1, usize str1_len, const wchar* str2, usize str2_len);
 s32 CompareInsensitive(const schar* str1, const schar* str2);
 s32 CompareInsensitive(const wchar* str1, const wchar* str2);
 s32 CompareInsensitive(const schar* str1, const schar* str2, usize length);
 s32 CompareInsensitive(const wchar* str1, const wchar* str2, usize length);
 bool AreStringsEqualInsensitive(const schar* str1, const schar* str2);
 bool AreStringsEqualInsensitive(const wchar* str1, const wchar* str2);
-bool AreStringsEqualInsensitive(const schar* str1, usize str1_len,
-                                const schar* str2, usize str2_len);
-bool AreStringsEqualInsensitive(const wchar* str1, usize str1_len,
-                                const wchar* str2, usize str2_len);
+bool AreStringsEqualInsensitive(
+    const schar* str1, usize str1_len, const schar* str2, usize str2_len);
+bool AreStringsEqualInsensitive(
+    const wchar* str1, usize str1_len, const wchar* str2, usize str2_len);
 bool IsContained(const schar* str, const schar* to_find);
 bool IsContained(const wchar* str, const wchar* to_find);
 bool IsContainedInsensitive(const schar* str, const schar* to_find);
@@ -90,24 +87,30 @@ bool IsAlpha(schar c);
 bool IsAlpha(wchar c);
 bool IsEmpty(const schar* str, usize str_len);
 bool IsEmpty(const wchar* str, usize str_len);
-schar* Copy(schar* dst, const schar* src, usize length, usize dst_offset = 0,
-            usize src_offset = 0);
-wchar* Copy(wchar* dst, const schar* src, usize length, usize dst_offset = 0,
-            usize src_offset = 0);
-schar* Copy(schar* dst, const wchar* src, usize length, usize dst_offset = 0,
-            usize src_offset = 0);
-wchar* Copy(wchar* dst, const wchar* src, usize length, usize dst_offset = 0,
-            usize src_offset = 0);
+schar* Copy(
+    schar* dst, const schar* src, usize length, usize dst_offset = 0,
+    usize src_offset = 0);
+wchar* Copy(
+    wchar* dst, const schar* src, usize length, usize dst_offset = 0,
+    usize src_offset = 0);
+schar* Copy(
+    schar* dst, const wchar* src, usize length, usize dst_offset = 0,
+    usize src_offset = 0);
+wchar* Copy(
+    wchar* dst, const wchar* src, usize length, usize dst_offset = 0,
+    usize src_offset = 0);
 schar* TrimLeft(schar* str, usize length, usize* new_length = nullptr);
 wchar* TrimLeft(wchar* str, usize length, usize* new_length = nullptr);
 schar* TrimRight(schar* str, usize length, usize* new_length = nullptr);
 wchar* TrimRight(wchar* str, usize length, usize* new_length = nullptr);
 schar* Trim(schar* str, usize length, usize* new_length = nullptr);
 wchar* Trim(wchar* str, usize length, usize* new_length = nullptr);
-void GetSubString(schar* dst, const schar* src, usize src_length, usize offset,
-                  usize length = kInvalidIndex);
-void GetSubString(wchar* dst, const wchar* src, usize src_length, usize offset,
-                  usize length = kInvalidIndex);
+void GetSubString(
+    schar* dst, const schar* src, usize src_length, usize offset,
+    usize length = kInvalidIndex);
+void GetSubString(
+    wchar* dst, const wchar* src, usize src_length, usize offset,
+    usize length = kInvalidIndex);
 
 constexpr usize GetLength(const schar* str) noexcept {
   return std::char_traits<schar>::length(str);
@@ -133,28 +136,32 @@ constexpr usize GetLengthWithNullTerminator(const wchar* str) noexcept {
   return GetLength(str) + 1;
 }
 
-void FillWith(schar* str, usize str_length, schar c, usize offset = 0,
-              usize length = kInvalidIndex);
-void FillWith(wchar* str, usize str_length, wchar c, usize offset = 0,
-              usize length = kInvalidIndex);
+void FillWith(
+    schar* str, usize str_length, schar c, usize offset = 0,
+    usize length = kInvalidIndex);
+void FillWith(
+    wchar* str, usize str_length, wchar c, usize offset = 0,
+    usize length = kInvalidIndex);
 schar ToUpper(schar c);
 wchar ToUpper(wchar c);
 schar ToLower(schar c);
 wchar ToLower(wchar c);
 void Clear(schar* str, usize str_len);
 void Clear(wchar* str, usize str_len);
-usize GetIndexOf(const schar* str, char c, usize length,
-                 usize offset = kInvalidIndex);
-usize GetIndexOf(const wchar* str, char c, usize length,
-                 usize offset = kInvalidIndex);
-usize GetLastIndexOf(const schar* str, usize length, schar c,
-                     usize offset = kInvalidIndex);
-usize GetLastIndexOf(const wchar* str, usize length, wchar c,
-                     usize offset = kInvalidIndex);
-usize GetNthToLastIndexOf(const schar* str, usize str_length, schar to_search,
-                          usize count, usize offset = kInvalidIndex);
-usize GetNthToLastIndexOf(const wchar* str, usize str_length, wchar to_search,
-                          usize count, usize offset = kInvalidIndex);
+usize GetIndexOf(
+    const schar* str, char c, usize length, usize offset = kInvalidIndex);
+usize GetIndexOf(
+    const wchar* str, char c, usize length, usize offset = kInvalidIndex);
+usize GetLastIndexOf(
+    const schar* str, usize length, schar c, usize offset = kInvalidIndex);
+usize GetLastIndexOf(
+    const wchar* str, usize length, wchar c, usize offset = kInvalidIndex);
+usize GetNthToLastIndexOf(
+    const schar* str, usize str_length, schar to_search, usize count,
+    usize offset = kInvalidIndex);
+usize GetNthToLastIndexOf(
+    const wchar* str, usize str_length, wchar to_search, usize count,
+    usize offset = kInvalidIndex);
 usize GetFirstNonWhiteSpaceIndex(const schar* str, usize str_len);
 usize GetFirstNonWhiteSpaceIndex(const wchar* str, usize str_len);
 usize GetFirstDifferentCharacterIndex(const schar* str, usize str_len, schar c);
@@ -193,42 +200,42 @@ fx ParseFx(const schar* str);
 fx ParseFx(const wchar* str);
 bool ParseBool(const schar* str);
 bool ParseBool(const wchar* str);
-void ConvertToStr(u8 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u8 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u16 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u16 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u32 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u32 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u64 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(u64 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s8 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s8 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s16 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s16 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s32 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s32 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s64 number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(s64 number, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(bool boolean, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
-void ConvertToStr(bool boolean, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr);
+void ConvertToStr(
+    u8 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u8 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u16 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u16 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u32 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u32 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u64 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    u64 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s8 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s8 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s16 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s16 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s32 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s32 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s64 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    s64 number, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    bool boolean, schar* buffer, usize buffer_len, usize* out_len = nullptr);
+void ConvertToStr(
+    bool boolean, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
 template <typename T>
 constexpr usize GetCharCount() = delete;
 
@@ -292,10 +299,10 @@ constexpr usize GetCharCount(const T&) {
   return GetCharCount<T>();
 }
 
-template <typename Float,
-          enable_if_t<is_floating_point_v<Float>>* = nullptr>
-void ConvertToStr(Float number, u8 precision, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr) {
+template <typename Float, enable_if_t<is_floating_point_v<Float>>* = nullptr>
+void ConvertToStr(
+    Float number, u8 precision, schar* buffer, usize buffer_len,
+    usize* out_len = nullptr) {
   // TODO(m4jr0): Optimize function.
   schar format[10];
   std::snprintf(format, 10, "%%.%df", precision);
@@ -306,17 +313,16 @@ void ConvertToStr(Float number, u8 precision, schar* buffer, usize buffer_len,
   }
 }
 
-template <typename Float,
-          enable_if_t<is_floating_point_v<Float>>* = nullptr>
-void ConvertToStr(Float number, schar* buffer, usize buffer_len,
-                  usize* out_len = nullptr) {
+template <typename Float, enable_if_t<is_floating_point_v<Float>>* = nullptr>
+void ConvertToStr(
+    Float number, schar* buffer, usize buffer_len, usize* out_len = nullptr) {
   ConvertToStr(number, 3, buffer, buffer_len, out_len);
 }
 
-template <typename Float,
-          enable_if_t<is_floating_point_v<Float>>* = nullptr>
-void ConvertToStr(Float number, u8 precision, wchar* buffer, usize buffer_len,
-                  usize* out_len = nullptr) {
+template <typename Float, enable_if_t<is_floating_point_v<Float>>* = nullptr>
+void ConvertToStr(
+    Float number, u8 precision, wchar* buffer, usize buffer_len,
+    usize* out_len = nullptr) {
   // TODO(m4jr0): Optimize function.
   schar format[10];
   std::snprintf(format, 10, "%%.%df", precision);
@@ -429,12 +435,12 @@ Char* Trim(Char* str, usize length, usize* new_length = nullptr) {
 }
 
 template <typename Char>
-void GetSubString(Char* dst, const Char* src, usize src_length, usize offset,
-                  usize length) {
-  COMET_ASSERT(src != nullptr, "c_string::GetSubString",
-               "source string is null");
-  COMET_ASSERT(dst != nullptr, "c_string::GetSubString",
-               "destination string is null");
+void GetSubString(
+    Char* dst, const Char* src, usize src_length, usize offset, usize length) {
+  COMET_ASSERT(
+      src != nullptr, "c_string::GetSubString", "source string is null");
+  COMET_ASSERT(
+      dst != nullptr, "c_string::GetSubString", "destination string is null");
 
   if (length == kInvalidIndex) {
     length = src_length - offset + 1;
@@ -467,13 +473,14 @@ void FillWith(Char* str, usize str_length, Char c, usize offset, usize length) {
     return;
   }
 
-  COMET_ASSERT(offset < str_length, "c_string::FillWith",
-               "offset is out of bounds", "offset", offset, "str_length",
-               str_length);
+  COMET_ASSERT(
+      offset < str_length, "c_string::FillWith", "offset is out of bounds",
+      "offset", offset, "str_length", str_length);
 
-  COMET_ASSERT(length == kInvalidIndex || offset + length < str_length,
-               "c_string::FillWith", "length is out of bounds", "offset",
-               offset, "length", length, "str_length", str_length);
+  COMET_ASSERT(
+      length == kInvalidIndex || offset + length < str_length,
+      "c_string::FillWith", "length is out of bounds", "offset", offset,
+      "length", length, "str_length", str_length);
 
   if (length == kInvalidIndex) {
     length = str_length - offset;
@@ -506,8 +513,8 @@ usize GetIndexOf(const Char* str, char c, usize length, usize offset) {
 }
 
 template <typename Char>
-usize GetLastIndexOf(const Char* str, usize length, Char c,
-                     usize offset = kInvalidIndex) {
+usize GetLastIndexOf(
+    const Char* str, usize length, Char c, usize offset = kInvalidIndex) {
   if (offset == kInvalidIndex) {
     offset = 0;
   }
@@ -526,8 +533,9 @@ usize GetLastIndexOf(const Char* str, usize length, Char c,
 }
 
 template <typename Char>
-usize GetNthToLastIndexOf(const Char* str, usize str_length, Char to_search,
-                          usize count, usize offset = kInvalidIndex) {
+usize GetNthToLastIndexOf(
+    const Char* str, usize str_length, Char to_search, usize count,
+    usize offset = kInvalidIndex) {
   if (offset == kInvalidIndex) {
     offset = 0;
   }
@@ -635,8 +643,8 @@ bool ParseBool(const Char* str) {
 // (excluding the terminator), or a negative value on formatting failure.
 //
 // A return value >= buffer_size indicates truncation.
-s32 VFormatToBuffer(schar* buffer, usize buffer_size, const schar* format,
-                    va_list args);
+s32 VFormatToBuffer(
+    schar* buffer, usize buffer_size, const schar* format, va_list args);
 s32 FormatToBuffer(schar* buffer, usize buffer_size, const schar* format, ...);
 }  // namespace comet
 

@@ -11,8 +11,6 @@
 namespace comet {
 namespace resource {
 namespace internal {
-// Only for freshly mapped, validated documents or after revalidating all
-// published properties, IDs and camera ownership at the resource boundary.
 [[nodiscard]] bool ValidateCookedLayout(
     const SceneResource& resource, memory::Allocator* scratch);
 

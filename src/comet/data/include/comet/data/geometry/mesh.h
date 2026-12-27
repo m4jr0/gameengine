@@ -49,7 +49,6 @@ enum class MeshType : u8 { Unknown = 0, Static, Skinned };
 namespace serialization {
 template <>
 struct SerializationTraits<geometry::SkinnedVertex> {
-  // Cooked vertex buffers use the target's native layout.
   static constexpr bool kUseNativeArrayLayout{true};
 };
 }  // namespace serialization

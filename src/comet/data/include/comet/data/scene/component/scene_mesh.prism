@@ -7,8 +7,6 @@ namespace comet.scene;
 import comet.TString;
 import comet.scene.SceneEntityId;
 
-// A single static mesh subasset. Its local transform belongs to the entity,
-// not to the imported model hierarchy. Zero is not a valid subasset ID.
 struct SceneMesh {
   property TString asset_path;
   property u32 mesh_id;

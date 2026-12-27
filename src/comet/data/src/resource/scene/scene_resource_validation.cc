@@ -64,7 +64,8 @@ bool ValidateTables(const SceneResource& scene) {
 
     // Strict lexical order makes duplicate component types impossible.
     if (!previous.empty() &&
-        Compare(previous.data(), previous.size(), name.data(), name.size()) >= 0) {
+        Compare(previous.data(), previous.size(), name.data(), name.size()) >=
+            0) {
       return false;
     }
 
@@ -91,6 +92,7 @@ bool ValidateViewPoses(
   Array<u32> slots{scratch};
   slots.Resize(resource.entities.GetSize());
   usize matrix_count{0};
+
   const auto mark_path{[&](u32 index) {
     while (index != kSceneRootIndex && !slots[index]) {
       slots[index] = 1;
@@ -98,18 +100,23 @@ bool ValidateViewPoses(
       index = resource.entities[index].parent_index;
     }
   }};
+
   for (const auto& light : resource.lights) mark_path(light.entity_index);
   for (const auto& camera : resource.cameras) mark_path(camera.entity_index);
 
   // Parent-first order lets each mark become the computed matrix's slot.
   auto globals{Array<math::Mat4>::WithCapacity(scratch, matrix_count)};
+
   for (usize i{0}; i < slots.GetSize(); ++i) {
     if (!slots[i]) continue;
+
     const auto& entry{resource.entities[i]};
     const auto& transform{entry.transform};
     const auto local{math::ComposeTransform(
         transform.position, transform.rotation, transform.scale)};
+
     slots[i] = static_cast<u32>(globals.GetSize());
+
     globals.PushLast(
         entry.parent_index == kSceneRootIndex
             ? local
@@ -117,13 +124,17 @@ bool ValidateViewPoses(
   }
 
   for (const auto& light : resource.lights) {
-    if (!math::HasValidForwardAxis(globals[slots[light.entity_index]]))
+    if (!math::HasValidForwardAxis(globals[slots[light.entity_index]])) {
       return false;
+    }
   }
+
   for (const auto& camera : resource.cameras) {
-    if (!math::HasProperRotationBasis(globals[slots[camera.entity_index]]))
+    if (!math::HasProperRotationBasis(globals[slots[camera.entity_index]])) {
       return false;
+    }
   }
+
   return true;
 }
 
@@ -144,11 +155,10 @@ bool ValidateGeometry(
   if (resource.static_models.IsEmpty() &&
       resource.meshes.IsEmpty() &&
       resource.skeletons.IsEmpty() &&
-      resource.skinned_meshes.IsEmpty())
+      resource.skinned_meshes.IsEmpty()) {
     return resource.animations.IsEmpty();
+  }
 
-  // Geometry roles are mutually exclusive. Animation belongs to a skeleton,
-  // and a mesh can reference any skeleton, including a later entity.
   auto occupied{Bitset::WithSize(scratch, resource.entities.GetSize())};
 
   const auto claim{[&](u32 index) {
@@ -199,6 +209,7 @@ bool internal::ValidateCookedLayout(
     const auto parent{resource.entities[i].parent_index};
     if (parent != kSceneRootIndex && parent >= i) return false;
   }
+
   if (!ValidateTables(resource)) return false;
   if (!ValidateGeometry(resource, scratch)) return false;
   return ValidateViewPoses(resource, scratch);
@@ -206,19 +217,25 @@ bool internal::ValidateCookedLayout(
 
 bool ValidateSceneResource(
     const SceneResource& resource, memory::Allocator* scratch_allocator) {
-  if (!scratch_allocator || resource.entities.GetSize() > kMaxSceneEntityCount)
+  if (!scratch_allocator ||
+      resource.entities.GetSize() > kMaxSceneEntityCount) {
     return false;
+  }
 
   // At public boundaries rows may have changed since cooking. Prism walks
   // the complete data record, including nested views and game table metadata.
-  if (!ValidatePrism(static_cast<const SceneResourceData&>(resource)))
+  if (!ValidatePrism(static_cast<const SceneResourceData&>(resource)) ||
+      !ValidateEntities(resource, scratch_allocator)) {
     return false;
-  if (!ValidateEntities(resource, scratch_allocator)) return false;
+  }
 
   bool has_main{false};
   for (const auto& row : resource.cameras) {
-    if (!scene::internal::ClaimMainCamera(row.data, has_main)) return false;
+    if (!scene::internal::ClaimMainCamera(row.data, has_main)) {
+      return false;
+    }
   }
+
   return internal::ValidateCookedLayout(resource, scratch_allocator);
 }
 }  // namespace resource

@@ -24,16 +24,15 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   u32 translation_y{0};
   u32 translation_z{0};
 
-  math::CompressVec3Rl(pose.translation, -kMaxTranslation, kMaxTranslation,
-                       kCompressionBitCount, translation_x, translation_y,
-                       translation_z);
+  math::CompressVec3Rl(
+      pose.translation, -kMaxTranslation, kMaxTranslation, kCompressionBitCount,
+      translation_x, translation_y, translation_z);
 
   compressed_pose.translation_x = static_cast<u16>(translation_x);
   compressed_pose.translation_y = static_cast<u16>(translation_y);
   compressed_pose.translation_z = static_cast<u16>(translation_z);
 
-  // The decoder reconstructs a non-negative w. Canonicalize the hemisphere
-  // before dropping w, otherwise negative-w rotations decode as their inverse.
+  // The decoder reconstructs a non-negative w.
   const auto rotation{pose.rotation.w < .0f ? -pose.rotation : pose.rotation};
   compressed_pose.rotation_x = static_cast<u16>(
       CompressF32Rl(rotation.x, -1.0f, 1.0f, kCompressionBitCount));
