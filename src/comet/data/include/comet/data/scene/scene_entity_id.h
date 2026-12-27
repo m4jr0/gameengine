@@ -5,17 +5,19 @@
 #ifndef COMET_DATA_SCENE_SCENE_ENTITY_ID_H_
 #define COMET_DATA_SCENE_SCENE_ENTITY_ID_H_
 
-#include "comet/core/essentials.h"
-#include "comet/core/format/buffer_formatter.h"
-#include "comet/core/hash/hash.h"
+#include "comet/core/id/id128.h"
 #include "comet/data/scene/scene_entity_id.generated.h"
 
 namespace comet {
 namespace scene {
 inline constexpr SceneEntityId kInvalidSceneEntityId{};
 
+[[nodiscard]] constexpr Id128 ToId128(SceneEntityId id) noexcept {
+  return {id.high, id.low};
+}
+
 constexpr bool operator==(SceneEntityId lhs, SceneEntityId rhs) noexcept {
-  return lhs.high == rhs.high && lhs.low == rhs.low;
+  return ToId128(lhs) == ToId128(rhs);
 }
 
 constexpr bool IsValid(SceneEntityId id) noexcept {
@@ -23,36 +25,26 @@ constexpr bool IsValid(SceneEntityId id) noexcept {
 }
 
 constexpr HashValue GenerateHash(SceneEntityId id) noexcept {
-  return HashCombine(id.high, id.low);
+  return comet::GenerateHash(ToId128(id));
+}
+
+[[nodiscard]] inline bool TryParseSceneEntityId(
+    const schar* text, usize length, SceneEntityId& id) noexcept {
+  Id128 bits{};
+  if (!TryParseId128(text, length, bits)) return false;
+
+  const SceneEntityId parsed{bits.high, bits.low};
+  if (!IsValid(parsed)) return false;
+  id = parsed;
+  return true;
 }
 }  // namespace scene
 
-// Use the same 8-4-4-4-12 spelling as the authored scene, including leading
-// zeros.
 template <>
 struct BufferFormatter<scene::SceneEntityId> {
-  static usize Format(scene::SceneEntityId id, schar* buffer, usize capacity) {
-    if (!buffer || !capacity) return 0;
-
-    constexpr schar kHex[]{"0123456789abcdef"};
-    constexpr usize kDigitsPerHalf{16};
-    usize offset{0};
-
-    for (usize digit{0}; digit < 2 * kDigitsPerHalf; ++digit) {
-      if (digit == 8 || digit == 12 || digit == 16 || digit == 20) {
-        if (offset == capacity - 1) break;
-        buffer[offset++] = '-';
-      }
-
-      if (offset == capacity - 1) break;
-
-      const auto half{digit < kDigitsPerHalf ? id.high : id.low};
-      const auto shift{4 * (kDigitsPerHalf - 1 - digit % kDigitsPerHalf)};
-      buffer[offset++] = kHex[(half >> shift) & 0xf];
-    }
-
-    buffer[offset] = '\0';
-    return offset;
+  static usize Format(
+      scene::SceneEntityId id, schar* buffer, usize capacity) noexcept {
+    return FormatId128(scene::ToId128(id), buffer, capacity);
   }
 };
 }  // namespace comet

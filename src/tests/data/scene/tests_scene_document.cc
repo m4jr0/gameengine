@@ -4,6 +4,7 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/data/scene/scene_document.h"
+#include "comet/data/scene/scene_entity_id.h"
 #include "comet/data/scene/scene_validation.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -18,6 +19,7 @@
 #include "comet/core/serialization/math_serialization.h"
 #include "comet/core/serialization/string_serialization.h"
 #include "comet/core/string/c_string.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace comettests {
@@ -27,6 +29,26 @@ using namespace scene;
 constexpr SceneEntityId kRootId{1, 23};
 constexpr SceneEntityId kChildId{2, 23};
 constexpr SceneEntityId kMissingId{3, 23};
+
+TEST_CASE("Scene IDs keep their own validity rules and Prism wire layout",
+          "[comet][scene][id128]") {
+  static_assert(!is_convertible_v<SceneEntityId, Id128>);
+  static_assert(!is_convertible_v<Id128, SceneEntityId>);
+  static_assert(GenerateHash(kRootId) == GenerateHash(ToId128(kRootId)));
+
+  SceneEntityId parsed{kRootId};
+  constexpr schar kZero[]{"00000000-0000-0000-0000-000000000000"};
+  CHECK_FALSE(TryParseSceneEntityId(kZero, sizeof(kZero) - 1, parsed));
+  CHECK(parsed == kRootId);
+
+  constexpr schar kText[]{"08070605-0403-0201-100F-0E0D0C0B0A09"};
+  REQUIRE(TryParseSceneEntityId(kText, sizeof(kText) - 1, parsed));
+  u8 bytes[16]{};
+  serialization::BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(serialization::Serialize(writer, parsed));
+  REQUIRE(writer.GetOffset() == sizeof(bytes));
+  for (usize i{0}; i < sizeof(bytes); ++i) CHECK(bytes[i] == i + 1);
+}
 
 TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
           "[comet][scene]") {

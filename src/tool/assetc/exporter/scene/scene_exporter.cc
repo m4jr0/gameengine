@@ -17,11 +17,15 @@
 #include <vector>
 #include "assimp/Importer.hpp"
 #include "nlohmann/json.hpp"
+#include "picosha2.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
+#include "comet/core/hash/hash.h"
+#include "comet/core/id/id128.h"
 #include "comet/core/string/unicode.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
+#include "comet/data/scene/scene_entity_id.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
 #include "exporter/scene/scene_components.h"
@@ -51,26 +55,7 @@ bool HasOnlyKeys(const Json& value,
 bool ReadId(const Json& value, scene::SceneEntityId& id) {
   if (!value.is_string()) return false;
   const auto& str{value.get_ref<const Json::string_t&>()};
-  if (str.size() != 36) return false;
-  usize count{0};
-  scene::SceneEntityId decoded{scene::kInvalidSceneEntityId};
-  for (usize i{0}; i < str.size(); ++i) {
-    const auto c{str[i]};
-    if (i == 8 || i == 13 || i == 18 || i == 23) {
-      if (c != '-') return false;
-      continue;
-    }
-    u64 digit{0};
-    if (c >= '0' && c <= '9') digit = c - '0';
-    else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
-    else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
-    else return false;
-    auto& half{count++ < 16 ? decoded.high : decoded.low};
-    half = (half << 4) | digit;
-  }
-  if (!scene::IsValid(decoded)) return false;
-  id = decoded;
-  return true;
+  return scene::TryParseSceneEntityId(str.data(), str.size(), id);
 }
 
 bool ReadString(const Json& value, TString& str, memory::Allocator* allocator) {
@@ -341,12 +326,16 @@ bool ReportValidationError(CTStringView path,
 
 using EntityKey = Json::string_t;
 
+EntityKey FormatEntityKey(Id128 id) {
+  schar buffer[kId128BufferLength]{};
+  const auto length{FormatId128(id, buffer, sizeof(buffer))};
+  return {buffer, length};
+}
+
 bool ReadEntityKey(const Json& value, EntityKey& key) {
   scene::SceneEntityId id{scene::kInvalidSceneEntityId};
   if (!ReadId(value, id)) return false;
-  key = value.get<EntityKey>();
-  for (auto& ch : key)
-    if (ch >= 'A' && ch <= 'F') ch = static_cast<schar>(ch - 'A' + 'a');
+  key = FormatEntityKey(scene::ToId128(id));
   return true;
 }
 
@@ -355,9 +344,16 @@ bool ReadEntityKey(const Json& value, EntityKey& key) {
 // traversal index or display name enters the derivation.
 EntityKey DeriveEntityKey(const EntityKey& instance, const EntityKey& local) {
   const auto input{"comet.prefab.v1:" + instance + ":" + local};
-  const auto hex{picosha2::hash256_hex_string(input)};
-  return hex.substr(0, 8) + "-" + hex.substr(8, 4) + "-" +
-      hex.substr(12, 4) + "-" + hex.substr(16, 4) + "-" + hex.substr(20, 12);
+  u8 digest[kSha256DigestSize]{};
+  picosha2::hash256(input, digest, digest + kSha256DigestSize);
+
+  // The first digest byte is the most significant byte on every host.
+  Id128 id{};
+  for (usize i{0}; i < sizeof(u64); ++i) {
+    id.high = (id.high << 8) | digest[i];
+    id.low = (id.low << 8) | digest[sizeof(u64) + i];
+  }
+  return FormatEntityKey(id);
 }
 
 bool IsPrefabPath(const EntityKey& path) {

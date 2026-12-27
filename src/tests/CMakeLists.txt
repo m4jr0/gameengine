@@ -14,6 +14,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/math/tests_rotation.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/reflection/tests_reflection.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_command_line.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_id128.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_string_id.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_c_string_format.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_array.cc"
