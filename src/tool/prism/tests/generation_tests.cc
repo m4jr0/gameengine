@@ -297,6 +297,24 @@ TEST_CASE("Prism serializes native math properties", "[prism][serialization]") {
   CHECK(vector == math::Vec3{9.0f});
 }
 
+namespace comet {
+namespace serialization {
+namespace {
+enum class CustomMode : u16 {};
+}  // namespace
+
+template <>
+struct SerializationTraits<CustomMode> {
+  static bool Read(BinaryReader& reader, CustomMode& value) {
+    u16 encoded{0};
+    if (!Deserialize(reader, encoded)) return false;
+    value = static_cast<CustomMode>(encoded);
+    return true;
+  }
+};
+}  // namespace serialization
+}  // namespace comet
+
 TEST_CASE("Binary serialization encodes enum underlying values",
           "[prism][serialization]") {
   using namespace comet;
@@ -311,9 +329,21 @@ TEST_CASE("Binary serialization encodes enum underlying values",
   CHECK(bytes[1] == 0x12);
 
   Mode output{};
-  BinaryReader reader{bytes, sizeof(bytes)};
+  BinaryReader reader{bytes, sizeof(bytes), nullptr, 0, 0, 0};
   REQUIRE(Deserialize(reader, output));
   CHECK(output == Mode::Active);
+
+  STATIC_REQUIRE(HasCustomReader<CustomMode>);
+  STATIC_REQUIRE_FALSE(HasCustomWriter<BinaryWriter, CustomMode>);
+  CustomMode custom{};
+  BinaryReader limited{bytes, sizeof(bytes), nullptr, 0, 0, 0};
+  CHECK_FALSE(Deserialize(limited, custom));
+  CHECK(limited.GetError() == ArchiveError::LimitExceeded);
+  CHECK(limited.GetOffset() == 0);
+
+  BinaryReader allowed{bytes, sizeof(bytes), nullptr, 0, 0, 1};
+  REQUIRE(Deserialize(allowed, custom));
+  CHECK(static_cast<u16>(custom) == 0x1234);
 }
 
 TEST_CASE("Prism serializes fixed containers", "[prism][serialization]") {

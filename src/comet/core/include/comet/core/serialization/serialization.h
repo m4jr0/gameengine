@@ -33,6 +33,17 @@ concept Scalar = is_same_v<T, bool> ||
                  is_same_v<T, f32> ||
                  is_same_v<T, f64>;
 
+template <typename T>
+concept HasCustomReader =
+    !Scalar<T> && requires(BinaryReader& archive, T& value) {
+      SerializationTraits<T>::Read(archive, value);
+    };
+
+template <typename A, typename T>
+concept HasCustomWriter = !Scalar<T> && requires(A& archive, const T& value) {
+  SerializationTraits<T>::Write(archive, value);
+};
+
 template <typename A, typename T>
 bool Serialize(A& archive, const T& value);
 
@@ -195,9 +206,7 @@ template <typename A, typename T>
 bool Serialize(A& archive, const T& value) {
   if (!archive.IsValid()) return false;
 
-  if constexpr (!Scalar<T> && requires {
-                  SerializationTraits<T>::Write(archive, value);
-                }) {
+  if constexpr (HasCustomWriter<A, T>) {
     return serialization_detail::SerializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
     return serialization_detail::SerializeBool(archive, value);
@@ -221,16 +230,13 @@ template <typename T>
 bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
-  constexpr bool kComposite{!Scalar<T> && (!is_enum_v<T> || requires {
-    SerializationTraits<T>::Read(archive, value);
-  })};
+  // A custom enum reader can recurse even though a plain enum reads an integer.
+  constexpr bool kComposite{HasCustomReader<T> || (!Scalar<T> && !is_enum_v<T>)};
 
   BinaryReader::DepthGuard<kComposite> guard{archive};
   if (!guard.IsValid()) return false;
 
-  if constexpr (!Scalar<T> && requires {
-                  SerializationTraits<T>::Read(archive, value);
-                }) {
+  if constexpr (HasCustomReader<T>) {
     return serialization_detail::DeserializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
     return serialization_detail::DeserializeBool(archive, value);
@@ -250,6 +256,8 @@ bool Deserialize(BinaryReader& archive, T& value) {
   }
 }
 
+// Booleans use one byte on the wire. Read each byte to reject values
+// other than 0 and 1 before storing them in native bool objects.
 template <typename T>
 concept BulkScalar =
     Scalar<T> &&
