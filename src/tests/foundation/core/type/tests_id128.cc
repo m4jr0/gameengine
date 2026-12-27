@@ -20,17 +20,50 @@ namespace {
 constexpr Id128 kId{0x0123456789abcdefULL, 0x0011223344556677ULL};
 constexpr schar kText[]{"01234567-89ab-cdef-0011-223344556677"};
 
-TEST_CASE(
-    "Hex digits preserve leading zeros and reject invalid input",
-    "[comet][id128]") {
-  STATIC_REQUIRE(GetHexDigit(0xabu, 0) == '0');
-  STATIC_REQUIRE(GetHexDigit(0xabu, 14) == 'a');
-  STATIC_REQUIRE(GetHexDigit(0xabu, 15) == 'b');
-  STATIC_REQUIRE(GetHexDigit(0xabu, 16) == '\0');
-  u8 value{0};
-  CHECK(TryParseHexDigit('F', value));
+TEST_CASE("Hex digits use the input type's full width", "[comet][hex]") {
+  STATIC_REQUIRE(GetHexDigit(u8{0xab}, 0) == 'a');
+  STATIC_REQUIRE(GetHexDigit(u8{0xab}, 1) == 'b');
+  STATIC_REQUIRE(GetHexDigit(u8{0xab}, 2) == '\0');
+
+  STATIC_REQUIRE(GetHexDigit(u16{0xab}, 0) == '0');
+  STATIC_REQUIRE(GetHexDigit(u16{0xab}, 2) == 'a');
+  STATIC_REQUIRE(GetHexDigit(u16{0xab}, 4) == '\0');
+
+  STATIC_REQUIRE(GetHexDigit(u32{0xab}, 6) == 'a');
+  STATIC_REQUIRE(GetHexDigit(u32{0xab}, 7) == 'b');
+  STATIC_REQUIRE(GetHexDigit(u32{0xab}, 8) == '\0');
+
+  STATIC_REQUIRE(GetHexDigit(u64{0xab}, 0) == '0');
+  STATIC_REQUIRE(GetHexDigit(u64{0xab}, 14) == 'a');
+  STATIC_REQUIRE(GetHexDigit(u64{0xab}, 15) == 'b');
+  STATIC_REQUIRE(GetHexDigit(u64{0xab}, 16) == '\0');
+}
+
+template <typename T>
+void CheckHexParsing() {
+  T value{0};
+  for (const auto* digits : {"0123456789abcdef", "0123456789ABCDEF"}) {
+    for (usize i{0}; digits[i] != '\0'; ++i) {
+      REQUIRE(TryParseHexDigit(digits[i], value));
+      CHECK(value == i);
+    }
+  }
+
+  value = 42;
   CHECK_FALSE(TryParseHexDigit('g', value));
-  CHECK(value == 15);
+  CHECK(value == 42);
+  CHECK_FALSE(TryParseHexDigit('\0', value));
+  CHECK(value == 42);
+}
+
+TEST_CASE("Hex parsing accepts unsigned output widths", "[comet][hex]") {
+  CheckHexParsing<u8>();
+  CheckHexParsing<u16>();
+  CheckHexParsing<u32>();
+  CheckHexParsing<u64>();
+}
+
+TEST_CASE("Addresses always use 16 hex digits", "[comet][hex]") {
   schar address[memory::kHexAddressBufferLen]{};
   memory::ConvertAddressToHex(uptr{0xabc}, address, sizeof(address));
   CHECK(AreStringsEqual(address, "0x0000000000000abc"));

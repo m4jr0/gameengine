@@ -27,13 +27,16 @@ template <typename T>
   return kDigits[(value >> shift) & kMask];
 }
 
-[[nodiscard]] constexpr bool TryParseHexDigit(schar c, u8& value) noexcept {
+// Accept either case and leave the destination unchanged on failure.
+template <typename T>
+  requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
+[[nodiscard]] constexpr bool TryParseHexDigit(schar c, T& value) noexcept {
   if (c >= '0' && c <= '9') {
-    value = static_cast<u8>(c - '0');
+    value = static_cast<T>(c - '0');
   } else if (c >= 'a' && c <= 'f') {
-    value = static_cast<u8>(c - 'a' + 10);
+    value = static_cast<T>(c - 'a' + 10);
   } else if (c >= 'A' && c <= 'F') {
-    value = static_cast<u8>(c - 'A' + 10);
+    value = static_cast<T>(c - 'A' + 10);
   } else {
     return false;
   }

@@ -302,7 +302,7 @@ void ConvertAddressToHex(uptr address, schar* buffer, usize buffer_len) {
   buffer[1] = 'x';
 
   for (usize i{0}; i < kU64HexDigitCount; ++i) {
-    buffer[2 + i] = GetHexDigit(address, i);
+    buffer[2 + i] = GetHexDigit<u64>(address, i);
   }
 
   buffer[kHexAddressLength] = '\0';
