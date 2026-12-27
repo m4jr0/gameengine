@@ -14,8 +14,9 @@ namespace comet {
 namespace serialization {
 // A matrix serializes its columns, each vector its scalar components.
 template <typename T>
-  requires(requires(const T& v) { math::GetComponentCount(v); } ||
-           requires(const T& m) { math::GetColumnCount(m); })
+  requires(
+      requires(const T& v) { math::GetComponentCount(v); } ||
+      requires(const T& m) { math::GetColumnCount(m); })
 struct SerializationTraits<T> {
   static constexpr s32 GetCount(const T& value) {
     if constexpr (requires { math::GetColumnCount(value); }) {
@@ -49,16 +50,19 @@ template <>
 struct SerializationTraits<math::Quat> {
   template <typename A>
   static bool Write(A& archive, const math::Quat& value) {
-    // Encode semantic components independently of native storage order.
-    return Serialize(archive, value.x) && Serialize(archive, value.y) &&
-           Serialize(archive, value.z) && Serialize(archive, value.w);
+    return Serialize(archive, value.x) &&
+           Serialize(archive, value.y) &&
+           Serialize(archive, value.z) &&
+           Serialize(archive, value.w);
   }
 
   static bool Read(BinaryReader& archive, math::Quat& value) {
     math::Quat decoded{};
 
-    if (!Deserialize(archive, decoded.x) || !Deserialize(archive, decoded.y) ||
-        !Deserialize(archive, decoded.z) || !Deserialize(archive, decoded.w)) {
+    if (!Deserialize(archive, decoded.x) ||
+        !Deserialize(archive, decoded.y) ||
+        !Deserialize(archive, decoded.z) ||
+        !Deserialize(archive, decoded.w)) {
       return false;
     }
 

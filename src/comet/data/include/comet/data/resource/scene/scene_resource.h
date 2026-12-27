@@ -6,11 +6,9 @@
 #define COMET_DATA_RESOURCE_SCENE_SCENE_RESOURCE_H_
 
 #include "comet/core/algorithm/search.h"
-#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/resource/scene/scene_data.h"
 #include "comet/data/scene/scene_document.h"
-#include "comet/data/scene/scene_entity_id.h"
 #include "comet/data/scene/scene_validation.h"
 
 namespace comet {
@@ -45,6 +43,7 @@ template <typename Row>
   const auto index{LowerBoundIndex(
       table, entity_index,
       [](const Row& row, u32 key) { return row.entity_index < key; })};
+
   if (index == table.GetSize() || table[index].entity_index != entity_index) {
     return nullptr;
   }
@@ -54,6 +53,7 @@ template <typename Row>
 
 // Component names are length-delimited. No trailing null is required.
 [[nodiscard]] bool IsValidGameComponentName(const schar* name, usize length);
+
 [[nodiscard]] bool ValidateSceneResource(
     const SceneResource& resource, memory::Allocator* scratch_allocator);
 
@@ -61,6 +61,7 @@ template <typename Row>
     const scene::SceneDocument& document, SceneResourceId id,
     memory::Allocator* allocator, SceneResource& resource,
     scene::SceneValidationResult* validation = nullptr);
+
 [[nodiscard]] ResourceFile PackSceneResource(
     const SceneResource& resource, memory::Allocator* allocator);
 [[nodiscard]] bool TryUnpackSceneResource(

@@ -42,8 +42,8 @@ namespace math {
   }
 
   const auto magnitude{(exponent - kBiasDelta) << 10};
-  const auto rounded{(fraction + (1u << (kDiscardedBits - 1))) >>
-                     kDiscardedBits};
+  const auto rounded{
+      (fraction + (1u << (kDiscardedBits - 1))) >> kDiscardedBits};
   return static_cast<u16>(sign | (magnitude + rounded));
 }
 
@@ -62,24 +62,27 @@ namespace math {
 }
 
 void CompressVec2Rl(const Vec2& vec, u32 bit_count, u32& out_x, u32& out_y);
-void CompressVec2Rl(const Vec2& vec, f32 min, f32 max, u32 bit_count,
-                    u32& out_x, u32& out_y);
-void CompressVec3Rl(const Vec3& vec, u32 bit_count, u32& out_x, u32& out_y,
-                    u32& out_z);
-void CompressVec3Rl(const Vec3& vec, f32 min, f32 max, u32 bit_count,
-                    u32& out_x, u32& out_y, u32& out_z);
-void CompressVec4Rl(const Vec4& vec, u32 bit_count, u32& out_x, u32& out_y,
-                    u32& out_z, u32& out_w);
-void CompressVec4Rl(const Vec4& vec, f32 min, f32 max, u32 bit_count,
-                    u32& out_x, u32& out_y, u32& out_z, u32& out_w);
+void CompressVec2Rl(
+    const Vec2& vec, f32 min, f32 max, u32 bit_count, u32& out_x, u32& out_y);
+void CompressVec3Rl(
+    const Vec3& vec, u32 bit_count, u32& out_x, u32& out_y, u32& out_z);
+void CompressVec3Rl(
+    const Vec3& vec, f32 min, f32 max, u32 bit_count, u32& out_x, u32& out_y,
+    u32& out_z);
+void CompressVec4Rl(
+    const Vec4& vec, u32 bit_count, u32& out_x, u32& out_y, u32& out_z,
+    u32& out_w);
+void CompressVec4Rl(
+    const Vec4& vec, f32 min, f32 max, u32 bit_count, u32& out_x, u32& out_y,
+    u32& out_z, u32& out_w);
 
 Vec2 DecompressVec2Rl(u16 x, u16 y, u32 bit_count);
 Vec2 DecompressVec2Rl(u16 x, u16 y, f32 min, f32 max, u32 bit_count);
 Vec3 DecompressVec3Rl(u16 x, u16 y, u16 z, u32 bit_count);
 Vec3 DecompressVec3Rl(u16 x, u16 y, u16 z, f32 min, f32 max, u32 bit_count);
 Vec4 DecompressVec4Rl(u16 x, u16 y, u16 z, u16 w, u32 bit_count);
-Vec4 DecompressVec4Rl(u16 x, u16 y, u16 z, u16 w, f32 min, f32 max,
-                      u32 bit_count);
+Vec4 DecompressVec4Rl(
+    u16 x, u16 y, u16 z, u16 w, f32 min, f32 max, u32 bit_count);
 }  // namespace math
 }  // namespace comet
 

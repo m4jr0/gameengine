@@ -19,7 +19,6 @@ inline T1 Lerp(T1 a, T1 b, T2 t) {
 }
 
 namespace internal {
-// The caller has already chosen the quaternion hemisphere.
 inline Quat NlerpAligned(const Quat& a, const Quat& b, f32 t) {
   auto result{Lerp(a, b, t)};
   Normalize(result);

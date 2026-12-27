@@ -181,6 +181,7 @@ Quat ToQuaternion(const Mat3& rotation_matrix) {
             rotation_matrix[1][1] -
             rotation_matrix[2][2]) *
         2.0f};
+
     quaternion.w = (rotation_matrix[1][2] - rotation_matrix[2][1]) / s;
     quaternion.x = .25f * s;
     quaternion.y = (rotation_matrix[0][1] + rotation_matrix[1][0]) / s;
@@ -193,6 +194,7 @@ Quat ToQuaternion(const Mat3& rotation_matrix) {
             rotation_matrix[0][0] -
             rotation_matrix[2][2]) *
         2.0f};
+
     quaternion.w = (rotation_matrix[2][0] - rotation_matrix[0][2]) / s;
     quaternion.x = (rotation_matrix[0][1] + rotation_matrix[1][0]) / s;
     quaternion.y = .25f * s;
@@ -205,6 +207,7 @@ Quat ToQuaternion(const Mat3& rotation_matrix) {
             rotation_matrix[0][0] -
             rotation_matrix[1][1]) *
         2.0f};
+
     quaternion.w = (rotation_matrix[0][1] - rotation_matrix[1][0]) / s;
     quaternion.x = (rotation_matrix[0][2] + rotation_matrix[2][0]) / s;
     quaternion.y = (rotation_matrix[1][2] + rotation_matrix[2][1]) / s;

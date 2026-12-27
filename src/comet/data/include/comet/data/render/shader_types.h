@@ -146,8 +146,10 @@ struct SerializationTraits<render::ShaderText<N>> {
     u64 length{0};
     if (!Deserialize(reader, length) || length > N) return false;
     if (!reader.ReadBytes(text.data, length)) return false;
+
     text.data[length] = '\0';
     text.length = static_cast<usize>(length);
+
     return true;
   }
 };

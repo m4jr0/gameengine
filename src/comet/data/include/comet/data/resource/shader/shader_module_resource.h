@@ -31,6 +31,7 @@ struct ShaderModuleResource : Resource, ShaderModuleResourceData {
 
 [[nodiscard]] usize GetShaderModuleResourceSize(
     const ShaderModuleResource& resource);
+
 [[nodiscard]] ResourceFile PackShaderModuleResource(
     const ShaderModuleResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator);

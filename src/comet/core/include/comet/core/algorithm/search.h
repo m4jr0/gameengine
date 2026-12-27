@@ -10,7 +10,6 @@
 #include "comet/core/essentials.h"
 
 namespace comet {
-// First element not less than key, or the size of the sorted array.
 template <typename T, typename Key, typename Comparer = Less>
 [[nodiscard]] usize LowerBoundIndex(
     const Array<T>& values, const Key& key, Comparer less = Comparer{}) {

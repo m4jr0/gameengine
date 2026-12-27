@@ -27,7 +27,8 @@ constexpr HashValue GenerateHash(SceneEntityId id) noexcept {
 }
 }  // namespace scene
 
-// Use the same 8-4-4-4-12 spelling as the authored scene, including leading zeros.
+// Use the same 8-4-4-4-12 spelling as the authored scene, including leading
+// zeros.
 template <>
 struct BufferFormatter<scene::SceneEntityId> {
   static usize Format(scene::SceneEntityId id, schar* buffer, usize capacity) {
@@ -36,16 +37,20 @@ struct BufferFormatter<scene::SceneEntityId> {
     constexpr schar kHex[]{"0123456789abcdef"};
     constexpr usize kDigitsPerHalf{16};
     usize offset{0};
+
     for (usize digit{0}; digit < 2 * kDigitsPerHalf; ++digit) {
       if (digit == 8 || digit == 12 || digit == 16 || digit == 20) {
         if (offset == capacity - 1) break;
         buffer[offset++] = '-';
       }
+
       if (offset == capacity - 1) break;
+
       const auto half{digit < kDigitsPerHalf ? id.high : id.low};
       const auto shift{4 * (kDigitsPerHalf - 1 - digit % kDigitsPerHalf)};
       buffer[offset++] = kHex[(half >> shift) & 0xf];
     }
+
     buffer[offset] = '\0';
     return offset;
   }

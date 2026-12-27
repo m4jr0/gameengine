@@ -105,6 +105,7 @@ class BinaryReader : public Archive {
   [[nodiscard]] usize GetRemainingStorage() const noexcept {
     return allocation_budget_;
   }
+
   [[nodiscard]] usize GetRemainingElements() const noexcept {
     return element_budget_;
   }

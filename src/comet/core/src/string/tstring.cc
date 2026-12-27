@@ -77,8 +77,8 @@ static void ReleaseTmpNarrowString(TmpNarrowString& str) {
 }
 #endif  // COMET_WIDE_TCHAR
 
-static s32 CompareStrings(const tchar* lhs, usize lhs_length, const tchar* rhs,
-                          usize rhs_length) {
+static s32 CompareStrings(
+    const tchar* lhs, usize lhs_length, const tchar* rhs, usize rhs_length) {
   const auto min_length{math::Min(lhs_length, rhs_length)};
   const auto cmp{static_cast<s32>(Compare(lhs, rhs, min_length))};
 
@@ -98,35 +98,36 @@ static s32 CompareStrings(const tchar* lhs, usize lhs_length, const tchar* rhs,
 }
 
 static s32 CompareStrings(const TString& lhs, const TString& rhs) {
-  return CompareStrings(lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(),
-                        rhs.GetLength());
+  return CompareStrings(
+      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
 }
 
 static s32 CompareStrings(const TString& lhs, const CTStringView& rhs) {
-  return CompareStrings(lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(),
-                        rhs.GetLength());
+  return CompareStrings(
+      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
 }
 
 static s32 CompareStrings(const CTStringView& lhs, const TString& rhs) {
-  return CompareStrings(lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(),
-                        rhs.GetLength());
+  return CompareStrings(
+      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
 }
 
 static s32 CompareStrings(const CTStringView& lhs, const CTStringView& rhs) {
-  return CompareStrings(lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(),
-                        rhs.GetLength());
+  return CompareStrings(
+      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
 }
 }  // namespace
 
 void AttachTStringAllocator(memory::Allocator* handle) {
-  COMET_ASSERT(handle != nullptr, "AttachTStringAllocator",
-               "TString allocator is null");
+  COMET_ASSERT(
+      handle != nullptr, "AttachTStringAllocator", "TString allocator is null");
   tls_tstring_allocator = handle;
 }
 
 void DetachTStringAllocator() {
-  COMET_ASSERT(tls_tstring_allocator != nullptr, "DetachTStringAllocator",
-               "no TString allocator has been attached");
+  COMET_ASSERT(
+      tls_tstring_allocator != nullptr, "DetachTStringAllocator",
+      "no TString allocator has been attached");
   tls_tstring_allocator = nullptr;
 }
 
@@ -286,12 +287,13 @@ void TString::TrimCapacity() {
   }
 
 #ifdef COMET_DEBUG
-  COMET_ASSERT(is_alloc_allowed_, "TString::TrimCapacity",
-               "allocation is not allowed on this TString");
+  COMET_ASSERT(
+      is_alloc_allowed_, "TString::TrimCapacity",
+      "allocation is not allowed on this TString");
 #endif  // COMET_DEBUG
 
-  auto* tstring_allocator{allocator_ != nullptr ? allocator_
-                                               : GetTStringAllocator()};
+  auto* tstring_allocator{
+      allocator_ != nullptr ? allocator_ : GetTStringAllocator()};
   auto* new_str{reinterpret_cast<tchar*>(
       tstring_allocator->AllocateMany<tchar>(length_ + 1))};
 
@@ -330,9 +332,9 @@ TString& TString::Append(const TString& str) {
 }
 
 TString& TString::Append(const TString& str, usize offset, usize length) {
-  COMET_ASSERT(offset <= str.GetLength(), "TString::Append",
-               "offset is out of bounds", "offset", offset, "length",
-               str.GetLength());
+  COMET_ASSERT(
+      offset <= str.GetLength(), "TString::Append", "offset is out of bounds",
+      "offset", offset, "length", str.GetLength());
 
   const auto remaining{str.GetLength() - offset};
   const auto append_length{
@@ -342,12 +344,13 @@ TString& TString::Append(const TString& str, usize offset, usize length) {
 }
 
 TString TString::GenerateSubString(usize offset, usize count) const {
-  COMET_ASSERT(offset <= length_, "TString::GenerateSubString",
-               "offset is out of bounds", "offset", offset, "length", length_);
+  COMET_ASSERT(
+      offset <= length_, "TString::GenerateSubString",
+      "offset is out of bounds", "offset", offset, "length", length_);
 
-  const auto sub_length{count == kInvalidIndex
-                            ? length_ - offset
-                            : math::Min(count, length_ - offset)};
+  const auto sub_length{
+      count == kInvalidIndex ? length_ - offset
+                             : math::Min(count, length_ - offset)};
 
   TString new_str{};
   new_str.Reserve(sub_length);
@@ -382,8 +385,8 @@ bool TString::IsContained(const TString& str) const {
 }
 
 bool TString::IsContainedInsensitive(tchar c) const {
-  return comet::IsContainedInsensitive(GetCTStr(),
-                                       internal::CharToStrInPlace(c));
+  return comet::IsContainedInsensitive(
+      GetCTStr(), internal::CharToStrInPlace(c));
 }
 
 bool TString::IsContainedInsensitive(const tchar* str) const {
@@ -415,8 +418,8 @@ usize TString::GetLastIndexOf(tchar c, usize offset) const noexcept {
   return comet::GetLastIndexOf(GetCTStr(), length_, c, offset);
 }
 
-usize TString::GetNthToLastIndexOf(tchar c, usize count,
-                                   usize offset) const noexcept {
+usize TString::GetNthToLastIndexOf(
+    tchar c, usize count, usize offset) const noexcept {
   return comet::GetNthToLastIndexOf(GetCTStr(), length_, c, count, offset);
 }
 
@@ -431,14 +434,16 @@ void Swap(TString& str1, TString& str2) {
 }
 
 tchar& TString::operator[](usize index) {
-  COMET_ASSERT(index < length_, "TString::operator[]", "index is out of bounds",
-               "index", index, "length", length_);
+  COMET_ASSERT(
+      index < length_, "TString::operator[]", "index is out of bounds", "index",
+      index, "length", length_);
   return GetTStr()[index];
 }
 
 const tchar& TString::operator[](usize index) const {
-  COMET_ASSERT(index < length_, "TString::operator[]", "index is out of bounds",
-               "index", index, "length", length_);
+  COMET_ASSERT(
+      index < length_, "TString::operator[]", "index is out of bounds", "index",
+      index, "length", length_);
   return GetCTStr()[index];
 }
 
@@ -465,11 +470,16 @@ usize TString::GetUtf8ByteCount() const noexcept {
 
   const auto* data{GetCTStr()};
   usize bytes{0};
+
   for (usize offset{0}; offset < length_;) {
     u32 code{0};
-    if (!unicode::DecodeNative(data, length_, offset, code)) return kInvalidSize;
+    if (!unicode::DecodeNative(data, length_, offset, code)) {
+      return kInvalidSize;
+    }
+
     const auto count{unicode::GetUtf8Size(code)};
     if (count > kUSizeMax - bytes) return kInvalidSize;
+
     bytes += count;
   }
 
@@ -508,17 +518,20 @@ void TString::ReserveStorage(usize capacity) {
   }
 
 #ifdef COMET_DEBUG
-  COMET_ASSERT(is_alloc_allowed_, "TString::ReserveStorage",
-               "allocation is not allowed on this TString");
+  COMET_ASSERT(
+      is_alloc_allowed_, "TString::ReserveStorage",
+      "allocation is not allowed on this TString");
 #endif  // COMET_DEBUG
 
-  COMET_ASSERT(length_ <= capacity_, "TString::ReserveStorage",
-               "length exceeds capacity");
-  COMET_ASSERT(str_ == nullptr || allocator_ != nullptr,
-               "TString::ReserveStorage", "missing storage allocator");
+  COMET_ASSERT(
+      length_ <= capacity_, "TString::ReserveStorage",
+      "length exceeds capacity");
+  COMET_ASSERT(
+      str_ == nullptr || allocator_ != nullptr, "TString::ReserveStorage",
+      "missing storage allocator");
   auto* old{GetTStr()};
-  auto* tstring_allocator{allocator_ != nullptr ? allocator_
-                                               : GetTStringAllocator()};
+  auto* tstring_allocator{
+      allocator_ != nullptr ? allocator_ : GetTStringAllocator()};
 
   // Add + 1 for the null terminator.
   str_ = reinterpret_cast<tchar*>(
@@ -538,8 +551,9 @@ void TString::ReserveStorage(usize capacity) {
 
 void TString::Deallocate() {
   if (str_ != nullptr) {
-    COMET_ASSERT(allocator_ != nullptr, "TString::Deallocate",
-                 "missing storage allocator");
+    COMET_ASSERT(
+        allocator_ != nullptr, "TString::Deallocate",
+        "missing storage allocator");
     allocator_->Deallocate(str_);
     str_ = nullptr;
   }
@@ -550,12 +564,13 @@ void TString::Deallocate() {
 }
 
 TString CTStringView::GenerateSubString(usize offset, usize count) const {
-  COMET_ASSERT(offset <= length_, "CTStringView::GenerateSubString",
-               "offset is out of bounds", "offset", offset, "length", length_);
+  COMET_ASSERT(
+      offset <= length_, "CTStringView::GenerateSubString",
+      "offset is out of bounds", "offset", offset, "length", length_);
 
-  const auto sub_length{count == kInvalidIndex
-                            ? length_ - offset
-                            : math::Min(count, length_ - offset)};
+  const auto sub_length{
+      count == kInvalidIndex ? length_ - offset
+                             : math::Min(count, length_ - offset)};
 
   TString new_str{};
   new_str.Resize(sub_length);
@@ -586,23 +601,23 @@ std::ostream& operator<<(std::ostream& stream, const CTStringView& str) {
 }
 
 bool operator==(const TString& str1, const TString& str2) {
-  return AreStringsEqual(str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(),
-                         str2.GetLength());
+  return AreStringsEqual(
+      str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(), str2.GetLength());
 }
 
 bool operator==(const TString& str1, const CTStringView& str2) {
-  return AreStringsEqual(str1.GetCTStr(), str1.GetLength(), str2,
-                         str2.GetLength());
+  return AreStringsEqual(
+      str1.GetCTStr(), str1.GetLength(), str2, str2.GetLength());
 }
 
 bool operator==(const CTStringView& str1, const TString& str2) {
-  return AreStringsEqual(str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(),
-                         str2.GetLength());
+  return AreStringsEqual(
+      str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(), str2.GetLength());
 }
 
 bool operator==(const CTStringView& str1, const CTStringView& str2) {
-  return AreStringsEqual(str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(),
-                         str2.GetLength());
+  return AreStringsEqual(
+      str1.GetCTStr(), str1.GetLength(), str2.GetCTStr(), str2.GetLength());
 }
 
 bool operator==(const TString& str1, const tchar* str2) {

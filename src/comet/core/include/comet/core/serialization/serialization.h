@@ -21,10 +21,17 @@ template <typename T>
 struct SerializationTraits {};
 
 template <typename T>
-concept Scalar = is_same_v<T, bool> || is_same_v<T, s8> || is_same_v<T, s16> ||
-                 is_same_v<T, s32> || is_same_v<T, s64> || is_same_v<T, u8> ||
-                 is_same_v<T, u16> || is_same_v<T, u32> || is_same_v<T, u64> ||
-                 is_same_v<T, f32> || is_same_v<T, f64>;
+concept Scalar = is_same_v<T, bool> ||
+                 is_same_v<T, s8> ||
+                 is_same_v<T, s16> ||
+                 is_same_v<T, s32> ||
+                 is_same_v<T, s64> ||
+                 is_same_v<T, u8> ||
+                 is_same_v<T, u16> ||
+                 is_same_v<T, u32> ||
+                 is_same_v<T, u64> ||
+                 is_same_v<T, f32> ||
+                 is_same_v<T, f64>;
 
 template <typename A, typename T>
 bool Serialize(A& archive, const T& value);
@@ -32,16 +39,15 @@ bool Serialize(A& archive, const T& value);
 template <typename T>
 bool Deserialize(BinaryReader& archive, T& value);
 
-// Explicitly select a serializable base when a runtime wrapper adds fields
-// that must never appear in the archive.
-template <typename Base>
+// Explicitly select a serializable type.
+template <typename T>
 struct SerializeAs {
   template <typename A>
-  static bool Write(A& archive, const Base& value) {
+  static bool Write(A& archive, const T& value) {
     return Serialize(archive, value);
   }
 
-  static bool Read(BinaryReader& reader, Base& value) {
+  static bool Read(BinaryReader& reader, T& value) {
     return Deserialize(reader, value);
   }
 };
@@ -161,8 +167,9 @@ bool DeserializeInteger(BinaryReader& archive, T& value) {
 
 template <typename T>
 bool DeserializeEnum(BinaryReader& archive, T& value) {
-  static_assert(!is_convertible_v<T, underlying_type_t<T>>,
-                "unscoped enums require explicit serialization traits");
+  static_assert(
+      !is_convertible_v<T, underlying_type_t<T>>,
+      "unscoped enums require explicit serialization traits");
 
   underlying_type_t<T> encoded{};
 
@@ -188,8 +195,9 @@ template <typename A, typename T>
 bool Serialize(A& archive, const T& value) {
   if (!archive.IsValid()) return false;
 
-  if constexpr (!Scalar<T> &&
-                requires { SerializationTraits<T>::Write(archive, value); }) {
+  if constexpr (!Scalar<T> && requires {
+                  SerializationTraits<T>::Write(archive, value);
+                }) {
     return serialization_detail::SerializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
     return serialization_detail::SerializeBool(archive, value);
@@ -213,15 +221,16 @@ template <typename T>
 bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
-  // Bound recursive composite traversal without charging scalar fast paths.
   constexpr bool kComposite{!Scalar<T> && (!is_enum_v<T> || requires {
     SerializationTraits<T>::Read(archive, value);
   })};
+
   BinaryReader::DepthGuard<kComposite> guard{archive};
   if (!guard.IsValid()) return false;
 
-  if constexpr (!Scalar<T> &&
-                requires { SerializationTraits<T>::Read(archive, value); }) {
+  if constexpr (!Scalar<T> && requires {
+                  SerializationTraits<T>::Read(archive, value);
+                }) {
     return serialization_detail::DeserializeCustom(archive, value);
   } else if constexpr (is_same_v<T, bool>) {
     return serialization_detail::DeserializeBool(archive, value);
@@ -241,8 +250,6 @@ bool Deserialize(BinaryReader& archive, T& value) {
   }
 }
 
-// Only bypass scalar traversal when native and serialized representations
-// match and primitive encodings are fixed.
 template <typename T>
 concept BulkScalar =
     Scalar<T> &&
@@ -250,8 +257,6 @@ concept BulkScalar =
     is_trivially_copyable_v<T> &&
     (std::endian::native == std::endian::little || sizeof(T) == 1);
 
-// Native arrays require the same binary layout on both ends. Trivial
-// copyability alone says nothing about padding, pointers or byte order.
 template <typename T>
 concept NativeArrayElement = is_trivially_copyable_v<T> && requires {
   requires SerializationTraits<T>::kUseNativeArrayLayout;
@@ -262,8 +267,9 @@ concept BulkElement = BulkScalar<T> || NativeArrayElement<T>;
 
 template <typename A, typename T>
 bool SerializeElements(A& archive, const T* data, usize count) {
-  if constexpr (BulkElement<T> &&
-                (is_same_v<A, BinaryWriter> || is_same_v<A, SizeArchive>)) {
+  if constexpr (
+      BulkElement<T> &&
+      (is_same_v<A, BinaryWriter> || is_same_v<A, SizeArchive>)) {
     if (count > kUSizeMax / sizeof(T)) {
       return archive.Fail(ArchiveError::Overflow);
     }
@@ -295,9 +301,8 @@ bool DeserializeElements(BinaryReader& archive, T* data, usize count) {
   }
 }
 
-// Decode a complete object before publishing it. The reader is not rolled
-// back on failure. Use a nonthrowing move assignment for the commit.
-// Stage an additional T on the stack; moving large inline storage may copy it.
+// Decode a complete object before publishing it.
+// The reader is not rolled back on failure.
 template <typename T>
   requires(is_default_constructible_v<T> && is_nothrow_move_assignable_v<T>)
 bool DeserializeExact(BinaryReader& archive, T& value) {

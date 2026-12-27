@@ -15,6 +15,7 @@
 #include "comet/core/math/geometry.h"
 #include "comet/core/math/math_scalar.h"
 #include "comet/core/string/c_string.h"
+#include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/scene/scene_validation.h"
 #include "scene_resource_internal.h"
 
@@ -67,7 +68,10 @@ bool ValidateTables(const SceneResource& scene) {
       const auto order{Compare(
           reinterpret_cast<const schar*>(prior.GetData()), name,
           math::Min(prior.GetSize(), length))};
-      if (order > 0 || (order == 0 && prior.GetSize() >= length)) return false;
+
+      if (order > 0 || (order == 0 && prior.GetSize() >= length)) {
+        return false;
+      }
     }
 
     if (!ValidateOwners(

@@ -12,20 +12,18 @@ namespace comet {
 // LZ4 takes signed int byte counts. Compression also has a smaller input limit.
 inline constexpr usize kLz4MaxIntSize{static_cast<usize>(kS32Max)};
 
-[[nodiscard]] bool AreValidLz4BlockSizes(usize packed_size,
-                                         usize unpacked_size);
+[[nodiscard]] bool AreValidLz4BlockSizes(
+    usize packed_size, usize unpacked_size);
 [[nodiscard]] bool TryCompressLz4(const Array<u8>& src, Array<u8>& dst);
-[[nodiscard]] bool TryCompressLz4(const u8* src, usize src_size,
-                                  Array<u8>& dst);
+[[nodiscard]] bool TryCompressLz4(
+    const u8* src, usize src_size, Array<u8>& dst);
 
-// The raw destination must have room for size bytes. Discard its contents
-// on failure. Array overloads publish only complete results.
-[[nodiscard]] bool TryDecompressLz4(const u8* src, usize src_size, usize size,
-                                     u8* dst);
-[[nodiscard]] bool TryDecompressLz4(const Array<u8>& src, usize size,
-                                    Array<u8>& dst);
-[[nodiscard]] bool TryDecompressLz4(const u8* src, usize src_size, usize size,
-                                    Array<u8>& dst);
+[[nodiscard]] bool TryDecompressLz4(
+    const u8* src, usize src_size, usize size, u8* dst);
+[[nodiscard]] bool TryDecompressLz4(
+    const Array<u8>& src, usize size, Array<u8>& dst);
+[[nodiscard]] bool TryDecompressLz4(
+    const u8* src, usize src_size, usize size, Array<u8>& dst);
 
 u32 CompressF32Rl(f32 f, u32 bit_count);
 

@@ -39,7 +39,8 @@ struct SerializationTraits<Array<T>> {
     }
 
     // Check the encoded count against the bytes remaining before reserving
-    // storage. Booleans use one byte and are validated individually.
+    // storage.
+    // Booleans use one byte and are validated individually.
     if constexpr (Scalar<T> || BulkElement<T>) {
       constexpr usize kEncodedSize{is_same_v<T, bool> ? sizeof(u8) : sizeof(T)};
       if (count > archive.GetRemainingSize() / kEncodedSize) {

@@ -43,8 +43,8 @@ struct SerializationTraits<wchar> {
   template <typename A>
   static bool Write(A& archive, wchar value) {
     using UnsignedChar = make_unsigned_t<wchar>;
-    return Serialize(archive,
-                     static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
+    return Serialize(
+        archive, static_cast<u32>(std::bit_cast<UnsignedChar>(value)));
   }
 
   static bool Read(BinaryReader& archive, wchar& value) {
@@ -65,8 +65,8 @@ struct SerializationTraits<wchar> {
 namespace string_detail {
 // Validate native text and measure its UTF-8 payload before writing.
 template <typename A, typename Char>
-bool ValidateAndGetUtf8Size(A& archive, const Char* data, usize length,
-                            usize& size) {
+bool ValidateAndGetUtf8Size(
+    A& archive, const Char* data, usize length, usize& size) {
   usize byte_count{0};
 
   for (usize i{0}; i < length;) {
@@ -119,8 +119,8 @@ bool WriteUtf8Payload(A& archive, const Char* data, usize length, usize size) {
 
 // Validate UTF-8 and count destination code units.
 template <typename Char>
-bool ValidateAndGetNativeLength(BinaryReader& archive, const u8* data,
-                                usize size, usize& length) {
+bool ValidateAndGetNativeLength(
+    BinaryReader& archive, const u8* data, usize size, usize& length) {
   usize unit_count{0};
 
   for (usize i{0}; i < size;) {
@@ -142,8 +142,8 @@ bool ValidateAndGetNativeLength(BinaryReader& archive, const u8* data,
 
 // Validate the entire payload before modifying destination storage.
 template <typename Char>
-bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
-                  usize& length) {
+bool ReadTextView(
+    BinaryReader& archive, const u8*& data, usize& size, usize& length) {
   static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
 
   u64 encoded{0};
@@ -162,8 +162,8 @@ bool ReadTextView(BinaryReader& archive, const u8*& data, usize& size,
 
 // Convert a previously validated, stable UTF-8 payload.
 template <typename Char>
-bool DecodeText(BinaryReader& archive, const u8* data, usize size,
-                Char* output) {
+bool DecodeText(
+    BinaryReader& archive, const u8* data, usize size, Char* output) {
   if constexpr (sizeof(Char) == 1) {
     if (size != 0) memory::MoveMemory(output, data, size);
   } else {
@@ -199,8 +199,8 @@ bool SerializeText(A& archive, const Char* data, usize length) {
     return false;
   }
 
-  COMET_ASSERT(size != kInvalidSize, "SerializeText",
-               "uninitialized UTF-8 size");
+  COMET_ASSERT(
+      size != kInvalidSize, "SerializeText", "uninitialized UTF-8 size");
 
   if (!Serialize(archive, static_cast<u64>(size))) return false;
 
@@ -208,10 +208,9 @@ bool SerializeText(A& archive, const Char* data, usize length) {
 }
 
 // Decode into caller-owned storage. Capacity includes the null terminator.
-// Keep the input archive buffer separate from the destination buffer.
 template <typename Char>
-bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
-                     usize& length) {
+bool DeserializeText(
+    BinaryReader& archive, Char* data, usize capacity, usize& length) {
   if (data == nullptr || capacity == 0) {
     return archive.Fail(ArchiveError::InvalidBuffer);
   }
@@ -219,13 +218,14 @@ bool DeserializeText(BinaryReader& archive, Char* data, usize capacity,
   const u8* encoded{nullptr};
   usize size{kInvalidSize};
   usize decoded_length{kInvalidSize};
-  if (!string_detail::ReadTextView<Char>(archive, encoded, size,
-                                         decoded_length)) {
+  if (!string_detail::ReadTextView<Char>(
+          archive, encoded, size, decoded_length)) {
     return false;
   }
 
-  COMET_ASSERT(size != kInvalidSize && decoded_length != kInvalidSize,
-               "DeserializeText", "uninitialized text size or length");
+  COMET_ASSERT(
+      size != kInvalidSize && decoded_length != kInvalidSize, "DeserializeText",
+      "uninitialized text size or length");
 
   if (decoded_length >= capacity) {
     return archive.Fail(ArchiveError::OutOfBounds);
@@ -253,15 +253,15 @@ struct SerializationTraits<TString> {
       return false;
     }
 
-    COMET_ASSERT(size != kInvalidSize && length != kInvalidSize,
-                 "SerializationTraits<TString>::Read",
-                 "uninitialized text size or length");
+    COMET_ASSERT(
+        size != kInvalidSize && length != kInvalidSize,
+        "SerializationTraits<TString>::Read",
+        "uninitialized text size or length");
 
     if (length >= kUSizeMax / kTCharSize) {
       return archive.Fail(ArchiveError::Overflow);
     }
 
-    // Charge native storage including the terminator for heap strings.
     if (!archive.ClaimCollection(length, kTCharSize)) return false;
 
     if (length > kSSOCapacityThreshold &&
