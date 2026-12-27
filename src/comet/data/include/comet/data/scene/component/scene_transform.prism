@@ -9,9 +9,9 @@ import comet.math.Quat;
 import comet.scene.SceneEntityId;
 
 struct SceneTransform {
-  property Vec3 position = Vec3(0.0, 0.0, 0.0);
-  property Quat rotation = Quat(1.0, 0.0, 0.0, 0.0);
-  property Vec3 scale = Vec3(1.0, 1.0, 1.0);
+  @finite property Vec3 position = Vec3(0.0, 0.0, 0.0);
+  @finite property Quat rotation = Quat(1.0, 0.0, 0.0, 0.0);
+  @finite property Vec3 scale = Vec3(1.0, 1.0, 1.0);
 }
 
 struct SceneTransformEntry {

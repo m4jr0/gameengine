@@ -476,3 +476,18 @@ TEST_CASE("Prism rejects malformed and incompatible constraints",
   CHECK(invalid.diagnostics[0].span.start.column == 2);
   CHECK(invalid.diagnostics[0].span.length == 9);
 }
+
+TEST_CASE(
+    "Component constraints require an explicit numeric layout", "[prism]") {
+  for (const auto* source :
+       {"@components(f32) extern type Pair;",
+        "@components(bool, x, y) extern type Pair;",
+        "@components(f32, x, x) extern type Pair;",
+        "@components(f32, x, y) extern type Pair<T>;",
+        "@components(s32, x, y) extern type Pair; struct S { @finite property "
+        "Pair point; }",
+        "extern type Pair; struct S { @min(0) property Pair point; }"}) {
+    CAPTURE(source);
+    CHECK_FALSE(prism::Compile(source).Succeeded());
+  }
+}

@@ -124,7 +124,7 @@ bool Parser::ParseExternalConstant(CompilationUnit& unit,
   return true;
 }
 
-bool Parser::ParseConstructorParameters(
+bool Parser::ParseIdentifierList(
     std::vector<std::string_view>& parameters,
     std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kLeftParen, "expected '('", diagnostics)) return false;
@@ -132,7 +132,7 @@ bool Parser::ParseConstructorParameters(
   if (!Check(TokenType::kRightParen)) {
     do {
       if (!Check(TokenType::kIdentifier)) {
-        return Error("expected constructor parameter type", diagnostics);
+        return Error("expected identifier", diagnostics);
       }
 
       if (mode_ == Mode::kFull) parameters.push_back(current_.lexeme);
@@ -224,7 +224,7 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
       Advance();
       std::vector<std::string_view> parameters{};
 
-      if (!ParseConstructorParameters(parameters, diagnostics) ||
+      if (!ParseIdentifierList(parameters, diagnostics) ||
           !Expect(TokenType::kSemicolon, "expected ';'", diagnostics)) {
         return false;
       }
@@ -255,18 +255,24 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
 
   while (!Check(TokenType::kEndOfFile)) {
     if (Match(TokenType::kAt)) {
-      if (!Check(TokenType::kIdentifier) || current_.lexeme != "sized") {
-        return Error("only @sized can annotate an external type", diagnostics);
-      }
+      const bool sized{current_.lexeme == "sized"};
+      if (!sized && current_.lexeme != "components")
+        return Error("expected @sized or @components", diagnostics);
 
       Advance();
-      if (!Expect(TokenType::kExtern, "expected 'extern type' after @sized",
-                  diagnostics) ||
+      std::vector<std::string_view> components{};
+      if (!sized && !ParseIdentifierList(components, diagnostics)) return false;
+      if (!sized && mode_ == Mode::kFull && components.size() < 2)
+        return Error("expected a scalar type and component names", diagnostics);
+      if (!Expect(
+              TokenType::kExtern, "expected 'extern type' after annotation",
+              diagnostics) ||
           !ParseExternalType(unit, diagnostics)) {
         return false;
       }
 
-      unit.external_types.back().is_sized = true;
+      unit.external_types.back().is_sized = sized;
+      unit.external_types.back().components = std::move(components);
       continue;
     }
 

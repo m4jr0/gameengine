@@ -92,10 +92,11 @@ PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty())
     throw std::runtime_error("expected a nonempty constraints object");
   if (type.is_sized) return DecodeLength(rules);
-  if (!type.primitive || !IsNumericType(*type.primitive))
+  if (!type.components && (!type.primitive || !IsNumericType(*type.primitive)))
     throw std::runtime_error("constraints unsupported for " + type.name);
 
-  const auto primitive{*type.primitive};
+  const auto primitive{
+      type.components ? type.components->type : *type.primitive};
   if (IsSignedInteger(primitive))
     return DecodeBounds<std::int64_t>(rules, primitive);
   if (IsUnsignedInteger(primitive))

@@ -71,6 +71,7 @@ struct ExternalTypeDeclaration {
   std::vector<std::vector<std::string_view>> constructors{};
   std::vector<GenericParameterDeclaration> type_parameters{};
   bool is_sized{false};
+  std::vector<std::string_view> components{};
 };
 
 struct IndexedDeclaration {

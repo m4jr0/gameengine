@@ -115,12 +115,6 @@ SceneValidationResult ValidateHierarchy(const SceneDocument& document,
   return {};
 }
 
-bool IsFinite(const math::Vec3& vector) {
-  return math::IsFinite(vector.x) &&
-         math::IsFinite(vector.y) &&
-         math::IsFinite(vector.z);
-}
-
 }  // namespace
 
 bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
@@ -131,32 +125,24 @@ bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
   return ValidatePrism(playback);
 }
 
-bool IsValidSceneTransform(const SceneTransform& data) {
-  if (!IsFinite(data.position) || !IsFinite(data.scale)) return false;
-
-  const auto& q{data.rotation};
-
-  if (!math::IsFinite(q.x) ||
-      !math::IsFinite(q.y) ||
-      !math::IsFinite(q.z) ||
-      !math::IsFinite(q.w)) {
-    return false;
-  }
-
+namespace {
+const schar* GetTransformError(
+    const SceneTransform& data,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  const schar* property{nullptr};
+  if (!ValidatePrism(data, &property, diagnostic)) return property;
   constexpr f32 kRotationTolerance{0.001f};
-  const auto length_squared{math::Dot(q, q)};
-  return math::AreNearlyEqual(length_squared, 1.0f, kRotationTolerance);
+  const auto length_squared{math::Dot(data.rotation, data.rotation)};
+  if (!math::AreNearlyEqual(length_squared, 1.0f, kRotationTolerance))
+    return "rotation must be a unit quaternion";
+  return nullptr;
 }
 
-namespace {
 const schar* GetLightError(
     const SceneLight& data, prism::ValidationDiagnostic* diagnostic = nullptr) {
   const schar* property{nullptr};
   if (!ValidatePrism(data, &property, diagnostic)) return property;
 
-  const auto& color{data.color};
-  if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
-    return "light color must be finite and nonnegative";
   if (data.inner_angle > data.outer_angle)
     return "light inner angle exceeds outer angle";
 
@@ -201,7 +187,8 @@ struct ComponentValidator {
 
   SceneValidationResult Check(const SceneTransform& data, EntityState& state) {
     if (state.has_transform) return {Error::DuplicateTransform};
-    if (!IsValidSceneTransform(data)) return {Error::InvalidTransform};
+    if (const auto* error{GetTransformError(data, diagnostic)})
+      return {Error::InvalidTransform, kInvalidSceneEntityId, error};
     state.has_transform = true;
     return {};
   }
@@ -288,6 +275,10 @@ struct ComponentValidator {
 };
 
 }  // namespace
+
+bool IsValidSceneTransform(const SceneTransform& data) {
+  return GetTransformError(data) == nullptr;
+}
 
 bool IsValidSceneLight(const SceneLight& data) {
   return GetLightError(data) == nullptr;

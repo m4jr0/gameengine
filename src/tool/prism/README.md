@@ -63,6 +63,11 @@ struct Settings {
 - `@min(x)`, `@max(y)` and `@range(x, y)` apply to numeric primitives.
   Bounds are inclusive and use the property's literal conversion rules.
   Each endpoint can be set only once.
+- `@components(f32, x, y, z) extern type Vec3;` opts a native type into
+  component-wise numeric constraints. For example, `@finite @min(0) property
+  Vec3 color;` reports a negative green channel as `color.y`. List public C++
+  members in authored order. The dynamic codec requires a matching
+  `ScalarTuple` binding and uses its JSON index mapping for wire order.
 - `@sized` declares that a native type exposes a length. Its properties can
   use `@nonempty` and `@max_length(n)`, where `n` is an unsigned integer.
   The capability follows the declaration through imports and generic use.

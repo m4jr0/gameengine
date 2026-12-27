@@ -168,6 +168,25 @@ void DecodeExternal(const Json& declaration, Type& type) {
     type.parameters.push_back(std::move(entry));
   }
 
+  if (declaration.contains("components")) {
+    const auto& layout{declaration.at("components")};
+    auto& components{type.components.emplace()};
+    components.type = DecodePrimitive(layout.at("type"));
+    if (!IsNumericType(components.type) ||
+        type.is_sized ||
+        !type.parameters.empty())
+      throw std::runtime_error("invalid component declaration");
+    for (const auto& member : Array(layout, "names")) {
+      const auto& name{Text(member)};
+      ValidateIdentifier(name, true);
+      if (!names.insert(name).second)
+        throw std::runtime_error("duplicate component name");
+      components.names.push_back(name);
+    }
+    if (components.names.empty())
+      throw std::runtime_error("missing components");
+  }
+
   for (const auto& signature : Array(declaration, "constructors")) {
     if (!type.parameters.empty())
       throw std::runtime_error("generic constructor");

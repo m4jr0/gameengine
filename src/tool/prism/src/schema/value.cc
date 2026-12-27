@@ -59,6 +59,15 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
     throw std::runtime_error("missing layout for " + type.name);
   }
 
+  if (type.components) {
+    const auto* tuple{std::get_if<ScalarTuple>(&it->second)};
+    if (!tuple ||
+        tuple->component != type.components->type ||
+        tuple->count != type.components->names.size())
+      throw std::runtime_error(
+          "incompatible component binding for " + type.name);
+  }
+
   const auto& args{reference.arguments};
   if (args.size() == type.parameters.size()) {
     if (const auto* primitive{std::get_if<PrimitiveType>(&it->second)}) {
@@ -435,9 +444,29 @@ class Traversal {
   }
 
  private:
-  static void CheckNumber(const Property& property, const Value& value) {
-    if (const auto* number{std::get_if<PrimitiveValue>(&value.data)}) {
-      detail::CheckNumeric(property.constraints, *number);
+  void CheckNumber(const Property& property, const Value& value) {
+    if (std::holds_alternative<std::monostate>(property.constraints)) return;
+    const auto& components{property.type.definition->components};
+    if (!components) {
+      if (const auto* number{std::get_if<PrimitiveValue>(&value.data)})
+        detail::CheckNumeric(property.constraints, *number);
+      return;
+    }
+
+    const auto tuple{
+        std::get<ScalarTuple>(Resolve(budget_.codec, property.type))};
+    const auto& values{std::get<Value::Array>(value.data)};
+    if (values.size() != tuple.count)
+      throw std::runtime_error("incorrect component count");
+    for (std::size_t i{0}; i < tuple.count; ++i) {
+      try {
+        detail::CheckNumeric(
+            property.constraints, std::get<PrimitiveValue>(values[i].data));
+      } catch (...) {
+        const auto member{tuple.json_index ? tuple.json_index(i) : i};
+        suffix_.insert(0, "." + components->names.at(member));
+        throw;
+      }
     }
   }
 

@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -554,6 +555,24 @@ bool AnalyzeExternalTypes(const CompilationUnit& unit, SemanticModel& model,
     };
 
     if (!AnalyzeGenericParameters(declaration, type, diagnostics)) return false;
+
+    if (!declaration.components.empty()) {
+      auto& components{type.components.emplace()};
+      if (!type.type_parameters.empty() ||
+          !ResolvePrimitive(declaration.components.front(), components.type) ||
+          !IsNumericType(components.type))
+        return ReportError(
+            diagnostics, declaration.span,
+            "@components requires a numeric scalar and a non-generic type");
+      for (std::size_t i{1}; i < declaration.components.size(); ++i) {
+        const auto name{declaration.components[i]};
+        if (std::find(components.names.begin(), components.names.end(), name) !=
+            components.names.end())
+          return ReportError(
+              diagnostics, declaration.span, "duplicate component name");
+        components.names.emplace_back(name);
+      }
+    }
 
     if (!type.type_parameters.empty() && !declaration.constructors.empty()) {
       return ReportError(diagnostics, declaration.span,

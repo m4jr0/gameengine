@@ -53,15 +53,21 @@ struct FieldCheck {
   const CppBindings& bindings;
   const std::string& record;
   std::ostream& out;
+  std::string component{};
 
   void Emit(
       const std::string& condition, const char* rule, const std::string& actual,
       const std::string& bound = {}) const {
-    out << "  if (!(" << condition << "))\n"
-        << "    return context.Fail(\"" << record << '.' << field.name
+    out << "  if (!(" << condition << "))"
+        << (component.empty() ? "\n" : " {\n");
+    if (!component.empty())
+      out << "    if (context.diagnostic) context.diagnostic->Prepend(\""
+          << component << "\");\n";
+    out << "    return context.Fail(\"" << record << '.' << field.name
         << "\", ::prism::ValidationRule::" << rule << ", " << actual;
     if (!bound.empty()) out << ", " << bound;
     out << ");\n";
+    if (!component.empty()) out << "  }\n";
   }
 
   template <typename T>
@@ -73,8 +79,20 @@ struct FieldCheck {
 
   template <typename T>
   void operator()(const NumericConstraints<T>& bounds) const {
-    const auto type{std::get<PrimitiveType>(field.type)};
-    const auto value{"value." + field.name};
+    if (const auto* type{std::get_if<PrimitiveType>(&field.type)}) {
+      WriteNumber(bounds, *type);
+      return;
+    }
+    const auto& components{*std::get<DeclaredType>(field.type).components};
+    for (const auto& member : components.names)
+      FieldCheck{field, bindings, record, out, "." + member}.WriteNumber(
+          bounds, components.type);
+  }
+
+  template <typename T>
+  void WriteNumber(
+      const NumericConstraints<T>& bounds, PrimitiveType type) const {
+    const auto value{"value." + field.name + component};
     if (bounds.finite) {
       const auto* finite{
           bindings.comet_reflection ? "::comet::math::IsFinite("

@@ -26,6 +26,12 @@ struct GenericParameter {
   std::optional<PrimitiveType> value_type{};
 };
 
+// Named scalar members in authored order. Native storage order is independent.
+struct Components {
+  PrimitiveType type{};
+  std::vector<std::string> names{};
+};
+
 struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
@@ -35,6 +41,7 @@ struct DeclaredType {
   std::vector<TypeArgument> type_arguments{};
   bool is_external{false};
   bool is_sized{false};
+  std::optional<Components> components{};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;

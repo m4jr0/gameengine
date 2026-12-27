@@ -4,6 +4,7 @@
 
 namespace comet.math;
 
+@components(f32, w, x, y, z)
 extern type Quat {
   constructor(f32, f32, f32, f32);
 }

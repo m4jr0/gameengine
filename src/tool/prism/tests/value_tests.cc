@@ -29,6 +29,8 @@ struct Fixture {
       @sized extern type List<T>;
       extern type Fixed<T, u64 N>;
       @sized extern type Label;
+      @components(f32, w, x) extern type Pair;
+      struct Tint { @finite @min(0) property Pair color; }
       extern type Id { constructor(u32); }
       extern const u32 Limit;
       struct Player {
@@ -309,5 +311,29 @@ TEST_CASE_METHOD(
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMaximum);
   CHECK_FALSE(
       codec.Parse(type, R"({"id":18446744073709551614})", value, error));
+}
+TEST_CASE_METHOD(
+    Fixture, "Component diagnostics follow authored names across wire order",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Tint")};
+  codec.layouts["game.Pair"] = ScalarTuple{
+      prism::PrimitiveType::kF32, 2, [](std::size_t i) { return 1 - i; }};
+  Value value{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(codec.Parse(type, R"({"color":[0,1]})", value, error));
+  CHECK_FALSE(
+      codec.Parse(type, R"({"color":[-1,1]})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Tint.color.w");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Minimum);
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  REQUIRE(bytes.size() == 8);
+  bytes[3] = 0xff;  // -inf in the first wire component, authored as x.
+  bytes[2] = 0x80;
+  CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Tint.color.x");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
+  codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
+  CHECK_FALSE(codec.MakeDefault(type, value, error));
 }
 }  // namespace

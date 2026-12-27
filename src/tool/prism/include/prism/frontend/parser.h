@@ -46,8 +46,9 @@ class Parser {
                     std::vector<Diagnostic>& diagnostics);
   bool ParseExternalConstant(CompilationUnit& unit,
                              std::vector<Diagnostic>& diagnostics);
-  bool ParseConstructorParameters(std::vector<std::string_view>& parameters,
-                                  std::vector<Diagnostic>& diagnostics);
+  bool ParseIdentifierList(
+      std::vector<std::string_view>& parameters,
+      std::vector<Diagnostic>& diagnostics);
   bool ParseConstructorArguments(PropertyDeclaration& property,
                                  std::vector<Diagnostic>& diagnostics);
   bool ParseGenericParameters(ExternalTypeDeclaration& declaration,

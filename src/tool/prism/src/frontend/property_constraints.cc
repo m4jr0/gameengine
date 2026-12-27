@@ -156,12 +156,14 @@ bool AnalyzeConstraints(const PropertyDeclaration& field, Property& property,
                         std::vector<Diagnostic>& diagnostics) {
   if (field.annotations.empty()) return true;
 
+  const auto* scalar{std::get_if<PrimitiveType>(&property.type)};
   if (const auto* declared{std::get_if<DeclaredType>(&property.type)}) {
-    if (declared->is_sized) {
+    if (declared->is_sized)
       return AnalyzeLengthConstraints(field, property, diagnostics);
-    }
-  } else {
-    const auto type{std::get<PrimitiveType>(property.type)};
+    if (declared->components) scalar = &declared->components->type;
+  }
+  if (scalar) {
+    const auto type{*scalar};
     if (IsSignedInteger(type)) {
       return AnalyzeNumericConstraints<std::int64_t>(field, type, property,
                                                      diagnostics);
@@ -180,8 +182,9 @@ bool AnalyzeConstraints(const PropertyDeclaration& field, Property& property,
     }
   }
 
-  return ReportError(diagnostics, field.annotations.front().span,
-                     "validation requires a numeric or @sized type");
+  return ReportError(
+      diagnostics, field.annotations.front().span,
+      "validation requires a numeric, @components or @sized type");
 }
 }  // namespace semantic_detail
 }  // namespace prism

@@ -66,6 +66,7 @@ struct Type {
   std::vector<Signature> constructors{};
   std::vector<Property> properties{};
   bool is_sized{false};
+  std::optional<Components> components{};
 
   [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 };

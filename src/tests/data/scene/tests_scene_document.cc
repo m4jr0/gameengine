@@ -85,6 +85,33 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   CHECK(AreStringsEqual(result.GetMessage(), "duplicate entity ID"));
 }
 
+TEST_CASE(
+    "Scene vector constraints identify native components",
+    "[scene][validation]") {
+  prism::ValidationDiagnostic diagnostic{};
+  SceneLight light{};
+  light.color.y = -1.0f;
+  REQUIRE_FALSE(ValidatePrism(light, diagnostic));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneLight.color.y");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Minimum);
+
+  SceneTransform transform{};
+  transform.position.z = std::numeric_limits<f32>::infinity();
+  CHECK_FALSE(ValidatePrism(transform, diagnostic));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneTransform.position.z");
+  transform.position.z = .0f;
+  transform.scale.x = std::numeric_limits<f32>::quiet_NaN();
+  CHECK_FALSE(ValidatePrism(transform, diagnostic));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneTransform.scale.x");
+  transform.scale.x = -1.0f;
+  transform.rotation.w = std::numeric_limits<f32>::quiet_NaN();
+  CHECK_FALSE(ValidatePrism(transform, diagnostic));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneTransform.rotation.w");
+  transform.rotation.w = 2.0f;
+  CHECK(ValidatePrism(transform));
+  CHECK_FALSE(IsValidSceneTransform(transform));
+}
+
 SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
   auto document{GenerateSceneDocument(allocator)};
   document.name = COMET_TCHAR("Sandbox");

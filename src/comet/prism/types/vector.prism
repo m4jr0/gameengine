@@ -4,31 +4,37 @@
 
 namespace comet.math;
 
+@components(f32, x, y)
 extern type Vec2 {
   constructor(f32);
   constructor(f32, f32);
 }
 
+@components(f32, x, y, z)
 extern type Vec3 {
   constructor(f32);
   constructor(f32, f32, f32);
 }
 
+@components(f32, x, y, z, w)
 extern type Vec4 {
   constructor(f32);
   constructor(f32, f32, f32, f32);
 }
 
+@components(s32, x, y)
 extern type S32Vec2 {
   constructor(s32);
   constructor(s32, s32);
 }
 
+@components(s32, x, y, z)
 extern type S32Vec3 {
   constructor(s32);
   constructor(s32, s32, s32);
 }
 
+@components(s32, x, y, z, w)
 extern type S32Vec4 {
   constructor(s32);
   constructor(s32, s32, s32, s32);

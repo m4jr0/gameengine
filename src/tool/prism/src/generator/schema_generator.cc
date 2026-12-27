@@ -81,6 +81,10 @@ Json EncodeDeclaration(const DeclaredType& type) {
   if (!type.is_external) return result;
 
   if (type.is_sized) result["sized"] = true;
+  if (type.components)
+    result["components"] = {
+        {"type", PrimitiveName(type.components->type)},
+        {"names", type.components->names}};
   result["parameters"] = EncodeArray(
       type.type_parameters, [](const GenericParameter& parameter) -> Json {
         if (!parameter.value_type)
