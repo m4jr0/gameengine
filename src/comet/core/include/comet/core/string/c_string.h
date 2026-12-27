@@ -56,6 +56,14 @@ s32 Compare(const schar* str1, const schar* str2);
 s32 Compare(const wchar* str1, const wchar* str2);
 s32 Compare(const schar* str1, const schar* str2, usize length);
 s32 Compare(const wchar* str1, const wchar* str2, usize length);
+
+// Compare exactly the supplied ranges, including embedded nulls. A pointer
+// may be null for an empty range. Equal prefixes sort by length.
+[[nodiscard]] s32 Compare(const schar* lhs, usize lhs_length, const schar* rhs,
+                          usize rhs_length);
+[[nodiscard]] s32 Compare(const wchar* lhs, usize lhs_length, const wchar* rhs,
+                          usize rhs_length);
+
 bool AreStringsEqual(const schar* str1, const schar* str2);
 bool AreStringsEqual(const wchar* str1, const wchar* str2);
 bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,

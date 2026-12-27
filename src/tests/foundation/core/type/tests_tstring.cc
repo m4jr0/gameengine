@@ -228,3 +228,16 @@ TEST_CASE("TString equality with literal and empty literal", "[comet]") {
   REQUIRE(str != COMET_TCHAR("hell"));
   REQUIRE(empty == COMET_TCHAR(""));
 }
+
+TEST_CASE("TString views preserve the full range for comparisons",
+          "[comet][string]") {
+  const comet::TString first{COMET_TCHAR("a\0b"), 3};
+  const comet::CTStringView view{first};
+  const comet::CTStringView second{COMET_TCHAR("a\0c"), 3};
+
+  REQUIRE(view.GetLength() == 3);
+  CHECK(first == view);
+  CHECK(first < second);
+  CHECK(view < second);
+  CHECK(view != second);
+}

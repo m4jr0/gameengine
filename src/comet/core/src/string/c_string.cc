@@ -14,9 +14,12 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <cwctype>
 #include <string>
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/core/memory/memory_utils.h"
 
 namespace comet {
 s32 Compare(const schar* str1, const schar* str2) {
@@ -33,6 +36,36 @@ s32 Compare(const schar* str1, const schar* str2, usize length) {
 
 s32 Compare(const wchar* str1, const wchar* str2, usize length) {
   return std::wcsncmp(str1, str2, length);
+}
+
+namespace {
+template <typename Char>
+s32 CompareRanges(const Char* lhs, usize lhs_length, const Char* rhs,
+                  usize rhs_length) {
+  const auto common{math::Min(lhs_length, rhs_length)};
+  if (common) {
+    s32 order{0};
+    if constexpr (is_same_v<Char, schar>) {
+      order = memory::CompareMemory(lhs, rhs, common);
+    } else {
+      order = std::wmemcmp(lhs, rhs, common);
+    }
+    if (order != 0) return order;
+  }
+
+  if (lhs_length == rhs_length) return 0;
+  return lhs_length < rhs_length ? -1 : 1;
+}
+}  // namespace
+
+s32 Compare(const schar* lhs, usize lhs_length, const schar* rhs,
+            usize rhs_length) {
+  return CompareRanges(lhs, lhs_length, rhs, rhs_length);
+}
+
+s32 Compare(const wchar* lhs, usize lhs_length, const wchar* rhs,
+            usize rhs_length) {
+  return CompareRanges(lhs, lhs_length, rhs, rhs_length);
 }
 
 bool AreStringsEqual(const schar* str1, const schar* str2) {
@@ -65,7 +98,7 @@ bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,
     return false;
   }
 
-  if (str1 == nullptr && str2 == nullptr) {
+  if (str1_len == 0) {
     return true;
   }
 
@@ -73,7 +106,7 @@ bool AreStringsEqual(const schar* str1, usize str1_len, const schar* str2,
     return false;
   }
 
-  return Compare(str1, str2, str1_len) == 0;
+  return Compare(str1, str1_len, str2, str2_len) == 0;
 }
 
 bool AreStringsEqual(const wchar* str1, usize str1_len, const wchar* str2,
@@ -82,7 +115,7 @@ bool AreStringsEqual(const wchar* str1, usize str1_len, const wchar* str2,
     return false;
   }
 
-  if (str1 == nullptr && str2 == nullptr) {
+  if (str1_len == 0) {
     return true;
   }
 
@@ -90,7 +123,7 @@ bool AreStringsEqual(const wchar* str1, usize str1_len, const wchar* str2,
     return false;
   }
 
-  return Compare(str1, str2, str1_len) == 0;
+  return Compare(str1, str1_len, str2, str2_len) == 0;
 }
 
 s32 CompareInsensitive(const schar* str1, const schar* str2) {

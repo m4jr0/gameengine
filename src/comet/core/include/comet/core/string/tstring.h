@@ -209,7 +209,8 @@ class CTStringView {
  public:
   CTStringView() noexcept : CTStringView{COMET_TCHAR(""), 0} {};
 
-  CTStringView(const TString& str) noexcept : CTStringView{str.GetCTStr()} {}
+  CTStringView(const TString& str) noexcept
+      : CTStringView{str.GetCTStr(), str.GetLength()} {}
 
   constexpr CTStringView(const tchar* str) noexcept
       : str_{str}, length_{comet::GetLength(str)} {}

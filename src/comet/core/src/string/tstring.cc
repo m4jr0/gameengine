@@ -77,43 +77,9 @@ static void ReleaseTmpNarrowString(TmpNarrowString& str) {
 }
 #endif  // COMET_WIDE_TCHAR
 
-static s32 CompareStrings(
-    const tchar* lhs, usize lhs_length, const tchar* rhs, usize rhs_length) {
-  const auto min_length{math::Min(lhs_length, rhs_length)};
-  const auto cmp{static_cast<s32>(Compare(lhs, rhs, min_length))};
-
-  if (cmp != 0) {
-    return cmp;
-  }
-
-  if (lhs_length < rhs_length) {
-    return -1;
-  }
-
-  if (lhs_length > rhs_length) {
-    return 1;
-  }
-
-  return 0;
-}
-
-static s32 CompareStrings(const TString& lhs, const TString& rhs) {
-  return CompareStrings(
-      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
-}
-
-static s32 CompareStrings(const TString& lhs, const CTStringView& rhs) {
-  return CompareStrings(
-      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
-}
-
-static s32 CompareStrings(const CTStringView& lhs, const TString& rhs) {
-  return CompareStrings(
-      lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
-}
-
-static s32 CompareStrings(const CTStringView& lhs, const CTStringView& rhs) {
-  return CompareStrings(
+template <typename Left, typename Right>
+s32 CompareStrings(const Left& lhs, const Right& rhs) {
+  return Compare(
       lhs.GetCTStr(), lhs.GetLength(), rhs.GetCTStr(), rhs.GetLength());
 }
 }  // namespace

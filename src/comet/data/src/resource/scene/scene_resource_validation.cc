@@ -13,7 +13,6 @@
 #include "comet/core/container/bitset.h"
 #include "comet/core/container/map.h"
 #include "comet/core/math/geometry.h"
-#include "comet/core/math/math_scalar.h"
 #include "comet/core/string/c_string.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/scene/scene_validation.h"
@@ -56,24 +55,17 @@ bool ValidateOwners(const Array<T>& rows, usize count, Index index) {
 
 bool ValidateTables(const SceneResource& scene) {
   const auto count{scene.entities.GetSize()};
-  const SceneComponentTable* previous{nullptr};
+  ResourceTypeName previous{};
 
   for (const auto& table : scene.components) {
-    const auto* name{reinterpret_cast<const schar*>(table.type_name.GetData())};
-    const auto length{table.type_name.GetSize()};
-    if (!IsValidGameComponentName(name, length)) return false;
+    const auto name{GetComponentName(table)};
+    if (!IsValidGameComponentName(name.data(), name.size())) return false;
     if (!ValidatePrism(table)) return false;
 
     // Strict lexical order makes duplicate component types impossible.
-    if (previous) {
-      const auto& prior{previous->type_name};
-      const auto order{Compare(
-          reinterpret_cast<const schar*>(prior.GetData()), name,
-          math::Min(prior.GetSize(), length))};
-
-      if (order > 0 || (order == 0 && prior.GetSize() >= length)) {
-        return false;
-      }
+    if (!previous.empty() &&
+        Compare(previous.data(), previous.size(), name.data(), name.size()) >= 0) {
+      return false;
     }
 
     if (!ValidateOwners(
@@ -81,7 +73,7 @@ bool ValidateTables(const SceneResource& scene) {
       return false;
     }
 
-    previous = &table;
+    previous = name;
   }
 
   return internal::VisitSceneComponentTables(scene, [count](const auto& table) {
