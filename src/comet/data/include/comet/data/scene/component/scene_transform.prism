@@ -4,8 +4,8 @@
 
 namespace comet.scene;
 
-import comet.math.Vec3;
 import comet.math.Quat;
+import comet.math.Vec3;
 import comet.scene.SceneEntityId;
 
 struct SceneTransform {

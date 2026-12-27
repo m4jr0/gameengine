@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/serialization/serialization.h"
+#include "comet/core/string/fixed_text.h"
 #include "comet/core/string/tstring.h"
 #include "comet/core/string/unicode.h"
 #include "comet/core/type_trait.h"
@@ -237,6 +238,34 @@ bool DeserializeText(
   length = decoded_length;
   return true;
 }
+
+template <typename Char, usize N>
+struct SerializationTraits<BasicFixedText<Char, N>> {
+  template <typename A>
+  static bool Write(A& archive, const BasicFixedText<Char, N>& text) {
+    if (text.length > N) return archive.Fail(ArchiveError::OutOfBounds);
+    // Preserve arbitrary narrow code units, including truncated shader names.
+    if constexpr (is_same_v<Char, schar>) {
+      return Serialize(archive, static_cast<u64>(text.length)) &&
+             archive.WriteBytes(text.data, text.length);
+    }
+    return SerializeText(archive, text.data, text.length);
+  }
+
+  static bool Read(BinaryReader& reader, BasicFixedText<Char, N>& text) {
+    if constexpr (is_same_v<Char, schar>) {
+      u64 length{0};
+      if (!Deserialize(reader, length)) return false;
+      if (length > N) return reader.Fail(ArchiveError::OutOfBounds);
+      if (!reader.ReadBytes(text.data, static_cast<usize>(length)))
+        return false;
+      text.length = static_cast<usize>(length);
+      text.data[text.length] = '\0';
+      return true;
+    }
+    return DeserializeText(reader, text.data, N + 1, text.length);
+  }
+};
 
 template <>
 struct SerializationTraits<TString> {

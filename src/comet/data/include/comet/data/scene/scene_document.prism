@@ -6,15 +6,15 @@ namespace comet.scene;
 
 import comet.Array;
 import comet.TString;
+import comet.scene.SceneAnimationEntry;
+import comet.scene.SceneCameraEntry;
 import comet.scene.SceneEntity;
-import comet.scene.SceneTransformEntry;
-import comet.scene.SceneStaticModelEntry;
+import comet.scene.SceneLightEntry;
 import comet.scene.SceneMeshEntry;
 import comet.scene.SceneSkeletonEntry;
 import comet.scene.SceneSkinnedMeshEntry;
-import comet.scene.SceneAnimationEntry;
-import comet.scene.SceneLightEntry;
-import comet.scene.SceneCameraEntry;
+import comet.scene.SceneStaticModelEntry;
+import comet.scene.SceneTransformEntry;
 
 // Store authoring data, not ECS state. An absent transform means identity.
 struct SceneDocument {

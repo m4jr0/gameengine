@@ -5,14 +5,14 @@
 namespace comet.render;
 
 import comet.Array;
-import comet.render.ShaderName;
+import comet.render.ShaderBindingScope;
+import comet.render.ShaderBindingType;
 import comet.render.ShaderDefineName;
 import comet.render.ShaderDefineValue;
-import comet.render.ShaderVariableType;
-import comet.render.ShaderBindingType;
-import comet.render.ShaderBindingScope;
-import comet.render.ShaderMemoryLayout;
 import comet.render.ShaderImageBindingSemantic;
+import comet.render.ShaderMemoryLayout;
+import comet.render.ShaderName;
+import comet.render.ShaderVariableType;
 
 struct ShaderDefineDescr {
   property ShaderDefineName name;

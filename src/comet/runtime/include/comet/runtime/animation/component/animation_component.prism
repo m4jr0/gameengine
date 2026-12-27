@@ -4,10 +4,10 @@
 
 namespace comet.animation;
 
-import comet.resource.AnimationClipResourceHandle;
-import comet.animation.FrameIndex;
 import comet.animation.AnimationOverrideFlags;
+import comet.animation.FrameIndex;
 import comet.animation.kAnimationOverrideFlagBitsNone;
+import comet.resource.AnimationClipResourceHandle;
 
 struct AnimationComponent {
   property AnimationClipResourceHandle clip_handle;

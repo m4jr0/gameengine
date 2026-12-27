@@ -7,8 +7,10 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/string/c_string.h"
+#include "comet/data/light/light.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
@@ -430,7 +432,7 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   light.range = 0.0f;
   CHECK_FALSE(IsValidSceneLight(light));
   light.range = 1.0f;
-  light.type = 2;
+  light.type = ToUnderlying(light::LightType::Spot);
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE_FALSE(ValidatePrism(light, diagnostic));
   CHECK(diagnostic.GetProperty() == "outer_angle");
@@ -443,7 +445,7 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   CHECK(diagnostic.GetProperty() == "inner_angle");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::LessEqual);
   light.inner_angle = .0f;
-  light.outer_angle = 1.5707963267948966f;
+  light.outer_angle = static_cast<f32>(math::kHalfPi);
   CHECK_FALSE(IsValidSceneLight(light));
   light.outer_angle = .5f;
   light.color.x = -1.0f;
@@ -456,7 +458,7 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   auto document{MakeDocument(&allocator)};
   auto& light{document.lights.EmplaceLast()};
   light.entity_id = kGrandchild;
-  light.data.type = 2;
+  light.data.type = ToUnderlying(light::LightType::Spot);
   light.data.intensity = 6.0f;
   light.data.inner_angle = 0.3f;
   light.data.outer_angle = 0.4f;

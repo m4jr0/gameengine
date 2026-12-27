@@ -18,16 +18,14 @@ namespace internal {
 // The entity list and game tables have their own storage and ownership rules.
 template <typename Scene, typename Visit>
 bool VisitSceneComponentTables(Scene& scene, Visit visit) {
-  bool valid{true};
-
-  reflection::ForEachProperty<SceneResourceData>([&](const auto& property) {
-    auto& table{scene.*property.member};
-    if constexpr (requires { table[0].entity_index; }) {
-      valid = valid && visit(table);
-    }
-  });
-
-  return valid;
+  return reflection::AllProperties<SceneResourceData>(
+      [&](const auto& property) {
+        auto& table{scene.*property.member};
+        if constexpr (requires { table[0].entity_index; }) {
+          return visit(table);
+        }
+        return true;
+      });
 }
 }  // namespace internal
 }  // namespace resource

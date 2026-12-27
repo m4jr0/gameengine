@@ -6,7 +6,8 @@
 #define COMET_DATA_RENDER_SHADER_TYPES_H_
 
 #include "comet/core/essentials.h"
-#include "comet/core/serialization/serialization.h"
+#include "comet/core/serialization/string_serialization.h"
+#include "comet/core/string/fixed_text.h"
 
 namespace comet {
 namespace render {
@@ -121,39 +122,10 @@ enum class ShaderImageBindingSemantic : u8 {
 constexpr auto kMaxShaderCount{256};
 constexpr auto kMaxShaderTextureMapCount{32};
 
-template <usize MaxLength>
-struct ShaderText {
-  schar data[MaxLength + 1]{};
-  usize length{0};
-};
-
-using ShaderName = ShaderText<kShaderNameMaxLen>;
-using ShaderDefineName = ShaderText<kMaxShaderDefineNameLen>;
-using ShaderDefineValue = ShaderText<kMaxShaderDefineValueLen>;
+using ShaderName = FixedText<kShaderNameMaxLen>;
+using ShaderDefineName = FixedText<kMaxShaderDefineNameLen>;
+using ShaderDefineValue = FixedText<kMaxShaderDefineValueLen>;
 }  // namespace render
-
-namespace serialization {
-template <usize N>
-struct SerializationTraits<render::ShaderText<N>> {
-  template <typename A>
-  static bool Write(A& archive, const render::ShaderText<N>& text) {
-    return text.length <= N &&
-           Serialize(archive, static_cast<u64>(text.length)) &&
-           archive.WriteBytes(text.data, text.length);
-  }
-
-  static bool Read(BinaryReader& reader, render::ShaderText<N>& text) {
-    u64 length{0};
-    if (!Deserialize(reader, length) || length > N) return false;
-    if (!reader.ReadBytes(text.data, length)) return false;
-
-    text.data[length] = '\0';
-    text.length = static_cast<usize>(length);
-
-    return true;
-  }
-};
-}  // namespace serialization
 }  // namespace comet
 
 #endif  // COMET_DATA_RENDER_SHADER_TYPES_H_

@@ -4,8 +4,8 @@
 
 namespace comet.render;
 
-import comet.render.CullMode;
 import comet.render.CompareOp;
+import comet.render.CullMode;
 import comet.render.kDefaultCompareOp;
 
 struct RasterizerDescr {

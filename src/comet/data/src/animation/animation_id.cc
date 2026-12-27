@@ -46,7 +46,7 @@ class QualifiedNameBuffer {
 };
 
 template <typename Char>
-AnimationClipId MakeClipId(
+AnimationClipId GenerateClipId(
     CTStringView file_path, const Char* animation_name, usize name_length,
     memory::Allocator* scratch) {
   COMET_ASSERT(!file_path.IsEmpty(),
@@ -73,14 +73,14 @@ AnimationClipId GenerateQualifiedAnimationClipId(
       animation_name != nullptr,
       "animation_id::GenerateQualifiedAnimationClipId",
       "animation name is null");
-  return MakeClipId(
+  return GenerateClipId(
       file_path, animation_name, GetLength(animation_name), nullptr);
 }
 
 AnimationClipId GenerateQualifiedAnimationClipId(
     CTStringView file_path, CTStringView animation_name,
     memory::Allocator* scratch_allocator) {
-  return MakeClipId(
+  return GenerateClipId(
       file_path, animation_name.GetCTStr(), animation_name.GetLength(),
       scratch_allocator);
 }

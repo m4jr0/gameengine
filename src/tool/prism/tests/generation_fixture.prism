@@ -1,8 +1,8 @@
 namespace prism_test.generated;
 
 import comet.math.Mat4;
-import comet.math.Vec3;
 import comet.math.Quat;
+import comet.math.Vec3;
 
 struct All {
   property bool value0;

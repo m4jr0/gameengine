@@ -3,8 +3,10 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <bit>
 #include <cmath>
 #include <limits>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -18,6 +20,16 @@
 TEST_CASE("Half floats preserve the cooked pose encoding",
           "[comet][animation]") {
   using namespace comet;
+  STATIC_REQUIRE(Binary16::kSignMask == 0x8000u);
+  STATIC_REQUIRE(Binary32::kFractionMask == 0x7fffffu);
+  STATIC_REQUIRE(Binary64::kInfinity == 0x7ff0000000000000ULL);
+  STATIC_REQUIRE(Binary64::kBias == 1023);
+  STATIC_REQUIRE(math::RoundShiftRight(kU32Max, 1) == 0x80000000u);
+  STATIC_REQUIRE(math::RoundShiftRight(kU64Max, 0) == kU64Max);
+  STATIC_REQUIRE(math::RoundShiftRight(kU64Max, 64) == 1);
+  STATIC_REQUIRE(math::RoundShiftRight(kU64Max, 65) == 0);
+  // All payload bits fall outside the retained fraction.
+  CHECK(math::PackHalf(std::bit_cast<f32>(u32{0x7f800001})) == 0x7c01);
   STATIC_REQUIRE(math::PackHalf(1.0f) == 0x3c00);
   STATIC_REQUIRE(math::PackHalf(-.0f) == 0x8000);
   STATIC_REQUIRE(math::PackHalf(1.0f + 0x1p-11f) == 0x3c01);

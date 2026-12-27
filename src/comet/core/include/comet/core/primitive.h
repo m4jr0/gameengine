@@ -95,13 +95,40 @@ constexpr auto kUnsignedWCharMax{
 constexpr auto kF32Min{std::numeric_limits<f32>::min()};
 constexpr auto kF32Max{std::numeric_limits<f32>::max()};
 
-// IEEE 754 binary32: s eeeeeeee fffffffffffffffffffffff.
-// s: 1 sign bit, e: 8 exponent bits, f: 23 fraction bits.
-// Include the implicit leading 1 of normalized values in the significand.
-// Represent every integer from 0 through 2^24 exactly.
+// IEEE 754 fields, most significant bit first. The exponent mask applies
+// after shifting the stored fraction out of the way.
+// binary16: s eeeee      ffffffffff
+// binary32: s eeeeeeee   fffffffffffffffffffffff
+// binary64: s eeeeeeeeeee ffffffffffffffffffffffffffffffffffffffffffffffffffff
+template <typename UInt, u32 ExponentBits, u32 FractionBits>
+struct BinaryFloatLayout {
+  static_assert(is_integral_v<UInt> && !is_signed_v<UInt>);
+  static_assert(ExponentBits > 1 && FractionBits > 0);
+  static_assert(1 + ExponentBits + FractionBits == sizeof(UInt) * kCharBit);
+
+  static constexpr u32 kFractionBits{FractionBits};
+  static constexpr u32 kExponentBits{ExponentBits};
+  static constexpr u32 kSignBit{FractionBits + ExponentBits};
+  static constexpr UInt kSignMask{UInt{1} << kSignBit};
+  static constexpr UInt kExponentMask{(UInt{1} << ExponentBits) - 1};
+  static constexpr UInt kImplicitBit{UInt{1} << FractionBits};
+  static constexpr UInt kFractionMask{kImplicitBit - 1};
+  static constexpr UInt kInfinity{kExponentMask << FractionBits};
+  static constexpr u32 kBias{kExponentMask >> 1};
+};
+
+using Binary16 = BinaryFloatLayout<u16, 5, 10>;
+using Binary32 = BinaryFloatLayout<u32, 8, 23>;
+using Binary64 = BinaryFloatLayout<u64, 11, 52>;
+
+// Normal values have one more significant bit than their stored fraction.
+// Every integer through 2^digits (inclusive) is exactly representable.
 constexpr auto kF32SignificandBitCount{std::numeric_limits<f32>::digits};
-constexpr u32 kF32MaxConsecutiveInteger{
-    u32{1} << kF32SignificandBitCount};
+constexpr auto kF64SignificandBitCount{std::numeric_limits<f64>::digits};
+static_assert(kF32SignificandBitCount == Binary32::kFractionBits + 1);
+static_assert(kF64SignificandBitCount == Binary64::kFractionBits + 1);
+constexpr u32 kF32MaxConsecutiveInteger{u32{1} << kF32SignificandBitCount};
+constexpr u64 kF64MaxConsecutiveInteger{u64{1} << kF64SignificandBitCount};
 
 constexpr auto kF64Min{std::numeric_limits<f64>::min()};
 constexpr auto kF64Max{std::numeric_limits<f64>::max()};

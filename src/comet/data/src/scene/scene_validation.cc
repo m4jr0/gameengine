@@ -116,31 +116,32 @@ SceneValidationResult ValidateHierarchy(
   return {};
 }
 
-template <typename T>
-SceneValidationResult ValidateProperties(
-    const T& data, Error invalid, prism::ValidationDiagnostic* diagnostic) {
-  const schar* property{nullptr};
-  if (ValidatePrism(data, prism::ValidationContext{&property, diagnostic})) {
-    return {};
-  }
-
-  if (diagnostic) {
-    diagnostic->Prepend(reflection::ReflectionTraits<T>::kPrismName);
-  }
-
-  return {
-      .error = invalid,
-      .entity_id = kInvalidSceneEntityId,
-      .detail = property,
-  };
-}
-
 struct ComponentValidator {
   const EntityIndices& indices;
   Array<EntityState>& states;
   prism::ValidationDiagnostic* diagnostic;
   bool has_main{false};
 
+  template <typename T>
+  SceneValidationResult ValidateProperties(const T& data, Error invalid) const {
+    const schar* property{nullptr};
+    if (ValidatePrism(data, prism::ValidationContext{&property, diagnostic})) {
+      return {};
+    }
+
+    if (diagnostic) {
+      diagnostic->Prepend(reflection::ReflectionTraits<T>::kPrismName);
+    }
+
+    return {
+        .error = invalid,
+        .entity_id = kInvalidSceneEntityId,
+        .detail = property,
+    };
+  }
+
+  // The first error discards all validation state, so each component can
+  // claim its slot before checking its properties.
   template <typename Table, typename... Rest>
   SceneValidationResult ValidateTables(
       const Table& table, const Rest&... rest) {
@@ -178,18 +179,18 @@ struct ComponentValidator {
       return {.error = Error::DuplicateTransform};
     }
 
-    const auto result{
-        ValidateProperties(data, Error::InvalidTransform, diagnostic)};
+    state.has_transform = true;
+    const auto result{ValidateProperties(data, Error::InvalidTransform)};
     if (!result.IsValid()) return result;
 
-    if (!internal::HasUnitRotation(data))
+    if (!internal::HasUnitRotation(data)) {
       return {
           .error = Error::InvalidTransform,
           .entity_id = kInvalidSceneEntityId,
           .detail = "rotation must be a unit quaternion",
       };
+    }
 
-    state.has_transform = true;
     return {};
   }
 
@@ -267,12 +268,8 @@ struct ComponentValidator {
       };
     }
 
-    const auto result{
-        ValidateProperties(data, Error::InvalidAnimation, diagnostic)};
-    if (!result.IsValid()) return result;
-
     state.has_animation = true;
-    return {};
+    return ValidateProperties(data, Error::InvalidAnimation);
   }
 
   SceneValidationResult Check(const SceneLight& data, EntityState& state) {
@@ -280,12 +277,8 @@ struct ComponentValidator {
       return {.error = Error::DuplicateLight};
     }
 
-    const auto result{
-        ValidateProperties(data, Error::InvalidLight, diagnostic)};
-    if (!result.IsValid()) return result;
-
     state.has_light = true;
-    return {};
+    return ValidateProperties(data, Error::InvalidLight);
   }
 
   SceneValidationResult Check(const SceneCamera& data, EntityState& state) {
@@ -293,14 +286,13 @@ struct ComponentValidator {
       return {.error = Error::DuplicateCamera};
     }
 
-    const auto result{
-        ValidateProperties(data, Error::InvalidCamera, diagnostic)};
+    state.has_camera = true;
+    const auto result{ValidateProperties(data, Error::InvalidCamera)};
     if (!result.IsValid()) return result;
     if (!internal::ClaimMainCamera(data, has_main)) {
       return {Error::MultipleMainCameras};
     }
 
-    state.has_camera = true;
     return {};
   }
 };

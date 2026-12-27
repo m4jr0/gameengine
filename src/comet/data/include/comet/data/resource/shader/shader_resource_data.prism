@@ -5,14 +5,14 @@
 namespace comet.resource;
 
 import comet.Array;
-import comet.render.RasterizerDescr;
 import comet.render.DepthStencilDescr;
 import comet.render.PrimitiveTopology;
+import comet.render.RasterizerDescr;
+import comet.render.ShaderBindingDescr;
+import comet.render.ShaderDefineDescr;
+import comet.render.ShaderPushConstantDescr;
 import comet.render.ShaderVertexLayout;
 import comet.resource.ShaderModuleResourceId;
-import comet.render.ShaderDefineDescr;
-import comet.render.ShaderBindingDescr;
-import comet.render.ShaderPushConstantDescr;
 
 struct ShaderResourceDescr {
   property RasterizerDescr rasterizer;

@@ -10,13 +10,31 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/memory/memory_utils.h"
 #include "comet/core/string/c_string.h"
+#include "comet/core/string/hex.h"
 
 namespace comet {
 namespace comettests {
 namespace {
 constexpr Id128 kId{0x0123456789abcdefULL, 0x0011223344556677ULL};
 constexpr schar kText[]{"01234567-89ab-cdef-0011-223344556677"};
+
+TEST_CASE(
+    "Hex digits preserve leading zeros and reject invalid input",
+    "[comet][id128]") {
+  STATIC_REQUIRE(GetHexDigit(0xabu, 0) == '0');
+  STATIC_REQUIRE(GetHexDigit(0xabu, 14) == 'a');
+  STATIC_REQUIRE(GetHexDigit(0xabu, 15) == 'b');
+  STATIC_REQUIRE(GetHexDigit(0xabu, 16) == '\0');
+  u8 value{0};
+  CHECK(TryParseHexDigit('F', value));
+  CHECK_FALSE(TryParseHexDigit('g', value));
+  CHECK(value == 15);
+  schar address[memory::kHexAddressBufferLen]{};
+  memory::ConvertAddressToHex(uptr{0xabc}, address, sizeof(address));
+  CHECK(AreStringsEqual(address, "0x0000000000000abc"));
+}
 
 TEST_CASE("128-bit IDs round-trip in canonical spelling", "[comet][id128]") {
   static_assert(sizeof(Id128) == 16);

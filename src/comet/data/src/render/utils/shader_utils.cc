@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/logger/logging.h"
-#include "comet/core/string/c_string.h"
+#include "comet/core/string/fixed_text.h"
 
 namespace comet {
 namespace render {
@@ -234,19 +234,15 @@ ShaderVariableSize GetShaderVariableTypeSize(ShaderVariableType type) {
 
 namespace {
 template <usize N>
-void SetShaderText(ShaderText<N>& text, const schar* value, usize length) {
+void SetShaderText(FixedText<N>& text, const schar* value, usize length) {
   COMET_ASSERT(value != nullptr, "render::SetShaderText", "value is null");
-  if (length > N) {
+  if (value == nullptr) return;
+  if (!text.Assign(value, length)) {
     COMET_LOG_WARNING(
         LoggerType::Rendering, "render::SetShaderText",
         "shader text is too long and will be truncated", "length", length,
         "max_length", N);
-    length = N;
   }
-
-  Copy(text.data, value, length);
-  text.data[length] = '\0';
-  text.length = length;
 }
 }  // namespace
 

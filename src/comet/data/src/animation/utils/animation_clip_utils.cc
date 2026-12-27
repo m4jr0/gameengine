@@ -32,7 +32,9 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   compressed_pose.translation_y = static_cast<u16>(translation_y);
   compressed_pose.translation_z = static_cast<u16>(translation_z);
 
-  // The decoder reconstructs a non-negative w.
+  // We store only xyz. The decoder takes the positive square root for w,
+  // so choose the equivalent quaternion with w >= 0 before dropping it.
+  // Negating w alone would change the rotation.
   const auto rotation{pose.rotation.w < .0f ? -pose.rotation : pose.rotation};
   compressed_pose.rotation_x = static_cast<u16>(
       CompressF32Rl(rotation.x, -1.0f, 1.0f, kCompressionBitCount));

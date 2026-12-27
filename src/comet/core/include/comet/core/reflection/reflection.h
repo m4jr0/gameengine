@@ -24,6 +24,16 @@ constexpr void ForEachProperty(Callback&& callback) {
       },
       properties);
 }
+// Stop at the first failed predicate, even if later properties would pass.
+template <Reflected T, typename Predicate>
+[[nodiscard]] constexpr bool AllProperties(Predicate&& predicate) {
+  constexpr auto properties{ReflectionTraits<T>::GetProperties()};
+  return std::apply(
+      [&predicate](const auto&... property) {
+        return (static_cast<bool>(predicate(property)) && ...);
+      },
+      properties);
+}
 }  // namespace reflection
 }  // namespace comet
 

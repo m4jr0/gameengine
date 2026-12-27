@@ -6,10 +6,10 @@ namespace comet.resource;
 
 import comet.Array;
 import comet.math.Mat4;
-import comet.resource.StaticMeshResource;
-import comet.resource.SkinnedMeshResource;
-import comet.resource.ModelNodeName;
 import comet.resource.MaterialResourceId;
+import comet.resource.ModelNodeName;
+import comet.resource.SkinnedMeshResource;
+import comet.resource.StaticMeshResource;
 
 struct ModelNode {
   property u32 parent_index = 4294967295;

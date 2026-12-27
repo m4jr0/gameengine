@@ -1,14 +1,14 @@
 namespace prism_test.generated;
 
 import comet.Array;
-import comet.TString;
-import comet.StaticArray;
-import comet.Map;
-import comet.Pair;
-import comet.HashSet;
-import comet.OrderedSet;
-import comet.RingQueue;
 import comet.Bitset;
+import comet.HashSet;
+import comet.Map;
+import comet.OrderedSet;
+import comet.Pair;
+import comet.RingQueue;
+import comet.StaticArray;
+import comet.TString;
 import comet.math.Vec3;
 import prism_test.generic.Item;
 

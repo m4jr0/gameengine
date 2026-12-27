@@ -74,7 +74,9 @@ bool TryUnpackShaderResource(
     ShaderResource* resource) {
   if (!resource) return false;
 
-  // Account for fixed-size name buffers even when the stored text is empty.
+  // A shader name always occupies 64 inline bytes plus its length in RAM.
+  // An empty name stores only the u64 length on disk. Allow room for the
+  // enclosing descriptors and alignment while bounding nested allocations.
   constexpr usize kStorageFactor{16};
   return TryUnpackPrismValue(
       file, allocator, allocator, &ShaderResource::descr,

@@ -7,8 +7,45 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/core/serialization/string_serialization.h"
+#include "comet/core/string/fixed_text.h"
 #include "comet/data/render/utils/shader_utils.h"
 #include "comet/data/resource/shader/shader_resource.h"
+
+TEST_CASE(
+    "Fixed text preserves code units and bounds the terminator",
+    "[comet][resource]") {
+  using namespace comet;
+  FixedTText<3> native{};
+  CHECK_FALSE(native.Assign(COMET_TCHAR("abcd"), 4));
+  CHECK(native.length == 3);
+  CHECK(native.data[3] == COMET_TCHAR('\0'));
+  CHECK(native.Assign(nullptr, 0));
+  CHECK(native.data[0] == COMET_TCHAR('\0'));
+
+  FixedWText<2> wide{};
+  REQUIRE(wide.Assign(L"\u00e9", 1));
+  u8 bytes[32]{};
+  serialization::BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(serialization::Serialize(writer, wide));
+  CHECK(writer.GetOffset() == sizeof(u64) + 2);
+  serialization::BinaryReader reader{bytes, writer.GetOffset()};
+  FixedText<2> narrow{};
+  REQUIRE(serialization::DeserializeExact(reader, narrow));
+  CHECK(narrow.length == 2);
+  CHECK(static_cast<u8>(narrow.data[0]) == 0xc3);
+  CHECK(static_cast<u8>(narrow.data[1]) == 0xa9);
+  CHECK(narrow.data[2] == '\0');
+
+  serialization::BinaryReader wide_reader{bytes, writer.GetOffset()};
+  FixedWText<1> decoded{};
+  REQUIRE(serialization::DeserializeExact(wide_reader, decoded));
+  CHECK(decoded.data[0] == L'\u00e9');
+  CHECK(decoded.data[1] == L'\0');
+  serialization::BinaryReader short_reader{bytes, writer.GetOffset()};
+  FixedText<1> short_text{};
+  CHECK_FALSE(serialization::DeserializeExact(short_reader, short_text));
+}
 
 TEST_CASE(
     "Shader descriptors bound nested fields and text", "[comet][resource]") {

@@ -6,8 +6,8 @@ namespace comet.geometry;
 
 import comet.entity.EntityId;
 import comet.entity.kInvalidEntityId;
-import comet.resource.StaticModelResourceHandle;
 import comet.resource.SkeletalModelResourceHandle;
+import comet.resource.StaticModelResourceHandle;
 
 struct StaticModelComponent {
   property EntityId entity_id = kInvalidEntityId;

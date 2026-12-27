@@ -56,6 +56,9 @@ struct Fixture {
         @nonempty @message("Enter a name.") @max_length(2) property Label name;
         @nonempty @max_length(1) property List<Item> items;
       }
+      struct Cone {
+        @exclusive_max(half_pi) property f32 angle;
+      }
       struct OpenInterval {
         @negative property s32 offset = -1;
         @positive @exclusive_max(2) property f32 amount = 1;
@@ -309,6 +312,15 @@ TEST_CASE_METHOD(
   CHECK_FALSE(diagnostic.truncated);
   CHECK(diagnostic.GetPath().empty());
 }
+TEST_CASE_METHOD(
+    Fixture, "Named angle bounds survive schema generation", "[prism][value]") {
+  const auto& type{*registry.FindType("game.Cone")};
+  Value value{};
+  REQUIRE(codec.Parse(type, R"({"angle":1.57})", value, error));
+  CHECK_FALSE(
+      codec.Parse(type, R"({"angle":1.5707963267948966})", value, error));
+}
+
 TEST_CASE_METHOD(
     Fixture, "Open bounds reject equality in schema values", "[prism][value]") {
   const auto& type{*registry.FindType("game.OpenInterval")};

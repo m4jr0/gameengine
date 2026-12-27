@@ -71,6 +71,16 @@ struct ReflectionTraits<comettests::WrongObject> {
 
 namespace comettests {
 namespace {
+TEST_CASE(
+    "Property predicates stop at the first rejection", "[comet][reflection]") {
+  usize visits{0};
+  const auto reject_second{[&](const auto&) { return ++visits != 2; }};
+  CHECK(reflection::AllProperties<EmptyObject>(reject_second));
+  CHECK(visits == 0);
+  CHECK_FALSE(reflection::AllProperties<TestObject>(reject_second));
+  CHECK(visits == 2);
+}
+
 using TestProperty = reflection::Property<TestObject, f32>;
 
 static_assert(reflection::PropertyDescriptor<TestProperty>);

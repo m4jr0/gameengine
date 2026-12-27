@@ -11,8 +11,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 #include <string>
 #include <variant>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -407,6 +409,22 @@ TEST_CASE("Prism preserves typed inclusive property constraints",
   CHECK(std::holds_alternative<std::monostate>(fields[4].constraints));
 }
 
+TEST_CASE(
+    "Prism resolves half_pi at the bound's floating-point precision",
+    "[prism][validation]") {
+  const auto result{prism::Compile(
+      "struct Angles { @exclusive_max(half_pi) property f32 cone;"
+      " @min(half_pi) property f64 angle = 2; }")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures.at(0).properties};
+  CHECK(
+      std::get<prism::NumericConstraints<float>>(fields[0].constraints)
+          .maximum == std::numbers::pi_v<float> / 2);
+  CHECK(
+      std::get<prism::NumericConstraints<double>>(fields[1].constraints)
+          .minimum == std::numbers::pi / 2);
+}
+
 TEST_CASE("Length constraints follow imported sized declarations",
           "[prism][validation]") {
   const auto native{prism::Compile(
@@ -439,6 +457,9 @@ TEST_CASE("Prism rejects malformed and incompatible constraints",
         "@exclusive_min(1) @exclusive_max(2) property u32 id;",
         "@exclusive_min(1) @exclusive_max(1.0000001192092896) property f32 id;",
         "@exclusive_max(1) property f32 id = 1;",
+        "@exclusive_max(half_pi) property f32 id = 1.5707963267948966;",
+        "@max(half_pi) property u32 id;",
+        "@max(unknown_bound) property f64 id;",
         "@unknown property u32 id;",
         "@finite property u8 id;",
         "@finite(1) property f32 id;",

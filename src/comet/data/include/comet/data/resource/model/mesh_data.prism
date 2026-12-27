@@ -5,9 +5,9 @@
 namespace comet.resource;
 
 import comet.Array;
-import comet.math.Vec3;
 import comet.geometry.MeshType;
 import comet.geometry.SkinnedVertex;
+import comet.math.Vec3;
 
 struct MeshData {
   property u32 internal_id = 4294967295;

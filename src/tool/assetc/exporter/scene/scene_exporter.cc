@@ -29,6 +29,7 @@
 #include "comet/core/string/c_string.h"
 #include "comet/core/string/unicode.h"
 #include "comet/core/type_trait.h"
+#include "comet/data/light/light.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
@@ -147,14 +148,16 @@ bool ReadField(const Json& value, scene::SceneEntityId& out) {
 }
 
 bool ReadLightType(const Json& value, u8& out) {
-  if (value == "directional")
-    out = 1;
-  else if (value == "spot")
-    out = 2;
-  else if (value == "point")
-    out = 3;
-  else
+  if (value == "directional") {
+    out = ToUnderlying(light::LightType::Directional);
+  } else if (value == "spot") {
+    out = ToUnderlying(light::LightType::Spot);
+  } else if (value == "point") {
+    out = ToUnderlying(light::LightType::Point);
+  } else {
     return false;
+  }
+
   return true;
 }
 

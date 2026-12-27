@@ -230,7 +230,9 @@ template <typename T>
 bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
-  // A custom enum reader can recurse even though a plain enum reads an integer.
+  // Only built-in scalar and enum reads are leaves. A custom reader can
+  // deserialize nested values even for an enum, so charge it one level
+  // against the reader's recursion limit just like a reflected record.
   constexpr bool kComposite{
       HasCustomReader<T> || (!Scalar<T> && !is_enum_v<T>)};
 

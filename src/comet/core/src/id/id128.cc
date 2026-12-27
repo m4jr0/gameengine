@@ -11,19 +11,17 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/math/math_scalar.h"
+#include "comet/core/string/hex.h"
 
 namespace comet {
 namespace {
-constexpr usize kDigitsPerHalf{16};
-constexpr usize kBitsPerDigit{4};
-
 constexpr bool IsSeparator(usize offset) noexcept {
   return offset == 8 || offset == 13 || offset == 18 || offset == 23;
 }
 }  // namespace
 
 bool TryParseId128(const schar* text, usize length, Id128& id) noexcept {
-  if (!text || length != kId128StringLength) return false;
+  if (text == nullptr || length != kId128StringLength) return false;
 
   Id128 decoded{};
   usize digit{0};
@@ -34,19 +32,11 @@ bool TryParseId128(const schar* text, usize length, Id128& id) noexcept {
       continue;
     }
 
-    u64 value{0};
-    if (c >= '0' && c <= '9') {
-      value = c - '0';
-    } else if (c >= 'a' && c <= 'f') {
-      value = c - 'a' + 10;
-    } else if (c >= 'A' && c <= 'F') {
-      value = c - 'A' + 10;
-    } else {
-      return false;
-    }
+    u8 value{0};
+    if (!TryParseHexDigit(c, value)) return false;
 
-    auto& half{digit < kDigitsPerHalf ? decoded.high : decoded.low};
-    half = (half << kBitsPerDigit) | value;
+    auto& half{digit < kU64HexDigitCount ? decoded.high : decoded.low};
+    half = (half << kBitsPerHexDigit) | value;
     ++digit;
   }
 
@@ -55,9 +45,8 @@ bool TryParseId128(const schar* text, usize length, Id128& id) noexcept {
 }
 
 usize FormatId128(Id128 id, schar* buffer, usize capacity) noexcept {
-  if (!buffer || !capacity) return 0;
+  if (buffer == nullptr || capacity == 0) return 0;
 
-  constexpr schar kHex[]{"0123456789abcdef"};
   const auto length{math::Min(capacity - 1, kId128StringLength)};
   usize digit{0};
   for (usize offset{0}; offset < length; ++offset) {
@@ -66,10 +55,8 @@ usize FormatId128(Id128 id, schar* buffer, usize capacity) noexcept {
       continue;
     }
 
-    const auto half{digit < kDigitsPerHalf ? id.high : id.low};
-    const auto shift{
-        kBitsPerDigit * (kDigitsPerHalf - 1 - digit % kDigitsPerHalf)};
-    buffer[offset] = kHex[(half >> shift) & 0xf];
+    const auto half{digit < kU64HexDigitCount ? id.high : id.low};
+    buffer[offset] = GetHexDigit(half, digit % kU64HexDigitCount);
     ++digit;
   }
 

@@ -6,13 +6,13 @@ namespace comet.resource;
 
 import comet.Array;
 import comet.animation.AnimationClipId;
-import comet.resource.StaticModelResourceId;
 import comet.resource.SkeletalModelResourceId;
 import comet.resource.SkeletonResourceId;
-import comet.scene.SceneEntityId;
-import comet.scene.SceneTransform;
-import comet.scene.SceneLight;
+import comet.resource.StaticModelResourceId;
 import comet.scene.SceneCamera;
+import comet.scene.SceneEntityId;
+import comet.scene.SceneLight;
+import comet.scene.SceneTransform;
 
 // Dense, parent-first layout. No authoring paths or runtime handles.
 struct SceneResourceEntity {

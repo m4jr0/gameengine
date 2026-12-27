@@ -14,7 +14,6 @@
 #include <immintrin.h>
 
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 
 #ifndef COMET_MSVC
@@ -28,6 +27,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
+#include "comet/core/string/hex.h"
 
 #ifdef COMET_MSVC
 #include "comet/core/windows.h"
@@ -296,11 +296,14 @@ void ConvertAddressToHex(uptr address, schar* buffer, usize buffer_len) {
       buffer_len >= kHexAddressBufferLen, "memory_utils::ConvertAddressToHex",
       "buffer is too small", "buffer_len", buffer_len, "required_buffer_len",
       kHexAddressBufferLen);
-#ifdef COMET_WINDOWS
-  std::snprintf(buffer, buffer_len, "0x%016llx", address);
-#else
-  std::snprintf(buffer, buffer_len, "0x%016lx", address);
-#endif  // COMET_WINDOWS
+  if (buffer == nullptr || buffer_len < kHexAddressBufferLen) return;
+  static_assert(kHexAddressLength == 2 + kU64HexDigitCount);
+  buffer[0] = '0';
+  buffer[1] = 'x';
+  for (usize i{0}; i < kU64HexDigitCount; ++i) {
+    buffer[2 + i] = GetHexDigit(address, i);
+  }
+  buffer[kHexAddressLength] = '\0';
 }
 
 void ConvertAddressToHex(const void* address, schar* buffer, usize buffer_len) {

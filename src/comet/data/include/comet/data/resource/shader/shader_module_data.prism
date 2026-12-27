@@ -5,8 +5,8 @@
 namespace comet.resource;
 
 import comet.Array;
-import comet.render.ShaderStage;
 import comet.render.DriverType;
+import comet.render.ShaderStage;
 
 struct ShaderModuleResourceDescr {
   property ShaderStage stage;

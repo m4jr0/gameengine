@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <type_traits>
 #include <variant>
@@ -31,8 +32,18 @@ bool ReadBound(const PropertyAnnotation& annotation, std::size_t index,
                        "duplicate validation bound");
   }
 
+  // Resolve angle bounds at the field's precision. Both generators receive
+  // the same numeric bound, with no dependency on an engine math header.
+  const auto spelling{annotation.arguments[index]};
+  if constexpr (std::is_floating_point_v<T>) {
+    if (spelling == "half_pi") {
+      bound = std::numbers::pi_v<T> / 2;
+      return true;
+    }
+  }
+
   DefaultValue literal{};
-  if (!AnalyzeDefault(annotation.arguments[index], type, literal) ||
+  if (!AnalyzeDefault(spelling, type, literal) ||
       !std::holds_alternative<T>(literal)) {
     return ReportError(diagnostics, annotation.span,
                        "invalid or out-of-range validation bound");

@@ -17,6 +17,21 @@ constexpr f32 kEpsilonF32{kEpsilonV<f32>};
 constexpr f64 kEpsilonF64{kEpsilonV<f64>};
 constexpr f32 kNormalizeSquaredEpsilon{1e-8f};
 
+// Divide by 2^shift, rounding to nearest with ties upward. The highest
+// discarded bit decides whether to round up. Adding after the shift avoids
+// overflow even at the largest unsigned value.
+template <typename T>
+  requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
+[[nodiscard]] constexpr T RoundShiftRight(T value, u32 shift) noexcept {
+  constexpr u32 kWidth{sizeof(T) * kCharBit};
+  if (shift == 0) return value;
+  if (shift > kWidth) return 0;
+
+  const auto increment{(value >> (shift - 1)) & T{1}};
+  if (shift == kWidth) return static_cast<T>(increment);
+  return static_cast<T>((value >> shift) + increment);
+}
+
 template <typename T>
 [[nodiscard]] constexpr bool IsAtLeastWithinTolerance(
     T value, T target, T eps = kEpsilonV<T>) noexcept {
