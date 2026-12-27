@@ -21,6 +21,7 @@ class Lexer {
 
  private:
   char Advance();
+  Token ScanString(SourceLocation start);
   Token ScanNumber(SourceLocation start);
 
   [[nodiscard]] char Peek() const;

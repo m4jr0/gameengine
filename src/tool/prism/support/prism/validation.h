@@ -36,6 +36,9 @@ enum class ValidationRule : std::uint8_t {
 using ValidationNumber =
     std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;
 
+inline constexpr std::size_t kMaxMessageBytes{191};
+inline constexpr std::size_t kMaxMessageKeyBytes{64};
+
 struct Violation {
   ValidationRule rule{ValidationRule::None};
   ValidationNumber actual{};
@@ -71,8 +74,38 @@ struct Violation {
     other.copy(related_property, capacity);
   }
 
-  // Formatting is explicit so callers can localize messages or skip them.
+  // Copy on failure only. A diagnostic may outlive its schema or editor
+  // session.
+  void SetMessage(std::string_view text, std::string_view key) noexcept {
+    const auto size{text.copy(message_, kMaxMessageBytes)};
+    message_[size] = '\0';
+    const auto key_size{key.copy(message_key_, kMaxMessageKeyBytes)};
+    message_key_[key_size] = '\0';
+  }
+
+  [[nodiscard]] std::string_view GetMessage() const noexcept {
+    return message_;
+  }
+  [[nodiscard]] std::string_view GetMessageKey() const noexcept {
+    return message_key_;
+  }
+
   std::size_t Format(char* buffer, std::size_t capacity) const noexcept {
+    if (!message_[0]) return FormatDefault(buffer, capacity);
+    if (!buffer || !capacity) return 0;
+    const auto text{GetMessage()};
+    auto count{text.size() < capacity ? text.size() : capacity - 1};
+    // Keep a truncated UTF-8 message valid.
+    while (count &&
+           count < text.size() &&
+           (static_cast<unsigned char>(text[count]) & 0xc0) == 0x80)
+      --count;
+    if (count) std::memcpy(buffer, text.data(), count);
+    buffer[count] = '\0';
+    return count;
+  }
+
+  std::size_t FormatDefault(char* buffer, std::size_t capacity) const noexcept {
     if (!buffer || !capacity) return 0;
     std::size_t size{0};
     const auto append{[&](std::string_view text) {
@@ -144,6 +177,10 @@ struct Violation {
     buffer[size] = '\0';
     return size;
   }
+
+ private:
+  char message_[kMaxMessageBytes + 1]{};
+  char message_key_[kMaxMessageKeyBytes + 1]{};
 };
 
 // Build the owned path backwards on failure, retaining the leaf on overflow.
@@ -197,6 +234,15 @@ class ValidationDiagnostic {
 struct ValidationContext {
   const char** property{nullptr};
   ValidationDiagnostic* diagnostic{nullptr};
+
+  template <typename... Args>
+  bool FailWithMessage(
+      std::string_view text, std::string_view key, const char* name,
+      ValidationRule rule, Args... args) const noexcept {
+    Fail(name, rule, args...);
+    if (diagnostic) diagnostic->violation.SetMessage(text, key);
+    return false;
+  }
 
   template <typename... Args>
   bool Fail(

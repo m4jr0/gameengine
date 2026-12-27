@@ -30,7 +30,7 @@ struct Fixture {
       extern type Fixed<T, u64 N>;
       @sized extern type Label;
       @components(f32, w, x) extern type Pair;
-      struct Tint { @finite @min(0) property Pair color; }
+      struct Tint { @finite @min(0) @message("Use nonnegative channels.") property Pair color; }
       extern type Id { constructor(u32); }
       extern const u32 Limit;
       struct Window {
@@ -53,7 +53,7 @@ struct Fixture {
         @max(5) property u32 limit = Limit;
       }
       struct Required {
-        @nonempty @max_length(2) property Label name;
+        @nonempty @message("Enter a name.") @max_length(2) property Label name;
         @nonempty @max_length(1) property List<Item> items;
       }
       struct OpenInterval {
@@ -216,6 +216,8 @@ TEST_CASE_METHOD(
   CHECK_FALSE(codec.MakeDefault(required, value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
   CHECK(diagnostic.GetPath() == "game.Required.name");
+  CHECK(diagnostic.violation.GetMessage() == "Enter a name.");
+  CHECK(diagnostic.violation.GetMessageKey().empty());
   CHECK(error.find("game.Required.name") != std::string::npos);
   for (const auto* json :
        {R"({"name":"A"})", R"({"name":"A","items":[]})",
@@ -332,6 +334,7 @@ TEST_CASE_METHOD(
   CHECK_FALSE(
       codec.Parse(type, R"({"color":[-1,1]})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Tint.color.w");
+  CHECK(diagnostic.violation.GetMessage() == "Use nonnegative channels.");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Minimum);
   Bytes bytes{};
   REQUIRE(codec.Serialize(type, value, bytes, error));
@@ -340,6 +343,7 @@ TEST_CASE_METHOD(
   bytes[2] = 0x80;
   CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Tint.color.x");
+  CHECK(diagnostic.violation.GetMessage().empty());
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
   codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
   CHECK_FALSE(codec.MakeDefault(type, value, error));

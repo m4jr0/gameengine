@@ -110,6 +110,26 @@ optional output points to a string literal naming the failing property on
 its declaring type, including for nested records. It omits array indices and
 is cleared on success. Use `ValidatePrism(settings)` for a boolean alone.
 
+An optional `@message` follows the exact constraint it explains.
+
+```prism
+struct Lens {
+  @finite @positive property f32 near_plane = 0.1;
+  @finite
+  @greater_than(near_plane)
+  @message("Move the far plane past the near plane.", "lens.far_plane")
+  property f32 far_plane = 1000;
+}
+```
+
+Here `@finite` keeps the automatic message. A message on `@range` applies to
+both endpoints. Use separate `@min` and `@max` rules for distinct messages.
+The first argument is literal UTF-8 text with JSON string escaping. It must
+fit in 191 bytes and contain visible text. ASCII control characters are
+forbidden. The optional second argument is a stable localization key of up
+to 64 ASCII letters, digits, dots, underscores or hyphens. No placeholders
+are interpreted. A constraint accepts at most one message.
+
 For structured errors, include the header-only `support` directory on the
 C++ include path. The Prism CMake targets already supply it. Generated
 records include `prism/validation.h` and need no compiler or schema library.
@@ -119,11 +139,18 @@ prism::ValidationDiagnostic diagnostic{};
 if (!ValidatePrism(settings, diagnostic)) {
   const auto path{diagnostic.GetPath()};  // game.Settings.items[2].angle
   const auto& failure{diagnostic.violation};
-  char reason[128]{};
+  char reason[192]{};
   failure.Format(reason, sizeof(reason));
   // An editor can also use failure.rule, failure.actual and failure.bound.
 }
 ```
+
+`Format` selects the authored message if present. `FormatDefault` always
+formats the rule with its values. An editor can look up `GetMessageKey()` in
+its own catalog, use the structured values for localized formatting and call
+`Format` if no translation exists. `GetMessage()` and `GetMessageKey()`
+return empty views when absent. Both views refer to data owned by the
+violation. No catalog or locale is required for validation.
 
 The path is a view into the diagnostic, valid until the diagnostic changes
 or is destroyed. It retains the last 256 bytes and sets `truncated` if a
@@ -168,6 +195,12 @@ Schema format 2 records `sized: true` on sized external types and their imports.
 Constrained properties carry a `constraints` object. For example, the angle
 above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
 elements. Text limits count UTF-8 bytes excluding the terminator.
+
+Annotated rules wrap their value, for example
+`{"min":{"value":1,"message":"Choose a count.","key":"count.min"}}`.
+A relationship carries `message` and optional `key` directly on its entry.
+Unannotated rules keep their compact representation. Message metadata lives
+in the schema and generated validators. It adds no bytes to cooked records.
 
 Regenerate all schema documents together, including imports. Version 1 readers
 would otherwise silently skip constraints. The cooked binary layout is unchanged.

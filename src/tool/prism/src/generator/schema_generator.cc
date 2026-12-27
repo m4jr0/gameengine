@@ -104,21 +104,38 @@ Json EncodeConstant(const DeclaredConstant& constant) {
       {"type", EncodeType(constant.type)}};
 }
 
+void EncodeMessage(Json& rule, const ConstraintMessage& message) {
+  rule["message"] = message.text;
+  if (!message.key.empty()) rule["key"] = message.key;
+}
+
+Json EncodeRule(Json value, const ConstraintMessage& message) {
+  if (message.text.empty()) return value;
+  Json rule{{"value", value}};
+  EncodeMessage(rule, message);
+  return rule;
+}
+
 template <typename T>
 Json EncodeConstraints(const NumericConstraints<T>& bounds) {
   auto result = Json::object();
-  if (bounds.finite) result["finite"] = true;
+  if (bounds.finite) result["finite"] = EncodeRule(true, bounds.finite_message);
   if (bounds.minimum)
-    result[bounds.exclusive_min ? "exclusive_min" : "min"] = *bounds.minimum;
+    result[bounds.exclusive_min ? "exclusive_min" : "min"] =
+        EncodeRule(*bounds.minimum, bounds.minimum_message);
   if (bounds.maximum)
-    result[bounds.exclusive_max ? "exclusive_max" : "max"] = *bounds.maximum;
+    result[bounds.exclusive_max ? "exclusive_max" : "max"] =
+        EncodeRule(*bounds.maximum, bounds.maximum_message);
   return result;
 }
 
 Json EncodeConstraints(const LengthConstraints& length) {
   auto result = Json::object();
-  if (length.nonempty) result["nonempty"] = true;
-  if (length.max_length) result["max_length"] = *length.max_length;
+  if (length.nonempty)
+    result["nonempty"] = EncodeRule(true, length.nonempty_message);
+  if (length.max_length)
+    result["max_length"] =
+        EncodeRule(*length.max_length, length.max_length_message);
   return result;
 }
 
@@ -159,6 +176,8 @@ Json EncodeProperty(const Property& property) {
               {"rule", relation.kind->name}, {"property", relation.other}};
           if (relation.IsConditional())
             item["equals"] = EncodeLiteral(relation.trigger);
+          if (!relation.message.text.empty())
+            EncodeMessage(item, relation.message);
           return item;
         });
   }

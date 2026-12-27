@@ -64,6 +64,9 @@ Token Lexer::NextToken() {
   }
 
   switch (value) {
+    case '"':
+      return ScanString(start);
+
     case '@':
       Advance();
       return MakeToken(TokenType::kAt, start);
@@ -123,6 +126,17 @@ Token Lexer::NextToken() {
   }
 
   Advance();
+  return MakeToken(TokenType::kInvalid, start);
+}
+
+Token Lexer::ScanString(SourceLocation start) {
+  Advance();
+  while (position_ < source_.size()) {
+    const auto c{Advance()};
+    if (c == '"') return MakeToken(TokenType::kString, start);
+    if (c == '\n' || c == '\r') break;
+    if (c == '\\' && position_ < source_.size()) Advance();
+  }
   return MakeToken(TokenType::kInvalid, start);
 }
 

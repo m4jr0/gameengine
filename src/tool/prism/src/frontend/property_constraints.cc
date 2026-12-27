@@ -61,6 +61,7 @@ bool AnalyzeNumericConstraints(const PropertyDeclaration& field,
       }
 
       bounds.finite = true;
+      bounds.finite_message = annotation.message;
       continue;
     }
 
@@ -72,6 +73,8 @@ bool AnalyzeNumericConstraints(const PropertyDeclaration& field,
             diagnostics, annotation.span,
             "duplicate bound or unexpected sign constraint arguments");
       bound = T{0};
+      (positive ? bounds.minimum_message : bounds.maximum_message) =
+          annotation.message;
       (positive ? bounds.exclusive_min : bounds.exclusive_max) = true;
       continue;
     }
@@ -100,6 +103,8 @@ bool AnalyzeNumericConstraints(const PropertyDeclaration& field,
             annotation, range ? 1 : 0, type, bounds.maximum, diagnostics)) {
       return false;
     }
+    if (range || lower) bounds.minimum_message = annotation.message;
+    if (range || upper) bounds.maximum_message = annotation.message;
     if (lower) bounds.exclusive_min = name == "exclusive_min";
     if (upper) bounds.exclusive_max = name == "exclusive_max";
   }
@@ -132,11 +137,13 @@ bool AnalyzeLengthConstraints(const PropertyDeclaration& field,
                            "duplicate @nonempty or unexpected arguments");
       }
       length.nonempty = true;
+      length.nonempty_message = annotation.message;
     } else if (annotation.name == "max_length") {
       if (annotation.arguments.size() != 1) {
         return ReportError(diagnostics, annotation.span,
                            "@max_length requires one unsigned integer");
       }
+      length.max_length_message = annotation.message;
       if (!ReadBound(annotation, 0, PrimitiveType::kU64, length.max_length,
                      diagnostics)) {
         return false;
@@ -211,7 +218,7 @@ bool AnalyzeRelationships(
     for (const auto& annotation : declaration.properties[i].annotations) {
       const auto* kind{FindRelation(annotation.name)};
       if (!kind) continue;
-      PropertyRelation relation{.kind = kind};
+      PropertyRelation relation{.kind = kind, .message = annotation.message};
       if (annotation.arguments.size() != (relation.IsConditional() ? 2u : 1u))
         return ReportError(
             diagnostics, annotation.span,

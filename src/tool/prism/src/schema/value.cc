@@ -30,10 +30,12 @@ struct Sequence {
 void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
   if (!rules) return;
   if (rules->nonempty && !size)
-    throw detail::ConstraintError({ValidationRule::Nonempty, size});
+    throw detail::ConstraintError(
+        {ValidationRule::Nonempty, size}, rules->nonempty_message);
   if (rules->max_length && size > *rules->max_length)
     throw detail::ConstraintError(
-        {ValidationRule::MaxLength, size, *rules->max_length});
+        {ValidationRule::MaxLength, size, *rules->max_length},
+        rules->max_length_message);
 }
 
 struct Text {
@@ -460,7 +462,8 @@ class Traversal {
         std::visit(
             [&](auto actual, auto bound) {
               throw detail::ConstraintError(
-                  {relation.kind->rule, actual, bound, relation.other});
+                  {relation.kind->rule, actual, bound, relation.other},
+                  relation.message);
             },
             value, reference);
       }

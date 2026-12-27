@@ -16,6 +16,25 @@ namespace prism {
 namespace schema {
 namespace detail {
 namespace {
+ConstraintMessage DecodeMessage(const Json& rule) {
+  ConstraintMessage message{.text = Text(rule.at("message"))};
+  if (rule.contains("key")) {
+    message.key = Text(rule.at("key"));
+    if (message.key.empty()) throw std::runtime_error("empty message key");
+  }
+  if (!message.IsValid())
+    throw std::runtime_error("invalid validation message or key");
+  return message;
+}
+
+const Json& DecodeRule(const Json& rule, ConstraintMessage& message) {
+  if (!rule.is_object()) return rule;
+  message = DecodeMessage(rule);
+  if (rule.size() != (message.key.empty() ? 2u : 3u))
+    throw std::runtime_error("unexpected validation message field");
+  return rule.at("value");
+}
+
 template <typename T>
 NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
   NumericConstraints<T> bounds{};
@@ -24,11 +43,16 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
     if (key == "relations") continue;
     if ((key == "min" || key == "exclusive_min") && !bounds.minimum) {
       bounds.exclusive_min = key == "exclusive_min";
-      bounds.minimum = std::get<T>(DecodeLiteral(value, type));
+      bounds.minimum = std::get<T>(
+          DecodeLiteral(DecodeRule(value, bounds.minimum_message), type));
     } else if ((key == "max" || key == "exclusive_max") && !bounds.maximum) {
       bounds.exclusive_max = key == "exclusive_max";
-      bounds.maximum = std::get<T>(DecodeLiteral(value, type));
-    } else if (key == "finite" && IsFloatingPoint(type) && value == true) {
+      bounds.maximum = std::get<T>(
+          DecodeLiteral(DecodeRule(value, bounds.maximum_message), type));
+    } else if (
+        key == "finite" &&
+        IsFloatingPoint(type) &&
+        DecodeRule(value, bounds.finite_message) == true) {
       bounds.finite = true;
     } else {
       throw std::runtime_error("invalid numeric constraint " + key);
@@ -43,10 +67,14 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
 LengthConstraints DecodeLength(const Json& rules) {
   LengthConstraints length{};
   for (const auto& [key, value] : rules.items()) {
-    if (key == "nonempty" && value == true) {
+    if (key == "nonempty" &&
+        DecodeRule(value, length.nonempty_message) == true) {
       length.nonempty = true;
-    } else if (key == "max_length" && value.is_number_unsigned()) {
-      length.max_length = value.get<std::uint64_t>();
+    } else if (key == "max_length") {
+      const auto& count{DecodeRule(value, length.max_length_message)};
+      if (!count.is_number_unsigned())
+        throw std::runtime_error("invalid max_length");
+      length.max_length = count.get<std::uint64_t>();
     } else {
       throw std::runtime_error("invalid length constraint " + key);
     }
@@ -64,7 +92,8 @@ void CheckBounds(
   if (!number) throw std::runtime_error("incorrect numeric type");
   if constexpr (std::is_floating_point_v<T>) {
     if (bounds.finite && !std::isfinite(*number))
-      throw ConstraintError({ValidationRule::Finite, *number});
+      throw ConstraintError(
+          {ValidationRule::Finite, *number}, bounds.finite_message);
   }
 
   // Positive comparisons also reject NaN for one-sided bounds.
@@ -72,23 +101,30 @@ void CheckBounds(
     throw ConstraintError(
         {bounds.exclusive_min ? ValidationRule::ExclusiveMinimum
                               : ValidationRule::Minimum,
-         *number, *bounds.minimum});
+         *number, *bounds.minimum},
+        bounds.minimum_message);
   if (!bounds.AcceptsMaximum(*number))
     throw ConstraintError(
         {bounds.exclusive_max ? ValidationRule::ExclusiveMaximum
                               : ValidationRule::Maximum,
-         *number, *bounds.maximum});
+         *number, *bounds.maximum},
+        bounds.maximum_message);
 }
 
-std::string Describe(Violation violation) {
+std::string Describe(const Violation& violation, const ConstraintMessage& custom) {
+  if (!custom.text.empty()) return custom.text;
   char message[192]{};
   const auto size{violation.Format(message, sizeof(message))};
   return {message, size};
 }
 }  // namespace
 
-ConstraintError::ConstraintError(Violation failure)
-    : std::runtime_error{Describe(failure)}, violation{failure} {}
+ConstraintError::ConstraintError(
+    Violation failure, const ConstraintMessage& message)
+    : std::runtime_error{Describe(failure, message)},
+      violation{failure} {
+  violation.SetMessage(message.text, message.key);
+}
 
 PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty())
@@ -123,7 +159,12 @@ void DecodeRelationships(
     const auto target{other->type.definition->primitive};
     if (!source || !target || !relation.AcceptsTypes(*source, *target))
       throw std::runtime_error("incompatible property comparison types");
-    if (item.size() != (relation.IsConditional() ? 3u : 2u))
+    auto expected_size{relation.IsConditional() ? 3u : 2u};
+    if (item.contains("message")) {
+      relation.message = DecodeMessage(item);
+      expected_size += relation.message.key.empty() ? 1u : 2u;
+    }
+    if (item.size() != expected_size)
       throw std::runtime_error("invalid comparison arguments");
     if (relation.IsConditional())
       relation.trigger = DecodeLiteral(item.at("equals"), *target);

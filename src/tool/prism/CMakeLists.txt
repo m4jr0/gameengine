@@ -35,6 +35,7 @@ set(PRISM_COMPILER_HEADERS
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/cpp/cpp_generator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/symbol_table.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/constraint_message.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/model.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/type.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/generator/generator.h"

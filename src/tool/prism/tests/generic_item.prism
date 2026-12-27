@@ -1,5 +1,5 @@
 namespace prism_test.generic;
 
 struct Item {
-  @min(1) property u32 id;
+  @min(1) @message("Select an item.", "item.id") property u32 id;
 }

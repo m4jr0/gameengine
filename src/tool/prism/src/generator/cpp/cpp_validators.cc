@@ -16,6 +16,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
@@ -48,6 +49,19 @@ bool IsDomainLimit(PrimitiveType type, T value, bool minimum) {
   }
 }
 
+// Keep generated source independent of the compiler's execution character set.
+// Three-digit octal escapes cannot consume a following digit.
+void WriteString(std::ostream& out, std::string_view text) {
+  out << '"';
+  for (unsigned char c : text) {
+    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\')
+      out << static_cast<char>(c);
+    else
+      out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
+  }
+  out << '"';
+}
+
 struct FieldCheck {
   const Property& field;
   const CppBindings& bindings;
@@ -55,16 +69,31 @@ struct FieldCheck {
   std::ostream& out;
   std::string component{};
 
+  void WriteFailure(const ConstraintMessage& message) const {
+    out << "    return context.";
+    if (message.text.empty()) {
+      out << "Fail(";
+    } else {
+      out << "FailWithMessage(";
+      WriteString(out, message.text);
+      out << ", ";
+      WriteString(out, message.key);
+      out << ", ";
+    }
+    out << '"' << record << '.' << field.name
+        << "\", ::prism::ValidationRule::";
+  }
+
   void Emit(
       const std::string& condition, const char* rule, const std::string& actual,
-      const std::string& bound = {}) const {
+      const ConstraintMessage& message, const std::string& bound = {}) const {
     out << "  if (!(" << condition << "))"
         << (component.empty() ? "\n" : " {\n");
     if (!component.empty())
       out << "    if (context.diagnostic) context.diagnostic->Prepend(\""
           << component << "\");\n";
-    out << "    return context.Fail(\"" << record << '.' << field.name
-        << "\", ::prism::ValidationRule::" << rule << ", " << actual;
+    WriteFailure(message);
+    out << rule << ", " << actual;
     if (!bound.empty()) out << ", " << bound;
     out << ");\n";
     if (!component.empty()) out << "  }\n";
@@ -97,7 +126,7 @@ struct FieldCheck {
       const auto* finite{
           bindings.comet_reflection ? "::comet::math::IsFinite("
                                     : "::std::isfinite("};
-      Emit(finite + value + ")", "Finite", value);
+      Emit(finite + value + ")", "Finite", value, bounds.finite_message);
     }
     // Negate positive comparisons so NaN fails even a one-sided bound.
     if (bounds.minimum &&
@@ -105,14 +134,16 @@ struct FieldCheck {
       const auto bound{Literal(*bounds.minimum)};
       Emit(
           value + (bounds.exclusive_min ? " > " : " >= ") + bound,
-          bounds.exclusive_min ? "ExclusiveMinimum" : "Minimum", value, bound);
+          bounds.exclusive_min ? "ExclusiveMinimum" : "Minimum", value,
+          bounds.minimum_message, bound);
     }
     if (bounds.maximum && (bounds.exclusive_max ||
                            !IsDomainLimit(type, *bounds.maximum, false))) {
       const auto bound{Literal(*bounds.maximum)};
       Emit(
           value + (bounds.exclusive_max ? " < " : " <= ") + bound,
-          bounds.exclusive_max ? "ExclusiveMaximum" : "Maximum", value, bound);
+          bounds.exclusive_max ? "ExclusiveMaximum" : "Maximum", value,
+          bounds.maximum_message, bound);
     }
   }
 
@@ -126,10 +157,13 @@ struct FieldCheck {
     const auto size{"size_" + field.name};
     out << "  const auto " << size << "{value." << field.name << '.'
         << binding.length_method << "()};\n";
-    if (length.nonempty) Emit(size + " != 0", "Nonempty", size);
+    if (length.nonempty)
+      Emit(size + " != 0", "Nonempty", size, length.nonempty_message);
     if (limited) {
       const auto bound{Literal(*length.max_length)};
-      Emit(size + " <= " + bound, "MaxLength", size, bound);
+      Emit(
+          size + " <= " + bound, "MaxLength", size, length.max_length_message,
+          bound);
     }
   }
 
@@ -147,9 +181,10 @@ struct FieldCheck {
       out << "!(" << value << ' ' << relation.kind->comparison << ' ' << other
           << ')';
     }
-    out << ")\n    return context.Fail(\"" << record << '.' << field.name
-        << "\", ::prism::ValidationRule::" << relation.kind->cpp_name << ", "
-        << value << ", " << other << ", \"" << relation.other << "\");\n";
+    out << ")\n";
+    WriteFailure(relation.message);
+    out << relation.kind->cpp_name << ", " << value << ", " << other << ", \""
+        << relation.other << "\");\n";
   }
 
   void operator()(std::monostate) const {}

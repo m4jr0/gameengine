@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/frontend/source_location.h"
+#include "prism/semantic/constraint_message.h"
 
 namespace prism {
 struct TypeExpression {
@@ -29,6 +30,7 @@ struct GenericParameterDeclaration {
 struct PropertyAnnotation {
   std::string_view name{};
   std::vector<std::string_view> arguments{};
+  ConstraintMessage message{};
   SourceSpan span{};
 };
 

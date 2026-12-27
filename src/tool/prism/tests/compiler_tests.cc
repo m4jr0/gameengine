@@ -510,3 +510,28 @@ TEST_CASE(
     CHECK_FALSE(result.Succeeded());
   }
 }
+
+TEST_CASE(
+    "Prism requires a single well-formed message after its constraint",
+    "[prism]") {
+  for (const auto* annotations :
+       {R"(@message("orphan") @min(0))",
+        R"(@positive @message("a") @message("b"))", R"(@positive @message())",
+        R"(@positive @message(2))", R"(@positive @message(" "))",
+        R"(@positive @message("embedded\u0000null"))",
+        R"(@positive @message("line\nbreak"))",
+        R"(@positive @message("bad\q"))", R"(@positive @message("unfinished))",
+        R"(@positive @message("text", ""))",
+        R"(@positive @message("text", "invalid key"))",
+        R"(@positive @message("text", "key", "extra"))", R"(@min("2"))"}) {
+    CAPTURE(annotations);
+    const auto result{prism::Compile(
+        std::string{"struct A { "} + annotations + " property s32 value; }")};
+    CHECK_FALSE(result.Succeeded());
+  }
+  std::string source{"struct A { @positive @message(\""};
+  source.append(prism::kMaxMessageBytes, 'a');
+  const std::string end{"\") property f32 x; }"};
+  CHECK(prism::Compile(source + end).Succeeded());
+  CHECK_FALSE(prism::Compile(source + "a" + end).Succeeded());
+}

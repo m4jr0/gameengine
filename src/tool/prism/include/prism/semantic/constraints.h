@@ -17,6 +17,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/constraint_message.h"
 #include "prism/semantic/symbol.h"
 #include "prism/validation.h"
 
@@ -30,6 +31,9 @@ struct NumericConstraints {
   bool finite{false};
   bool exclusive_min{false};
   bool exclusive_max{false};
+  ConstraintMessage finite_message{};
+  ConstraintMessage minimum_message{};
+  ConstraintMessage maximum_message{};
 
   [[nodiscard]] bool AcceptsMinimum(T value) const {
     return !minimum || (exclusive_min ? value > *minimum : value >= *minimum);
@@ -89,6 +93,7 @@ struct PropertyRelation {
   const RelationKind* kind{nullptr};
   std::string other{};
   PrimitiveValue trigger{};
+  ConstraintMessage message{};
 
   [[nodiscard]] bool IsConditional() const {
     return kind->rule == ValidationRule::PositiveIf;
@@ -129,6 +134,8 @@ struct PropertyRelation {
 struct LengthConstraints {
   bool nonempty{false};
   std::optional<std::uint64_t> max_length{};
+  ConstraintMessage nonempty_message{};
+  ConstraintMessage max_length_message{};
 };
 
 using PropertyConstraints =

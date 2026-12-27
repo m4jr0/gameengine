@@ -15,6 +15,7 @@ namespace prism {
 enum class TokenType {
   kIdentifier,
   kNumber,
+  kString,
   kTrue,
   kFalse,
   kAt,

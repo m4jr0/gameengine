@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <nlohmann/json.hpp>
 #include <utility>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -398,6 +399,44 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
   return true;
 }
 
+bool Parser::ParseMessage(
+    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
+  if (mode_ == Mode::kFull &&
+      (property.annotations.empty() ||
+       !property.annotations.back().message.text.empty()))
+    return Error(
+        "@message must follow one unannotated constraint", diagnostics);
+
+  if (!Expect(
+          TokenType::kLeftParen, "expected '(' after @message", diagnostics))
+    return false;
+  const auto read_string{[&](std::string& value) {
+    if (!Check(TokenType::kString))
+      return Error("expected a quoted message or key", diagnostics);
+    // JSON list initialization wraps a single string in an array.
+    const auto decoded = nlohmann::json::parse(current_.lexeme, nullptr, false);
+    if (!decoded.is_string())
+      return Error("invalid UTF-8 string or escape", diagnostics);
+    value = decoded.get<std::string>();
+    Advance();
+    return true;
+  }};
+  ConstraintMessage message{};
+  if (!read_string(message.text)) return false;
+  if (Match(TokenType::kComma)) {
+    if (!read_string(message.key)) return false;
+    if (message.key.empty()) return Error("empty message key", diagnostics);
+  }
+  if (!message.IsValid())
+    return Error("invalid or oversized validation message or key", diagnostics);
+  if (!Expect(
+          TokenType::kRightParen, "expected ')' after message", diagnostics))
+    return false;
+  if (mode_ == Mode::kFull)
+    property.annotations.back().message = std::move(message);
+  return true;
+}
+
 bool Parser::ParseAnnotation(PropertyDeclaration& property,
                              std::vector<Diagnostic>& diagnostics) {
   PropertyAnnotation annotation{};
@@ -408,6 +447,7 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
 
   annotation.name = current_.lexeme;
   Advance();
+  if (annotation.name == "message") return ParseMessage(property, diagnostics);
   if (Match(TokenType::kLeftParen)) {
     do {
       if (!Check(TokenType::kNumber) && !Check(TokenType::kIdentifier)) {

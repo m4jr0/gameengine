@@ -158,6 +158,16 @@ TEST_CASE(
     id["constraints"]["relations"] = {
         {{"rule", "less_than"}, {"property", "missing"}}};
   }
+  SECTION("message without a constraint value") {
+    id["constraints"]["min"] = {{"message", "orphan"}};
+  }
+  SECTION("message with invalid key") {
+    id["constraints"]["min"] = {
+        {"value", 0}, {"message", "text"}, {"key", "bad key"}};
+  }
+  SECTION("empty message") {
+    id["constraints"]["min"] = {{"value", 0}, {"message", ""}};
+  }
   SECTION("unknown rule") { id["constraints"] = {{"minimum", 0}}; }
   SECTION("empty rules") { id["constraints"] = nlohmann::json::object(); }
   SECTION("wrong type") { id["constraints"] = {{"finite", true}}; }

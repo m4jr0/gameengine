@@ -1377,6 +1377,7 @@ TEST_CASE(
       diagnostic.GetPath() ==
       "prism_test.generated.GenericFixture.nested[1][2].id");
   CHECK_FALSE(diagnostic.truncated);
+  CHECK(diagnostic.violation.GetMessageKey() == "item.id");
   row[2].id = 2;
   REQUIRE(ValidatePrism(nested, &property, &diagnostic));
   CHECK(property == nullptr);
@@ -1398,4 +1399,78 @@ TEST_CASE(
   value.amount = 1.0f;
   --value.id;
   CHECK_FALSE(ValidatePrism(value));
+}
+
+TEST_CASE(
+    "Prism messages agree across native, JSON and binary validation",
+    "[prism][validation]") {
+  using prism::ValidationRule;
+  using prism_test::values::Lens;
+  prism::ValidationDiagnostic native{};
+  prism::ValidationDiagnostic dynamic{};
+  constexpr std::string_view kText{"\303\211cran \"A\" \\ 100% {fov}"};
+  Lens lens{};
+  lens.fov = 180.0f;
+  const char* property{nullptr};
+  REQUIRE_FALSE(ValidatePrism(lens, &property, &native));
+  REQUIRE(property);
+  CHECK(native.GetPath() == property);
+  CHECK(native.violation.GetMessage() == kText);
+  CHECK(native.violation.GetMessageKey() == "lens.fov");
+  char output[192]{};
+  native.violation.Format(output, sizeof(output));
+  CHECK(std::string_view{output} == kText);
+  CHECK(native.violation.Format(output, 2) == 0);
+  CHECK(output[0] == '\0');
+  native.violation.FormatDefault(output, sizeof(output));
+  CHECK(std::string_view{output} == "expected a maximum of 179, got 180");
+  {
+    std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+    const std::string json{std::istreambuf_iterator<char>{input}, {}};
+    const prism::schema::Source sources[]{{"value_fixture", json}};
+    prism::schema::Registry registry{};
+    std::string error{};
+    REQUIRE(registry.Load(sources, error));
+    const auto* type{registry.FindType("prism_test.values.Lens")};
+    REQUIRE(type);
+    const prism::schema::ValueCodec codec{};
+    prism::schema::Value value{};
+    REQUIRE_FALSE(codec.Parse(*type, R"({"fov":180})", value, error, &dynamic));
+    CHECK(dynamic.GetPath() == native.GetPath());
+    CHECK(dynamic.violation.GetMessage() == kText);
+    CHECK(dynamic.violation.GetMessageKey() == "lens.fov");
+    CHECK(dynamic.violation.rule == ValidationRule::Maximum);
+    CHECK(dynamic.violation.actual == native.violation.actual);
+    CHECK(dynamic.violation.bound == native.violation.bound);
+    CHECK(error.find(kText) != std::string::npos);
+
+    REQUIRE(codec.MakeDefault(*type, value, error));
+    std::vector<std::uint8_t> bytes{};
+    REQUIRE(codec.Serialize(*type, value, bytes, error));
+    REQUIRE(bytes.size() == 12);
+    bytes[0] = bytes[1] = bytes[2] = bytes[3] = 0;
+    REQUIRE_FALSE(codec.Deserialize(*type, bytes, value, error, &dynamic));
+    CHECK(dynamic.violation.rule == ValidationRule::Minimum);
+    CHECK(dynamic.violation.GetMessage() == kText);
+
+    lens.fov = std::numeric_limits<float>::infinity();
+    REQUIRE_FALSE(ValidatePrism(lens, native));
+    CHECK(native.violation.GetMessage().empty());
+    CHECK(native.violation.GetMessageKey().empty());
+    native.violation.Format(output, sizeof(output));
+    CHECK(std::string_view{output}.starts_with("expected a finite value"));
+    lens.fov = 45.0f;
+    lens.far_plane = lens.near_plane;
+    REQUIRE_FALSE(ValidatePrism(lens, native));
+    REQUIRE_FALSE(
+        codec.Parse(*type, R"({"far_plane":1})", value, error, &dynamic));
+    CHECK(native.violation.rule == ValidationRule::GreaterThan);
+    CHECK(native.violation.GetMessage() == dynamic.violation.GetMessage());
+    CHECK(std::string_view{dynamic.violation.related_property} == "near_plane");
+  }
+  CHECK(dynamic.violation.GetMessageKey() == "lens.far");
+  CHECK(dynamic.violation.GetMessage() == "Move the far plane back.");
+  REQUIRE(ValidatePrism(Lens{}, native));
+  CHECK(native.violation.GetMessage().empty());
+  CHECK(native.violation.GetMessageKey().empty());
 }
