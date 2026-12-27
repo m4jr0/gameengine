@@ -67,13 +67,17 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   auto& camera{document.cameras.EmplaceLast()};
   camera.entity_id = kOwner;
   camera.data.fov = 180.0f;
-  auto result{ValidateSceneDocument(document, &allocator)};
+  prism::ValidationDiagnostic diagnostic{};
+  auto result{ValidateSceneDocument(document, &allocator, &diagnostic)};
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.fov");
   REQUIRE(result.error == SceneValidationError::InvalidCamera);
   CHECK(result.entity_id == kOwner);
   CHECK(AreStringsEqual(result.GetMessage(), "comet.scene.SceneCamera.fov"));
   camera.data.fov = 90.0f;
   camera.data.far_plane = camera.data.near_plane;
-  result = ValidateSceneDocument(document, &allocator);
+  result = ValidateSceneDocument(document, &allocator, &diagnostic);
+  CHECK(diagnostic.GetPath().empty());
   CHECK(AreStringsEqual(result.GetMessage(),
                         "camera far plane must exceed near plane"));
   document.entities.EmplaceLast().id = kOwner;

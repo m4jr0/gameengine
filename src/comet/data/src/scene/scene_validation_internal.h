@@ -17,7 +17,7 @@ using EntityIndices = Map<SceneEntityId, u32>;
 // Keep the validated source indices and parent-first order local to one cook.
 [[nodiscard]] SceneValidationResult ValidateAndIndex(
     const SceneDocument& document, EntityIndices& indices,
-    Array<u32>* parent_first = nullptr);
+    Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic);
 }  // namespace internal
 }  // namespace scene
 }  // namespace comet

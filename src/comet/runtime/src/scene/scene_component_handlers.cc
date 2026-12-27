@@ -69,6 +69,19 @@ bool ReportComponentError(const resource::SceneComponentTable& table,
   return false;
 }
 
+bool ReportPrismError(
+    const resource::SceneComponentTable& table,
+    const resource::SceneResource& scene, u32 index,
+    const prism::ValidationDiagnostic& diagnostic) {
+  schar message[128]{};
+  diagnostic.violation.Format(message, sizeof(message));
+  COMET_LOG_ERROR(
+      LoggerType::Core, "GameComponentHandler", message, "component",
+      resource::GetComponentName(table), "entity_id", scene.entities[index].id,
+      "entity_index", index, "property", diagnostic.GetPath().data());
+  return false;
+}
+
 GameComponentHandler::~GameComponentHandler() {
   for (auto& table : tables_)
     if (table.values) table.release(table.values, *tables_.GetAllocator());

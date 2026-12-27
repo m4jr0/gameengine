@@ -60,7 +60,8 @@ template <typename Row>
 [[nodiscard]] bool CookSceneResource(
     const scene::SceneDocument& document, SceneResourceId id,
     memory::Allocator* allocator, SceneResource& resource,
-    scene::SceneValidationResult* validation = nullptr);
+    scene::SceneValidationResult* validation = nullptr,
+    prism::ValidationDiagnostic* diagnostic = nullptr);
 
 [[nodiscard]] ResourceFile PackSceneResource(
     const SceneResource& resource, memory::Allocator* allocator);

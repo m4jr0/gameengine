@@ -182,14 +182,16 @@ void CookTables(
 bool CookSceneResource(
     const scene::SceneDocument& document, SceneResourceId id,
     memory::Allocator* allocator, SceneResource& resource,
-    scene::SceneValidationResult* validation) {
+    scene::SceneValidationResult* validation,
+    prism::ValidationDiagnostic* diagnostic) {
+  if (diagnostic) diagnostic->Clear();
   if (validation) *validation = {};
   if (!id || !allocator) return false;
 
   SceneIndices indices{allocator};
   Array<u32> parent_first{allocator};
-  const auto result{
-      scene::internal::ValidateAndIndex(document, indices, &parent_first)};
+  const auto result{scene::internal::ValidateAndIndex(
+      document, indices, &parent_first, diagnostic)};
   if (validation) *validation = result;
   if (!result.IsValid()) return false;
 

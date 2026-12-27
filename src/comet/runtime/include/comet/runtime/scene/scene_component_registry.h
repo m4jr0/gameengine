@@ -5,6 +5,10 @@
 #ifndef COMET_RUNTIME_SCENE_SCENE_COMPONENT_REGISTRY_H_
 #define COMET_RUNTIME_SCENE_SCENE_COMPONENT_REGISTRY_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include "prism/validation.h"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/scene/scene_component_context.h"
 
@@ -19,6 +23,11 @@ class GameComponentHandler;
     const resource::SceneComponentTable& table,
     const resource::SceneResource& scene, u32 index,
     ComponentValidationResult failure);
+
+[[nodiscard]] bool ReportPrismError(
+    const resource::SceneComponentTable& table,
+    const resource::SceneResource& scene, u32 index,
+    const prism::ValidationDiagnostic& diagnostic);
 
 struct PreparedTable {
   const resource::SceneComponentTable* source{nullptr};
@@ -98,6 +107,7 @@ class SceneComponentRegistry {
     };
     table.attach = &Attach<T, Handler>;
     values->Reserve(indices.GetSize());
+    prism::ValidationDiagnostic diagnostic{};
     for (const auto index : indices) {
       auto& value{values->EmplaceLast()};
       if (!serialization::Deserialize(reader, value))
@@ -105,7 +115,14 @@ class SceneComponentRegistry {
             *table.source, scene, index, {"invalid component data"});
       // Older reflected records can supply only the game handler.
       const char* invalid_property{nullptr};
-      if constexpr (requires { ValidatePrism(value, &invalid_property); }) {
+      if constexpr (requires { ValidatePrism(value, diagnostic); }) {
+        if (!ValidatePrism(value, diagnostic)) {
+          return internal::ReportPrismError(
+              *table.source, scene, index, diagnostic);
+        }
+      } else if constexpr (requires {
+                             ValidatePrism(value, &invalid_property);
+                           }) {
         if (!ValidatePrism(value, &invalid_property))
           return internal::ReportComponentError(
               *table.source, scene, index, {invalid_property});

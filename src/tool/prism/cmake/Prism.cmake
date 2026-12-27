@@ -222,7 +222,8 @@ function(comet_generate_prism)
   set_source_files_properties(${definitions} PROPERTIES HEADER_FILE_ONLY TRUE)
 
   target_include_directories(${PRISM_TARGET} PUBLIC
-    "$<BUILD_INTERFACE:${generated_dir}>")
+    "$<BUILD_INTERFACE:${generated_dir}>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../support>")
 endfunction()
 
 # A handler registry belongs to the consuming target, even when its schema

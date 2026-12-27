@@ -5,6 +5,10 @@
 #ifndef COMET_DATA_SCENE_SCENE_VALIDATION_H_
 #define COMET_DATA_SCENE_SCENE_VALIDATION_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include "prism/validation.h"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/essentials.h"
 #include "comet/data/scene/scene_entity_id.h"
 
@@ -66,7 +70,8 @@ struct SceneValidationResult {
 
 // Validate an authoring document without instantiating or mutating it.
 [[nodiscard]] SceneValidationResult ValidateSceneDocument(
-    const SceneDocument& document, memory::Allocator* scratch_allocator);
+    const SceneDocument& document, memory::Allocator* scratch_allocator,
+    prism::ValidationDiagnostic* diagnostic = nullptr);
 }  // namespace scene
 }  // namespace comet
 

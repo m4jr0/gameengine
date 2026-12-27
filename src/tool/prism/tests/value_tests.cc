@@ -176,7 +176,9 @@ TEST_CASE_METHOD(
   std::get<Value::Object>(edited.data)["quantity"].data =
       prism::PrimitiveValue{std::int64_t{32768}};
   const auto before{bytes};
-  CHECK_FALSE(codec.Serialize(item, edited, bytes, error));
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK_FALSE(codec.Serialize(item, edited, bytes, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::None);
   CHECK(bytes == before);
   codec.max_depth = 1;
   CHECK_FALSE(codec.Parse(player, R"({"slots":[[{},{}]]})", value, error));
@@ -195,15 +197,22 @@ TEST_CASE_METHOD(
   const auto& required{*registry.FindType("game.Required")};
   const Value original{std::string{"preserved"}};
   auto value{original};
-  CHECK_FALSE(codec.MakeDefault(required, value, error));
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK_FALSE(codec.MakeDefault(required, value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
+  CHECK(diagnostic.GetPath() == "game.Required.name");
   CHECK(error.find("game.Required.name") != std::string::npos);
   for (const auto* json :
        {R"({"name":"A"})", R"({"name":"A","items":[]})",
         R"({"name":"A","items":[{},{}]})", R"({"name":"\u00e9a","items":[{}]})",
         R"({"name":"A","items":[{"weight":1.1}]})"}) {
-    CHECK_FALSE(codec.Parse(required, json, value, error));
+    CHECK_FALSE(codec.Parse(required, json, value, error, &diagnostic));
     CHECK(value == original);
   }
+  CHECK(diagnostic.GetPath() == "game.Required.items[0].weight");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
+  CHECK(std::get<float>(diagnostic.violation.actual) == 1.1f);
+  CHECK(std::get<float>(diagnostic.violation.bound) == 1.0f);
   CHECK(error.find("game.Required.items[0].weight") != std::string::npos);
   REQUIRE(codec.Parse(
       required, R"({"name":"\u00e9","items":[{"weight":0}]})", value, error));
@@ -235,19 +244,52 @@ TEST_CASE_METHOD(
   std::get<Value::Object>(edited.data)["weight"].data =
       prism::PrimitiveValue{std::numeric_limits<float>::infinity()};
   Bytes bytes{42};
-  CHECK_FALSE(codec.Serialize(item, edited, bytes, error));
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK_FALSE(codec.Serialize(item, edited, bytes, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
   CHECK(error.find("finite") != std::string::npos);
   CHECK(bytes == Bytes{42});
   // s16 quantity followed by an f32 quiet NaN, little endian.
   const Bytes malformed{0, 0, 0, 0, 0xc0, 0x7f};
   const auto original{value};
-  CHECK_FALSE(codec.Deserialize(item, malformed, value, error));
+  CHECK_FALSE(codec.Deserialize(item, malformed, value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Item.weight");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
   CHECK(error.find("game.Item.weight") != std::string::npos);
   CHECK(value == original);
 
   const auto& required{*registry.FindType("game.Required")};
   const Bytes oversized{3, 0, 0, 0, 0, 0, 0, 0};
-  CHECK_FALSE(codec.Deserialize(required, oversized, value, error));
+  CHECK_FALSE(
+      codec.Deserialize(required, oversized, value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::MaxLength);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 3);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 2);
   CHECK(error.find("max_length") != std::string::npos);
+  CHECK_FALSE(codec.Parse(item, "{", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::None);
+  CHECK(diagnostic.GetPath().empty());
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Dynamic diagnostics follow nested array indices",
+    "[prism][value][constraints]") {
+  const auto& player{*registry.FindType("game.Player")};
+  prism::ValidationDiagnostic diagnostic{};
+  Value value{};
+  CHECK_FALSE(codec.Parse(
+      player, R"({"slots":[[{},{}],[{},{"weight":-0.5}]]})", value, error,
+      &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Player.slots[1][1].weight");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Minimum);
+  CHECK(error.find("expected a minimum of 0, got -0.5") != std::string::npos);
+
+  const std::string prefix(300, 'x');
+  diagnostic.Prepend(prefix);
+  CHECK(diagnostic.truncated);
+  CHECK(diagnostic.GetProperty() == "weight");
+  REQUIRE(codec.Parse(player, "{}", value, error, &diagnostic));
+  CHECK_FALSE(diagnostic.truncated);
+  CHECK(diagnostic.GetPath().empty());
 }
 }  // namespace

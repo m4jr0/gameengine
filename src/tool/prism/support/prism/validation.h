@@ -1,0 +1,172 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#ifndef PRISM_VALIDATION_H_
+#define PRISM_VALIDATION_H_
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string_view>
+#include <type_traits>
+#include <variant>
+////////////////////////////////////////////////////////////////////////////////
+
+namespace prism {
+enum class ValidationRule : std::uint8_t {
+  None,
+  Finite,
+  Minimum,
+  Maximum,
+  Nonempty,
+  MaxLength
+};
+
+// Preserve integer precision, including the full unsigned 64-bit range.
+using ValidationNumber =
+    std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;
+
+struct Violation {
+  ValidationRule rule{ValidationRule::None};
+  ValidationNumber actual{};
+  ValidationNumber bound{};
+
+  template <typename T>
+  static ValidationNumber Number(T value) noexcept {
+    if constexpr (std::is_floating_point_v<T>)
+      return value;
+    else if constexpr (std::is_signed_v<T>)
+      return static_cast<std::int64_t>(value);
+    else
+      return static_cast<std::uint64_t>(value);
+  }
+
+  Violation() = default;
+  template <typename T>
+  Violation(ValidationRule rule, T value) noexcept
+      : rule{rule}, actual{Number(value)} {}
+  template <typename T, typename U>
+  Violation(ValidationRule rule, T value, U limit) noexcept
+      : rule{rule}, actual{Number(value)}, bound{Number(limit)} {}
+
+  // Formatting is explicit so callers can localize messages or skip them.
+  std::size_t Format(char* buffer, std::size_t capacity) const noexcept {
+    if (!buffer || !capacity) return 0;
+    std::size_t size{0};
+    const auto append{[&](std::string_view text) {
+      const auto remaining{capacity - 1 - size};
+      const auto count{text.size() < remaining ? text.size() : remaining};
+      if (count) std::memcpy(buffer + size, text.data(), count);
+      size += count;
+    }};
+    const auto number{[&](const auto& value) {
+      if constexpr (!std::is_same_v<
+                        std::decay_t<decltype(value)>, std::monostate>) {
+        char digits[64]{};
+        const auto result{
+            std::to_chars(digits, digits + sizeof(digits), value)};
+        append({digits, static_cast<std::size_t>(result.ptr - digits)});
+      }
+    }};
+    switch (rule) {
+      case ValidationRule::None:
+        break;
+      case ValidationRule::Finite:
+        append("expected a finite value");
+        break;
+      case ValidationRule::Minimum:
+        append("expected a minimum of ");
+        break;
+      case ValidationRule::Maximum:
+        append("expected a maximum of ");
+        break;
+      case ValidationRule::Nonempty:
+        append("expected a nonempty value");
+        break;
+      case ValidationRule::MaxLength:
+        append("expected max_length of ");
+        break;
+    }
+    std::visit(number, bound);
+    if (rule != ValidationRule::None) {
+      append(", got ");
+      std::visit(number, actual);
+    }
+    buffer[size] = '\0';
+    return size;
+  }
+};
+
+// Build the owned path backwards on failure, retaining the leaf on overflow.
+class ValidationDiagnostic {
+ public:
+  Violation violation{};
+  bool truncated{false};
+
+  [[nodiscard]] std::string_view GetPath() const noexcept {
+    return {path_ + start_, kCapacity - start_};
+  }
+
+  [[nodiscard]] std::string_view GetProperty() const noexcept {
+    const auto path{GetPath()};
+    const auto separator{path.rfind('.')};
+    return separator == std::string_view::npos ? path
+                                               : path.substr(separator + 1);
+  }
+
+  void Clear() noexcept {
+    violation = {};
+    truncated = false;
+    start_ = kCapacity;
+  }
+
+  void Prepend(std::string_view prefix) noexcept {
+    if (prefix.size() > start_) {
+      truncated = true;
+      prefix.remove_prefix(prefix.size() - start_);
+    }
+    start_ -= prefix.size();
+    if (!prefix.empty())
+      std::memcpy(path_ + start_, prefix.data(), prefix.size());
+  }
+
+  void PrependIndex(std::size_t index) noexcept {
+    char digits[32]{};
+    const auto result{std::to_chars(digits, digits + sizeof(digits), index)};
+    Prepend("]");
+    Prepend({digits, static_cast<std::size_t>(result.ptr - digits)});
+    Prepend("[");
+  }
+
+ private:
+  static constexpr std::size_t kCapacity{256};
+  std::size_t start_{kCapacity};
+  char path_[kCapacity + 1]{};
+};
+
+// Generated code passes this small, non-owning context through nested calls.
+struct ValidationContext {
+  const char** property{nullptr};
+  ValidationDiagnostic* diagnostic{nullptr};
+
+  template <typename... Args>
+  bool Fail(
+      const char* name, ValidationRule rule, Args... args) const noexcept {
+    if (property) *property = name;
+    if (diagnostic) {
+      diagnostic->violation = Violation{rule, args...};
+      const std::string_view qualified{name};
+      const auto separator{qualified.rfind('.')};
+      diagnostic->Prepend(
+          separator == std::string_view::npos ? qualified
+                                              : qualified.substr(separator));
+    }
+    return false;
+  }
+};
+}  // namespace prism
+
+#endif  // PRISM_VALIDATION_H_

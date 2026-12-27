@@ -52,6 +52,7 @@ LengthConstraints DecodeLength(const Json& rules) {
     throw std::runtime_error("nonempty conflicts with max_length of zero");
   return length;
 }
+
 template <typename T>
 void CheckBounds(
     const NumericConstraints<T>& bounds, const PrimitiveValue& value) {
@@ -59,16 +60,25 @@ void CheckBounds(
   if (!number) throw std::runtime_error("incorrect numeric type");
   if constexpr (std::is_floating_point_v<T>) {
     if (bounds.finite && !std::isfinite(*number))
-      throw std::runtime_error("expected a finite value");
+      throw ConstraintError({ValidationRule::Finite, *number});
   }
 
   // Positive comparisons also reject NaN for one-sided bounds.
   if (bounds.minimum && !(*number >= *bounds.minimum))
-    throw std::runtime_error("value violates minimum");
+    throw ConstraintError({ValidationRule::Minimum, *number, *bounds.minimum});
   if (bounds.maximum && !(*number <= *bounds.maximum))
-    throw std::runtime_error("value violates maximum");
+    throw ConstraintError({ValidationRule::Maximum, *number, *bounds.maximum});
+}
+
+std::string Describe(Violation violation) {
+  char message[128]{};
+  const auto size{violation.Format(message, sizeof(message))};
+  return {message, size};
 }
 }  // namespace
+
+ConstraintError::ConstraintError(Violation failure)
+    : std::runtime_error{Describe(failure)}, violation{failure} {}
 
 PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty())

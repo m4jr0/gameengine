@@ -59,6 +59,7 @@ find_package(tomlplusplus CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(prism_schema STATIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/support/prism/validation.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/type.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/registry.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/value.cc"
@@ -70,7 +71,8 @@ add_library(prism_schema STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/format.h")
-target_include_directories(prism_schema PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(prism_schema PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/support")
 target_compile_features(prism_schema PUBLIC cxx_std_20)
 target_link_libraries(prism_schema PRIVATE nlohmann_json::nlohmann_json)
 set_target_properties(prism_schema PROPERTIES CXX_EXTENSIONS OFF)

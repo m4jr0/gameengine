@@ -381,6 +381,30 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
 }
 
+TEST_CASE(
+    "Prism resource constraints guard publication and report the field",
+    "[comet][scene][resource]") {
+  memory::SystemAllocator allocator{};
+  PrismResource<SceneCamera> camera{};
+  camera.id = 123;
+  camera.value.fov = 180.0f;
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK(
+      PackPrismResource(camera, &allocator, &diagnostic).resource_id ==
+      kInvalidRawResourceId);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
+  const auto invalid{PackPrismValue(camera, camera.value, &allocator)};
+  REQUIRE(invalid.resource_id == camera.id);
+  camera.value.fov = 60.0f;
+  CHECK_FALSE(
+      TryUnpackPrismResource(invalid, &allocator, camera, {}, &diagnostic));
+  CHECK(camera.value.fov == 60.0f);
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.fov");
+  const auto valid{PackPrismResource(camera, &allocator, &diagnostic)};
+  CHECK(diagnostic.GetPath().empty());
+  CHECK(TryUnpackPrismResource(valid, &allocator, camera, {}, &diagnostic));
+}
+
 TEST_CASE("Scene property bounds compose with dependent view checks",
           "[comet][scene][resource]") {
   SceneCamera camera{};

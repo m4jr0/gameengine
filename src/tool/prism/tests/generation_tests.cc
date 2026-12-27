@@ -1326,3 +1326,60 @@ TEST_CASE("Prism follows nested sequences of records", "[prism][validation]") {
   CHECK(ValidatePrism(value, &invalid));
   CHECK(invalid == nullptr);
 }
+
+TEST_CASE(
+    "Generated diagnostics preserve values, bounds and indexed paths",
+    "[prism][validation]") {
+  using namespace comet;
+  using prism::ValidationRule;
+  prism::ValidationDiagnostic diagnostic{};
+  prism_test::generated::ValidatedSettings value{};
+  value.angle = 181.0f;
+  REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.GetPath() == "prism_test.generated.ValidatedSettings.angle");
+  CHECK(diagnostic.GetProperty() == "angle");
+  CHECK(diagnostic.violation.rule == ValidationRule::Maximum);
+  CHECK(std::get<float>(diagnostic.violation.actual) == 181.0f);
+  CHECK(std::get<float>(diagnostic.violation.bound) == 180.0f);
+
+  value.angle = 0.0f;
+  value.high = kU64Max - 2;
+  REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::Minimum);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == kU64Max - 2);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == kU64Max - 1);
+  char reason[128]{};
+  diagnostic.violation.Format(reason, sizeof(reason));
+  CHECK(
+      std::string_view{reason} ==
+      "expected a minimum of 18446744073709551614, got 18446744073709551613");
+
+  value.high = kU64Max;
+  REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::Nonempty);
+  value.label = TString{COMET_TCHAR("abcdef")};
+  REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 6);
+
+  auto* allocator{&memory::GetDefaultAllocator()};
+  prism_test::generated::GenericFixture nested{};
+  nested.nested = Array<Array<prism_test::generic::Item>>{allocator};
+  nested.nested.EmplaceLast(allocator);
+  auto& row{nested.nested.EmplaceLast(allocator)};
+  row.EmplaceLast().id = 1;
+  row.EmplaceLast().id = 1;
+  row.EmplaceLast().id = 0;
+  const char* property{nullptr};
+  REQUIRE_FALSE(ValidatePrism(nested, &property, &diagnostic));
+  CHECK(std::string_view{property} == "prism_test.generic.Item.id");
+  CHECK(
+      diagnostic.GetPath() ==
+      "prism_test.generated.GenericFixture.nested[1][2].id");
+  CHECK_FALSE(diagnostic.truncated);
+  row[2].id = 2;
+  REQUIRE(ValidatePrism(nested, &property, &diagnostic));
+  CHECK(property == nullptr);
+  CHECK(diagnostic.GetPath().empty());
+  CHECK(diagnostic.violation.rule == ValidationRule::None);
+}

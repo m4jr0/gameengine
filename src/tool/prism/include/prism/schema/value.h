@@ -18,6 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/schema/registry.h"
+#include "prism/validation.h"
 
 namespace prism {
 namespace schema {
@@ -57,16 +58,17 @@ struct ValueCodec {
   std::size_t max_bytes{64 * 1024 * 1024};
 
   [[nodiscard]] bool MakeDefault(
-      const Type& type, Value& output, std::string& error) const;
+      const Type& type, Value& output, std::string& error,
+      ValidationDiagnostic* diagnostic = nullptr) const;
   [[nodiscard]] bool Parse(
       const Type& type, std::string_view json, Value& output,
-      std::string& error) const;
+      std::string& error, ValidationDiagnostic* diagnostic = nullptr) const;
   [[nodiscard]] bool Serialize(
       const Type& type, const Value& value, std::vector<std::uint8_t>& output,
-      std::string& error) const;
+      std::string& error, ValidationDiagnostic* diagnostic = nullptr) const;
   [[nodiscard]] bool Deserialize(
       const Type& type, std::span<const std::uint8_t> bytes, Value& output,
-      std::string& error) const;
+      std::string& error, ValidationDiagnostic* diagnostic = nullptr) const;
 };
 }  // namespace schema
 }  // namespace prism

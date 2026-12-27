@@ -84,6 +84,37 @@ optional output points to a string literal naming the failing property on
 its declaring type, including for nested records. It omits array indices and
 is cleared on success. Use `ValidatePrism(settings)` for a boolean alone.
 
+For structured errors, include the header-only `support` directory on the
+C++ include path. The Prism CMake targets already supply it. Generated
+records include `prism/validation.h` and need no compiler or schema library.
+
+```cpp
+prism::ValidationDiagnostic diagnostic{};
+if (!ValidatePrism(settings, diagnostic)) {
+  const auto path{diagnostic.GetPath()};  // game.Settings.items[2].angle
+  const auto& failure{diagnostic.violation};
+  char reason[128]{};
+  failure.Format(reason, sizeof(reason));
+  // An editor can also use failure.rule, failure.actual and failure.bound.
+}
+```
+
+The path is a view into the diagnostic, valid until the diagnostic changes
+or is destroyed. It retains the last 256 bytes and sets `truncated` if a
+longer path fails. `GetProperty()` extracts the leaf name. The numeric
+variants retain signed and unsigned 64-bit integers, floats and doubles.
+For lengths the actual value is a count (UTF-8 bytes for text). The bound
+is empty for finite and nonempty checks. A range reports the endpoint
+that failed. Pass `ValidatePrism(settings, &invalid_property, &diagnostic)`
+to receive both the declaring property and the indexed instance path.
+
+The dynamic `ValueCodec` operations and `ParseJsonValue` accept an optional
+diagnostic pointer after the error string. Structural and syntax errors
+remain in the string. The diagnostic clears on success and on errors
+unrelated to constraints. The dynamic error string includes the full path.
+Comet checks generated constraints when packing and unpacking generic
+`PrismResource<T>` values. Raw serialization remains a separate operation.
+
 In a C++ native type binding, `length` names the method supplying the length
 (default `size`). Comet binds `GetUtf8ByteCount` for `TString` and `GetSize`
 for arrays. Set `sequence = true` for a range whose first type argument is its

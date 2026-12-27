@@ -150,9 +150,10 @@ bool IsValidSceneTransform(const SceneTransform& data) {
 }
 
 namespace {
-const schar* GetLightError(const SceneLight& data) {
+const schar* GetLightError(
+    const SceneLight& data, prism::ValidationDiagnostic* diagnostic = nullptr) {
   const schar* property{nullptr};
-  if (!ValidatePrism(data, &property)) return property;
+  if (!ValidatePrism(data, &property, diagnostic)) return property;
 
   const auto& color{data.color};
   if (!IsFinite(color) || color.x < .0f || color.y < .0f || color.z < .0f)
@@ -171,9 +172,11 @@ const schar* GetLightError(const SceneLight& data) {
   return nullptr;
 }
 
-const schar* GetCameraError(const SceneCamera& data) {
+const schar* GetCameraError(
+    const SceneCamera& data,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
   const schar* property{nullptr};
-  if (!ValidatePrism(data, &property)) return property;
+  if (!ValidatePrism(data, &property, diagnostic)) return property;
   if (data.far_plane <= data.near_plane)
     return "camera far plane must exceed near plane";
   return nullptr;
@@ -184,6 +187,7 @@ using Error = SceneValidationError;
 struct ComponentValidator {
   const EntityIndices& indices;
   Array<EntityState>& states;
+  prism::ValidationDiagnostic* diagnostic;
   bool has_main{false};
 
   template <typename Entry>
@@ -264,7 +268,7 @@ struct ComponentValidator {
               "animation requires a skeleton from the same asset"};
 
     const schar* property{nullptr};
-    if (!ValidatePrism(data, &property))
+    if (!ValidatePrism(data, &property, diagnostic))
       return {Error::InvalidAnimation, kInvalidSceneEntityId, property};
     state.has_animation = true;
     return {};
@@ -272,7 +276,7 @@ struct ComponentValidator {
 
   SceneValidationResult Check(const SceneLight& data, EntityState& state) {
     if (state.has_light) return {Error::DuplicateLight};
-    if (const auto* error{GetLightError(data)})
+    if (const auto* error{GetLightError(data, diagnostic)})
       return {Error::InvalidLight, kInvalidSceneEntityId, error};
     state.has_light = true;
     return {};
@@ -280,7 +284,7 @@ struct ComponentValidator {
 
   SceneValidationResult Check(const SceneCamera& data, EntityState& state) {
     if (state.has_camera) return {Error::DuplicateCamera};
-    if (const auto* error{GetCameraError(data)})
+    if (const auto* error{GetCameraError(data, diagnostic)})
       return {Error::InvalidCamera, kInvalidSceneEntityId, error};
     if (data.is_main && has_main) return {Error::MultipleMainCameras};
     has_main |= data.is_main;
@@ -300,17 +304,19 @@ bool IsValidSceneCamera(const SceneCamera& data) {
 }
 
 SceneValidationResult ValidateSceneDocument(
-    const SceneDocument& document, memory::Allocator* scratch_allocator) {
+    const SceneDocument& document, memory::Allocator* scratch_allocator,
+    prism::ValidationDiagnostic* diagnostic) {
   COMET_ASSERT(scratch_allocator != nullptr, "scene::ValidateSceneDocument",
                "scratch allocator is null");
 
   EntityIndices indices{scratch_allocator};
-  return internal::ValidateAndIndex(document, indices);
+  return internal::ValidateAndIndex(document, indices, nullptr, diagnostic);
 }
 
 SceneValidationResult internal::ValidateAndIndex(
     const SceneDocument& document, EntityIndices& indices,
-    Array<u32>* parent_first) {
+    Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic) {
+  if (diagnostic) diagnostic->Clear();
   if (document.version != kSceneDocumentVersion) {
     return {SceneValidationError::UnsupportedVersion};
   }
@@ -329,7 +335,7 @@ SceneValidationResult internal::ValidateAndIndex(
   if (!result.IsValid()) return result;
 
   // Establish skeleton ownership before resolving mesh and animation links.
-  ComponentValidator validator{indices, states};
+  ComponentValidator validator{indices, states, diagnostic};
   result = validator.ValidateTable(document.transforms);
   if (!result.IsValid()) return result;
   result = validator.ValidateTable(document.static_models);

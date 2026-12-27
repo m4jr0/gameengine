@@ -48,70 +48,69 @@ bool IsDomainLimit(PrimitiveType type, T value, bool minimum) {
   }
 }
 
-template <typename T>
-void WriteCondition(
-    const NumericConstraints<T>& bounds, const Property& field,
-    const CppBindings& bindings, std::ostream& out) {
-  const auto type{std::get<PrimitiveType>(field.type)};
-  bool first{true};
-  if (bounds.finite) {
-    out << (bindings.comet_reflection ? "::comet::math::IsFinite("
-                                      : "::std::isfinite(")
-        << "value." << field.name << ')';
-    first = false;
+struct FieldCheck {
+  const Property& field;
+  const CppBindings& bindings;
+  const std::string& record;
+  std::ostream& out;
+
+  void Emit(
+      const std::string& condition, const char* rule, const std::string& actual,
+      const std::string& bound = {}) const {
+    out << "  if (!(" << condition << "))\n"
+        << "    return context.Fail(\"" << record << '.' << field.name
+        << "\", ::prism::ValidationRule::" << rule << ", " << actual;
+    if (!bound.empty()) out << ", " << bound;
+    out << ");\n";
   }
 
-  const auto compare{[&](T bound, bool minimum) {
-    if (IsDomainLimit(type, bound, minimum)) return;
-    if (!first) out << " && ";
-    out << "value." << field.name << (minimum ? " >= " : " <= ");
-    WriteDefault(DefaultValue{bound}, bindings, out);
-    first = false;
-  }};
-
-  if (bounds.minimum) compare(*bounds.minimum, true);
-  if (bounds.maximum) compare(*bounds.maximum, false);
-}
-
-void WriteCondition(
-    const LengthConstraints& length, const Property&, const CppBindings& bindings,
-    std::ostream& out) {
-  if (length.nonempty) out << "size != 0";
-  if (length.max_length &&
-      *length.max_length != std::numeric_limits<std::uint64_t>::max()) {
-    if (length.nonempty) out << " && ";
-    out << "size <= ";
-    WriteDefault(DefaultValue{*length.max_length}, bindings, out);
+  template <typename T>
+  std::string Literal(T value) const {
+    std::ostringstream text{};
+    WriteDefault(DefaultValue{value}, bindings, text);
+    return text.str();
   }
-}
 
-void WriteFieldCheck(
-    const Property& field, const CppBindings& bindings,
-    const std::string& record, std::ostream& output) {
-  if (std::holds_alternative<std::monostate>(field.constraints)) return;
-  std::ostringstream condition{};
-  std::visit(
-      [&](const auto& rules) {
-        if constexpr (requires {
-                        WriteCondition(rules, field, bindings, condition);
-                      }) {
-          WriteCondition(rules, field, bindings, condition);
-        }
-      },
-      field.constraints);
+  template <typename T>
+  void operator()(const NumericConstraints<T>& bounds) const {
+    const auto type{std::get<PrimitiveType>(field.type)};
+    const auto value{"value." + field.name};
+    if (bounds.finite) {
+      const auto* finite{
+          bindings.comet_reflection ? "::comet::math::IsFinite("
+                                    : "::std::isfinite("};
+      Emit(finite + value + ")", "Finite", value);
+    }
+    // Negate positive comparisons so NaN fails even a one-sided bound.
+    if (bounds.minimum && !IsDomainLimit(type, *bounds.minimum, true)) {
+      const auto bound{Literal(*bounds.minimum)};
+      Emit(value + " >= " + bound, "Minimum", value, bound);
+    }
+    if (bounds.maximum && !IsDomainLimit(type, *bounds.maximum, false)) {
+      const auto bound{Literal(*bounds.maximum)};
+      Emit(value + " <= " + bound, "Maximum", value, bound);
+    }
+  }
 
-  if (condition.view().empty()) return;
-  output << "  if (";
-  if (std::holds_alternative<LengthConstraints>(field.constraints)) {
+  void operator()(const LengthConstraints& length) const {
+    const bool limited{
+        length.max_length &&
+        *length.max_length != std::numeric_limits<std::uint64_t>::max()};
+    if (!limited && !length.nonempty) return;
     const auto& type{std::get<DeclaredType>(field.type)};
     const auto& binding{bindings.native_types.at(QualifiedName(type))};
-    output << "const auto size{value." << field.name << '.'
-           << binding.length_method << "()}; ";
+    const auto size{"size_" + field.name};
+    out << "  const auto " << size << "{value." << field.name << '.'
+        << binding.length_method << "()};\n";
+    if (length.nonempty) Emit(size + " != 0", "Nonempty", size);
+    if (limited) {
+      const auto bound{Literal(*length.max_length)};
+      Emit(size + " <= " + bound, "MaxLength", size, bound);
+    }
   }
-  output << "!(" << condition.view() << ")) {\n"
-         << "    if (invalid_property) *invalid_property = \"" << record << '.'
-         << field.name << "\";\n    return false;\n  }\n";
-}
+
+  void operator()(std::monostate) const {}
+};
 
 // Only bindings explicitly declaring sequence semantics can be traversed.
 // A sized native type might be text or another opaque value.
@@ -131,8 +130,8 @@ void WriteNestedCheck(
   std::string indent{"  "};
   for (std::size_t i{0}; i < depth; ++i) {
     const auto item{"item" + std::to_string(i)};
-    output << indent << "for (const auto& " << item << " : " << expression
-           << ") {\n";
+    output << indent << "for (::std::size_t index" << i << "{0}; const auto& "
+           << item << " : " << expression << ") {\n";
     expression = item;
     indent += "  ";
   }
@@ -140,9 +139,19 @@ void WriteNestedCheck(
   output << indent << "if (!::";
   for (const auto& segment : record->namespace_segments)
     output << segment << "::";
-  output << "ValidatePrism(" << expression
-         << ", invalid_property)) return false;\n";
-  while (indent.size() > 2) {
+  output << "ValidatePrism(" << expression << ", context)) {\n"
+         << indent << "  if (context.diagnostic) {\n";
+  for (auto i{depth}; i > 0; --i) {
+    output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
+           << ");\n";
+  }
+  output << indent << "    context.diagnostic->Prepend(\"." << field.name
+         << "\");\n"
+         << indent << "  }\n"
+         << indent << "  return false;\n"
+         << indent << "}\n";
+  while (depth) {
+    output << indent << "++index" << --depth << ";\n";
     indent.resize(indent.size() - 2);
     output << indent << "}\n";
   }
@@ -152,6 +161,8 @@ void WriteNestedCheck(
 void WriteValidationIncludes(
     const SemanticModel& model, const CppBindings& bindings,
     std::ostream& output) {
+  if (!model.structures.empty())
+    output << "#include \"prism/validation.h\"\n\n";
   for (const auto& structure : model.structures) {
     for (const auto& field : structure.properties) {
       if (std::visit(
@@ -175,16 +186,32 @@ void WriteValidators(
 
   for (const auto& structure : model.structures) {
     const auto record{prefix + structure.name};
-    output << "\n[[nodiscard]] inline bool ValidatePrism(\n"
-           << "    [[maybe_unused]] const " << structure.name
-           << "& value, const char** invalid_property = nullptr) {\n";
+    output
+        << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+        << "    [[maybe_unused]] const " << structure.name
+        << "& value, [[maybe_unused]] ::prism::ValidationContext context) {\n";
     for (const auto& field : structure.properties) {
-      WriteFieldCheck(field, bindings, record, output);
+      std::visit(
+          FieldCheck{field, bindings, record, output}, field.constraints);
       WriteNestedCheck(field, bindings, output);
     }
 
-    output << "  if (invalid_property) *invalid_property = nullptr;\n"
-           << "  return true;\n}\n";
+    output << "  return true;\n}\n"
+           << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+           << "    const " << structure.name
+           << "& value, const char** invalid_property = nullptr,\n"
+           << "    ::prism::ValidationDiagnostic* diagnostic = nullptr) {\n"
+           << "  if (invalid_property) *invalid_property = nullptr;\n"
+           << "  if (diagnostic) diagnostic->Clear();\n"
+           << "  const bool valid{ValidatePrism(value, "
+              "::prism::ValidationContext{invalid_property, diagnostic})};\n"
+           << "  if (!valid && diagnostic) diagnostic->Prepend(\"" << record
+           << "\");\n"
+           << "  return valid;\n}\n"
+           << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+           << "    const " << structure.name
+           << "& value, ::prism::ValidationDiagnostic& diagnostic) {\n"
+           << "  return ValidatePrism(value, nullptr, &diagnostic);\n}\n";
   }
 }
 }  // namespace cpp_detail

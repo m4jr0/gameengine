@@ -30,9 +30,10 @@ struct Sequence {
 void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
   if (!rules) return;
   if (rules->nonempty && !size)
-    throw std::runtime_error("expected a nonempty value");
+    throw detail::ConstraintError({ValidationRule::Nonempty, size});
   if (rules->max_length && size > *rules->max_length)
-    throw std::runtime_error("value exceeds max_length");
+    throw detail::ConstraintError(
+        {ValidationRule::MaxLength, size, *rules->max_length});
 }
 
 struct Text {
@@ -381,10 +382,12 @@ class Traversal {
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
       cursor.BeginObject(**record);
       for (const auto& property : (*record)->properties) {
-        const auto start{path_.size()};
-        path_ += "." + property.name;
-        Field(property, cursor, depth + 1);
-        path_.resize(start);
+        try {
+          Field(property, cursor, depth + 1);
+        } catch (...) {
+          suffix_.insert(0, "." + property.name);
+          throw;
+        }
       }
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
       const auto count{cursor.Count(sequence->count)};
@@ -394,10 +397,12 @@ class Traversal {
       CheckLength(length, count);
       budget_.CheckCount(count);
       for (std::size_t i{0}; i < count; ++i) {
-        const auto start{path_.size()};
-        path_ += "[" + std::to_string(i) + "]";
-        Visit(sequence->element, cursor.Element(i), depth + 1);
-        path_.resize(start);
+        try {
+          Visit(sequence->element, cursor.Element(i), depth + 1);
+        } catch (...) {
+          suffix_.insert(0, "[" + std::to_string(i) + "]");
+          throw;
+        }
       }
     } else {
       auto text{std::get<Text>(layout)};
@@ -407,12 +412,22 @@ class Traversal {
   }
 
   template <typename Operation>
-  bool Run(const Type& type, std::string& error, Operation operation) {
-    path_ = type.name;
+  bool Run(
+      const Type& type, std::string& error, ValidationDiagnostic* diagnostic,
+      Operation operation) {
+    if (diagnostic) diagnostic->Clear();
     try {
       operation(TypeReference{.definition = &type});
+    } catch (const detail::ConstraintError& exception) {
+      if (diagnostic) {
+        diagnostic->violation = exception.violation;
+        diagnostic->Prepend(suffix_);
+        diagnostic->Prepend(type.name);
+      }
+      error = type.name + suffix_ + ": " + exception.what();
+      return false;
     } catch (const std::exception& exception) {
-      error = path_ + ": " + exception.what();
+      error = type.name + suffix_ + ": " + exception.what();
       return false;
     }
     error.clear();
@@ -462,14 +477,16 @@ class Traversal {
   }
 
   Budget budget_;
-  std::string path_{};
+  // Only populated when unwinding a failed traversal.
+  std::string suffix_{};
 };
 }  // namespace
 
 bool ValueCodec::MakeDefault(
-    const Type& type, Value& output, std::string& error) const {
+    const Type& type, Value& output, std::string& error,
+    ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
-  return traversal.Run(type, error, [&](const TypeReference& root) {
+  return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Value next{};
     traversal.Visit(root, Builder{next});
     output = std::move(next);
@@ -478,9 +495,9 @@ bool ValueCodec::MakeDefault(
 
 bool ParseJsonValue(
     const ValueCodec& codec, const Type& type, const nlohmann::json& json,
-    Value& output, std::string& error) {
+    Value& output, std::string& error, ValidationDiagnostic* diagnostic) {
   Traversal traversal{codec};
-  return traversal.Run(type, error, [&](const TypeReference& root) {
+  return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Value next{};
     traversal.Visit(root, Builder{next, nullptr, &json});
     output = std::move(next);
@@ -488,24 +505,25 @@ bool ParseJsonValue(
 }
 
 bool ValueCodec::Parse(
-    const Type& type, std::string_view json, Value& output,
-    std::string& error) const {
+    const Type& type, std::string_view json, Value& output, std::string& error,
+    ValidationDiagnostic* diagnostic) const {
   try {
     if (json.size() > max_bytes)
       throw std::runtime_error("byte limit exceeded");
     const auto document = detail::ParseJson(json, max_values);
-    return ParseJsonValue(*this, type, document, output, error);
+    return ParseJsonValue(*this, type, document, output, error, diagnostic);
   } catch (const std::exception& exception) {
+    if (diagnostic) diagnostic->Clear();
     error = type.name + ": " + exception.what();
     return false;
   }
 }
 
 bool ValueCodec::Serialize(
-    const Type& type, const Value& value, Bytes& output,
-    std::string& error) const {
+    const Type& type, const Value& value, Bytes& output, std::string& error,
+    ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
-  return traversal.Run(type, error, [&](const TypeReference& root) {
+  return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Writer writer{max_bytes};
     traversal.Visit(root, Encoder{value, writer});
     output = std::move(writer.bytes);
@@ -514,9 +532,9 @@ bool ValueCodec::Serialize(
 
 bool ValueCodec::Deserialize(
     const Type& type, std::span<const std::uint8_t> bytes, Value& output,
-    std::string& error) const {
+    std::string& error, ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
-  return traversal.Run(type, error, [&](const TypeReference& root) {
+  return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     if (bytes.size() > max_bytes)
       throw std::runtime_error("byte limit exceeded");
     Reader reader{bytes};

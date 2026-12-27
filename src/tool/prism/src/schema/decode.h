@@ -8,14 +8,21 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/schema/registry.h"
+#include "prism/validation.h"
 
 namespace prism {
 namespace schema {
 namespace detail {
 using Json = nlohmann::json;
+
+struct ConstraintError final : std::runtime_error {
+  explicit ConstraintError(Violation failure);
+  Violation violation;
+};
 
 [[nodiscard]] Json ParseJson(
     std::string_view text,

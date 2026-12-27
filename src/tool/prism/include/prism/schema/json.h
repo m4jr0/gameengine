@@ -16,7 +16,8 @@ namespace schema {
 // For tools that already parsed and bounded the containing document.
 [[nodiscard]] bool ParseJsonValue(
     const ValueCodec& codec, const Type& type, const nlohmann::json& json,
-    Value& output, std::string& error);
+    Value& output, std::string& error,
+    ValidationDiagnostic* diagnostic = nullptr);
 }  // namespace schema
 }  // namespace prism
 

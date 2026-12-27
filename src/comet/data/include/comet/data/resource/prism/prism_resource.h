@@ -5,6 +5,10 @@
 #ifndef COMET_DATA_RESOURCE_PRISM_PRISM_RESOURCE_H_
 #define COMET_DATA_RESOURCE_PRISM_PRISM_RESOURCE_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include "prism/validation.h"
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/memory/memory_utils.h"
 #include "comet/core/serialization/fixed_serialization.h"
 #include "comet/core/serialization/string_serialization.h"
@@ -233,33 +237,62 @@ struct PrismResource final : Resource {
   T value{};
 };
 
+namespace internal {
+template <PrismRecord T>
+[[nodiscard]] bool ValidateRecord(
+    const T& value, prism::ValidationDiagnostic* diagnostic) {
+  if constexpr (requires { ValidatePrism(value, nullptr, diagnostic); }) {
+    return ValidatePrism(value, nullptr, diagnostic);
+  } else if constexpr (requires { ValidatePrism(value); }) {
+    return ValidatePrism(value);
+  }
+  return true;
+}
+}  // namespace internal
+
+// The generic resource owns its validation boundary. Domain-specific
+// resources can still use the raw value codec and their own invariants.
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
     const PrismResource<T>& resource, CompressionMode mode,
-    memory::Allocator* allocator) {
+    memory::Allocator* allocator,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  if (diagnostic) diagnostic->Clear();
+  if (!internal::ValidateRecord(resource.value, diagnostic)) return {};
   return PackPrismValue(resource, resource.value, mode, allocator);
 }
 
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
-    const PrismResource<T>& resource, memory::Allocator* allocator) {
-  return PackPrismResource(resource, CompressionMode::None, allocator);
+    const PrismResource<T>& resource, memory::Allocator* allocator,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  return PackPrismResource(
+      resource, CompressionMode::None, allocator, diagnostic);
 }
 
 template <PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismResource(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, PrismResource<T>& out,
-    PrismReadLimits limits = {}) {
-  return TryUnpackPrismValue(
-      file, scratch, allocator, &PrismResource<T>::value, out, limits);
+    PrismReadLimits limits = {},
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  if (diagnostic) diagnostic->Clear();
+  PrismResource<T> decoded{};
+  if (!internal::TryReadPrismValue(
+          file, scratch, allocator, decoded, decoded.value, limits))
+    return false;
+  if (!internal::ValidateRecord(decoded.value, diagnostic)) return false;
+  out = std::move(decoded);
+  return true;
 }
 
 template <PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismResource(
     const ResourceFile& file, memory::Allocator* allocator,
-    PrismResource<T>& out, PrismReadLimits limits = {}) {
-  return TryUnpackPrismResource(file, allocator, allocator, out, limits);
+    PrismResource<T>& out, PrismReadLimits limits = {},
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  return TryUnpackPrismResource(
+      file, allocator, allocator, out, limits, diagnostic);
 }
 }  // namespace resource
 }  // namespace comet
