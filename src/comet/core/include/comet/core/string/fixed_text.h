@@ -13,6 +13,7 @@ template <typename Char, usize MaxLength>
 struct BasicFixedText {
   static_assert(is_same_v<Char, schar> || is_same_v<Char, wchar>);
   static_assert(MaxLength < kUSizeMax);
+
   Char data[MaxLength + 1]{};
   usize length{0};
 
@@ -20,8 +21,11 @@ struct BasicFixedText {
   [[nodiscard]] constexpr bool Assign(
       const Char* source, usize count) noexcept {
     if (source == nullptr && count != 0) return false;
+
     length = count < MaxLength ? count : MaxLength;
+
     for (usize i{0}; i < length; ++i) data[i] = source[i];
+
     data[length] = Char{};
     return length == count;
   }

@@ -118,14 +118,57 @@ struct BinaryFloatLayout {
   static constexpr UInt kInfinity{kExponentMask << FractionBits};
   static constexpr u32 kBias{kExponentMask >> 1};
 
-  // Normal values reserve the all-zero and all-ones exponent fields.
-  // Subtract the bias in signed arithmetic to allow negative exponents.
+  // IEEE 754 binary32 example:
+  //
+  // s eeeeeeee fffffffffffffffffffffff
+  //
+  // Encoded exponent   Actual exponent   Meaning
+  // 00000000 (0)       Special           Zero or subnormal
+  // 00000001 (1)       -126              Smallest normal exponent
+  // 01111110 (126)     -1                Normal
+  // 01111111 (127)      0                Normal
+  // 10000000 (128)      1                Normal
+  // 11111110 (254)      127              Largest normal exponent
+  // 11111111 (255)     Special           Infinity or NaN
+  //
+  // For normal numbers:
+  //   actual exponent = encoded exponent - bias.
+  //
+  // The smallest encoded normal exponent is 1.
+  // Binary32: 1 - 127 = -126.
   static constexpr s32 kMinNormalExponent{1 - static_cast<s32>(kBias)};
+
+  // The largest encoded normal exponent is kExponentMask - 1.
+  // Binary32: 254 - 127 = 127.
+  //
+  // This is always equal to the bias because:
+  //   kExponentMask = 2 * kBias + 1
+  //   kExponentMask - 1 - kBias = kBias
   static constexpr s32 kMaxNormalExponent{static_cast<s32>(kBias)};
 
-  // Subnormals use the smallest normal exponent without the implicit 1.
-  // The lowest fraction bit is another kFractionBits places to the right.
-  static constexpr s32 kSubnormalExponent{
+  // IEEE 754 determines the implicit leading digit from the
+  // encoded exponent:
+  //   Normal:    1 (exponent field is neither all 0s nor all 1s).
+  //   Subnormal: 0 (exponent field is all 0s, fraction is nonzero).
+  //
+  // Subnormal numbers retain the smallest normal exponent.
+  //
+  // Binary32 examples:
+  //
+  // Smallest positive normal:
+  //   0 00000001 00000000000000000000000
+  //   1.00000000000000000000000 * 2^-126
+  //   = 2^-126
+  //
+  // Smallest positive subnormal:
+  //   0 00000000 00000000000000000000001
+  //   0.00000000000000000000001 * 2^-126
+  //   = 2^-23 * 2^-126 (23 fraction bits, min normal exponent).
+  //   = 2^-149
+  //
+  // The lowest fraction bit is kFractionBits binary places
+  // to the right of the implicit leading digit.
+  static constexpr s32 kMinSubnormalExponent{
       kMinNormalExponent - static_cast<s32>(kFractionBits)};
 };
 

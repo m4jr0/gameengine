@@ -244,11 +244,13 @@ struct SerializationTraits<BasicFixedText<Char, N>> {
   template <typename A>
   static bool Write(A& archive, const BasicFixedText<Char, N>& text) {
     if (text.length > N) return archive.Fail(ArchiveError::OutOfBounds);
+
     // Preserve arbitrary narrow code units, including truncated shader names.
     if constexpr (is_same_v<Char, schar>) {
       return Serialize(archive, static_cast<u64>(text.length)) &&
              archive.WriteBytes(text.data, text.length);
     }
+
     return SerializeText(archive, text.data, text.length);
   }
 
@@ -257,12 +259,16 @@ struct SerializationTraits<BasicFixedText<Char, N>> {
       u64 length{0};
       if (!Deserialize(reader, length)) return false;
       if (length > N) return reader.Fail(ArchiveError::OutOfBounds);
-      if (!reader.ReadBytes(text.data, static_cast<usize>(length)))
+
+      if (!reader.ReadBytes(text.data, static_cast<usize>(length))) {
         return false;
+      }
+
       text.length = static_cast<usize>(length);
       text.data[text.length] = '\0';
       return true;
     }
+
     return DeserializeText(reader, text.data, N + 1, text.length);
   }
 };

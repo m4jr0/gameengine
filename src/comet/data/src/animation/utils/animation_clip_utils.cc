@@ -32,9 +32,15 @@ CompressedJointPose CompressJointPose(const JointPose& pose) {
   compressed_pose.translation_y = static_cast<u16>(translation_y);
   compressed_pose.translation_z = static_cast<u16>(translation_z);
 
-  // We store only xyz. The decoder takes the positive square root for w,
-  // so choose the equivalent quaternion with w >= 0 before dropping it.
-  // Negating w alone would change the rotation.
+  // For a unit quaternion, w can be reconstructed from x, y and z:
+  // w = +/-sqrt(1 - x*x - y*y - z*z).
+  //
+  // Since we do not store the sign of w, the decoder always reconstructs its
+  // non-negative value.
+  //
+  // Quaternions q and -q represent the same rotation.
+  // Negate all four components when w is negative to preserve the rotation
+  // without having to store its sign.
   const auto rotation{pose.rotation.w < .0f ? -pose.rotation : pose.rotation};
   compressed_pose.rotation_x = static_cast<u16>(
       CompressF32Rl(rotation.x, -1.0f, 1.0f, kCompressionBitCount));

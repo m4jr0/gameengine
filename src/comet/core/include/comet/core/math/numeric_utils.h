@@ -27,23 +27,37 @@ template <typename T>
   requires(is_same_v<T, f32> || is_same_v<T, f64>)
 [[nodiscard]] constexpr T PowerOfTwo(s32 exponent) noexcept {
   using Layout = conditional_t<is_same_v<T, f32>, Binary32, Binary64>;
-  using UInt = typename Layout::Storage;
+  using UInt = Layout::Storage;
 
   // Case: underflow or overflow. Check before doing any exponent arithmetic.
-  if (exponent < Layout::kSubnormalExponent) return T{0};
+  if (exponent < Layout::kMinSubnormalExponent) return T{0};
   if (exponent > Layout::kMaxNormalExponent) {
     return std::bit_cast<T>(Layout::kInfinity);
   }
 
-  // Case: subnormal. The exponent field stays zero. Each step to the left
-  // doubles the value, starting at bit 0 for the smallest subnormal.
+  // Case: subnormal. The encoded exponent field remains zero.
+  //
+  // Binary32 examples:
+  //   s eeeeeeee fffffffffffffffffffffff
+  //   0 00000000 00000000000000000000001 = 2^-149
+  //   0 00000000 00000000000000000000010 = 2^-148
+  //   0 00000000 00000000000000000000100 = 2^-147
+  //   0 00000000 00000000000000000001000 = 2^-146
+  //
+  // Starting from the smallest positive subnormal (bit 0),
+  // each left shift doubles the represented value.
+  //
+  // The difference between the requested exponent and the
+  // smallest subnormal exponent gives the number of shifts.
+  //
+  // Example: 2^-145 requires -145 - (-149) = 4 shifts.
   if (exponent < Layout::kMinNormalExponent) {
-    const auto shift{exponent - Layout::kSubnormalExponent};
+    const auto shift{exponent - Layout::kMinSubnormalExponent};
     return std::bit_cast<T>(UInt{1} << shift);
   }
 
-  // Case: normal. The implicit 1 supplies the entire significand, so only
-  // the biased exponent field needs to be set.
+  // Case: normal. The implicit 1 supplies the entire significand, so only the
+  // biased exponent field needs to be set.
   const auto biased{
       static_cast<UInt>(exponent + static_cast<s32>(Layout::kBias))};
   return std::bit_cast<T>(biased << Layout::kFractionBits);

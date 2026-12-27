@@ -230,9 +230,9 @@ template <typename T>
 bool Deserialize(BinaryReader& archive, T& value) {
   if (!archive.IsValid()) return false;
 
-  // Only built-in scalar and enum reads are leaves. A custom reader can
-  // deserialize nested values even for an enum, so charge it one level
-  // against the reader's recursion limit just like a reflected record.
+  // Scalars and enums are not composite by default.
+  // However, a custom reader may recursively deserialize other values, so types
+  // with custom readers are always treated as composite.
   constexpr bool kComposite{
       HasCustomReader<T> || (!Scalar<T> && !is_enum_v<T>)};
 

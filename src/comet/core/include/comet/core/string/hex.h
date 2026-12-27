@@ -13,11 +13,17 @@ inline constexpr usize kU64HexDigitCount{
     sizeof(u64) * kCharBit / kBitsPerHexDigit};
 
 // Index from the most significant digit, including leading zeros.
-[[nodiscard]] constexpr schar GetHexDigit(u64 value, usize index) noexcept {
-  if (index >= kU64HexDigitCount) return '\0';
+template <typename T>
+  requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
+[[nodiscard]] constexpr schar GetHexDigit(T value, usize index) noexcept {
+  constexpr usize kDigitCount{sizeof(T) * kCharBit / kBitsPerHexDigit};
+
+  if (index >= kDigitCount) return '\0';
+
   constexpr schar kDigits[]{"0123456789abcdef"};
-  constexpr u64 kMask{(u64{1} << kBitsPerHexDigit) - 1};
-  const auto shift{kBitsPerHexDigit * (kU64HexDigitCount - 1 - index)};
+  constexpr T kMask{(T{1} << kBitsPerHexDigit) - 1};
+
+  const auto shift{kBitsPerHexDigit * (kDigitCount - 1 - index)};
   return kDigits[(value >> shift) & kMask];
 }
 
@@ -31,6 +37,7 @@ inline constexpr usize kU64HexDigitCount{
   } else {
     return false;
   }
+
   return true;
 }
 }  // namespace comet

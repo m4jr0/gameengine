@@ -41,9 +41,9 @@ void CheckPowersOfTwo() {
 TEST_CASE("Powers of two span normal and subnormal values", "[comet][math]") {
   STATIC_REQUIRE(Binary16::kMinNormalExponent == -14);
   STATIC_REQUIRE(Binary16::kMaxNormalExponent == 15);
-  STATIC_REQUIRE(Binary16::kSubnormalExponent == -24);
+  STATIC_REQUIRE(Binary16::kMinSubnormalExponent == -24);
   STATIC_REQUIRE(
-      math::PowerOfTwo<f32>(Binary16::kSubnormalExponent) == 0x1p-24f);
+      math::PowerOfTwo<f32>(Binary16::kMinSubnormalExponent) == 0x1p-24f);
   CheckPowersOfTwo<f32>();
   CheckPowersOfTwo<f64>();
 }

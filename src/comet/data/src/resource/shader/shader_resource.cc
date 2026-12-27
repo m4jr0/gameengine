@@ -65,8 +65,7 @@ bool IsShaderEngineDefineSet(
 ResourceFile PackShaderResource(
     const ShaderResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
-  return PackPrismValue(
-      resource, resource.descr, compression_mode, allocator);
+  return PackPrismValue(resource, resource.descr, compression_mode, allocator);
 }
 
 bool TryUnpackShaderResource(
@@ -74,13 +73,13 @@ bool TryUnpackShaderResource(
     ShaderResource* resource) {
   if (!resource) return false;
 
-  // A shader name always occupies 64 inline bytes plus its length in RAM.
-  // An empty name stores only the u64 length on disk. Allow room for the
-  // enclosing descriptors and alignment while bounding nested allocations.
+  // On disk, a shader name might be much smaller than its runtime size (since
+  // buffers containing it are fixed-size). So we provide a custom storage
+  // factor to avoid rejection while validating it.
   constexpr usize kStorageFactor{16};
   return TryUnpackPrismValue(
-      file, allocator, allocator, &ShaderResource::descr,
-      *resource, GetPrismRecordLimits(file, kUSizeMax, kStorageFactor));
+      file, allocator, allocator, &ShaderResource::descr, *resource,
+      GetPrismRecordLimits(file, kUSizeMax, kStorageFactor));
 }
 }  // namespace resource
 }  // namespace comet

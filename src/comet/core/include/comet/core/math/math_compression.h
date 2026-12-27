@@ -31,10 +31,10 @@ static_assert(kBiasDelta > Binary16::kFractionBits);
 
 inline constexpr u32 kMinRoundingExponent{kBiasDelta - Binary16::kFractionBits};
 
-// Each binary16 subnormal is an integer multiple of 2^-24. This step is
-// exactly representable as a normal binary32 value.
+// Smallest positive representable value in Binary16.
+// Also the spacing between consecutive Binary16 subnormals.
 inline constexpr f32 kSubnormalStep{
-    PowerOfTwo<f32>(Binary16::kSubnormalExponent)};
+    PowerOfTwo<f32>(Binary16::kMinSubnormalExponent)};
 }  // namespace half
 }  // namespace internal
 
