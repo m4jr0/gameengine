@@ -98,8 +98,9 @@ SceneValidationResult SceneValidationContext::OrderAncestors(
     }
 
     // Step 2: finish the chain and fill any reserved output slots backwards.
-    // For Hand (0) -> Arm (1) -> Body (2), write [2, 1, 0]. A second child
-    // of Arm only appends its own index because Arm is already visited.
+    // For Hand (0) -> Arm (1) -> Body (2), write [2, 1, 0].
+    // A second child of Arm only appends its own index because Arm is already
+    // visited.
     index = i;
     auto write_cursor{discovered_count};
     while (index != kNoParent && states_[index].visit == VisitState::Visiting) {

@@ -40,8 +40,6 @@ struct SceneEntityState {
   bool has_camera : 1 {false};
 };
 
-// The caller retains the ID map and optional order for cooking. Per-entity
-// validation state is released as soon as validation returns.
 class SceneValidationContext {
  public:
   SceneValidationContext(

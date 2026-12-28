@@ -80,9 +80,10 @@ void CookHierarchy(
     SceneEntityIndexMap& entity_indices, Array<SceneResourceEntity>& cooked) {
   cooked.Reserve(parent_first_order.GetSize());
 
-  // Authored rows may list children before parents. Walk the document in
-  // parent-first order and replace each ID's document index with its cooked
-  // index. Every parent lookup below therefore already returns a cooked index.
+  // Authored rows may list children before parents.
+  // Walk the document in parent-first order and replace each ID's document
+  // index with its cooked index.
+  // Every parent lookup below therefore already returns a cooked index.
   for (u32 cooked_index{0}; cooked_index < parent_first_order.GetSize();
        ++cooked_index) {
     const auto document_index{parent_first_order[cooked_index]};
