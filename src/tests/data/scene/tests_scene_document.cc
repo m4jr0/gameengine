@@ -30,6 +30,14 @@ constexpr SceneEntityId kRootId{1, 23};
 constexpr SceneEntityId kChildId{2, 23};
 constexpr SceneEntityId kMissingId{3, 23};
 
+SceneValidationFailure RequireValidationFailure(
+    const SceneDocument& document, memory::Allocator* allocator,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  const auto result{ValidateSceneDocument(document, allocator, diagnostic)};
+  REQUIRE(result.HasError());
+  return result.GetError();
+}
+
 TEST_CASE("Scene IDs keep their own validity rules and Prism wire layout",
           "[comet][scene][id128]") {
   static_assert(!is_convertible_v<SceneEntityId, Id128>);
@@ -68,7 +76,7 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   camera.entity_id = kOwner;
   camera.data.fov = 180.0f;
   prism::ValidationDiagnostic diagnostic{};
-  auto result{ValidateSceneDocument(document, &allocator, &diagnostic)};
+  auto result{RequireValidationFailure(document, &allocator, &diagnostic)};
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
   CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.fov");
   REQUIRE(result.error == SceneValidationError::InvalidCamera);
@@ -76,7 +84,7 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   CHECK(AreStringsEqual(result.GetMessage(), "comet.scene.SceneCamera.fov"));
   camera.data.fov = 90.0f;
   camera.data.far_plane = camera.data.near_plane;
-  result = ValidateSceneDocument(document, &allocator, &diagnostic);
+  result = RequireValidationFailure(document, &allocator, &diagnostic);
   CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.far_plane");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::GreaterThan);
   CHECK(AreStringsEqual(diagnostic.violation.related_property, "near_plane"));
@@ -84,7 +92,7 @@ TEST_CASE("Scene diagnostics identify the authored entity and failing rule",
   CHECK(AreStringsEqual(
       result.GetMessage(), "comet.scene.SceneCamera.far_plane"));
   document.entities.EmplaceLast().id = kOwner;
-  result = ValidateSceneDocument(document, &allocator);
+  result = RequireValidationFailure(document, &allocator);
   CHECK(AreStringsEqual(result.GetMessage(), "duplicate entity ID"));
 }
 
@@ -198,12 +206,12 @@ TEST_CASE("Scene validation accepts unordered entities and implicit transforms",
   memory::SystemAllocator allocator{};
   auto document{GenerateTestDocument(&allocator)};
 
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
-  CHECK(ValidateSceneDocument(SceneDocument{}, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
+  CHECK(ValidateSceneDocument(SceneDocument{}, &allocator).HasValue());
 
   // A static model without an explicit transform uses the identity transform.
   document.transforms.Clear();
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
 }
 
 TEST_CASE("Scene validation rejects invalid entity graphs", "[comet][scene]") {
@@ -211,32 +219,37 @@ TEST_CASE("Scene validation rejects invalid entity graphs", "[comet][scene]") {
   auto document{GenerateTestDocument(&allocator)};
 
   document.version = kSceneDocumentVersion + 1;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::UnsupportedVersion);
+  const auto unsupported{RequireValidationFailure(document, &allocator)};
+  CHECK(unsupported.error == SceneValidationError::UnsupportedVersion);
+  CHECK(unsupported.entity_id == kInvalidSceneEntityId);
   document.version = kSceneDocumentVersion;
 
   document.entities[0].id = kInvalidSceneEntityId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidEntityId);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidEntityId);
 
   document.entities[0].id = kRootId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::DuplicateEntityId);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::DuplicateEntityId);
   document.entities[0].id = kChildId;
 
   document.entities[0].parent_id = kMissingId;
-  const auto missing{ValidateSceneDocument(document, &allocator)};
+  const auto missing{RequireValidationFailure(document, &allocator)};
   CHECK(missing.error == SceneValidationError::MissingParent);
   CHECK(missing.entity_id == kChildId);
 
   document.entities[0].parent_id = kChildId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::CyclicHierarchy);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::CyclicHierarchy);
 
   document.entities[0].parent_id = kRootId;
   document.entities[1].parent_id = kChildId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::CyclicHierarchy);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::CyclicHierarchy);
 }
 
 TEST_CASE("Scene validation handles deep hierarchies iteratively",
@@ -252,10 +265,11 @@ TEST_CASE("Scene validation handles deep hierarchies iteratively",
                                        : SceneEntityId{1, i + 2};
   }
 
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
   document.entities.GetLast().parent_id = {1, 1};
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::CyclicHierarchy);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::CyclicHierarchy);
 }
 
 TEST_CASE("Scene validation rejects invalid component records",
@@ -264,43 +278,49 @@ TEST_CASE("Scene validation rejects invalid component records",
   auto document{GenerateTestDocument(&allocator)};
 
   document.transforms[0].entity_id = kMissingId;
-  const auto missing_owner{ValidateSceneDocument(document, &allocator)};
+  const auto missing_owner{RequireValidationFailure(document, &allocator)};
   CHECK(missing_owner.error == SceneValidationError::MissingComponentEntity);
   CHECK(missing_owner.entity_id == kMissingId);
   document.transforms[0].entity_id = kChildId;
 
   document.transforms.EmplaceLast().entity_id = kChildId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::DuplicateTransform);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::DuplicateTransform);
   document.transforms.Resize(1);
 
   auto& transform{document.transforms[0].data};
   transform.position.x = std::numeric_limits<f32>::infinity();
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidTransform);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidTransform);
   transform.position.x = 0.0f;
 
   transform.rotation = math::Quat{0.0f, 0.0f, 0.0f, 0.0f};
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidTransform);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidTransform);
   transform.rotation = math::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 
   transform.scale.y = std::numeric_limits<f32>::quiet_NaN();
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidTransform);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidTransform);
   transform.scale.y = 1.0f;
 
   document.static_models[0].entity_id = kMissingId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::MissingComponentEntity);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::MissingComponentEntity);
   document.static_models[0].entity_id = kChildId;
 
   document.static_models.EmplaceLast().entity_id = kChildId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::DuplicateStaticModel);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::DuplicateStaticModel);
   document.static_models.Resize(1);
 
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
 }
 
 TEST_CASE("Scene validation rejects malformed or conflicting mesh records",
@@ -309,29 +329,35 @@ TEST_CASE("Scene validation rejects malformed or conflicting mesh records",
   auto document{GenerateTestDocument(&allocator)};
   auto& mesh{document.meshes[0]};
   mesh.entity_id = kMissingId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::MissingComponentEntity);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::MissingComponentEntity);
   mesh.entity_id = kChildId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::ConflictingGeometryComponents);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::ConflictingGeometryComponents);
   mesh.entity_id = kRootId;
   mesh.data.mesh_id = 0;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidMeshId);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidMeshId);
   mesh.data.mesh_id = kU32Max;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidMeshId);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidMeshId);
   mesh.data.mesh_id = 1;
   mesh.data.asset_path = COMET_TCHAR("../model.obj");
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidAssetPath);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidAssetPath);
   mesh.data.asset_path = COMET_TCHAR("models/triangle.obj");
   const auto duplicate{mesh};
   document.meshes.PushLast(duplicate);
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::DuplicateMesh);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::DuplicateMesh);
   document.meshes.Resize(1);
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
 }
 
 TEST_CASE(
@@ -348,7 +374,7 @@ TEST_CASE(
   mesh.data.skeleton_entity_id = kMissingId;
 
   const auto check_error{[&](SceneValidationError error, const schar* message) {
-    const auto result{ValidateSceneDocument(document, &allocator)};
+    const auto result{RequireValidationFailure(document, &allocator)};
     CHECK(result.error == error);
     CHECK(result.entity_id == kChildId);
     CHECK(AreStringsEqual(result.GetMessage(), message));
@@ -371,7 +397,7 @@ TEST_CASE(
       "skinned mesh and skeleton use different assets");
 
   skeleton.data.asset_path = mesh.data.asset_path;
-  REQUIRE(ValidateSceneDocument(document, &allocator).IsValid());
+  REQUIRE(ValidateSceneDocument(document, &allocator).HasValue());
   const auto duplicate{mesh};
   document.skinned_meshes.PushLast(duplicate);
   check_error(
@@ -389,7 +415,7 @@ TEST_CASE(
   animation.data.asset_path = TString{COMET_TCHAR("models/rig.gltf")};
   animation.data.clip = TString{COMET_TCHAR("idle")};
 
-  const auto missing{ValidateSceneDocument(document, &allocator)};
+  const auto missing{RequireValidationFailure(document, &allocator)};
   CHECK(missing.error == SceneValidationError::InvalidAnimation);
   CHECK(missing.entity_id == kRootId);
   CHECK(
@@ -398,7 +424,7 @@ TEST_CASE(
   auto& skeleton{document.skeletons.EmplaceLast()};
   skeleton.entity_id = kRootId;
   skeleton.data.asset_path = TString{COMET_TCHAR("models/other.gltf")};
-  const auto mismatch{ValidateSceneDocument(document, &allocator)};
+  const auto mismatch{RequireValidationFailure(document, &allocator)};
   CHECK(mismatch.error == SceneValidationError::InvalidAnimation);
   CHECK(mismatch.entity_id == kRootId);
   CHECK(AreStringsEqual(mismatch.GetMessage(),
@@ -424,18 +450,20 @@ TEST_CASE("Scene model references use canonical asset-relative paths",
 
   for (const auto* invalid : kInvalidPaths) {
     path = invalid;
-    CHECK(ValidateSceneDocument(document, &allocator).error ==
-          SceneValidationError::InvalidAssetPath);
+    CHECK(
+        RequireValidationFailure(document, &allocator).error ==
+        SceneValidationError::InvalidAssetPath);
   }
 
   const tchar embedded_null[]{COMET_TCHAR('a'), COMET_TCHAR('\0'),
                               COMET_TCHAR('b')};
   path = TString{embedded_null, 3};
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::InvalidAssetPath);
+  CHECK(
+      RequireValidationFailure(document, &allocator).error ==
+      SceneValidationError::InvalidAssetPath);
 
   path = COMET_TCHAR("models/model.gltf");
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
 }
 
 TEST_CASE("Scene authoring types work with existing binary reflection",
@@ -457,7 +485,7 @@ TEST_CASE("Scene authoring types work with existing binary reflection",
   BinaryReader reader{bytes.GetData(), size, &allocator, 4096, 128};
   REQUIRE(Deserialize(reader, output));
   REQUIRE(reader.GetRemainingSize() == 0);
-  REQUIRE(ValidateSceneDocument(output, &allocator).IsValid());
+  REQUIRE(ValidateSceneDocument(output, &allocator).HasValue());
 
   CHECK(output.version == input.version);
   CHECK(output.name == input.name);

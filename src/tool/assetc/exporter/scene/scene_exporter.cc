@@ -289,7 +289,7 @@ bool ReadDocument(
 }
 
 bool ReportValidationError(
-    CTStringView path, const scene::SceneValidationResult& result,
+    CTStringView path, const scene::SceneValidationFailure& failure,
     const prism::ValidationDiagnostic& diagnostic) {
   if (diagnostic.violation.rule != prism::ValidationRule::None) {
     schar reason[192]{};
@@ -297,13 +297,14 @@ bool ReportValidationError(
     COMET_LOG_ERROR(
         LoggerType::External, "SceneExporter::ReadDocument",
         "scene validation failed", "asset_path", path, "entity_id",
-        result.entity_id, "property", diagnostic.GetPath().data(), "error",
+        failure.entity_id, "property", diagnostic.GetPath().data(), "error",
         reason);
     return false;
   }
-  COMET_LOG_ERROR(LoggerType::External, "SceneExporter::ReadDocument",
-                  "scene validation failed", "asset_path", path,
-                  "entity_id", result.entity_id, "error", result.GetMessage());
+  COMET_LOG_ERROR(
+      LoggerType::External, "SceneExporter::ReadDocument",
+      "scene validation failed", "asset_path", path, "entity_id",
+      failure.entity_id, "error", failure.GetMessage());
   return false;
 }
 
@@ -428,8 +429,10 @@ class PrefabExpander {
       prism::ValidationDiagnostic diagnostic{};
       const auto validation{
           scene::ValidateSceneDocument(doc, allocator_, &diagnostic)};
-      if (!validation.IsValid())
-        return ReportValidationError(stack_.back(), validation, diagnostic);
+      if (validation.HasError()) {
+        return ReportValidationError(
+            stack_.back(), validation.GetError(), diagnostic);
+      }
     }
     return true;
   }
@@ -754,13 +757,14 @@ bool CookScene(ResourceFilesContext& context, const ModelInputs& inputs) {
   resource::SceneResource cooked{};
   const auto id{resource::GenerateResourceIdFromPath<resource::SceneResource>(
       asset.asset_path)};
-  scene::SceneValidationResult validation{};
+  auto validation{scene::SceneValidationResult::Ok()};
   prism::ValidationDiagnostic diagnostic{};
   if (!resource::CookSceneResource(
           document, id, context.allocator, cooked, &validation, &diagnostic)) {
-    if (!validation.IsValid())
+    if (validation.HasError()) {
       return ReportValidationError(
-          asset.asset_abs_path, validation, diagnostic);
+          asset.asset_abs_path, validation.GetError(), diagnostic);
+    }
     return false;
   }
 

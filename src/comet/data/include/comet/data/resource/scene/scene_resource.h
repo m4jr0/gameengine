@@ -57,6 +57,8 @@ template <typename Row>
 [[nodiscard]] bool ValidateSceneResource(
     const SceneResource& resource, memory::Allocator* scratch_allocator);
 
+// The return value covers the whole cook. The optional validation result
+// reports only document errors and is reset on every call.
 [[nodiscard]] bool CookSceneResource(
     const scene::SceneDocument& document, SceneResourceId id,
     memory::Allocator* allocator, SceneResource& resource,

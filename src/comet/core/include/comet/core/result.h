@@ -43,6 +43,13 @@ class [[nodiscard]] Result {
     return Result{std::in_place_index<0>, std::forward<Args>(args)...};
   }
 
+  // Give braced errors a target type for designated initializers.
+  [[nodiscard]] static constexpr Result Err(E&& error)
+    requires(is_move_constructible_v<E>)
+  {
+    return Result{std::in_place_index<1>, std::move(error)};
+  }
+
   template <typename... Args>
     requires(is_constructible_v<E, Args...>)
   [[nodiscard]] static constexpr Result Err(Args&&... args) {

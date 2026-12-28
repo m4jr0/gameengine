@@ -10,6 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
+#include "comet/core/result.h"
 #include "comet/data/scene/scene_entity_id.h"
 
 namespace comet {
@@ -24,8 +25,7 @@ struct SceneLight;
 struct SceneCamera;
 
 enum class SceneValidationError : u8 {
-  None = 0,
-  UnsupportedVersion,
+  UnsupportedVersion = 1,
   InvalidEntityId,
   DuplicateEntityId,
   MissingParent,
@@ -51,17 +51,15 @@ enum class SceneValidationError : u8 {
   DuplicateSkinnedMesh
 };
 
-struct SceneValidationResult {
-  SceneValidationError error{SceneValidationError::None};
+struct SceneValidationFailure {
+  SceneValidationError error{};
   SceneEntityId entity_id{kInvalidSceneEntityId};
   const schar* detail{nullptr};
 
   [[nodiscard]] const schar* GetMessage() const noexcept;
-
-  constexpr bool IsValid() const noexcept {
-    return error == SceneValidationError::None;
-  }
 };
+
+using SceneValidationResult = Result<void, SceneValidationFailure>;
 
 [[nodiscard]] bool IsValidScenePlayback(f32 speed, u8 loop_mode);
 [[nodiscard]] bool IsValidSceneLight(const SceneLight& data);

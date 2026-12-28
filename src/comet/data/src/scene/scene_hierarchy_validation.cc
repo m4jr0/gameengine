@@ -27,24 +27,26 @@ SceneValidationResult SceneValidationContext::IndexEntities(
     const auto id{document.entities[i].id};
 
     if (!IsValid(id)) {
-      return {.error = Error::InvalidEntityId, .entity_id = id};
+      return SceneValidationResult::Err(
+          {.error = Error::InvalidEntityId, .entity_id = id});
     }
 
     if (entity_indices_.TryGet(id) != nullptr) {
-      return {.error = Error::DuplicateEntityId, .entity_id = id};
+      return SceneValidationResult::Err(
+          {.error = Error::DuplicateEntityId, .entity_id = id});
     }
 
     entity_indices_.Set(id, i);
   }
 
   states_.Resize(document.entities.GetSize());
-  return {};
+  return SceneValidationResult::Ok();
 }
 
 SceneValidationResult SceneValidationContext::ValidateHierarchy(
     const SceneDocument& document) {
   const auto result{ResolveParents(document)};
-  if (!result.IsValid()) return result;
+  if (result.HasError()) return result;
 
   return OrderAncestors(document);
 }
@@ -59,13 +61,14 @@ SceneValidationResult SceneValidationContext::ResolveParents(
     const auto* parent_index{entity_indices_.TryGet(entity.parent_id)};
 
     if (parent_index == nullptr) {
-      return {.error = Error::MissingParent, .entity_id = entity.id};
+      return SceneValidationResult::Err(
+          {.error = Error::MissingParent, .entity_id = entity.id});
     }
 
     states_[i].parent_index = *parent_index;
   }
 
-  return {};
+  return SceneValidationResult::Ok();
 }
 
 SceneValidationResult SceneValidationContext::OrderAncestors(
@@ -91,10 +94,10 @@ SceneValidationResult SceneValidationContext::OrderAncestors(
 
     // Case: a parent points back into this chain.
     if (index != kNoParent && states_[index].visit == VisitState::Visiting) {
-      return {
+      return SceneValidationResult::Err({
           .error = Error::CyclicHierarchy,
           .entity_id = document.entities[index].id,
-      };
+      });
     }
 
     // Step 2: finish the chain and fill any reserved output slots backwards.
@@ -115,7 +118,7 @@ SceneValidationResult SceneValidationContext::OrderAncestors(
     }
   }
 
-  return {};
+  return SceneValidationResult::Ok();
 }
 }  // namespace internal
 }  // namespace scene

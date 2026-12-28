@@ -12,11 +12,9 @@
 
 namespace comet {
 namespace scene {
-const schar* SceneValidationResult::GetMessage() const noexcept {
+const schar* SceneValidationFailure::GetMessage() const noexcept {
   if (detail) return detail;
   switch (error) {
-    case SceneValidationError::None:
-      return "valid scene";
     case SceneValidationError::TooManyEntities:
       return "scene entity limit exceeded";
     case SceneValidationError::UnsupportedVersion:

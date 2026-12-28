@@ -211,9 +211,9 @@ TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
   transform.data.position.x = 5.0f;
 
   SceneResource cooked{};
-  SceneValidationResult validation{};
+  auto validation{SceneValidationResult::Ok()};
   REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked, &validation));
-  REQUIRE(validation.IsValid());
+  REQUIRE(validation.HasValue());
   REQUIRE(cooked.entities.GetSize() == 5);
   CHECK(cooked.entities[0].id == kRoot);
   CHECK(cooked.entities[1].id == kChild);
@@ -229,8 +229,9 @@ TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
   document.entities[4].parent_id = kGrandchild;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked,
                                 &validation));
-  CHECK(validation.error == SceneValidationError::CyclicHierarchy);
-  CHECK(validation.entity_id == kGrandchild);
+  REQUIRE(validation.HasError());
+  CHECK(validation.GetError().error == SceneValidationError::CyclicHierarchy);
+  CHECK(validation.GetError().entity_id == kGrandchild);
   REQUIRE(cooked.entities.GetSize() == 5);
   CHECK(cooked.entities[0].parent_index == kSceneRootIndex);
 }
@@ -365,13 +366,16 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
 
   cooked.skinned_meshes[1].skeleton_index = 2;
   document.animations[0].data.clip = TString{};
-  SceneValidationResult validation{};
-  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked,
-                                &validation));
-  CHECK(validation.error == SceneValidationError::InvalidAnimation);
-  CHECK(validation.entity_id == kRoot);
-  CHECK(AreStringsEqual(validation.GetMessage(),
-                        "comet.scene.SceneAnimation.clip"));
+  auto validation{SceneValidationResult::Ok()};
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK_FALSE(CookSceneResource(
+      document, kSceneId, &allocator, cooked, &validation, &diagnostic));
+  CHECK(diagnostic.GetPath() == "comet.scene.SceneAnimation.clip");
+  REQUIRE(validation.HasError());
+  CHECK(validation.GetError().error == SceneValidationError::InvalidAnimation);
+  CHECK(validation.GetError().entity_id == kRoot);
+  CHECK(AreStringsEqual(
+      validation.GetError().GetMessage(), "comet.scene.SceneAnimation.clip"));
   REQUIRE(cooked.animations.GetSize() == 1);
   CHECK(cooked.animations[0].speed == 2.0f);
 
@@ -379,6 +383,12 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   CHECK_FALSE(IsValidScenePlayback(1.0f, 3));
   CHECK_FALSE(IsValidScenePlayback(-1.0f, 0));
   document.animations[0].data.clip = TString{COMET_TCHAR("Walk")};
+  REQUIRE(CookSceneResource(
+      document, kSceneId, &allocator, cooked, &validation, &diagnostic));
+  CHECK(validation.HasValue());
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::None);
+  CHECK(diagnostic.GetPath().empty());
+
   document.animations[0].data.speed = -1.0f;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
 }
@@ -493,25 +503,31 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   cooked.cameras[0].data.near_plane = 0.0f;
   CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
 
+  const auto check_error{[&](SceneValidationError expected) {
+    const auto result{ValidateSceneDocument(document, &allocator)};
+    REQUIRE(result.HasError());
+    CHECK(result.GetError().error == expected);
+  }};
+
   document.lights[0].data.outer_angle = 0.1f;
-  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidLight);
+  check_error(SceneValidationError::InvalidLight);
   document.lights[0].data.outer_angle = 0.4f;
   const auto duplicate_light{document.lights[0]};
   document.lights.PushLast(duplicate_light);
-  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::DuplicateLight);
+  check_error(SceneValidationError::DuplicateLight);
   document.lights.TakeLast();
   auto& second{document.cameras.EmplaceLast()};
   second.entity_id = kRoot;
   second.data.is_main = true;
-  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::MultipleMainCameras);
+  check_error(SceneValidationError::MultipleMainCameras);
   second.data.is_main = false;
-  CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+  CHECK(ValidateSceneDocument(document, &allocator).HasValue());
   // A camera must not inherit a singular transform.
   document.transforms[0].data.scale.x = 0.0f;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   document.transforms[0].data.scale.x = 2.0f;
   second.data.far_plane = std::numeric_limits<f32>::infinity();
-  CHECK(ValidateSceneDocument(document, &allocator).error == SceneValidationError::InvalidCamera);
+  check_error(SceneValidationError::InvalidCamera);
 }
 
 TEST_CASE(

@@ -219,7 +219,7 @@ bool CookSceneResource(
     scene::SceneValidationResult* validation,
     prism::ValidationDiagnostic* diagnostic) {
   if (diagnostic) diagnostic->Clear();
-  if (validation) *validation = {};
+  if (validation) *validation = scene::SceneValidationResult::Ok();
   if (!id || !allocator) return false;
 
   auto payload{GenerateScene(allocator)};
@@ -228,8 +228,10 @@ bool CookSceneResource(
     Array<u32> parent_first_order{allocator};
     const auto result{scene::internal::ValidateAndIndex(
         document, entity_indices, &parent_first_order, diagnostic)};
-    if (validation) *validation = result;
-    if (!result.IsValid()) return false;
+    if (result.HasError()) {
+      if (validation) *validation = result;
+      return false;
+    }
 
     CookHierarchy(
         document, parent_first_order, entity_indices, payload.entities);

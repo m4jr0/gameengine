@@ -229,6 +229,19 @@ TEST_CASE(
   CHECK(live == 0);
 }
 
+TEST_CASE("Result accepts designated error fields", "[comet][result]") {
+  struct Failure {
+    ReadError error{};
+    u32 offset{0};
+  };
+  using Status = Result<void, Failure>;
+  constexpr auto result{
+      Status::Err({.error = ReadError::Invalid, .offset = 7})};
+  STATIC_REQUIRE(result.HasError());
+  STATIC_REQUIRE(result.GetError().error == ReadError::Invalid);
+  STATIC_REQUIRE(result.GetError().offset == 7);
+}
+
 TEST_CASE("Result supports move-only values and errors", "[comet][result]") {
   using Lookup = Result<MoveOnly, MoveOnly>;
   STATIC_REQUIRE_FALSE(is_copy_constructible_v<Lookup>);
