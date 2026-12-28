@@ -21,6 +21,7 @@
 #include "comet/core/hash/hash.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
+#include "json_field.h"
 
 namespace comet {
 namespace tool {
@@ -94,25 +95,26 @@ bool ReadHistory(const nlohmann::json& history, History& previous,
   if (!next || next > resource::kReservedMeshSubassetId) return false;
   std::set<u32> used;
   for (const auto& entry : history.at("meshes")) {
+    u32 id{0};
     if (!entry.contains("name") ||
         !entry.at("name").is_string() ||
         !entry.contains("signature") ||
         !entry.at("signature").is_number_unsigned() ||
         !entry.contains("id") ||
-        !entry.at("id").is_number_unsigned())
+        !ReadJsonField(entry.at("id"), id))
       return false;
-    const auto id{entry.at("id").get<u64>()};
     if (!resource::IsValidMeshSubassetId(id) ||
         id >= next ||
-        !used.insert(static_cast<u32>(id)).second)
+        !used.insert(id).second)
       return false;
     if (entry.contains("retired")) {
-      if (!entry.at("retired").is_boolean()) return false;
-      if (entry.at("retired").get<bool>()) retired.insert(static_cast<u32>(id));
+      bool is_retired{false};
+      if (!ReadJsonField(entry.at("retired"), is_retired)) return false;
+      if (is_retired) retired.insert(id);
     }
     previous[{entry.at("name").get<std::string>(),
               entry.at("signature").get<u64>()}]
-        .push_back(static_cast<u32>(id));
+        .push_back(id);
   }
   return true;
 }

@@ -228,6 +228,19 @@ run_assetc(FALSE ${asset_args})
 file(WRITE "${assets}/models/sponza/Sponza.gltf" "${sandbox_model}")
 run_assetc(TRUE ${asset_args})
 
+# Asset spellings stay stable even if display labels change.
+set(light_scene "${assets}/scenes/lights.cscene")
+file(WRITE "${light_scene}" [=[{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001",
+   "components":{"comet.scene.Light":{"type":"directional"}}},
+  {"id":"00000000-0000-0000-0000-000000000002",
+   "components":{"comet.scene.Light":{"type":"point"}}},
+  {"id":"00000000-0000-0000-0000-000000000003",
+   "components":{"comet.scene.Light":{"type":"spot","outer_angle":0.5}}}
+]}]=])
+run_assetc(TRUE ${asset_args})
+file(REMOVE "${light_scene}")
+
 set(bad_scene "${assets}/scenes/bad.cscene")
 file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001",
@@ -245,7 +258,12 @@ run_assetc(FALSE ${asset_args})
 foreach(component IN ITEMS
     [=["comet.scene.Camera":{"is_main":true}]=]
     [=["comet.scene.Camera":{"main":1}]=]
+    [=["comet.scene.Light":{"type":"spot","outer_angle":0}]=]
     [=["comet.scene.Light":{"type":2}]=]
+    [=["comet.scene.Light":{"type":"unknown"}]=]
+    [=["comet.scene.Light":{"type":"Point"}]=]
+    [=["comet.scene.Light":{"type":"point\u0000extra"}]=]
+    [=["comet.scene.Transform":{"position":[1,true,3]}]=]
     [=["comet.scene.Light":{"cascade_count":4294967297}]=]
     [=["comet.scene.Light":{"shadows":true,"typo":1}]=]
     [=["comet.scene.Transform":{"rotation":[1,0,0]}]=]

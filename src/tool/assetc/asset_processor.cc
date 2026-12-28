@@ -46,9 +46,7 @@ bool InputsMatch(
   if (IsModelAssetExtension(extension))
     return metadata.contains(kMeshIdentityKey);
 
-  const bool scene{
-      extension == COMET_TCHAR("cscene") ||
-      extension == COMET_TCHAR("cprefab")};
+  const bool scene{IsSceneAssetExtension(extension)};
   if (!scene && extension != COMET_TCHAR("cdata")) return true;
 
   const auto root{GetCanonicalPath(asset_root)};

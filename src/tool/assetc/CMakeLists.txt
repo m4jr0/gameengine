@@ -29,6 +29,8 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_processor.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_utils.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_utils.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/json_field.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/json_field.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.cc"
@@ -41,10 +43,17 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.h"
 
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/prefab_expander.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/prefab_expander.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_components.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_components.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_exporter.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_keys.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_model_validation.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_model_validation.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_reader.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/scene/scene_reader.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/mesh_identity.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/mesh_identity.h"

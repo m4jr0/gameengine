@@ -15,18 +15,11 @@
 namespace comet {
 namespace light {
 const schar* GetLightTypeLabel(LightType type) {
-  switch (type) {
-    case LightType::Unknown:
-      return "unknown";
-    case LightType::Directional:
-      return "directional";
-    case LightType::Spot:
-      return "spot";
-    case LightType::Point:
-      return "point";
-    default:
-      return kUnknownLabel;
+  if (type == LightType::Unknown) return "unknown";
+  for (const auto& entry : kLightTypeNames) {
+    if (entry.type == type) return entry.name;
   }
+  return kUnknownLabel;
 }
 
 const schar* GetShadowTypeLabel(ShadowType type) {
