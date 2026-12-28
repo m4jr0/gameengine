@@ -264,8 +264,9 @@ TEST_CASE("Scene validation rejects invalid component records",
   auto document{GenerateTestDocument(&allocator)};
 
   document.transforms[0].entity_id = kMissingId;
-  CHECK(ValidateSceneDocument(document, &allocator).error ==
-        SceneValidationError::MissingComponentEntity);
+  const auto missing_owner{ValidateSceneDocument(document, &allocator)};
+  CHECK(missing_owner.error == SceneValidationError::MissingComponentEntity);
+  CHECK(missing_owner.entity_id == kMissingId);
   document.transforms[0].entity_id = kChildId;
 
   document.transforms.EmplaceLast().entity_id = kChildId;
@@ -331,6 +332,77 @@ TEST_CASE("Scene validation rejects malformed or conflicting mesh records",
         SceneValidationError::DuplicateMesh);
   document.meshes.Resize(1);
   CHECK(ValidateSceneDocument(document, &allocator).IsValid());
+}
+
+TEST_CASE(
+    "Scene rig errors identify the component owner",
+    "[comet][scene][validation]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  document.entities.EmplaceLast().id = kChildId;
+  document.entities.EmplaceLast().id = kRootId;
+  auto& mesh{document.skinned_meshes.EmplaceLast()};
+  mesh.entity_id = kChildId;
+  mesh.data.asset_path = TString{COMET_TCHAR("models/rig.gltf")};
+  mesh.data.mesh_id = 1;
+  mesh.data.skeleton_entity_id = kMissingId;
+
+  const auto check_error{[&](SceneValidationError error, const schar* message) {
+    const auto result{ValidateSceneDocument(document, &allocator)};
+    CHECK(result.error == error);
+    CHECK(result.entity_id == kChildId);
+    CHECK(AreStringsEqual(result.GetMessage(), message));
+  }};
+
+  check_error(
+      SceneValidationError::InvalidSkeletonReference,
+      "skeleton entity does not exist");
+
+  mesh.data.skeleton_entity_id = kRootId;
+  check_error(
+      SceneValidationError::InvalidSkeletonReference,
+      "referenced entity has no skeleton");
+
+  auto& skeleton{document.skeletons.EmplaceLast()};
+  skeleton.entity_id = kRootId;
+  skeleton.data.asset_path = TString{COMET_TCHAR("models/other.gltf")};
+  check_error(
+      SceneValidationError::InvalidSkeletonReference,
+      "skinned mesh and skeleton use different assets");
+
+  skeleton.data.asset_path = mesh.data.asset_path;
+  REQUIRE(ValidateSceneDocument(document, &allocator).IsValid());
+  const auto duplicate{mesh};
+  document.skinned_meshes.PushLast(duplicate);
+  check_error(
+      SceneValidationError::DuplicateSkinnedMesh, "duplicate skinned mesh");
+}
+
+TEST_CASE(
+    "Scene animation distinguishes a missing skeleton from a mismatched asset",
+    "[comet][scene][validation]") {
+  memory::SystemAllocator allocator{};
+  auto document{GenerateSceneDocument(&allocator)};
+  document.entities.EmplaceLast().id = kRootId;
+  auto& animation{document.animations.EmplaceLast()};
+  animation.entity_id = kRootId;
+  animation.data.asset_path = TString{COMET_TCHAR("models/rig.gltf")};
+  animation.data.clip = TString{COMET_TCHAR("idle")};
+
+  const auto missing{ValidateSceneDocument(document, &allocator)};
+  CHECK(missing.error == SceneValidationError::InvalidAnimation);
+  CHECK(missing.entity_id == kRootId);
+  CHECK(
+      AreStringsEqual(missing.GetMessage(), "animation owner has no skeleton"));
+
+  auto& skeleton{document.skeletons.EmplaceLast()};
+  skeleton.entity_id = kRootId;
+  skeleton.data.asset_path = TString{COMET_TCHAR("models/other.gltf")};
+  const auto mismatch{ValidateSceneDocument(document, &allocator)};
+  CHECK(mismatch.error == SceneValidationError::InvalidAnimation);
+  CHECK(mismatch.entity_id == kRootId);
+  CHECK(AreStringsEqual(mismatch.GetMessage(),
+                        "animation and skeleton use different assets"));
 }
 
 TEST_CASE("Scene model references use canonical asset-relative paths",

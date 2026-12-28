@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/array.h"
-#include "comet/core/container/map.h"
 #include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
 #include "comet/core/reflection/reflection_traits.h"
@@ -25,127 +24,71 @@ namespace comet {
 namespace scene {
 namespace {
 using Error = SceneValidationError;
-using internal::EntityIndices;
+using internal::ModelRole;
+using internal::SceneEntityState;
+using internal::SceneValidationContext;
 
-enum class VisitState : u8 { Unvisited = 0, Visiting, Visited };
-
-constexpr u32 kNoParent{kU32Max};
-enum class Geometry : u8 { None, StaticModel, Mesh, Skeleton, SkinnedMesh };
-
-struct EntityState {
-  const TString* skeleton_asset{nullptr};
-  u32 parent_index{kNoParent};
-  VisitState visit{VisitState::Unvisited};
-  Geometry geometry{Geometry::None};
-  bool has_transform : 1 {false};
-  bool has_animation : 1 {false};
-  bool has_light : 1 {false};
-  bool has_camera : 1 {false};
-};
-
-SceneValidationResult IndexEntities(
-    const SceneDocument& document, EntityIndices& indices) {
-  if (!document.entities.IsEmpty()) {
-    indices.Reserve(document.entities.GetSize());
+SceneValidationResult ValidateDocumentLimits(const SceneDocument& document) {
+  if (document.version != kSceneDocumentVersion) {
+    return {.error = Error::UnsupportedVersion};
   }
 
-  for (u32 i{0}; i < document.entities.GetSize(); ++i) {
-    const auto id{document.entities[i].id};
-
-    if (!IsValid(id)) {
-      return {.error = Error::InvalidEntityId, .entity_id = id};
-    }
-
-    if (indices.TryGet(id) != nullptr) {
-      return {.error = Error::DuplicateEntityId, .entity_id = id};
-    }
-
-    indices.Set(id, i);
+  if (document.entities.GetSize() > kMaxSceneEntityCount) {
+    return {.error = Error::TooManyEntities};
   }
 
   return {};
 }
 
-SceneValidationResult ValidateHierarchy(
-    const SceneDocument& document, const EntityIndices& indices,
-    Array<EntityState>& states, Array<u32>* parent_first) {
-  if (parent_first) {
-    parent_first->Resize(states.GetSize());
+// A component check describes the failure. Only ValidateEntry supplies the
+// owner, even when the error concerns a reference to a different entity.
+struct ComponentCheckResult {
+  Error error{Error::None};
+  const schar* detail{nullptr};
+
+  [[nodiscard]] bool IsValid() const noexcept { return error == Error::None; }
+};
+
+ComponentCheckResult ValidateAssetPath(const TString& path) {
+  if (!resource::IsCanonicalAssetPath(path.GetCTStr(), path.GetLength())) {
+    return {.error = Error::InvalidAssetPath};
   }
-
-  for (usize i{0}; i < document.entities.GetSize(); ++i) {
-    const auto& entity{document.entities[i]};
-
-    if (!IsValid(entity.parent_id)) continue;
-
-    const auto* parent_index{indices.TryGet(entity.parent_id)};
-
-    if (parent_index == nullptr) {
-      return {.error = Error::MissingParent, .entity_id = entity.id};
-    }
-
-    states[i].parent_index = *parent_index;
-  }
-
-  // Reserve a span for each new ancestor chain. Filling it backwards on
-  // the second walk emits parents first without recursion or a second sort.
-  usize end{0};
-  for (usize i{0}; i < states.GetSize(); ++i) {
-    auto index{i};
-
-    while (index != kNoParent && states[index].visit == VisitState::Unvisited) {
-      auto& state{states[index]};
-      state.visit = VisitState::Visiting;
-      ++end;
-      index = state.parent_index;
-    }
-
-    if (index != kNoParent && states[index].visit == VisitState::Visiting) {
-      return {
-          .error = Error::CyclicHierarchy,
-          .entity_id = document.entities[index].id,
-      };
-    }
-
-    index = i;
-    auto position{end};
-    while (index != kNoParent && states[index].visit == VisitState::Visiting) {
-      auto& state{states[index]};
-
-      if (parent_first) {
-        (*parent_first)[--position] = static_cast<u32>(index);
-      }
-
-      state.visit = VisitState::Visited;
-      index = state.parent_index;
-    }
-  }
-
   return {};
 }
 
 struct ComponentValidator {
-  const EntityIndices& indices;
-  Array<EntityState>& states;
+  SceneValidationContext& context;
   prism::ValidationDiagnostic* diagnostic;
   bool has_main{false};
 
+  SceneValidationResult ValidateComponents(const SceneDocument& document) {
+    auto result{ValidateTables(
+        document.transforms, document.static_models, document.meshes)};
+    if (!result.IsValid()) return result;
+
+    // Register all skeletons before checking either kind of binding. Meshes
+    // may reference any skeleton owner, including one later in the document.
+    result = ValidateTable(document.skeletons);
+    if (!result.IsValid()) return result;
+
+    return ValidateTables(
+        document.skinned_meshes, document.animations, document.lights,
+        document.cameras);
+  }
+
+ private:
   template <typename T>
-  SceneValidationResult ValidateProperties(const T& data, Error invalid) const {
+  ComponentCheckResult ValidateProperties(const T& data, Error invalid) const {
     const schar* property{nullptr};
     if (ValidatePrism(data, prism::ValidationContext{&property, diagnostic})) {
       return {};
     }
 
-    if (diagnostic) {
+    if (diagnostic != nullptr) {
       diagnostic->Prepend(reflection::ReflectionTraits<T>::kPrismName);
     }
 
-    return {
-        .error = invalid,
-        .entity_id = kInvalidSceneEntityId,
-        .detail = property,
-    };
+    return {.error = invalid, .detail = property};
   }
 
   template <typename Table, typename... Rest>
@@ -163,25 +106,31 @@ struct ComponentValidator {
   template <typename Entry>
   SceneValidationResult ValidateTable(const Array<Entry>& entries) {
     for (const auto& entry : entries) {
-      const auto* index{indices.TryGet(entry.entity_id)};
-      if (!index) {
-        return {
-            .error = Error::MissingComponentEntity,
-            .entity_id = entry.entity_id,
-        };
-      }
-
-      auto result{Check(entry.data, states[*index])};
-      if (!result.IsValid()) {
-        result.entity_id = entry.entity_id;
-        return result;
-      }
+      const auto result{ValidateEntry(entry)};
+      if (!result.IsValid()) return result;
     }
 
     return {};
   }
 
-  SceneValidationResult Check(const SceneTransform& data, EntityState& state) {
+  template <typename Entry>
+  SceneValidationResult ValidateEntry(const Entry& entry) {
+    auto* owner{context.FindEntity(entry.entity_id)};
+    const auto result{
+        owner == nullptr
+            ? ComponentCheckResult{.error = Error::MissingComponentEntity}
+            : Check(entry.data, *owner)};
+    if (result.IsValid()) return {};
+
+    return {
+        .error = result.error,
+        .entity_id = entry.entity_id,
+        .detail = result.detail,
+    };
+  }
+
+  ComponentCheckResult Check(
+      const SceneTransform& data, SceneEntityState& state) {
     if (state.has_transform) {
       return {.error = Error::DuplicateTransform};
     }
@@ -193,7 +142,6 @@ struct ComponentValidator {
     if (!internal::HasUnitRotation(data)) {
       return {
           .error = Error::InvalidTransform,
-          .entity_id = kInvalidSceneEntityId,
           .detail = "rotation must be a unit quaternion",
       };
     }
@@ -202,20 +150,20 @@ struct ComponentValidator {
   }
 
   template <typename T>
-  SceneValidationResult ClaimGeometry(
-      const T& data, EntityState& state, Geometry kind, Error duplicate) {
-    if (state.geometry == kind) {
+  ComponentCheckResult ClaimModelRole(
+      const T& data, SceneEntityState& state, ModelRole kind, Error duplicate) {
+    if (state.model_role == kind) {
       return {.error = duplicate};
     }
 
-    if (state.geometry != Geometry::None) {
+    // Case: a different role already occupies this entity. A mesh and its
+    // skeleton, for example, must have separate owners.
+    if (state.model_role != ModelRole::None) {
       return {.error = Error::ConflictingGeometryComponents};
     }
 
-    const auto& path{data.asset_path};
-    if (!resource::IsCanonicalAssetPath(path.GetCTStr(), path.GetLength())) {
-      return {.error = Error::InvalidAssetPath};
-    }
+    const auto path_result{ValidateAssetPath(data.asset_path)};
+    if (!path_result.IsValid()) return path_result;
 
     if constexpr (requires { data.mesh_id; }) {
       if (!resource::IsValidMeshSubassetId(data.mesh_id)) {
@@ -223,63 +171,81 @@ struct ComponentValidator {
       }
     }
 
-    state.geometry = kind;
+    state.model_role = kind;
     return {};
   }
 
-  SceneValidationResult Check(
-      const SceneStaticModel& data, EntityState& state) {
-    return ClaimGeometry(
-        data, state, Geometry::StaticModel, Error::DuplicateStaticModel);
+  ComponentCheckResult Check(
+      const SceneStaticModel& data, SceneEntityState& state) {
+    return ClaimModelRole(
+        data, state, ModelRole::StaticModel, Error::DuplicateStaticModel);
   }
 
-  SceneValidationResult Check(const SceneMesh& data, EntityState& state) {
-    return ClaimGeometry(data, state, Geometry::Mesh, Error::DuplicateMesh);
+  ComponentCheckResult Check(const SceneMesh& data, SceneEntityState& state) {
+    return ClaimModelRole(data, state, ModelRole::Mesh, Error::DuplicateMesh);
   }
 
-  SceneValidationResult Check(const SceneSkeleton& data, EntityState& state) {
-    const auto result{ClaimGeometry(
-        data, state, Geometry::Skeleton, Error::DuplicateSkeleton)};
-    if (result.IsValid()) state.skeleton_asset = &data.asset_path;
-    return result;
-  }
-
-  SceneValidationResult Check(
-      const SceneSkinnedMesh& data, EntityState& state) {
-    const auto result{ClaimGeometry(
-        data, state, Geometry::SkinnedMesh,
-        Error::ConflictingGeometryComponents)};
+  ComponentCheckResult Check(
+      const SceneSkeleton& data, SceneEntityState& state) {
+    const auto result{ClaimModelRole(
+        data, state, ModelRole::Skeleton, Error::DuplicateSkeleton)};
     if (!result.IsValid()) return result;
 
-    const auto* index{indices.TryGet(data.skeleton_entity_id)};
-    if (!index) return {.error = Error::InvalidSkeletonReference};
+    state.skeleton_asset = &data.asset_path;
+    return {};
+  }
 
-    const auto* asset{states[*index].skeleton_asset};
-    if (!asset || *asset != data.asset_path) {
-      return {.error = Error::InvalidSkeletonReference};
+  ComponentCheckResult Check(
+      const SceneSkinnedMesh& data, SceneEntityState& state) {
+    const auto result{ClaimModelRole(
+        data, state, ModelRole::SkinnedMesh, Error::DuplicateSkinnedMesh)};
+    if (!result.IsValid()) return result;
+
+    const auto* skeleton{context.FindEntity(data.skeleton_entity_id)};
+    if (skeleton == nullptr) {
+      return {
+          .error = Error::InvalidSkeletonReference,
+          .detail = "skeleton entity does not exist"};
+    }
+
+    if (skeleton->skeleton_asset == nullptr) {
+      return {
+          .error = Error::InvalidSkeletonReference,
+          .detail = "referenced entity has no skeleton"};
+    }
+
+    if (*skeleton->skeleton_asset != data.asset_path) {
+      return {
+          .error = Error::InvalidSkeletonReference,
+          .detail = "skinned mesh and skeleton use different assets"};
     }
 
     return {};
   }
 
-  SceneValidationResult Check(const SceneAnimation& data, EntityState& state) {
+  ComponentCheckResult Check(
+      const SceneAnimation& data, SceneEntityState& state) {
     if (state.has_animation) {
       return {.error = Error::DuplicateAnimation};
     }
 
-    if (!state.skeleton_asset || *state.skeleton_asset != data.asset_path) {
+    if (state.skeleton_asset == nullptr) {
       return {
           .error = Error::InvalidAnimation,
-          .entity_id = kInvalidSceneEntityId,
-          .detail = "animation requires a skeleton from the same asset",
-      };
+          .detail = "animation owner has no skeleton"};
+    }
+
+    if (*state.skeleton_asset != data.asset_path) {
+      return {
+          .error = Error::InvalidAnimation,
+          .detail = "animation and skeleton use different assets"};
     }
 
     state.has_animation = true;
     return ValidateProperties(data, Error::InvalidAnimation);
   }
 
-  SceneValidationResult Check(const SceneLight& data, EntityState& state) {
+  ComponentCheckResult Check(const SceneLight& data, SceneEntityState& state) {
     if (state.has_light) {
       return {.error = Error::DuplicateLight};
     }
@@ -288,7 +254,7 @@ struct ComponentValidator {
     return ValidateProperties(data, Error::InvalidLight);
   }
 
-  SceneValidationResult Check(const SceneCamera& data, EntityState& state) {
+  ComponentCheckResult Check(const SceneCamera& data, SceneEntityState& state) {
     if (state.has_camera) {
       return {.error = Error::DuplicateCamera};
     }
@@ -297,7 +263,7 @@ struct ComponentValidator {
     const auto result{ValidateProperties(data, Error::InvalidCamera)};
     if (!result.IsValid()) return result;
     if (!internal::ClaimMainCamera(data, has_main)) {
-      return {Error::MultipleMainCameras};
+      return {.error = Error::MultipleMainCameras};
     }
 
     return {};
@@ -308,6 +274,8 @@ struct ComponentValidator {
 
 namespace internal {
 bool HasUnitRotation(const SceneTransform& transform) {
+  // ToRotationMatrix assumes a unit quaternion. A non-unit input can
+  // stretch the transformed axes even when the authored scale is identity.
   constexpr f32 kSquaredLengthTolerance{0.001f};
   const auto& rotation{transform.rotation};
   return math::AreNearlyEqual(
@@ -344,42 +312,30 @@ SceneValidationResult ValidateSceneDocument(
       scratch_allocator != nullptr, "scene::ValidateSceneDocument",
       "scratch allocator is null");
 
-  EntityIndices indices{scratch_allocator};
-  return internal::ValidateAndIndex(document, indices, nullptr, diagnostic);
+  internal::SceneEntityIndexMap entity_indices{scratch_allocator};
+  return internal::ValidateAndIndex(
+      document, entity_indices, nullptr, diagnostic);
 }
 
-SceneValidationResult internal::ValidateAndIndex(
-    const SceneDocument& document, EntityIndices& indices,
-    Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic) {
-  if (diagnostic) diagnostic->Clear();
+namespace internal {
+SceneValidationResult ValidateAndIndex(
+    const SceneDocument& document, SceneEntityIndexMap& entity_indices,
+    Array<u32>* parent_first_order, prism::ValidationDiagnostic* diagnostic) {
+  if (diagnostic != nullptr) diagnostic->Clear();
 
-  if (document.version != kSceneDocumentVersion) {
-    return {.error = Error::UnsupportedVersion};
-  }
-
-  if (document.entities.GetSize() > kMaxSceneEntityCount) {
-    return {.error = Error::TooManyEntities};
-  }
-
-  auto result{IndexEntities(document, indices)};
+  auto result{ValidateDocumentLimits(document)};
   if (!result.IsValid()) return result;
 
-  Array<EntityState> states{indices.GetAllocator()};
-  states.Resize(document.entities.GetSize());
-
-  result = ValidateHierarchy(document, indices, states, parent_first);
+  SceneValidationContext context{entity_indices, parent_first_order};
+  result = context.IndexEntities(document);
   if (!result.IsValid()) return result;
 
-  ComponentValidator validator{
-      .indices = indices,
-      .states = states,
-      .diagnostic = diagnostic,
-  };
+  result = context.ValidateHierarchy(document);
+  if (!result.IsValid()) return result;
 
-  return validator.ValidateTables(
-      document.transforms, document.static_models, document.meshes,
-      document.skeletons, document.skinned_meshes, document.animations,
-      document.lights, document.cameras);
+  ComponentValidator validator{.context = context, .diagnostic = diagnostic};
+  return validator.ValidateComponents(document);
 }
+}  // namespace internal
 }  // namespace scene
 }  // namespace comet

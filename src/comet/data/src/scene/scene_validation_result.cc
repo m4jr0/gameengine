@@ -47,6 +47,8 @@ const schar* SceneValidationResult::GetMessage() const noexcept {
       return "skinned mesh requires a skeleton from the same asset";
     case SceneValidationError::InvalidAnimation:
       return "invalid animation";
+    case SceneValidationError::DuplicateSkinnedMesh:
+      return "duplicate skinned mesh";
     case SceneValidationError::DuplicateSkeleton:
       return "duplicate skeleton";
     case SceneValidationError::DuplicateAnimation:

@@ -63,7 +63,7 @@ void Publish(
   target.type_id = SceneResource::kResourceTypeId;
 }
 
-SceneResource MakeScene(memory::Allocator* allocator) {
+SceneResource GenerateScene(memory::Allocator* allocator) {
   SceneResource scene{};
   reflection::ForEachProperty<SceneResourceData>([&](const auto& property) {
     auto& table{scene.*property.member};
@@ -73,39 +73,44 @@ SceneResource MakeScene(memory::Allocator* allocator) {
   return scene;
 }
 
-using SceneIndices = scene::internal::EntityIndices;
+using scene::internal::SceneEntityIndexMap;
 
 void CookHierarchy(
-    const scene::SceneDocument& document, const Array<u32>& parent_first,
-    SceneIndices& indices, Array<SceneResourceEntity>& cooked) {
-  cooked.Reserve(parent_first.GetSize());
+    const scene::SceneDocument& document, const Array<u32>& parent_first_order,
+    SceneEntityIndexMap& entity_indices, Array<SceneResourceEntity>& cooked) {
+  cooked.Reserve(parent_first_order.GetSize());
 
-  for (const auto index : parent_first) {
-    const auto& source{document.entities[index]};
+  // Authored rows may list children before parents. Walk the document in
+  // parent-first order and replace each ID's document index with its cooked
+  // index. Every parent lookup below therefore already returns a cooked index.
+  for (u32 cooked_index{0}; cooked_index < parent_first_order.GetSize();
+       ++cooked_index) {
+    const auto document_index{parent_first_order[cooked_index]};
+    const auto& source{document.entities[document_index]};
     auto& entity{cooked.EmplaceLast()};
     entity.id = source.id;
 
     if (scene::IsValid(source.parent_id)) {
-      entity.parent_index = indices.Get(source.parent_id);
+      entity.parent_index = entity_indices.Get(source.parent_id);
     }
 
-    indices.Set(entity.id, static_cast<u32>(cooked.GetSize() - 1));
+    entity_indices.Set(entity.id, cooked_index);
   }
 
   for (const auto& entry : document.transforms) {
-    cooked[indices.Get(entry.entity_id)].transform = entry.data;
+    cooked[entity_indices.Get(entry.entity_id)].transform = entry.data;
   }
 }
 
-void CookTables(
-    const scene::SceneDocument& document, memory::Allocator* allocator,
-    const SceneIndices& indices, SceneResource& payload) {
+void CookStaticGeometry(
+    const scene::SceneDocument& document,
+    const SceneEntityIndexMap& entity_indices, SceneResource& payload) {
   payload.static_models.Reserve(document.static_models.GetSize());
 
   for (const auto& entry : document.static_models) {
     payload.static_models.PushLast(
         SceneResourceStaticModel{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<StaticModelResource>(
                 entry.data.asset_path),
         });
@@ -116,19 +121,23 @@ void CookTables(
   for (const auto& entry : document.meshes) {
     payload.meshes.PushLast(
         SceneResourceMesh{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<StaticModelResource>(
                 entry.data.asset_path),
             .mesh_id = entry.data.mesh_id,
         });
   }
+}
 
+void CookRigComponents(
+    const scene::SceneDocument& document, memory::Allocator* allocator,
+    const SceneEntityIndexMap& entity_indices, SceneResource& payload) {
   payload.skeletons.Reserve(document.skeletons.GetSize());
 
   for (const auto& entry : document.skeletons) {
     payload.skeletons.PushLast(
         SceneResourceSkeleton{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .skeleton_id = GenerateResourceIdFromPath<SkeletonResource>(
                 entry.data.asset_path),
         });
@@ -139,11 +148,11 @@ void CookTables(
   for (const auto& entry : document.skinned_meshes) {
     payload.skinned_meshes.PushLast(
         SceneResourceSkinnedMesh{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<SkeletalModelResource>(
                 entry.data.asset_path),
             .mesh_id = entry.data.mesh_id,
-            .skeleton_index = indices.Get(entry.data.skeleton_entity_id),
+            .skeleton_index = entity_indices.Get(entry.data.skeleton_entity_id),
         });
   }
 
@@ -152,20 +161,24 @@ void CookTables(
   for (const auto& entry : document.animations) {
     payload.animations.PushLast(
         SceneResourceAnimation{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .clip_id = animation::GenerateQualifiedAnimationClipId(
                 entry.data.asset_path, entry.data.clip, allocator),
             .speed = entry.data.speed,
             .loop_mode = entry.data.loop_mode,
         });
   }
+}
 
+void CookViews(
+    const scene::SceneDocument& document,
+    const SceneEntityIndexMap& entity_indices, SceneResource& payload) {
   payload.lights.Reserve(document.lights.GetSize());
 
   for (const auto& entry : document.lights) {
     payload.lights.PushLast(
         SceneResourceLight{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .data = entry.data,
         });
   }
@@ -175,11 +188,20 @@ void CookTables(
   for (const auto& entry : document.cameras) {
     payload.cameras.PushLast(
         SceneResourceCamera{
-            .entity_index = indices.Get(entry.entity_id),
+            .entity_index = entity_indices.Get(entry.entity_id),
             .data = entry.data,
         });
   }
+}
 
+void CookTables(
+    const scene::SceneDocument& document, memory::Allocator* allocator,
+    const SceneEntityIndexMap& entity_indices, SceneResource& payload) {
+  CookStaticGeometry(document, entity_indices, payload);
+  CookRigComponents(document, allocator, entity_indices, payload);
+  CookViews(document, entity_indices, payload);
+
+  // Remapping the owners can change row order. Lookups use binary search.
   internal::VisitSceneComponentTables(payload, [](auto& table) {
     Sort(table, [](const auto& a, const auto& b) {
       return a.entity_index < b.entity_index;
@@ -199,17 +221,18 @@ bool CookSceneResource(
   if (validation) *validation = {};
   if (!id || !allocator) return false;
 
-  auto payload{MakeScene(allocator)};
+  auto payload{GenerateScene(allocator)};
   {
-    SceneIndices indices{allocator};
-    Array<u32> parent_first{allocator};
+    SceneEntityIndexMap entity_indices{allocator};
+    Array<u32> parent_first_order{allocator};
     const auto result{scene::internal::ValidateAndIndex(
-        document, indices, &parent_first, diagnostic)};
+        document, entity_indices, &parent_first_order, diagnostic)};
     if (validation) *validation = result;
     if (!result.IsValid()) return false;
 
-    CookHierarchy(document, parent_first, indices, payload.entities);
-    CookTables(document, allocator, indices, payload);
+    CookHierarchy(
+        document, parent_first_order, entity_indices, payload.entities);
+    CookTables(document, allocator, entity_indices, payload);
   }
 
   // ValidateAndIndex already checked the copied properties and unique IDs.

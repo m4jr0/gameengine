@@ -47,7 +47,8 @@ enum class SceneValidationError : u8 {
   InvalidLight,
   InvalidCamera,
   MultipleMainCameras,
-  TooManyEntities
+  TooManyEntities,
+  DuplicateSkinnedMesh
 };
 
 struct SceneValidationResult {
