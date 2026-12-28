@@ -14,16 +14,12 @@
 #include "comet/core/type_trait.h"
 
 namespace comet {
-// Exactly one outcome, constructed inline. The explicit factories also
-// distinguish success from failure when T and E are the same type.
 template <typename T, typename E>
 class [[nodiscard]] Result {
  private:
   using Value = conditional_t<is_same_v<T, void>, std::monostate, T>;
   using Storage = std::variant<Value, E>;
 
-  // Changing alternatives must never leave the result without an outcome.
-  // A throwing copy can be staged before a non-throwing move into storage.
   static constexpr bool kCanReplace{
       is_nothrow_move_constructible_v<Value> &&
       is_nothrow_move_constructible_v<E>};
@@ -31,6 +27,7 @@ class [[nodiscard]] Result {
  public:
   constexpr Result(const Result&) = default;
   constexpr Result(Result&&) = default;
+
   constexpr Result& operator=(const Result&)
     requires(kCanReplace)
   = default;
@@ -62,8 +59,9 @@ class [[nodiscard]] Result {
 
   explicit constexpr operator bool() const noexcept { return HasValue(); }
 
-  // Check the outcome before accessing it. Result<void, E> has no payload
-  // on success, so only GetError is available for that specialization.
+  // Check the outcome before accessing it.
+  // Result<void, E> has no payload on success, so only GetError is available
+  // for that specialization.
   [[nodiscard]] constexpr Value& GetValue() & noexcept
     requires(!is_same_v<T, void>)
   {

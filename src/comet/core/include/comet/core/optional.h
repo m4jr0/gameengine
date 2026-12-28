@@ -14,13 +14,10 @@
 #include "comet/core/type_trait.h"
 
 namespace comet {
-// Owns a value inline. Use a nullable pointer for a borrowed object.
 template <typename T>
 class [[nodiscard]] Optional {
   static_assert(is_object_v<T> && !is_array_v<T> && is_destructible_v<T>);
 
-  // Trivial payloads can copy the union and flag together. Otherwise the
-  // destination may need to start or end the lifetime of its own value.
   static constexpr bool kTrivial{is_trivially_copyable_v<T>};
   static constexpr bool kCopyAssignable{
       is_copy_constructible_v<T> && is_copy_assignable_v<T>};
@@ -101,7 +98,6 @@ class [[nodiscard]] Optional {
 
   const T* TryGet() const&& = delete;
 
-  // GetValue requires a present value. Moving it out leaves the slot occupied.
   [[nodiscard]] constexpr T& GetValue() & noexcept {
     COMET_ASSERT(HasValue(), "Optional::GetValue", "optional is empty");
     return value_;
@@ -131,7 +127,6 @@ class [[nodiscard]] Optional {
   template <typename... Args>
   constexpr T& Emplace(Args&&... args) {
     Reset();
-    // Publish the value only after construction succeeds.
     std::construct_at(std::addressof(value_), std::forward<Args>(args)...);
     has_value_ = true;
     return value_;
@@ -160,7 +155,7 @@ class [[nodiscard]] Optional {
     return *this;
   }
 
-  // The union provides T's size and alignment without default-constructing T.
+  // Union provides T's size and alignment without default-constructing T.
   union {
     u8 empty_;
     T value_;
