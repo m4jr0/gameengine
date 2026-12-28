@@ -24,6 +24,8 @@ function(cook expected)
   endif()
 endfunction()
 
+include("${CMAKE_CURRENT_LIST_DIR}/prism_references.cmake")
+
 # A game can import an enum without a native binding in assetc.
 file(WRITE "${TEST_ROOT}/game/mode.prism" [=[
 namespace game;

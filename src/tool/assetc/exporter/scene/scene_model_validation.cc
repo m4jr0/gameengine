@@ -204,32 +204,11 @@ bool ValidateRigReferences(
   }
   return true;
 }
-
-bool TrackModelInputs(
-    AssetDescr& asset, const TString& root,
-    const std::set<std::string>& paths) {
-  // Check each unique source before opening any model catalogs. This also
-  // covers whole-model entries which do not need a mesh lookup.
-  auto& models{asset.metadata[kCometEditorAssetMetadataKeySceneMeshAssets]};
-  models = nlohmann::json::object();
-  for (const auto& path : paths) {
-    const auto file{TrackAssetInput(root, path, models)};
-    if (file.IsEmpty() || !IsModelAssetExtension(GetExtension(file))) {
-      COMET_LOG_ERROR(
-          LoggerType::External, "SceneExporter::TrackModelInputs",
-          "missing or unsupported model asset", "model_path", path.c_str());
-      return false;
-    }
-  }
-  return true;
-}
 }  // namespace
 
 bool ValidateSceneModels(
     ResourceFilesContext& context, const TString& root,
-    const TString& metadata_root, const scene::SceneDocument& document,
-    const std::set<std::string>& paths) {
-  if (!TrackModelInputs(context.asset_descr, root, paths)) return false;
+    const TString& metadata_root, const scene::SceneDocument& document) {
   const ModelInputs inputs{root, metadata_root, context.allocator};
   if (!ValidateStaticMeshes(document, inputs)) return false;
   return ValidateRigReferences(document, inputs);

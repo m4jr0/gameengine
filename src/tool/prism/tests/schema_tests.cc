@@ -175,6 +175,13 @@ TEST_CASE(
     document["format_version"] = 4;
     document["types"][0]["metadata"]["scene.component"] = "";
   }
+  SECTION("property metadata on an older format") {
+    document["format_version"] = 5;
+    id["metadata"]["asset.ref"] = "";
+  }
+  SECTION("invalid property metadata key") {
+    id["metadata"]["editor..label"] = "ID";
+  }
   SECTION("invalid alias") { id["alias"] = "bad.path"; }
   SECTION("redundant alias") { id["alias"] = "id"; }
   SECTION("alias collision") {

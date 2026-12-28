@@ -61,8 +61,7 @@ class Parser {
   bool ParseAlias(std::string& alias, std::vector<Diagnostic>& diagnostics);
   bool ParseEnum(
       EnumDeclaration& declaration, std::vector<Diagnostic>& diagnostics);
-  bool ParseMetadata(
-      RecordMetadata& metadata, std::vector<Diagnostic>& diagnostics);
+  bool ParseMetadata(Metadata& metadata, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
   bool ParseTypeExpression(TypeExpression& type,

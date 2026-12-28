@@ -42,20 +42,25 @@ struct BuiltInReader {
   const Json& value;
   scene::SceneEntityId owner;
   memory::Allocator* allocator;
-  std::set<Json::string_t>* model_paths;
+  AssetReferences* inputs;
   std::string& error;
 
   template <typename Data, typename T>
-  bool Decode(const Json& field, Data& data, T Data::* member) const {
-    auto& out{data.*member};
+  bool Decode(
+      const Json& field, Data& data,
+      const reflection::Property<Data, T>& property) const {
+    auto& out{data.*property.member};
     if constexpr (is_same_v<T, TString>) {
-      if (!ReadJsonField(field, out, allocator)) return false;
-      if constexpr (requires { &Data::asset_path; }) {
-        if (model_paths && member == &Data::asset_path) {
-          model_paths->insert(field.get_ref<const Json::string_t&>());
-        }
+      using Traits = reflection::ReflectionTraits<Data>;
+      if constexpr (requires {
+                      Traits::FindPropertyMetadata(
+                          property.name, kAssetReferenceKey);
+                    }) {
+        const auto* kind{
+            Traits::FindPropertyMetadata(property.name, kAssetReferenceKey)};
+        if (kind && inputs && !inputs->Track(field, kind, error)) return false;
       }
-      return true;
+      return ReadJsonField(field, out, allocator);
     } else if constexpr (is_same_v<T, scene::SceneEntityId>) {
       return ReadSceneEntityId(field, out);
     } else if constexpr (is_same_v<T, scene::SceneLoopMode>) {
@@ -91,8 +96,8 @@ struct BuiltInReader {
             return false;
           }
 
-          if (!Decode(*it, entry.data, property.member)) {
-            error = std::string{"invalid field "} + key;
+          if (!Decode(*it, entry.data, property)) {
+            if (error.empty()) error = std::string{"invalid field "} + key;
             return false;
           }
           ++matched;
@@ -140,11 +145,10 @@ static_assert(
     "Duplicate built-in scene component name");
 
 bool ReadComponent(
-    const std::string& name, const Json& value, scene::SceneEntityId owner,
+    const std::string& name, Json& value, scene::SceneEntityId owner,
     scene::SceneDocument& document, memory::Allocator* allocator,
-    std::set<Json::string_t>* model_paths, SceneComponents& custom,
-    std::string& error) {
-  const BuiltInReader reader{value, owner, allocator, model_paths, error};
+    AssetReferences* inputs, SceneComponents& custom, std::string& error) {
+  const BuiltInReader reader{value, owner, allocator, inputs, error};
   bool decoded{false};
   const bool unmatched{VisitBuiltIns([&](auto key, auto member) {
     if (key != name) return true;
@@ -152,21 +156,43 @@ bool ReadComponent(
     return false;
   })};
   // A malformed built-in must never fall through to a game reader.
-  if (unmatched) return custom.Read(owner, name, value, error);
+  if (unmatched) return custom.Read(owner, name, value, inputs, error);
   return decoded;
 }
 }  // namespace
 
+bool RemapComponentReferences(
+    Json& components, const SceneComponents& custom,
+    const EntityReferenceVisitor& remap) {
+  // The field type identifies an entity link. UUID-looking strings and
+  // runtime ECS handles are unrelated and must retain their original values.
+  const bool valid{VisitBuiltIns([&](auto key, auto member) {
+    using Data =
+        decltype((std::declval<scene::SceneDocument&>().*member)[0].data);
+    return reflection::AllProperties<Data>([&](const auto& property) {
+      using T = typename remove_cvref_t<decltype(property)>::Value;
+      if constexpr (is_same_v<T, scene::SceneEntityId>) {
+        const auto component{components.find(key)};
+        if (component == components.end()) return true;
+        const auto field{component->find(property.GetAuthoredName())};
+        return field == component->end() || remap(*field);
+      }
+      return true;
+    });
+  })};
+  return valid && custom.Remap(components, remap);
+}
+
 bool ReadSceneDocument(
-    CTStringView path, const Json& value, scene::SceneDocument& document,
-    memory::Allocator* allocator, std::set<Json::string_t>* model_paths,
+    CTStringView path, Json& value, scene::SceneDocument& document,
+    memory::Allocator* allocator, AssetReferences* inputs,
     SceneComponents& custom) {
   // The expander has already checked the envelope and bounded the rows.
   if (value.contains(scene_key::kName) &&
       !ReadJsonField(value[scene_key::kName], document.name, allocator))
     return false;
   document.entities.Reserve(value[scene_key::kEntities].size());
-  for (const auto& raw : value[scene_key::kEntities]) {
+  for (auto& raw : value[scene_key::kEntities]) {
     if (!HasOnlyJsonKeys(
             raw, {scene_key::kId, scene_key::kParent, scene_key::kName,
                   scene_key::kComponents}) ||
@@ -182,13 +208,13 @@ bool ReadSceneDocument(
         !ReadJsonField(raw[scene_key::kName], entity.name, allocator))
       return false;
     if (raw.contains(scene_key::kComponents)) {
-      const auto& components{raw[scene_key::kComponents]};
+      auto& components{raw[scene_key::kComponents]};
       if (!components.is_object()) return false;
-      for (const auto& [name, component] : components.items()) {
+      for (auto& [name, component] : components.items()) {
         std::string error{};
         if (!ReadComponent(
-                name, component, entity.id, document, allocator, model_paths,
-                custom, error)) {
+                name, component, entity.id, document, allocator, inputs, custom,
+                error)) {
           COMET_LOG_ERROR(
               LoggerType::External, kReaderLabel, "invalid component",
               "asset_path", path, "component", name.c_str(), "entity_id",
@@ -202,7 +228,7 @@ bool ReadSceneDocument(
     document.entities.PushLast(std::move(entity));
   }
 
-  return true;
+  return custom.ValidateReferences(value[scene_key::kEntities]);
 }
 
 bool ReportSceneValidationError(

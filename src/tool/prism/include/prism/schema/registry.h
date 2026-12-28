@@ -58,6 +58,7 @@ struct Property {
   PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
   PropertyAuthoring authoring{};
+  Metadata metadata{};
 
   [[nodiscard]] const std::string& GetAuthoredName() const noexcept {
     return authoring.alias.empty() ? name : authoring.alias;
@@ -67,7 +68,7 @@ struct Property {
 enum class Kind { Primitive, External, Structure, Enum };
 
 struct Type {
-  RecordMetadata metadata{};
+  Metadata metadata{};
   std::string name{};
   Kind kind{Kind::Structure};
   unsigned format_version{0};

@@ -430,7 +430,8 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
       .name = std::string{field.name},
       .type = std::move(type),
       .default_value = std::move(value),
-      .authoring = field.authoring};
+      .authoring = field.authoring,
+      .metadata = field.metadata};
   if (!semantic_detail::AnalyzeConstraints(field, property, diagnostics)) {
     return false;
   }

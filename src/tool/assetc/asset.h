@@ -38,12 +38,11 @@ static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
 inline constexpr u32 kResourceLayoutRevision{2};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
-static constexpr auto kCometEditorAssetMetadataKeySceneMeshAssets{
-    "scene_mesh_assets"sv};
+inline constexpr auto kAssetInputsKey{"asset_inputs"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
 // Source compiler version is independent of the cooked binary layout.
-inline constexpr u32 kSceneSourceCompilerVersion{2};
+inline constexpr u32 kSceneSourceCompilerVersion{3};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyScenePrefabAssets{

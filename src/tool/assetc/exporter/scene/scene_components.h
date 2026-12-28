@@ -7,13 +7,16 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
+
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/reflection/reflection.h"
 #include "comet/data/resource/scene/scene_resource.h"
+#include "exporter/prism/prism_references.h"
 #include "prism/schema/registry.h"
 #include "prism/semantic/metadata.h"
 
@@ -28,7 +31,7 @@ template <typename T>
       reflection::ReflectionTraits<T>::FindMetadata(kSceneComponentKey)};
   static_assert(name != nullptr, "Missing scene.component metadata");
   static_assert(
-      prism::RecordMetadata::IsValidKey(name),
+      prism::Metadata::IsValidKey(name),
       "Invalid built-in scene component name");
   static_assert(
       resource::ResourceTypeName{name}.starts_with(
@@ -45,7 +48,10 @@ class SceneComponents {
       memory::Allocator* allocator, nlohmann::json& metadata);
   [[nodiscard]] bool Read(
       scene::SceneEntityId owner, const std::string& name,
-      const nlohmann::json& value, std::string& error);
+      nlohmann::json& value, AssetReferences* inputs, std::string& error);
+  [[nodiscard]] bool Remap(
+      nlohmann::json& components, const EntityReferenceVisitor& remap) const;
+  [[nodiscard]] bool ValidateReferences(const nlohmann::json& entities);
   void Cook(resource::SceneResource& scene, memory::Allocator* allocator);
 
  private:
@@ -57,6 +63,7 @@ class SceneComponents {
 
   [[nodiscard]] bool RegisterComponents(std::string& error);
 
+  std::set<std::string> references_{};
   prism::schema::Registry registry_{};
   // Authored keys can differ from the stable type names stored in the scene.
   std::map<std::string, const prism::schema::Type*> components_{};

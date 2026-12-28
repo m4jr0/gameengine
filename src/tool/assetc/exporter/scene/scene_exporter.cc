@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <set>
 #include <string>
 #include <utility>
 
@@ -19,6 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
+#include "exporter/prism/prism_references.h"
 #include "exporter/scene/prefab_expander.h"
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
@@ -35,7 +35,7 @@ constexpr schar kExporterLabel[]{"SceneExporter::PopulateFiles"};
 bool ReadScene(
     ResourceFilesContext& context, const TString& root, bool is_prefab,
     scene::SceneDocument& document, SceneComponents& custom,
-    std::set<std::string>& paths) {
+    AssetReferences& inputs) {
   auto& asset{context.asset_descr};
   auto& prefabs{asset.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets]};
   Json source{};
@@ -49,7 +49,7 @@ bool ReadScene(
     return false;
 
   return ReadSceneDocument(
-      asset.asset_abs_path, source, document, context.allocator, &paths,
+      asset.asset_abs_path, source, document, context.allocator, &inputs,
       custom);
 }
 
@@ -60,8 +60,8 @@ bool CookScene(
   const bool is_prefab{GetExtension(asset.asset_abs_path) == kPrefabExtension};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   SceneComponents custom{};
-  std::set<std::string> paths{};
-  if (!ReadScene(context, root, is_prefab, document, custom, paths))
+  AssetReferences inputs{root, asset.metadata};
+  if (!ReadScene(context, root, is_prefab, document, custom, inputs))
     return false;
 
   resource::SceneResource cooked{};
@@ -78,7 +78,7 @@ bool CookScene(
     return false;
   }
 
-  if (!ValidateSceneModels(context, root, metadata_root, document, paths)) {
+  if (!ValidateSceneModels(context, root, metadata_root, document)) {
     return false;
   }
 

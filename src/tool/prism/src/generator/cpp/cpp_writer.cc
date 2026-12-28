@@ -334,6 +334,16 @@ std::string MakeCppName(const SemanticModel& model,
   return name;
 }
 
+void WriteMetadata(const Metadata& metadata, std::ostream& output) {
+  for (const auto& [key, value] : metadata.entries) {
+    output << "    if (key == ";
+    WriteString(output, key);
+    output << ") return ";
+    WriteString(output, value);
+    output << ";\n";
+  }
+}
+
 void WriteReflectionTraits(const SemanticModel& model, const Structure& structure, std::string_view name,
                            std::ostream& output) {
   output << "template <>\nstruct ReflectionTraits<" << name
@@ -343,15 +353,23 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
   if (!structure.metadata.entries.empty()) {
     output << "  static constexpr const char* FindMetadata("
               "::std::string_view key) noexcept {\n";
-    for (const auto& [key, value] : structure.metadata.entries) {
-      output << "    if (key == ";
-      WriteString(output, key);
-      output << ") return ";
-      WriteString(output, value);
-      output << ";\n";
-    }
+    WriteMetadata(structure.metadata, output);
     output << "    return nullptr;\n  }\n";
   }
+
+  bool has_metadata{false};
+  for (const auto& property : structure.properties) {
+    if (property.metadata.entries.empty()) continue;
+    if (!has_metadata)
+      output << "  static constexpr const char* FindPropertyMetadata("
+                "::std::string_view property, ::std::string_view key) noexcept "
+                "{\n";
+    has_metadata = true;
+    output << "    if (property == \"" << property.name << "\") {\n";
+    WriteMetadata(property.metadata, output);
+    output << "    }\n";
+  }
+  if (has_metadata) output << "    return nullptr;\n  }\n";
   output << "  static constexpr auto GetProperties() {\n"
          << "    return MakeProperties(";
 
@@ -387,6 +405,7 @@ void WriteDependencyIncludes(const SemanticModel& model,
   for (const auto& structure : model.structures) {
     if (!structure.metadata.entries.empty()) needs_string_view = true;
     for (const auto& property : structure.properties) {
+      if (!property.metadata.entries.empty()) needs_string_view = true;
       CollectPropertyHeaders(property, bindings, headers);
     }
   }

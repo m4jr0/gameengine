@@ -40,6 +40,8 @@ set(COMET_ASSETC_SOURCES
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/comet_bindings.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/comet_bindings.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_references.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_references.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/prism/prism_exporter.h"
 

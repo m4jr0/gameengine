@@ -70,9 +70,9 @@ failure. `GetPrismEnumName(value)` returns the authored spelling or a null
 pointer. `ValidatePrism(value)` checks membership, including gaps and reserved
 values.
 
-## Record metadata
+## Record and property metadata
 
-Use `@meta` before a structure to attach a marker or a string value. Keys
+Use `@meta` before a structure or property to attach a marker or a string value. Keys
 are unique dot-separated identifiers. Each tool interprets its own keys.
 
 ```prism
@@ -89,6 +89,11 @@ For annotated records, generated C++ exposes
 `ReflectionTraits<T>::FindMetadata(key)`. The dynamic schema equivalent is
 `type.metadata.Find(key)`. Both return a null pointer for an absent key and
 an empty string for a marker. Metadata adds no fields or bytes to a record.
+
+For annotated properties use
+`ReflectionTraits<T>::FindPropertyMetadata("field", key)` or
+`property.metadata.Find(key)`. The C++ lookup takes the declared field name.
+JSON readers use the authored spelling when locating the input value.
 
 ## Authored properties
 
@@ -269,8 +274,8 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-Schema format 5 adds an optional `metadata` object to each structure. The
-reader also accepts formats 2 through 4. Format 4 introduced enum declarations
+Schema format 6 extends the optional `metadata` object from structures
+(format 5) to properties. The reader also accepts formats 2 through 5. Format 4 introduced enum declarations
 and imports with their storage type, members, spellings and reserved values.
 Format 3 introduced optional `alias` and `required` property fields.
 Sized external types and their imports carry `sized: true`.
@@ -480,6 +485,41 @@ with `@finite @range(-180, 180)`. At load time Comet also calls the generated
 `ValidatePrism` on each decoded game component before invoking its handler.
 This catches data cooked with older constraints without loading a schema at
 runtime. The game handler checks relationships such as allowing only one sun.
+
+### Entity links and asset inputs
+
+```prism
+namespace game;
+
+import comet.Array;
+import comet.TString;
+import comet.scene.SceneEntityId;
+
+@meta("scene.component")
+struct Patrol {
+  @alias("to") @required property SceneEntityId target;
+  @meta("asset.ref") property Array<TString> routes;
+  @meta("asset.ref", "model") property TString model;
+}
+```
+
+Include the schema for `comet.scene.SceneEntityId` alongside the component's
+other imported schemas. In a scene, supply a UUID string for `to`. Links can
+point forward. A prefab uses local IDs, including in override values. Assetc
+remaps those IDs at each nesting level after applying the overrides and checks
+that each target exists. Game records may nest links inside other records,
+`Array` and `StaticArray`. Ordinary strings and runtime `comet.entity.EntityId`
+handles keep their original meaning.
+
+Use `asset.ref` on a `TString` or array of paths in a scene component or
+standalone `.cdata` record. Each path must name an existing file inside the
+asset root using canonical forward slashes. The optional `model` kind also
+checks the file extension. Omitting an optional field records no dependency.
+Assetc stores the effective paths and source timestamps in `asset_inputs`
+after prefab expansion. The paths retain their normal string encoding.
+Changing or removing an input invalidates its consumers on the next cook.
+
+### Runtime handlers
 
 Register each type using `SceneManager::RegisterComponent<T, Handler>()` during
 client initialization. See `src/sandbox/scene_components.cc` for both handlers.

@@ -16,7 +16,7 @@
 namespace prism {
 // Keys are dotted identifiers. Consumers own their meaning. A marker has
 // an empty value, so a missing key can be distinguished from a present flag.
-struct RecordMetadata {
+struct Metadata {
   std::map<std::string, std::string, std::less<>> entries{};
 
   [[nodiscard]] static constexpr bool IsValidKey(std::string_view key) {
@@ -33,6 +33,8 @@ struct RecordMetadata {
     return it == entries.end() ? nullptr : it->second.c_str();
   }
 };
+
+using RecordMetadata = Metadata;
 }  // namespace prism
 
 #endif  // PRISM_SEMANTIC_METADATA_H_

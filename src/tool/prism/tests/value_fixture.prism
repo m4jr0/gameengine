@@ -5,7 +5,7 @@ namespace prism_test.values;
 struct Record {
   property bool enabled = true;
   property Sample sample;
-  @alias("key") @required property u64 id;
+  @alias("key") @meta("editor.label", "Identifier") @required property u64 id;
   property f64 offset = -2.5;
 }
 

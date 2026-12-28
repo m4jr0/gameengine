@@ -38,10 +38,11 @@ struct Property {
   PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
   PropertyAuthoring authoring{};
+  Metadata metadata{};
 };
 
 struct Structure {
-  RecordMetadata metadata{};
+  Metadata metadata{};
   std::string name{};
   std::vector<Property> properties{};
   // Dependency ordering can move a structure ahead of its declaration.

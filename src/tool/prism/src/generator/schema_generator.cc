@@ -156,6 +156,8 @@ Json EncodeProperty(const Property& property) {
   Json result{{"name", property.name}, {"type", EncodeType(property.type)}};
   if (!property.authoring.alias.empty())
     result["alias"] = property.authoring.alias;
+  if (!property.metadata.entries.empty())
+    result["metadata"] = property.metadata.entries;
   if (property.authoring.is_required) result["required"] = true;
   std::visit(
       [&](const auto& value) {

@@ -43,7 +43,7 @@ function(check_schema expected)
   endif()
 endfunction()
 
-check_schema(5 format_version)
+check_schema(6 format_version)
 check_schema(game namespace)
 check_schema(shared.Fixed imports 0 name)
 check_schema(u8 imports 0 parameters 1 type)

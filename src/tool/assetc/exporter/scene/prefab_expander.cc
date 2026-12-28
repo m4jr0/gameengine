@@ -23,7 +23,6 @@
 #include "asset_utils.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/id/id128.h"
-#include "comet/core/reflection/reflection.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
@@ -85,7 +84,9 @@ class PrefabExpander {
       const TString& root, memory::Allocator* allocator, Json& dependencies)
       : root_{root}, allocator_{allocator}, dependencies_{dependencies} {}
 
-  bool Expand(CTStringView path, bool is_prefab, Json& result) {
+  bool Expand(
+      CTStringView path, bool is_prefab, Json& result,
+      SceneComponents* custom = nullptr) {
     constexpr usize kMaxPrefabDepth{64};
     const auto canonical{GetCanonicalPath(path)};
     if (!IsPathWithin(canonical, root_) ||
@@ -98,7 +99,8 @@ class PrefabExpander {
     Json input{};
     const bool valid{
         ReadJsonAsset(canonical, allocator_, input) &&
-        ExpandDocument(input, is_prefab, result)};
+        ExpandDocument(input, result) &&
+        (!is_prefab || ValidatePrefab(result, custom))};
     stack_.pop_back();
     if (!valid) return Fail("invalid scene or prefab source", path);
     return true;
@@ -111,7 +113,7 @@ class PrefabExpander {
     return false;
   }
 
-  bool ExpandDocument(const Json& input, bool is_prefab, Json& result) {
+  bool ExpandDocument(const Json& input, Json& result) {
     SchemaPaths schemas{};
     if (!ReadHeader(input, schemas)) return false;
 
@@ -136,7 +138,7 @@ class PrefabExpander {
       }
     }
     result[scene_key::kSchemas] = schemas;
-    return !is_prefab || ValidatePrefab(result);
+    return true;
   }
 
   static bool ReadHeader(const Json& input, SchemaPaths& schemas) {
@@ -160,7 +162,7 @@ class PrefabExpander {
     return true;
   }
 
-  bool ValidatePrefab(const Json& result) const {
+  bool ValidatePrefab(Json& result, SceneComponents* custom) const {
     const auto& entities{result[scene_key::kEntities]};
     usize roots{0};
     for (const auto& entity : entities) {
@@ -172,14 +174,13 @@ class PrefabExpander {
 
     // The top-level document is validated by the cooker. Nested templates
     // must also be validated before an override can hide malformed fields.
-    if (stack_.size() == 1) return true;
+    if (!custom) return true;
     auto doc{scene::GenerateSceneDocument(allocator_)};
-    SceneComponents custom{};
     Json metadata{};
-    if (!custom.Load(
+    if (!custom->Load(
             root_, result[scene_key::kSchemas], allocator_, metadata) ||
         !ReadSceneDocument(
-            stack_.back(), result, doc, allocator_, nullptr, custom))
+            stack_.back(), result, doc, allocator_, nullptr, *custom))
       return false;
     prism::ValidationDiagnostic diagnostic{};
     const auto validation{
@@ -216,7 +217,8 @@ class PrefabExpander {
     const auto file{TrackAssetInput(root_, asset, dependencies_)};
     if (file.IsEmpty()) return false;
     Json document{};
-    if (!Expand(file, true, document)) return false;
+    SceneComponents custom{};
+    if (!Expand(file, true, document, &custom)) return false;
     for (const auto& schema : document[scene_key::kSchemas])
       schemas.insert(schema.get<Json::string_t>());
     entities = std::move(document[scene_key::kEntities]);
@@ -242,7 +244,7 @@ class PrefabExpander {
     if (!GenerateInstanceIds(entry, indices, root_id, instance, remap)) {
       return false;
     }
-    return RemapEntities(entry, root_id, remap, entities);
+    return RemapEntities(entry, root_id, remap, entities, custom);
   }
 
   // Only existing components can be patched. The scene reader validates
@@ -303,7 +305,7 @@ class PrefabExpander {
 
   static bool RemapEntities(
       const Json& entry, const EntityKey& root_id, const EntityIdMap& remap,
-      Json& entities) {
+      Json& entities, const SceneComponents& custom) {
     const auto remap_reference{[&remap](Json& reference) {
       EntityKey key{};
       if (!ReadEntityKey(reference, key)) return false;
@@ -324,16 +326,10 @@ class PrefabExpander {
       } else if (!remap_reference(entity[scene_key::kParent])) {
         return false;
       }
-      constexpr auto* kSkinnedMesh{
-          GetBuiltInComponentName<scene::SceneSkinnedMesh>()};
       if (entity.contains(scene_key::kComponents) &&
-          entity[scene_key::kComponents].contains(kSkinnedMesh)) {
-        auto& mesh{entity[scene_key::kComponents][kSkinnedMesh]};
-        constexpr auto* kSkeletonReference{reflection::FindAuthoredName(
-            &scene::SceneSkinnedMesh::skeleton_entity_id)};
-        static_assert(kSkeletonReference != nullptr);
-        if (!remap_reference(mesh[kSkeletonReference])) return false;
-      }
+          !RemapComponentReferences(
+              entity[scene_key::kComponents], custom, remap_reference))
+        return false;
     }
     return true;
   }

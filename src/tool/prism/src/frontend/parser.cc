@@ -261,9 +261,10 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
     if (Match(TokenType::kAt)) {
       if (current_.lexeme == "meta") {
         StructureDeclaration structure{};
-        if (!ParseMetadata(structure.metadata, diagnostics) ||
-            !ParseStructure(structure, diagnostics))
-          return false;
+        do {
+          if (!ParseMetadata(structure.metadata, diagnostics)) return false;
+        } while (Match(TokenType::kAt));
+        if (!ParseStructure(structure, diagnostics)) return false;
         unit.structures.push_back(std::move(structure));
         continue;
       }
@@ -389,29 +390,26 @@ bool Parser::ParseEnum(
 }
 
 bool Parser::ParseMetadata(
-    RecordMetadata& metadata, std::vector<Diagnostic>& diagnostics) {
-  do {
-    if (current_.lexeme != "meta")
-      return Error("expected @meta on a structure", diagnostics);
-    Advance();
-    std::string key{};
-    std::string value{};
-    if (!Expect(
-            TokenType::kLeftParen, "expected '(' after @meta", diagnostics) ||
-        !ParseString(key, diagnostics))
-      return false;
-    if (!RecordMetadata::IsValidKey(key))
-      return Error("invalid metadata key", diagnostics);
-    if (Match(TokenType::kComma) && !ParseString(value, diagnostics))
-      return false;
-    if (value.find('\0') != std::string::npos)
-      return Error("metadata cannot contain a null character", diagnostics);
-    if (!Expect(
-            TokenType::kRightParen, "expected ')' after metadata", diagnostics))
-      return false;
-    if (!metadata.entries.emplace(std::move(key), std::move(value)).second)
-      return Error("duplicate metadata key", diagnostics);
-  } while (Match(TokenType::kAt));
+    Metadata& metadata, std::vector<Diagnostic>& diagnostics) {
+  if (current_.lexeme != "meta")
+    return Error("expected @meta on a structure", diagnostics);
+  Advance();
+  std::string key{};
+  std::string value{};
+  if (!Expect(TokenType::kLeftParen, "expected '(' after @meta", diagnostics) ||
+      !ParseString(key, diagnostics))
+    return false;
+  if (!Metadata::IsValidKey(key))
+    return Error("invalid metadata key", diagnostics);
+  if (Match(TokenType::kComma) && !ParseString(value, diagnostics))
+    return false;
+  if (value.find('\0') != std::string::npos)
+    return Error("metadata cannot contain a null character", diagnostics);
+  if (!Expect(
+          TokenType::kRightParen, "expected ')' after metadata", diagnostics))
+    return false;
+  if (!metadata.entries.emplace(std::move(key), std::move(value)).second)
+    return Error("duplicate metadata key", diagnostics);
   return true;
 }
 
@@ -612,6 +610,11 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
                            std::vector<Diagnostic>& diagnostics) {
   bool follows_constraint{false};
   while (Match(TokenType::kAt)) {
+    if (current_.lexeme == "meta") {
+      if (!ParseMetadata(property.metadata, diagnostics)) return false;
+      follows_constraint = false;
+      continue;
+    }
     if (current_.lexeme == "alias" || current_.lexeme == "required") {
       if (!ParseAuthoring(property.authoring, diagnostics)) return false;
       follows_constraint = false;

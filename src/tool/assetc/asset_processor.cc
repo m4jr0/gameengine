@@ -50,15 +50,13 @@ bool InputsMatch(
   if (!scene && extension != COMET_TCHAR("cdata")) return true;
 
   const auto root{GetCanonicalPath(asset_root)};
+  if (!AssetInputsMatch(root, metadata, kAssetInputsKey)) return false;
   if (!AssetInputsMatch(root, metadata, kPrismSchemasKey)) return false;
   if (!scene) return !metadata[kPrismSchemasKey].empty();
 
   const auto version{
       metadata.find(kCometEditorAssetMetadataKeySceneCompilerVersion)};
   if (version == metadata.end() || *version != kSceneSourceCompilerVersion)
-    return false;
-  if (!AssetInputsMatch(
-          root, metadata, kCometEditorAssetMetadataKeySceneMeshAssets))
     return false;
   return AssetInputsMatch(
       root, metadata, kCometEditorAssetMetadataKeyScenePrefabAssets);

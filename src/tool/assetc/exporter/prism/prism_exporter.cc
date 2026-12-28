@@ -18,6 +18,7 @@
 #include "asset_utils.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "exporter/prism/comet_bindings.h"
+#include "exporter/prism/prism_references.h"
 #include "prism/schema/json.h"
 
 namespace comet {
@@ -62,7 +63,8 @@ bool PrismExporter::LoadSchemas(
     remaining -= bytes.GetSize();
     sources.push_back({path, {bytes.GetData(), bytes.GetSize()}});
   }
-  return registry.Load(sources, error);
+  return registry.Load(sources, error) &&
+         ValidateReferenceMetadata(registry, error);
 }
 
 bool PrismExporter::EncodeValue(
@@ -126,6 +128,10 @@ bool Cook(
           error))
     return false;
   const auto& name{source["type"].get_ref<const std::string&>()};
+  AssetReferences inputs{root, asset.metadata};
+  const auto* type{registry.FindType(name)};
+  if (type && !VisitPrismReferences(*type, source["value"], &inputs, {}, error))
+    return false;
   std::vector<u8> payload{};
   if (!PrismExporter::EncodeValue(
           registry, name, source["value"], payload, error))

@@ -26,7 +26,7 @@ TEST_CASE(
         R"(@meta("a", "x\u0000y") struct S {})",
         R"(@meta("a") @meta("a", "b") struct S {})",
         R"(@meta("a", 1) struct S {})", R"(@meta("a") enum E : u8 { A = 1; })",
-        R"(struct S { @meta("a") property u8 n; })"}) {
+        R"(struct S { @meta("a") @meta("a") property u8 n; })"}) {
     CAPTURE(source);
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }

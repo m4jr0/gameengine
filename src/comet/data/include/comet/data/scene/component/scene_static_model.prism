@@ -9,6 +9,7 @@ import comet.scene.SceneEntityId;
 
 @meta("scene.component", "comet.scene.StaticModel")
 struct SceneStaticModel {
+  @meta("asset.ref", "model")
   @alias("asset") @required property TString asset_path;
 }
 

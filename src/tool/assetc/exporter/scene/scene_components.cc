@@ -16,6 +16,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "exporter/prism/prism_exporter.h"
+#include "exporter/scene/scene_keys.h"
+#include "exporter/scene/scene_reader.h"
 #include "prism/schema/format.h"
 
 namespace comet {
@@ -53,7 +55,7 @@ bool SceneComponents::RegisterComponents(std::string& error) {
     const std::string key{*alias ? alias : name};
     if (!resource::IsValidGameComponentName(name.data(), name.size()) ||
         !resource::IsValidGameComponentName(key.data(), key.size()) ||
-        !prism::RecordMetadata::IsValidKey(key)) {
+        !prism::Metadata::IsValidKey(key)) {
       error = "invalid scene component registration: " + name + " as " + key;
       return false;
     }
@@ -67,20 +69,72 @@ bool SceneComponents::RegisterComponents(std::string& error) {
 }
 
 bool SceneComponents::Read(
-    scene::SceneEntityId owner, const std::string& name,
-    const nlohmann::json& value, std::string& error) {
+    scene::SceneEntityId owner, const std::string& name, nlohmann::json& value,
+    AssetReferences* inputs, std::string& error) {
   const auto it{components_.find(name)};
   if (it == components_.end()) {
     error = "unregistered scene component: " + name;
     return false;
   }
 
-  const auto& type{it->second->name};
-  Row row{.owner = owner};
-  if (!PrismExporter::EncodeValue(registry_, type, value, row.bytes, error))
+  const auto& type{*it->second};
+  // Keep nested prefab source editable until overrides and remapping finish.
+  // The dynamic codec expects the two numeric words of a SceneEntityId.
+  nlohmann::json scratch{};
+  const bool preserve{
+      !inputs &&
+      registry_.FindType(
+          reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName)};
+  if (preserve) scratch = value;
+  auto& source{preserve ? scratch : value};
+  const auto encode_id{[this](nlohmann::json& field) {
+    scene::SceneEntityId id{scene::kInvalidSceneEntityId};
+    if (!ReadSceneEntityId(field, id)) return false;
+    schar key[kId128BufferLength]{};
+    const auto length{FormatId128(scene::ToId128(id), key, sizeof(key))};
+    references_.emplace(key, length);
+    field = {{"high", id.high}, {"low", id.low}};
+    return true;
+  }};
+  if (!VisitPrismReferences(type, source, inputs, encode_id, error))
     return false;
-  tables_[type].push_back(std::move(row));
+
+  Row row{.owner = owner};
+  if (!PrismExporter::EncodeValue(
+          registry_, type.name, source, row.bytes, error))
+    return false;
+  tables_[type.name].push_back(std::move(row));
   return true;
+}
+
+bool SceneComponents::Remap(
+    nlohmann::json& components, const EntityReferenceVisitor& remap) const {
+  if (components_.empty()) return true;
+  for (auto& [key, value] : components.items()) {
+    const auto it{components_.find(key)};
+    if (it == components_.end()) continue;
+    std::string error{};
+    if (!VisitPrismReferences(*it->second, value, nullptr, remap, error)) {
+      COMET_LOG_ERROR(
+          LoggerType::External, "SceneComponents::Remap",
+          "invalid prefab reference", "error", error.c_str());
+      return false;
+    }
+  }
+  return true;
+}
+
+bool SceneComponents::ValidateReferences(const nlohmann::json& entities) {
+  // Forward links are valid. Check membership only once every ID is known.
+  for (const auto& entity : entities) {
+    if (references_.empty()) return true;
+    references_.erase(entity[scene_key::kId].get_ref<const std::string&>());
+  }
+  if (references_.empty()) return true;
+  COMET_LOG_ERROR(
+      LoggerType::External, "SceneComponents::ValidateReferences",
+      "missing entity", "entity_id", references_.begin()->c_str());
+  return false;
 }
 
 void SceneComponents::Cook(

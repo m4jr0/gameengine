@@ -54,6 +54,7 @@ struct PropertyDeclaration {
   bool default_is_constructor{false};
   std::vector<PropertyAnnotation> annotations{};
   PropertyAuthoring authoring{};
+  Metadata metadata{};
 };
 
 struct EnumMemberDeclaration {
@@ -72,7 +73,7 @@ struct EnumDeclaration {
 };
 
 struct StructureDeclaration {
-  RecordMetadata metadata{};
+  Metadata metadata{};
   std::string_view name{};
   std::vector<PropertyDeclaration> properties{};
   SourceSpan span{};

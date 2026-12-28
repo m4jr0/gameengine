@@ -148,18 +148,17 @@ class Loader {
   [[nodiscard]] const std::string& Context() const { return context_; }
 
  private:
-  static void DecodeMetadata(const Json& declaration, Type& type) {
+  static void DecodeMetadata(
+      const Json& declaration, bool supported, Metadata& result) {
     if (!declaration.contains("metadata")) return;
     const auto& metadata{declaration.at("metadata")};
-    if (type.format_version < kRecordMetadataVersion ||
-        declaration.at("kind") != "struct" ||
-        !metadata.is_object())
-      throw std::runtime_error("expected structure metadata");
+    if (!supported || !metadata.is_object())
+      throw std::runtime_error("invalid or unsupported metadata");
     for (const auto& [key, value] : metadata.items()) {
-      if (!RecordMetadata::IsValidKey(key) ||
+      if (!Metadata::IsValidKey(key) ||
           Text(value).find('\0') != std::string::npos)
         throw std::runtime_error("invalid metadata entry");
-      type.metadata.entries.emplace(key, Text(value));
+      result.entries.emplace(key, Text(value));
     }
   }
 
@@ -192,7 +191,11 @@ class Loader {
         type.name = name;
         type.format_version =
             module.document.at("format_version").get<unsigned>();
-        DecodeMetadata(declaration, type);
+        DecodeMetadata(
+            declaration,
+            type.format_version >= kRecordMetadataVersion &&
+                declaration.at("kind") == "struct",
+            type.metadata);
         const bool external{std::string_view{section} == "external_types"};
         if (!external && declaration.at("kind") == "enum") {
           type.kind = Kind::Enum;
@@ -293,6 +296,9 @@ class Loader {
             throw std::runtime_error("expected boolean required flag");
           property.authoring.is_required = required.get<bool>();
         }
+        DecodeMetadata(
+            field, type.format_version >= kPropertyMetadataVersion,
+            property.metadata);
         property.type = detail::DecodeReference(field.at("type"), registry_);
         CheckReference(module, type, property.type);
         if (field.contains("constraints")) {
