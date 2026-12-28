@@ -8,7 +8,7 @@ import comet.TString;
 import comet.scene.SceneEntityId;
 
 struct SceneSkeleton {
-  property TString asset_path;
+  @alias("asset") @required property TString asset_path;
 }
 
 struct SceneSkeletonEntry {

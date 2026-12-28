@@ -10,11 +10,11 @@ import comet.scene.SceneEntityId;
 // An initial clip on the entity owning SceneSkeleton. The asset must match
 // that skeleton; each entity owns its own playback clock.
 struct SceneAnimation {
-  property TString asset_path;
-  @nonempty property TString clip;
+  @alias("asset") @required property TString asset_path;
+  @required @nonempty property TString clip;
   @finite @min(0) property f32 speed = 1.0;
   // 0 = clip default, 1 = once, 2 = loop.
-  @max(2) property u8 loop_mode = 0;
+  @alias("loop") @max(2) property u8 loop_mode = 0;
 }
 
 struct SceneAnimationEntry {

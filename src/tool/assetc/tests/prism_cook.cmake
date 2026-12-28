@@ -39,7 +39,7 @@ set(document [=[
     "schemas/array.schema.json","schemas/vector.schema.json","schemas/quaternion.schema.json",
     "schemas/matrix.schema.json","schemas/tstring.schema.json",
     "schemas/material_resource_id.schema.json","schemas/entity_id.schema.json"],
-  "value":{"name":"A","slots":[[2,3]],"rotation":[0,1,0,0]}
+  "value":{"display_name":"A","slots":[[2,3]],"rotation":[0,1,0,0]}
 }
 ]=])
 file(WRITE "${assets}/hero.cdata" "${document}")
@@ -51,7 +51,7 @@ set(root "00000000-0000-0000-0000-000000000002")
 set(child "00000000-0000-0000-0000-000000000003")
 set(prefab [=[
 {"version":1,"schemas":@schemas@,"entities":[
-  {"id":"@local@","components":{"game.Stats":{},"game.Player":{"name":"A","slots":[[2,3]]}}}
+  {"id":"@local@","components":{"game.Stats":{},"game.Player":{"display_name":"A","slots":[[2,3]]}}}
 ]}
 ]=])
 string(CONFIGURE "${prefab}" prefab @ONLY)
@@ -68,7 +68,7 @@ string(CONFIGURE "${scene}" scene @ONLY)
 set(missing [=[
 {"version":1,"schemas":@schemas@,"entities":[
   {"id":"@root@","prefab":"hero.cprefab"},
-  {"id":"@child@","components":{"game.Player":{"name":"A","slots":[[2,3]]}}}
+  {"id":"@child@","components":{"game.Player":{"display_name":"A","slots":[[2,3]]}}}
 ]}
 ]=])
 string(CONFIGURE "${missing}" missing @ONLY)
@@ -158,9 +158,9 @@ endif()
 file(WRITE "${assets}/party.cscene" "${scene}")
 cook(0)
 file(READ "${meta}" good)
-# These are well-typed values that violate schema annotations.
-foreach(value IN ITEMS [[{"name":""}]] [=[{"name":"A","slots":[[1,2],[3,4]]}]=]
-                       [[{"name":"A","stats":{"health":102}}]])
+# Reject omitted keys and the C++ spelling, as well as invalid values.
+foreach(value IN ITEMS [[{}]] [[{"name":"A"}]] [[{"display_name":""}]] [=[{"display_name":"A","slots":[[1,2],[3,4]]}]=]
+                       [[{"display_name":"A","stats":{"health":102}}]])
   string(JSON invalid SET "${document}" value "${value}")
   file(WRITE "${assets}/hero.cdata" "${invalid}")
   cook(1)

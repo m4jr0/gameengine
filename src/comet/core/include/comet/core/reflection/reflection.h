@@ -24,6 +24,20 @@ constexpr void ForEachProperty(Callback&& callback) {
       },
       properties);
 }
+
+// Allow tools to reference a field by its C++ member even when it is renamed
+// in the authoring format.
+template <Reflected T, typename Value>
+[[nodiscard]] constexpr const schar* FindAuthoredName(Value T::* member) {
+  const schar* name{nullptr};
+  ForEachProperty<T>([&](const auto& property) {
+    if constexpr (requires { property.member == member; }) {
+      if (property.member == member) name = property.GetAuthoredName();
+    }
+  });
+  return name;
+}
+
 // Stop at the first failed predicate, even if later properties would pass.
 template <Reflected T, typename Predicate>
 [[nodiscard]] constexpr bool AllProperties(Predicate&& predicate) {

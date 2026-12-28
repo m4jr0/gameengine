@@ -38,6 +38,32 @@ Options:
 
 Without a generator, Prism only validates the source and its imports.
 
+## Authored properties
+
+```prism
+struct Camera {
+  @alias("main") @required property bool is_main = false;
+  @alias("far") @greater_than(near_plane) property f32 far_plane = 100.0;
+  property f32 near_plane = 0.1;
+}
+```
+
+`{"main":false}` supplies the required key. Omitting `main` or supplying
+`is_main` fails. An alias replaces the input spelling and must match
+`[A-Za-z_][A-Za-z0-9_]*`. Each name and alias must be unique within its record.
+Property comparisons, C++ members and binary serialization use declared names
+and declaration order.
+
+`@required` checks key presence in each supplied JSON object, even for
+properties with defaults. An omitted optional object still gets its full
+default. Use `@nonempty` to constrain the contents of a supplied string or
+collection. Attach `@message` directly to a validation constraint.
+
+Generated C++ readers can use `property.GetAuthoredName()` and
+`property.authoring.is_required` from reflection. The dynamic schema reader
+applies these rules during JSON parsing. Neither rule changes the size of
+a record or adds a check to binary decoding.
+
 ## Property validation annotations
 
 The compiler checks annotation syntax, types, bounds and explicit numeric
@@ -191,7 +217,8 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-Schema format 2 records `sized: true` on sized external types and their imports.
+Schema format 3 adds optional `alias` and `required` fields to each property.
+Prism still reads version 2 schemas. Both versions record `sized: true` on sized external types and their imports.
 Constrained properties carry a `constraints` object. For example, the angle
 above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
 elements. Text limits count UTF-8 bytes excluding the terminator.
@@ -202,8 +229,8 @@ A relationship carries `message` and optional `key` directly on its entry.
 Unannotated rules keep their compact representation. Message metadata lives
 in the schema and generated validators. It adds no bytes to cooked records.
 
-Regenerate all schema documents together, including imports. Version 1 readers
-would otherwise silently skip constraints. The cooked binary layout is unchanged.
+Regenerate schema documents when authoring rules change. Version 2 readers
+reject version 3 schemas. The cooked binary layout is unchanged.
 
 ## Loading schemas
 
@@ -252,7 +279,7 @@ prism::schema::Value decoded{};
 if (!codec.Deserialize(*type, bytes, decoded, error)) return false;
 ```
 
-`Parse` fills omitted properties recursively. `MakeDefault` builds an entire
+`Parse` fills omitted optional properties recursively. `MakeDefault` builds an entire
 value from defaults. Unknown keys, duplicate keys and invalid scalar conversions
 fail. All four operations enforce constraints, including on resolved defaults,
 and preserve the previous output on failure. Errors identify the property path

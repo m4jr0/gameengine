@@ -6,6 +6,7 @@
 #define PRISM_FRONTEND_PARSER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string>
 #include <string_view>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -61,6 +62,9 @@ class Parser {
                       std::vector<Diagnostic>& diagnostics);
   bool ParseTypeExpression(TypeExpression& type,
                            std::vector<Diagnostic>& diagnostics);
+  bool ParseString(std::string& value, std::vector<Diagnostic>& diagnostics);
+  bool ParseAuthoring(
+      PropertyAuthoring& authoring, std::vector<Diagnostic>& diagnostics);
   bool ParseMessage(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotation(PropertyDeclaration& property,

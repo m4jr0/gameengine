@@ -8,8 +8,8 @@ import comet.TString;
 import comet.scene.SceneEntityId;
 
 struct SceneMesh {
-  property TString asset_path;
-  property u32 mesh_id;
+  @alias("asset") @required property TString asset_path;
+  @required property u32 mesh_id;
 }
 
 struct SceneMeshEntry {

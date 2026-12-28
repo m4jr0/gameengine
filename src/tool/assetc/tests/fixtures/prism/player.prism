@@ -11,7 +11,7 @@ import comet.resource.MaterialResourceId;
 import game.Stats;
 struct Player {
   property Stats stats;
-  @nonempty @max_length(8) property TString name;
+  @alias("display_name") @required @nonempty @max_length(8) property TString name;
   @max_length(1) property Array<StaticArray<u8, 2>> slots;
   property Vec3 scale = Vec3(1.0);
   property Mat2 local = Mat2(1.0);

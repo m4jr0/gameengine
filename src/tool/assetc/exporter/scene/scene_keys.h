@@ -30,14 +30,6 @@ inline constexpr schar kSkinnedMesh[]{"comet.scene.SkinnedMesh"};
 inline constexpr schar kAnimation[]{"comet.scene.Animation"};
 inline constexpr schar kLight[]{"comet.scene.Light"};
 inline constexpr schar kCamera[]{"comet.scene.Camera"};
-
-inline constexpr schar kAsset[]{"asset"};
-inline constexpr schar kClip[]{"clip"};
-inline constexpr schar kLoop[]{"loop"};
-inline constexpr schar kMain[]{"main"};
-inline constexpr schar kMeshId[]{"mesh_id"};
-inline constexpr schar kType[]{"type"};
-inline constexpr schar kSkeletonReference[]{"skeleton"};
 }  // namespace scene_key
 }  // namespace assetc
 }  // namespace tool

@@ -18,7 +18,6 @@
 
 #include "comet/core/logger/logger.h"
 #include "comet/core/reflection/reflection.h"
-#include "comet/core/string/c_string.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/light/light_label.h"
 #include "comet/data/scene/scene_entity_id.h"
@@ -40,32 +39,6 @@ bool ReadSceneEntityId(const Json& value, scene::SceneEntityId& id) {
 namespace {
 constexpr schar kReaderLabel[]{"SceneExporter::ReadDocument"};
 
-// Prism owns field names, types and defaults. Only the scene file's public
-// spellings and mandatory fields differ from the generated records.
-struct AuthoredField {
-  const schar* key;
-  bool required{false};
-};
-
-AuthoredField GetAuthoredField(const schar* name) {
-  constexpr schar kAssetPath[]{"asset_path"};
-  constexpr schar kSkeletonEntityId[]{"skeleton_entity_id"};
-  constexpr schar kLoopMode[]{"loop_mode"};
-  constexpr schar kIsMain[]{"is_main"};
-
-  if (AreStringsEqual(name, kAssetPath)) return {scene_key::kAsset, true};
-  if (AreStringsEqual(name, kSkeletonEntityId)) {
-    return {scene_key::kSkeletonReference, true};
-  }
-  if (AreStringsEqual(name, kLoopMode)) return {scene_key::kLoop};
-  if (AreStringsEqual(name, kIsMain)) return {scene_key::kMain};
-
-  const bool required{
-      AreStringsEqual(name, scene_key::kClip) ||
-      AreStringsEqual(name, scene_key::kMeshId)};
-  return {name, required};
-}
-
 bool ReadLightType(const Json& value, u8& out) {
   if (!value.is_string()) return false;
   const auto& name{value.get_ref<const Json::string_t&>()};
@@ -85,23 +58,27 @@ struct BuiltInReader {
   std::set<Json::string_t>* model_paths;
   std::string& error;
 
-  template <typename T>
-  bool Decode(const Json& field, const schar* key, T& out) const {
+  template <typename Data, typename T>
+  bool Decode(const Json& field, Data& data, T Data::* member) const {
+    auto& out{data.*member};
     if constexpr (is_same_v<T, TString>) {
       if (!ReadJsonField(field, out, allocator)) return false;
-      if (model_paths && AreStringsEqual(key, scene_key::kAsset))
-        model_paths->insert(field.get_ref<const Json::string_t&>());
+      if constexpr (requires { &Data::asset_path; }) {
+        if (model_paths && member == &Data::asset_path) {
+          model_paths->insert(field.get_ref<const Json::string_t&>());
+        }
+      }
       return true;
     } else if constexpr (is_same_v<T, scene::SceneEntityId>) {
       return ReadSceneEntityId(field, out);
-    } else if constexpr (is_same_v<T, u8>) {
-      if (AreStringsEqual(key, scene_key::kType))
-        return ReadLightType(field, out);
+    } else if constexpr (
+        is_same_v<T, u8> && is_same_v<Data, scene::SceneLight>) {
+      return member == &Data::type && ReadLightType(field, out);
+    } else if constexpr (
+        is_same_v<T, u8> && is_same_v<Data, scene::SceneAnimation>) {
       bool loop{false};
-      if (!AreStringsEqual(key, scene_key::kLoop) ||
-          !ReadJsonField(field, loop)) {
+      if (member != &Data::loop_mode || !ReadJsonField(field, loop))
         return false;
-      }
       constexpr u8 kOnce{1};
       constexpr u8 kLoop{2};
       out = loop ? kLoop : kOnce;
@@ -121,24 +98,24 @@ struct BuiltInReader {
     Entry entry{};
     entry.entity_id = owner;
     usize matched{0};
-    reflection::ForEachProperty<decltype(entry.data)>(
+    const bool valid{reflection::AllProperties<decltype(entry.data)>(
         [&](const auto& property) {
-          if (!error.empty()) return;
-          const auto field{GetAuthoredField(property.name)};
-          const auto it{value.find(field.key)};
+          const auto* key{property.GetAuthoredName()};
+          const auto it{value.find(key)};
           if (it == value.end()) {
-            if (field.required)
-              error = std::string{"missing field "} + field.key;
-            return;
+            if (!property.authoring.is_required) return true;
+            error = std::string{"missing field "} + key;
+            return false;
           }
 
-          if (!Decode(*it, field.key, entry.data.*property.member)) {
-            error = std::string{"invalid field "} + field.key;
-            return;
+          if (!Decode(*it, entry.data, property.member)) {
+            error = std::string{"invalid field "} + key;
+            return false;
           }
           ++matched;
-        });
-    if (!error.empty()) return false;
+          return true;
+        })};
+    if (!valid) return false;
     if (matched != value.size()) {
       error = "unknown component field";
       return false;

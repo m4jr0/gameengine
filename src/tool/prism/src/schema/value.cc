@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <bit>
 #include <stdexcept>
 #include <type_traits>
@@ -251,7 +252,8 @@ void ValidateUtf8(std::string_view text) {
 }
 
 // Both binary input and authored JSON produce fully populated, owned values.
-// A missing JSON node requests the schema default. An explicit null is invalid.
+// Only supplied objects enforce key presence. A missing optional object
+// receives its complete default. An explicit null is invalid.
 struct Builder {
   Value& output;
   const Value& Record() const { return output; }
@@ -287,7 +289,9 @@ struct Builder {
   void BeginObject(const Type& type) {
     if (json) {
       for (const auto& [key, field] : json->get_ref<const Json::object_t&>()) {
-        if (!type.FindProperty(key))
+        if (std::none_of(
+                type.properties.begin(), type.properties.end(),
+                [&](const Property& p) { return p.GetAuthoredName() == key; }))
           throw std::runtime_error("unknown property " + key);
       }
     }
@@ -507,10 +511,16 @@ class Traversal {
 
   void Field(const Property& property, Builder cursor, std::size_t depth) {
     auto& child{std::get<Value::Object>(cursor.output.data)[property.name]};
-    const auto* field{
-        cursor.json && cursor.json->contains(property.name)
-            ? &cursor.json->at(property.name)
-            : nullptr};
+    const Json* field{nullptr};
+    if (cursor.json) {
+      const auto& key{property.GetAuthoredName()};
+      const auto it{cursor.json->find(key)};
+      if (it != cursor.json->end()) {
+        field = &*it;
+      } else if (property.authoring.is_required) {
+        throw std::runtime_error("missing required field " + key);
+      }
+    }
     const auto& initial{property.default_value};
     const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
     if (cursor.binary ||

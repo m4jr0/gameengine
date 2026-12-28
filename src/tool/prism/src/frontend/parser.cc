@@ -399,6 +399,42 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
   return true;
 }
 
+bool Parser::ParseString(
+    std::string& value, std::vector<Diagnostic>& diagnostics) {
+  if (!Check(TokenType::kString))
+    return Error("expected a quoted string", diagnostics);
+  // JSON list initialization wraps a single string in an array.
+  const auto decoded = nlohmann::json::parse(current_.lexeme, nullptr, false);
+  if (!decoded.is_string())
+    return Error("invalid UTF-8 string or escape", diagnostics);
+  value = decoded.get<std::string>();
+  Advance();
+  return true;
+}
+
+bool Parser::ParseAuthoring(
+    PropertyAuthoring& authoring, std::vector<Diagnostic>& diagnostics) {
+  if (current_.lexeme == "required") {
+    if (authoring.is_required) return Error("duplicate @required", diagnostics);
+    authoring.is_required = true;
+    Advance();
+    if (Check(TokenType::kLeftParen))
+      return Error("@required takes no arguments", diagnostics);
+    return true;
+  }
+
+  if (!authoring.alias.empty()) return Error("duplicate @alias", diagnostics);
+  Advance();
+  if (!Expect(
+          TokenType::kLeftParen, "expected '(' after @alias", diagnostics) ||
+      !ParseString(authoring.alias, diagnostics))
+    return false;
+  if (!PropertyAuthoring::IsValidAlias(authoring.alias))
+    return Error("expected an identifier as @alias", diagnostics);
+  return Expect(
+      TokenType::kRightParen, "expected ')' after alias", diagnostics);
+}
+
 bool Parser::ParseMessage(
     PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   if (mode_ == Mode::kFull &&
@@ -410,21 +446,10 @@ bool Parser::ParseMessage(
   if (!Expect(
           TokenType::kLeftParen, "expected '(' after @message", diagnostics))
     return false;
-  const auto read_string{[&](std::string& value) {
-    if (!Check(TokenType::kString))
-      return Error("expected a quoted message or key", diagnostics);
-    // JSON list initialization wraps a single string in an array.
-    const auto decoded = nlohmann::json::parse(current_.lexeme, nullptr, false);
-    if (!decoded.is_string())
-      return Error("invalid UTF-8 string or escape", diagnostics);
-    value = decoded.get<std::string>();
-    Advance();
-    return true;
-  }};
   ConstraintMessage message{};
-  if (!read_string(message.text)) return false;
+  if (!ParseString(message.text, diagnostics)) return false;
   if (Match(TokenType::kComma)) {
-    if (!read_string(message.key)) return false;
+    if (!ParseString(message.key, diagnostics)) return false;
     if (message.key.empty()) return Error("empty message key", diagnostics);
   }
   if (!message.IsValid())
@@ -474,8 +499,20 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
 
 bool Parser::ParseProperty(PropertyDeclaration& property,
                            std::vector<Diagnostic>& diagnostics) {
+  bool follows_constraint{false};
   while (Match(TokenType::kAt)) {
+    if (current_.lexeme == "alias" || current_.lexeme == "required") {
+      if (!ParseAuthoring(property.authoring, diagnostics)) return false;
+      follows_constraint = false;
+      continue;
+    }
+
+    const bool is_message{current_.lexeme == "message"};
+    if (is_message && !follows_constraint)
+      return Error(
+          "@message must immediately follow a constraint", diagnostics);
     if (!ParseAnnotation(property, diagnostics)) return false;
+    follows_constraint = !is_message;
   }
 
   if (!Expect(TokenType::kProperty, "expected 'property' or '}'",

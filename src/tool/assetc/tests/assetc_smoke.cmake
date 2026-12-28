@@ -257,6 +257,8 @@ run_assetc(FALSE ${asset_args})
 # Generated field lists keep the scene spelling, required keys and strict JSON types.
 foreach(component IN ITEMS
     [=["comet.scene.Camera":{"is_main":true}]=]
+    [=["comet.scene.Camera":{"main":true,"is_main":false}]=]
+    [=["comet.scene.StaticModel":{}]=]
     [=["comet.scene.Camera":{"main":1}]=]
     [=["comet.scene.Light":{"type":"spot","outer_angle":0}]=]
     [=["comet.scene.Light":{"type":2}]=]

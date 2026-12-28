@@ -144,6 +144,15 @@ TEST_CASE(
   auto& field = document["types"][0]["properties"][0];
   auto& id = document["types"][1]["properties"][0];
   SECTION("format") { document["format_version"] = 1; }
+  SECTION("invalid alias") { id["alias"] = "bad.path"; }
+  SECTION("redundant alias") { id["alias"] = "id"; }
+  SECTION("alias collision") {
+    auto other = id;
+    other["name"] = "other";
+    other["alias"] = "id";
+    document["types"][1]["properties"].push_back(other);
+  }
+  SECTION("invalid presence flag") { id["required"] = 1; }
   SECTION("duplicate declaration") { document["types"][1]["name"] = "Bag"; }
   SECTION("duplicate property") {
     document["types"][0]["properties"].push_back(nlohmann::json(field));

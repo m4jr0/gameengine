@@ -1210,6 +1210,13 @@ TEST_CASE(
     "Dynamic and generated Prism records share the same bytes",
     "[prism][generated][value]") {
   using prism_test::values::Record;
+  constexpr auto properties{
+      comet::reflection::ReflectionTraits<Record>::GetProperties()};
+  static_assert(std::string_view{std::get<2>(properties).name} == "id");
+  static_assert(
+      std::string_view{std::get<2>(properties).GetAuthoredName()} == "key");
+  static_assert(std::get<2>(properties).authoring.is_required);
+  static_assert(!std::get<0>(properties).authoring.is_required);
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);
   const std::string json{std::istreambuf_iterator<char>{input}, {}};
@@ -1219,11 +1226,13 @@ TEST_CASE(
   REQUIRE(registry.Load(sources, error));
   const auto* type{registry.FindType("prism_test.values.Record")};
   REQUIRE(type);
+  REQUIRE(type->FindProperty("id"));
+  CHECK_FALSE(type->FindProperty("key"));
 
   const prism::schema::ValueCodec codec{};
   prism::schema::Value value{};
   REQUIRE(codec.Parse(
-      *type, R"({"sample":{"weight":0.25},"id":18446744073709551615})", value,
+      *type, R"({"sample":{"weight":0.25},"key":18446744073709551615})", value,
       error));
   std::vector<std::uint8_t> bytes{};
   REQUIRE(codec.Serialize(*type, value, bytes, error));

@@ -196,6 +196,11 @@ bool ValidateStructure(const Structure& structure, const SemanticModel& model,
   }
 
   for (const auto& property : structure.properties) {
+    if (!property.authoring.alias.empty() &&
+        !PropertyAuthoring::IsValidAlias(property.authoring.alias)) {
+      error = "invalid property alias";
+      return false;
+    }
     if (!ValidateIdentifier(property.name, error)) return false;
 
     if (property.name == structure.name ||

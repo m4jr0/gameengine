@@ -119,7 +119,8 @@ Json ParseDocument(std::string_view text) {
   const auto& version{document.at("format_version")};
   if (document.at("generated_by") != kGenerator ||
       !version.is_number_unsigned() ||
-      version != kFormatVersion) {
+      version < kFirstSupportedVersion ||
+      version > kFormatVersion) {
     throw std::runtime_error("unsupported Prism schema format");
   }
   return document;

@@ -1,6 +1,6 @@
 {
   "generated_by": "prismc/schema",
-  "format_version": 2,
+  "format_version": 3,
   "namespace": "comet.sandbox",
   "imports": [],
   "imported_constants": [],

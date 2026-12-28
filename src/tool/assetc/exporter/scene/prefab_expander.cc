@@ -23,6 +23,7 @@
 #include "asset_utils.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/id/id128.h"
+#include "comet/core/reflection/reflection.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
@@ -326,7 +327,10 @@ class PrefabExpander {
       if (entity.contains(scene_key::kComponents) &&
           entity[scene_key::kComponents].contains(scene_key::kSkinnedMesh)) {
         auto& mesh{entity[scene_key::kComponents][scene_key::kSkinnedMesh]};
-        if (!remap_reference(mesh[scene_key::kSkeletonReference])) return false;
+        constexpr auto* kSkeletonReference{reflection::FindAuthoredName(
+            &scene::SceneSkinnedMesh::skeleton_entity_id)};
+        static_assert(kSkeletonReference != nullptr);
+        if (!remap_reference(mesh[kSkeletonReference])) return false;
       }
     }
     return true;

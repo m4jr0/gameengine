@@ -10,6 +10,11 @@
 
 namespace comet {
 namespace reflection {
+struct PropertyAuthoring {
+  const schar* alias{nullptr};
+  bool is_required{false};
+};
+
 template <typename ObjectType, typename PropertyType>
 struct Property {
   using Object = ObjectType;
@@ -17,6 +22,11 @@ struct Property {
 
   const schar* name{nullptr};
   PropertyType ObjectType::* member{nullptr};
+  PropertyAuthoring authoring{};
+
+  [[nodiscard]] constexpr const schar* GetAuthoredName() const noexcept {
+    return authoring.alias == nullptr ? name : authoring.alias;
+  }
 };
 
 template <typename T>
@@ -29,9 +39,10 @@ template <typename T>
 concept PropertyDescriptor = IsProperty<remove_cvref_t<T>>::value;
 
 template <typename ObjectType, typename PropertyType>
-constexpr auto MakeProperty(const schar* name,
-                            PropertyType ObjectType::* member) {
-  return Property<ObjectType, PropertyType>(name, member);
+constexpr auto MakeProperty(
+    const schar* name, PropertyType ObjectType::* member,
+    PropertyAuthoring authoring = {}) {
+  return Property<ObjectType, PropertyType>{name, member, authoring};
 }
 }  // namespace reflection
 }  // namespace comet

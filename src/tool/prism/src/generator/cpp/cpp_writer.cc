@@ -293,7 +293,18 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
     if (i != 0) output << ',';
 
     output << "\n        MakeProperty(\"" << property.name << "\", &" << name
-           << "::" << property.name << ')';
+           << "::" << property.name;
+    const auto& input{property.authoring};
+    if (!input.alias.empty() || input.is_required) {
+      output << ", {";
+      if (!input.alias.empty()) output << ".alias = \"" << input.alias << "\"";
+      if (input.is_required) {
+        if (!input.alias.empty()) output << ", ";
+        output << ".is_required = true";
+      }
+      output << '}';
+    }
+    output << ')';
   }
 
   output << ");\n  }\n};\n";

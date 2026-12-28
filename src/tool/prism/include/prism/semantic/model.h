@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraints.h"
+#include "prism/semantic/property_authoring.h"
 #include "prism/semantic/symbol.h"
 
 namespace prism {
@@ -35,6 +36,7 @@ struct Property {
   DefaultValue default_value{};
   PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
+  PropertyAuthoring authoring{};
 };
 
 struct Structure {

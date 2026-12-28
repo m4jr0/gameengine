@@ -329,8 +329,18 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
     return ReportError(diagnostics, field.span, "reserved primitive type name");
   }
 
-  if (ContainsName(structure.properties, field.name)) {
-    return ReportError(diagnostics, field.span, "duplicate property");
+  const auto& alias{field.authoring.alias};
+  if (alias == field.name)
+    return ReportError(diagnostics, field.span, "redundant property alias");
+
+  // Reserve both spellings so a renamed property cannot hide another field.
+  for (const auto& previous : structure.properties) {
+    if (previous.name == field.name)
+      return ReportError(diagnostics, field.span, "duplicate property");
+    if (previous.authoring.alias == field.name ||
+        (!alias.empty() &&
+         (alias == previous.name || alias == previous.authoring.alias)))
+      return ReportError(diagnostics, field.span, "conflicting property alias");
   }
 
   DefaultValue value{};
@@ -356,9 +366,11 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                        "custom type defaults are not supported");
   }
 
-  Property property{.name = std::string{field.name},
-                    .type = std::move(type),
-                    .default_value = std::move(value)};
+  Property property{
+      .name = std::string{field.name},
+      .type = std::move(type),
+      .default_value = std::move(value),
+      .authoring = field.authoring};
   if (!semantic_detail::AnalyzeConstraints(field, property, diagnostics)) {
     return false;
   }

@@ -18,6 +18,38 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+TEST_CASE(
+    "Prism separates authoring metadata from constraints",
+    "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    struct Item {
+      @required @min(0) @message("Too small") @alias("amount")
+      property s32 count = 3;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& field{result.model.structures[0].properties[0]};
+  CHECK(field.name == "count");
+  CHECK(field.authoring.alias == "amount");
+  CHECK(field.authoring.is_required);
+
+  for (const auto* fields :
+       {R"(@alias(key) property u32 id;)", R"(@alias("") property u32 id;)",
+        R"(@alias("a.b") property u32 id;)", R"(@alias("id") property u32 id;)",
+        R"(@alias("a") @alias("b") property u32 id;)",
+        R"(@required(1) property u32 id;)",
+        R"(@required @required property u32 id;)",
+        R"(@min(0) @required @message("oops") property u32 id;)",
+        R"(@alias("x") property u32 a; @alias("x") property u32 b;)",
+        R"(@alias("x") property u32 a; property u32 x;)",
+        R"(property u32 x; @alias("x") property u32 a;)"}) {
+    CAPTURE(fields);
+    CHECK_FALSE(
+        prism::Compile(std::string{"struct Item {"} + fields + "}")
+            .Succeeded());
+  }
+}
+
 TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
   const auto valid{
       prism::Compile("// Foobar. \nstruct Foo { property f32 bar; "

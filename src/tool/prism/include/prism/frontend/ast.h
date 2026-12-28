@@ -12,6 +12,7 @@
 
 #include "prism/frontend/source_location.h"
 #include "prism/semantic/constraint_message.h"
+#include "prism/semantic/property_authoring.h"
 
 namespace prism {
 struct TypeExpression {
@@ -48,6 +49,7 @@ struct PropertyDeclaration {
   bool default_is_identifier{false};
   bool default_is_constructor{false};
   std::vector<PropertyAnnotation> annotations{};
+  PropertyAuthoring authoring{};
 };
 
 struct StructureDeclaration {

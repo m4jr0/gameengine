@@ -250,6 +250,21 @@ class Loader {
 
         auto& property{type.properties.emplace_back()};
         property.name = name;
+        // The views in names refer to the schema document, which outlives
+        // this pass even when the property vector grows.
+        if (field.contains("alias")) {
+          const auto& alias{Text(field.at("alias"))};
+          if (!PropertyAuthoring::IsValidAlias(alias) ||
+              !names.insert(alias).second)
+            throw std::runtime_error("invalid or conflicting property alias");
+          property.authoring.alias = alias;
+        }
+        if (field.contains("required")) {
+          const auto& required{field.at("required")};
+          if (!required.is_boolean())
+            throw std::runtime_error("expected boolean required flag");
+          property.authoring.is_required = required.get<bool>();
+        }
         property.type = detail::DecodeReference(field.at("type"), registry_);
         CheckReference(module, type, property.type);
         if (field.contains("constraints")) {

@@ -39,6 +39,12 @@ struct Fixture {
         @positive_if(mode, 2) property f32 amount = 0;
         property u8 mode = 1;
       }
+      struct Options {
+        @alias("active") @required property bool enabled = true;
+        @required @alias("start") @less_than(end) property u32 begin;
+        @alias("stop") property u32 end = 5;
+      }
+      struct Settings { property Options options; }
       struct Player {
         property bool visible = true;
         property List<Fixed<Item, 2>> slots;
@@ -82,6 +88,29 @@ struct Fixture {
     codec.layouts["game.Label"] = Container::Utf8;
   }
 };
+
+TEST_CASE_METHOD(
+    Fixture, "Authored keys govern JSON presence only", "[prism][value]") {
+  const auto& type{*registry.FindType("game.Settings")};
+  Value value{};
+  REQUIRE(codec.MakeDefault(type, value, error));
+  REQUIRE(codec.Parse(type, "{}", value, error));
+  REQUIRE(codec.Parse(
+      type, R"({"options":{"active":false,"start":0}})", value, error));
+  const auto saved{value};
+  CHECK_FALSE(codec.Parse(type, R"({"options":{"start":0}})", value, error));
+  CHECK(error.find("missing required field active") != std::string::npos);
+  for (const auto* invalid :
+       {R"({"options":{"active":true}})",
+        R"({"options":{"enabled":false,"start":0}})",
+        R"({"options":{"active":true,"enabled":false,"start":0}})",
+        R"({"options":{"active":null,"start":0}})",
+        R"({"options":{"active":true,"start":4,"stop":4}})"}) {
+    CAPTURE(invalid);
+    CHECK_FALSE(codec.Parse(type, invalid, value, error));
+    CHECK(value == saved);
+  }
+}
 
 TEST_CASE_METHOD(
     Fixture, "Native string capacity is measured in UTF-8 bytes",

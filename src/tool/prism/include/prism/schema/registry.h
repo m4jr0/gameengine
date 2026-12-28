@@ -16,6 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraints.h"
+#include "prism/semantic/property_authoring.h"
 #include "prism/semantic/symbol.h"
 
 namespace prism {
@@ -55,6 +56,11 @@ struct Property {
   Default default_value{};
   PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
+  PropertyAuthoring authoring{};
+
+  [[nodiscard]] const std::string& GetAuthoredName() const noexcept {
+    return authoring.alias.empty() ? name : authoring.alias;
+  }
 };
 
 enum class Kind { Primitive, External, Structure };
