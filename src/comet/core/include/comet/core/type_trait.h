@@ -27,6 +27,7 @@ using std::is_fundamental_v;
 using std::is_integral_v;
 using std::is_move_constructible_v;
 using std::is_nothrow_move_assignable_v;
+using std::is_nothrow_move_constructible_v;
 using std::is_object_v;
 using std::is_pointer_v;
 using std::is_same_v;

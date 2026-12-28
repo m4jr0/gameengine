@@ -16,11 +16,11 @@
 #ifdef COMET_LABELIZE_STRING_IDS
 // External. ///////////////////////////////////////////////////////////////////
 #include <mutex>
-#include <optional>
 #include <shared_mutex>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/container/map.h"
+#include "comet/core/optional.h"
 #include "string_id_allocator.h"
 #endif  // COMET_LABELIZE_STRING_IDS
 
@@ -47,7 +47,7 @@ struct LabelData {
 
 struct LabelState {
   std::shared_mutex mutex{};
-  std::optional<LabelData> data{};
+  Optional<LabelData> data{};
 };
 
 LabelState& GetLabelState() {
@@ -59,15 +59,15 @@ void StoreLabel(StringId id, const schar* label, usize length) {
   auto& state{GetLabelState()};
   std::unique_lock lock{state.mutex};
 
-  if (!state.data || state.data->table.IsContained(id)) {
+  auto* data{state.data.TryGet()};
+  if (data == nullptr || data->table.IsContained(id)) {
     return;
   }
 
-  auto& data{*state.data};
-  auto* saved_label{data.arena.AllocateMany<schar>(length + 1)};
+  auto* saved_label{data->arena.AllocateMany<schar>(length + 1)};
   Copy(saved_label, label, length);
   saved_label[length] = '\0';
-  data.table.Emplace(id, saved_label);
+  data->table.Emplace(id, saved_label);
 }
 }  // namespace
 #endif  // COMET_LABELIZE_STRING_IDS
@@ -78,7 +78,7 @@ void InitializeLabels([[maybe_unused]] memory::Allocator& allocator) {
   std::unique_lock lock{state.mutex};
   COMET_ASSERT(!state.data, "stringid::InitializeLabels",
                "labels are already initialized");
-  state.data.emplace(allocator);
+  state.data.Emplace(allocator);
 #endif  // COMET_LABELIZE_STRING_IDS
 }
 
@@ -94,7 +94,7 @@ void DestroyLabels() {
 #ifdef COMET_LABELIZE_STRING_IDS
   auto& state{GetLabelState()};
   std::unique_lock lock{state.mutex};
-  state.data.reset();
+  state.data.Reset();
 #endif  // COMET_LABELIZE_STRING_IDS
 }
 
@@ -142,8 +142,8 @@ const schar* StringIdHandler::Labelize(StringId string_id) const {
     auto& state{GetLabelState()};
     std::shared_lock lock{state.mutex};
 
-    if (state.data) {
-      if (const auto* label{state.data->table.TryGet(string_id)}) {
+    if (const auto* data{state.data.TryGet()}) {
+      if (const auto* label{data->table.TryGet(string_id)}) {
         return *label;
       }
     }
