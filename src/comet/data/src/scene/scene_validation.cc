@@ -45,17 +45,19 @@ struct EntityState {
 
 SceneValidationResult IndexEntities(
     const SceneDocument& document, EntityIndices& indices) {
-  if (!document.entities.IsEmpty())
+  if (!document.entities.IsEmpty()) {
     indices.Reserve(document.entities.GetSize());
+  }
+
   for (u32 i{0}; i < document.entities.GetSize(); ++i) {
     const auto id{document.entities[i].id};
 
     if (!IsValid(id)) {
-      return {Error::InvalidEntityId, id};
+      return {.error = Error::InvalidEntityId, .entity_id = id};
     }
 
     if (indices.TryGet(id) != nullptr) {
-      return {Error::DuplicateEntityId, id};
+      return {.error = Error::DuplicateEntityId, .entity_id = id};
     }
 
     indices.Set(id, i);
@@ -67,7 +69,10 @@ SceneValidationResult IndexEntities(
 SceneValidationResult ValidateHierarchy(
     const SceneDocument& document, const EntityIndices& indices,
     Array<EntityState>& states, Array<u32>* parent_first) {
-  if (parent_first) parent_first->Resize(states.GetSize());
+  if (parent_first) {
+    parent_first->Resize(states.GetSize());
+  }
+
   for (usize i{0}; i < document.entities.GetSize(); ++i) {
     const auto& entity{document.entities[i]};
 
@@ -76,7 +81,7 @@ SceneValidationResult ValidateHierarchy(
     const auto* parent_index{indices.TryGet(entity.parent_id)};
 
     if (parent_index == nullptr) {
-      return {Error::MissingParent, entity.id};
+      return {.error = Error::MissingParent, .entity_id = entity.id};
     }
 
     states[i].parent_index = *parent_index;
@@ -96,7 +101,10 @@ SceneValidationResult ValidateHierarchy(
     }
 
     if (index != kNoParent && states[index].visit == VisitState::Visiting) {
-      return {Error::CyclicHierarchy, document.entities[index].id};
+      return {
+          .error = Error::CyclicHierarchy,
+          .entity_id = document.entities[index].id,
+      };
     }
 
     index = i;
@@ -299,19 +307,21 @@ struct ComponentValidator {
 
 }  // namespace
 
-bool internal::HasUnitRotation(const SceneTransform& transform) {
+namespace internal {
+bool HasUnitRotation(const SceneTransform& transform) {
   constexpr f32 kSquaredLengthTolerance{0.001f};
   const auto& rotation{transform.rotation};
   return math::AreNearlyEqual(
       math::Dot(rotation, rotation), 1.0f, kSquaredLengthTolerance);
 }
 
-bool internal::ClaimMainCamera(const SceneCamera& camera, bool& has_main) {
+bool ClaimMainCamera(const SceneCamera& camera, bool& has_main) {
   if (!camera.is_main) return true;
   if (has_main) return false;
   has_main = true;
   return true;
 }
+}  // namespace internal
 
 bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
   resource::SceneResourceAnimation playback{};
@@ -343,6 +353,7 @@ SceneValidationResult internal::ValidateAndIndex(
     const SceneDocument& document, EntityIndices& indices,
     Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic) {
   if (diagnostic) diagnostic->Clear();
+
   if (document.version != kSceneDocumentVersion) {
     return {Error::UnsupportedVersion};
   }

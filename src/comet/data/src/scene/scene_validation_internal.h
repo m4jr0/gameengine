@@ -14,11 +14,9 @@ namespace scene {
 namespace internal {
 using EntityIndices = Map<SceneEntityId, u32>;
 
-// Scene invariants in addition to the generated property constraints.
 [[nodiscard]] bool HasUnitRotation(const SceneTransform& transform);
 [[nodiscard]] bool ClaimMainCamera(const SceneCamera& camera, bool& has_main);
 
-// Keep the validated source indices and parent-first order local to one cook.
 [[nodiscard]] SceneValidationResult ValidateAndIndex(
     const SceneDocument& document, EntityIndices& indices,
     Array<u32>* parent_first, prism::ValidationDiagnostic* diagnostic);

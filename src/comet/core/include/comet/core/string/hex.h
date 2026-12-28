@@ -12,7 +12,6 @@ inline constexpr usize kBitsPerHexDigit{4};
 inline constexpr usize kU64HexDigitCount{
     sizeof(u64) * kCharBit / kBitsPerHexDigit};
 
-// Index from the most significant digit, including leading zeros.
 template <typename T>
   requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
 [[nodiscard]] constexpr schar GetHexDigit(T value, usize index) noexcept {
@@ -27,16 +26,17 @@ template <typename T>
   return kDigits[(value >> shift) & kMask];
 }
 
-// Accept either case and leave the destination unchanged on failure.
 template <typename T>
   requires(is_integral_v<T> && !is_signed_v<T> && !is_same_v<T, bool>)
 [[nodiscard]] constexpr bool TryParseHexDigit(schar c, T& value) noexcept {
+  constexpr u8 kHexLetterOffset{10};
+
   if (c >= '0' && c <= '9') {
     value = static_cast<T>(c - '0');
   } else if (c >= 'a' && c <= 'f') {
-    value = static_cast<T>(c - 'a' + 10);
+    value = static_cast<T>(c - 'a' + kHexLetterOffset);
   } else if (c >= 'A' && c <= 'F') {
-    value = static_cast<T>(c - 'A' + 10);
+    value = static_cast<T>(c - 'A' + kHexLetterOffset);
   } else {
     return false;
   }
