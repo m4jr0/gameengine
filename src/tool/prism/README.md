@@ -486,6 +486,26 @@ with `@finite @range(-180, 180)`. At load time Comet also calls the generated
 This catches data cooked with older constraints without loading a schema at
 runtime. The game handler checks relationships such as allowing only one sun.
 
+### Verifying a game component with an existing assetc build
+
+The `comet_prism_cook` regression cooks a game-defined controller through
+nested prefabs. It changes a default using only a regenerated schema, then
+checks that a stricter constraint rejects an override and preserves the last
+successful output. It verifies the assetc executable's hash and timestamp
+across these cooks. With engine tests enabled, a native game handler loads
+the resulting scene using only cooked resources.
+
+Run the fixture after building the Debug test targets.
+
+```sh
+ctest --test-dir build/linux-debug -R '^comet_prism_cook$' --output-on-failure
+```
+
+Adding a component built from supported types requires generating its schema
+and building the game's C++ bindings and handler. Rebuild the game when its
+native layout or validation rules change. A new native storage representation
+can also require an assetc binding.
+
 ### Entity links and asset inputs
 
 ```prism

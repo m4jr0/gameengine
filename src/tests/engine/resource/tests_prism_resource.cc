@@ -16,6 +16,7 @@
 #include "comet/runtime/geometry/geometry_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
+#include "links.h"
 #include "player.h"
 
 namespace {
@@ -206,6 +207,79 @@ TEST_CASE("Scene relationship rules inspect the selected owner",
   CHECK(first.Find<SceneResourceCamera>(1) == &camera);
   CHECK_FALSE(first.Find<SceneResourceCamera>(kSceneRootIndex));
   CHECK_FALSE(first.Find<game::Stats>());
+}
+
+// Keep only the values the game needs after the attachment fence. The
+// generated arrays and strings belong to the temporary decoded table.
+struct Patrol {
+  scene::SceneEntityId destination{};
+  game::LinkMode mode{game::LinkMode::Wait};
+  u8 speed{0};
+};
+
+struct ControllerHandler {
+  static bool Validate(
+      const scene::SceneComponentContext& context,
+      const game::Controller& controller) {
+    if (controller.groups.GetSize() != 1 ||
+        controller.label != COMET_TCHAR("00000000-0000-0000-0000-000000000012"))
+      return false;
+    const bool patrol{controller.mode == game::LinkMode::Patrol};
+    const auto& targets{controller.groups[0].targets};
+    if (targets[patrol ? 0 : 1] != context.GetEntity().id) return false;
+    const auto& paths{controller.paths};
+    if (patrol) return paths.GetSize() == 1 && paths[0] == COMET_TCHAR("b.txt");
+    return paths.GetSize() == 2 &&
+           paths[0] == COMET_TCHAR("a.txt") &&
+           paths[1] == COMET_TCHAR("a.txt");
+  }
+
+  static bool Attach(
+      const scene::SceneComponentContext&, entity::EntityId id,
+      const game::Controller& controller) {
+    const auto index{controller.mode == game::LinkMode::Patrol ? 1u : 0u};
+    entity::EntityManager::Get().AddComponents(
+        id, Patrol{
+                controller.groups[0].targets[index], controller.mode,
+                controller.speed});
+    return true;
+  }
+};
+
+// The cooker runs this case separately in the nested prefab fixture.
+TEST_CASE_METHOD(
+    PartyFixture, "Game links load from cooked resources alone",
+    "[.][game-links]") {
+  const auto baseline{entities.GetEntityCount()};
+  const auto& instance{scenes.GetSceneInstance()};
+  const auto path{COMET_CTSTRING_VIEW("outer.cscene")};
+  REQUIRE_FALSE(scenes.LoadSceneResource(path));
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Empty);
+  REQUIRE_FALSE(entities.HasPendingStructuralChanges());
+  REQUIRE((scenes.RegisterComponent<game::Controller, ControllerHandler>()));
+  REQUIRE(scenes.LoadSceneResource(path));
+  Advance();
+  REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
+  REQUIRE(entities.GetEntityCount() == baseline + 4);
+
+  const auto check{[&](u64 owner, u64 destination, game::LinkMode mode,
+                       u8 speed) {
+    const auto* patrol{
+        entities.GetComponent<Patrol>(instance.GetEntity({0, owner}))};
+    REQUIRE(patrol);
+    CHECK(patrol->mode == mode);
+    CHECK(patrol->speed == speed);
+    CHECK(patrol->destination == scene::SceneEntityId{0, destination});
+    CHECK(instance.GetEntity(patrol->destination) != entity::kInvalidEntityId);
+  }};
+  // The schema-only update changes the default from 3 to 6. The explicit
+  // override on the other instance still wins.
+  check(0x31, 0x32, game::LinkMode::Wait, 6);
+  check(0x41, 0x42, game::LinkMode::Patrol, 7);
+  REQUIRE(scenes.UnloadSceneResource());
+  Advance();
+  CHECK(instance.GetState() == scene::SceneInstanceState::Empty);
+  CHECK(entities.GetEntityCount() == baseline);
 }
 
 struct PlayerTag {};

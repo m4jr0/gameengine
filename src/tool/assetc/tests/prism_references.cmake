@@ -8,30 +8,15 @@ function(test_references)
   set(assets "${TEST_ROOT}/assets")
   set(resources "${TEST_ROOT}/resources")
   set(metadata "${TEST_ROOT}/metadata")
+  # This is the already-built tool, before any game files are staged.
+  file(SHA256 "${ASSETC}" tool_hash)
+  file(TIMESTAMP "${ASSETC}" tool_time "%s.%f" UTC)
   file(MAKE_DIRECTORY "${assets}/schemas" "${TEST_ROOT}/game")
   file(COPY "${TYPES}/../../data/include/comet/data/scene/scene_entity_id.prism"
        DESTINATION "${TEST_ROOT}/game/")
-  file(WRITE "${TEST_ROOT}/game/links.prism" [=[
-namespace game;
-import comet.Array;
-import comet.StaticArray;
-import comet.TString;
-import comet.scene.SceneEntityId;
-
-struct Group {
-  @alias("to") @required property StaticArray<SceneEntityId, 2> targets;
-}
-@meta("scene.component", "game.Links")
-struct Controller {
-  @required property Array<Group> groups;
-  @meta("asset.ref") @alias("files") property Array<TString> paths;
-  property TString label;
-}
-struct Unused { property u32 id; }
-struct Settings {
-  @meta("asset.ref") property TString file;
-}
-]=])
+  set(links "${TEST_ROOT}/game/links.prism")
+  file(COPY "${CMAKE_CURRENT_LIST_DIR}/fixtures/prism/links.prism"
+       DESTINATION "${TEST_ROOT}/game/")
   foreach(name array tstring)
     generate("${name}" "${TYPES}/${name}.prism")
   endforeach()
@@ -62,7 +47,7 @@ struct Settings {
   {"id":"@id@31","prefab":"middle.cprefab","entity_ids":{"@id@22":"@id@32"}},
   {"id":"@id@41","prefab":"middle.cprefab","entity_ids":{"@id@22":"@id@42"},
    "overrides":{"@id@21":{"game.Links":{
-      "groups":[{"to":["@id@21","@id@22"]}],"files":["b.txt"]}}}}
+      "groups":[{"to":["@id@21","@id@22"]}],"files":["b.txt"],"mode":"patrol","speed":7}}}}
 ]}
 ]=])
   foreach(name leaf middle outer)
@@ -95,6 +80,17 @@ struct Settings {
   if(NOT original STREQUAL unchanged)
     message(FATAL_ERROR "Unchanged references invalidated the scene")
   endif()
+  # Only the game schema changes. The native test still has a default of 3.
+  file(READ "${links}" source)
+  string(REPLACE "speed = 3" "speed = 6" revised "${source}")
+  file(WRITE "${links}" "${revised}")
+  generate(links "${links}")
+  cook(0)
+  file(READ "${resources}/${resource}" revised_bytes HEX)
+  if(revised_bytes STREQUAL bytes)
+    message(FATAL_ERROR "Schema-only default change did not update the scene")
+  endif()
+
   file(WRITE "${assets}/b.txt" "changed")
   cook(0)
   file(READ "${metadata}/outer.cscene.meta" updated)
@@ -106,16 +102,18 @@ struct Settings {
     message(FATAL_ERROR "Referenced file did not invalidate its consumers")
   endif()
   # Even an omitted property must have a supported kind and path type.
-  file(READ "${assets}/schemas/links.schema.json" schema)
-  string(JSON invalid SET "${schema}" types 2 properties 0 metadata
-    [[{"asset.ref":""}]])
-  file(WRITE "${assets}/schemas/links.schema.json" "${invalid}")
+  string(REPLACE "property u32 id;" [[@meta("asset.ref") property u32 id;]]
+    invalid "${revised}")
+  file(WRITE "${links}" "${invalid}")
+  generate(links "${links}")
   cook(1)
-  string(JSON invalid SET "${schema}" types 1 properties 1 metadata
-    [[{"asset.ref":"unsupported"}]])
-  file(WRITE "${assets}/schemas/links.schema.json" "${invalid}")
+  string(REPLACE [[@meta("asset.ref")]] [[@meta("asset.ref", "unsupported")]]
+    invalid "${revised}")
+  file(WRITE "${links}" "${invalid}")
+  generate(links "${links}")
   cook(1)
-  file(WRITE "${assets}/schemas/links.schema.json" "${schema}")
+  file(WRITE "${links}" "${revised}")
+  generate(links "${links}")
   cook(0)
   file(READ "${metadata}/outer.cscene.meta" updated)
   foreach(bad IN ITEMS "${id}99" "${id}31" "bad-id")
@@ -131,6 +129,29 @@ struct Settings {
   file(READ "${metadata}/outer.cscene.meta" final)
   if(NOT final STREQUAL updated)
     message(FATAL_ERROR "Rejected reference replaced valid metadata")
+  endif()
+  # Tightening the limit rejects the second instance's override. Preserve
+  # the previous resource for the game, including its new default.
+  file(WRITE "${assets}/outer.cscene" "${outer}")
+  cook(0)
+  string(REPLACE "@range(1, 8)" "@range(1, 6)" restricted "${revised}")
+  file(WRITE "${links}" "${restricted}")
+  generate(links "${links}")
+  cook(1)
+  file(READ "${resources}/${resource}" retained HEX)
+  if(NOT retained STREQUAL revised_bytes)
+    message(FATAL_ERROR "Rejected game schema replaced the last good scene")
+  endif()
+  file(SHA256 "${ASSETC}" final_hash)
+  file(TIMESTAMP "${ASSETC}" final_time "%s.%f" UTC)
+  if(NOT final_hash STREQUAL tool_hash OR NOT final_time STREQUAL tool_time)
+    message(FATAL_ERROR "Game component test changed the assetc executable")
+  endif()
+
+  if(DEFINED RUNTIME_TEST)
+    file(REMOVE_RECURSE "${assets}" "${metadata}" "${TEST_ROOT}/game")
+    execute_process(COMMAND "${RUNTIME_TEST}" "[game-links]"
+      WORKING_DIRECTORY "${TEST_ROOT}" COMMAND_ERROR_IS_FATAL ANY TIMEOUT 60)
   endif()
   file(REMOVE_RECURSE "${TEST_ROOT}")
 endfunction()

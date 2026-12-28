@@ -87,7 +87,8 @@ if(NOT COMET_BUILD_FOUNDATION_ONLY)
     "${PROJECT_SOURCE_DIR}/src/tests/engine/resource/tests_prism_resource.cc"
   )
   comet_generate_prism(TARGET comet_prism_resource_tests PUBLIC_HEADERS
-    SOURCE_DIR "${PROJECT_SOURCE_DIR}/src/tool/assetc/tests/fixtures/prism")
+    SOURCE_DIR "${PROJECT_SOURCE_DIR}/src/tool/assetc/tests/fixtures/prism"
+    IMPORT_DIRS "${PROJECT_SOURCE_DIR}/src/comet/data/include")
   target_include_directories(comet_prism_resource_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/tests")
   target_link_libraries(comet_prism_resource_tests PRIVATE Catch2::Catch2 ${COMET_ENGINE_TARGET})
 
