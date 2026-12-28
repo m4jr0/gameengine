@@ -1,6 +1,6 @@
 {
   "generated_by": "prismc/schema",
-  "format_version": 4,
+  "format_version": 5,
   "namespace": "comet.sandbox",
   "imports": [],
   "imported_constants": [],
@@ -65,7 +65,10 @@
             "min": 0.0
           }
         }
-      ]
+      ],
+      "metadata": {
+        "scene.component": ""
+      }
     },
     {
       "name": "comet.sandbox.SunOrientation",
@@ -81,7 +84,10 @@
             "max": 180.0
           }
         }
-      ]
+      ],
+      "metadata": {
+        "scene.component": ""
+      }
     }
   ]
 }

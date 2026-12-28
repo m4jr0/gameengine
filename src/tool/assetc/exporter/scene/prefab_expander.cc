@@ -324,9 +324,11 @@ class PrefabExpander {
       } else if (!remap_reference(entity[scene_key::kParent])) {
         return false;
       }
+      constexpr auto* kSkinnedMesh{
+          GetBuiltInComponentName<scene::SceneSkinnedMesh>()};
       if (entity.contains(scene_key::kComponents) &&
-          entity[scene_key::kComponents].contains(scene_key::kSkinnedMesh)) {
-        auto& mesh{entity[scene_key::kComponents][scene_key::kSkinnedMesh]};
+          entity[scene_key::kComponents].contains(kSkinnedMesh)) {
+        auto& mesh{entity[scene_key::kComponents][kSkinnedMesh]};
         constexpr auto* kSkeletonReference{reflection::FindAuthoredName(
             &scene::SceneSkinnedMesh::skeleton_entity_id)};
         static_assert(kSkeletonReference != nullptr);

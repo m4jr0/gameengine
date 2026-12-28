@@ -1291,6 +1291,18 @@ TEST_CASE(
   REQUIRE(registry.Load(sources, error));
   const auto* type{registry.FindType("prism_test.values.Record")};
   REQUIRE(type);
+  using Traits = comet::reflection::ReflectionTraits<Record>;
+  static_assert(Traits::FindMetadata("missing") == nullptr);
+  static_assert(
+      std::string_view{Traits::FindMetadata("scene.component")}.empty());
+  constexpr std::string_view kLabel{"\303\211cran \"A\""};
+  static_assert(
+      std::string_view{Traits::FindMetadata("editor.label")} == kLabel);
+  CHECK_FALSE(type->metadata.Find("missing"));
+  REQUIRE(type->metadata.Find("scene.component"));
+  CHECK(std::string_view{type->metadata.Find("scene.component")}.empty());
+  REQUIRE(type->metadata.Find("editor.label"));
+  CHECK(std::string_view{type->metadata.Find("editor.label")} == kLabel);
   REQUIRE(type->FindProperty("id"));
   CHECK_FALSE(type->FindProperty("key"));
 

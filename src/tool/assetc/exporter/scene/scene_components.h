@@ -12,12 +12,31 @@
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/reflection/reflection.h"
 #include "comet/data/resource/scene/scene_resource.h"
 #include "prism/schema/registry.h"
+#include "prism/semantic/metadata.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
+inline constexpr schar kSceneComponentKey[]{"scene.component"};
+
+template <typename T>
+[[nodiscard]] consteval const schar* GetBuiltInComponentName() {
+  constexpr auto* name{
+      reflection::ReflectionTraits<T>::FindMetadata(kSceneComponentKey)};
+  static_assert(name != nullptr, "Missing scene.component metadata");
+  static_assert(
+      prism::RecordMetadata::IsValidKey(name),
+      "Invalid built-in scene component name");
+  static_assert(
+      resource::ResourceTypeName{name}.starts_with(
+          resource::kBuiltInComponentPrefix),
+      "Built-in component names must use the reserved prefix");
+  return name;
+}
+
 // Tool-only state for a single expanded scene or prefab.
 class SceneComponents {
  public:
@@ -36,7 +55,11 @@ class SceneComponents {
     u32 index{resource::kSceneRootIndex};
   };
 
+  [[nodiscard]] bool RegisterComponents(std::string& error);
+
   prism::schema::Registry registry_{};
+  // Authored keys can differ from the stable type names stored in the scene.
+  std::map<std::string, const prism::schema::Type*> components_{};
   std::map<std::string, std::vector<Row>> tables_{};
 };
 }  // namespace assetc

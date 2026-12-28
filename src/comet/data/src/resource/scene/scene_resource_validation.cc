@@ -21,18 +21,11 @@
 
 namespace comet {
 namespace resource {
-namespace {
-constexpr schar kBuiltInPrefix[]{"comet.scene."};
-constexpr usize kBuiltInPrefixLength{sizeof(kBuiltInPrefix) - 1};
-}  // namespace
-
 bool IsValidGameComponentName(const schar* name, usize length) {
   if (!name || !length) return false;
 
-  if (length >= kBuiltInPrefixLength &&
-      Compare(name, kBuiltInPrefix, kBuiltInPrefixLength) == 0) {
+  if (ResourceTypeName{name, length}.starts_with(kBuiltInComponentPrefix))
     return false;
-  }
 
   for (usize i{0}; i < length; ++i) {
     if (name[i] == '\0') return false;

@@ -85,7 +85,7 @@ set(root "00000000-0000-0000-0000-000000000002")
 set(child "00000000-0000-0000-0000-000000000003")
 set(prefab [=[
 {"version":1,"schemas":@schemas@,"entities":[
-  {"id":"@local@","components":{"game.Stats":{},"game.Player":{"display_name":"A","slots":[[2,3]]}}}
+  {"id":"@local@","components":{"game.Stats":{},"game.Hero":{"display_name":"A","slots":[[2,3]]}}}
 ]}
 ]=])
 string(CONFIGURE "${prefab}" prefab @ONLY)
@@ -102,7 +102,7 @@ string(CONFIGURE "${scene}" scene @ONLY)
 set(missing [=[
 {"version":1,"schemas":@schemas@,"entities":[
   {"id":"@root@","prefab":"hero.cprefab"},
-  {"id":"@child@","components":{"game.Player":{"display_name":"A","slots":[[2,3]]}}}
+  {"id":"@child@","components":{"game.Hero":{"display_name":"A","slots":[[2,3]]}}}
 ]}
 ]=])
 string(CONFIGURE "${missing}" missing @ONLY)
@@ -145,7 +145,7 @@ endif()
 
 # Rebuild a dependency without modifying the data asset.
 file(WRITE "${TEST_ROOT}/game/stats.prism"
-  "namespace game; struct Stats { @range(1, 101) property u16 health = 101; }")
+  "namespace game; @meta(\"scene.component\") struct Stats { @range(1, 101) property u16 health = 101; }")
 generate(stats "${TEST_ROOT}/game/stats.prism")
 cook(0)
 file(READ "${file}" updated HEX)
@@ -160,7 +160,7 @@ if(updated_scene STREQUAL original_scene)
 endif()
 # Changing only a constraint must invalidate the inherited prefab override.
 file(WRITE "${TEST_ROOT}/game/stats.prism"
-  "namespace game; struct Stats { @range(80, 101) property u16 health = 101; }")
+  "namespace game; @meta(\"scene.component\") struct Stats { @range(80, 101) property u16 health = 101; }")
 generate(stats "${TEST_ROOT}/game/stats.prism")
 cook(1)
 file(READ "${scene_file}" rejected_scene HEX)
@@ -168,11 +168,40 @@ if(NOT rejected_scene STREQUAL updated_scene)
   message(FATAL_ERROR "Rejected override replaced the last good scene")
 endif()
 file(WRITE "${TEST_ROOT}/game/stats.prism"
-  "namespace game; struct Stats { @range(1, 101) property u16 health = 101; }")
+  "namespace game; @meta(\"scene.component\") struct Stats { @range(1, 101) property u16 health = 101; }")
 generate(stats "${TEST_ROOT}/game/stats.prism")
 cook(0)
 
+# A pre-metadata schema continues to expose its qualified record name.
+file(READ "${assets}/schemas/stats.schema.json" stats_schema)
+string(JSON legacy REMOVE "${stats_schema}" types 0 metadata)
+string(JSON legacy SET "${legacy}" format_version 4)
+file(WRITE "${assets}/schemas/stats.schema.json" "${legacy}")
+cook(0)
+file(WRITE "${assets}/schemas/stats.schema.json" "${stats_schema}")
+
+# Scene aliases replace the authored spelling. The .cdata root and runtime
+# registration above still use the stable game.Player identity.
+string(REPLACE "game.Hero" "game.Player" invalid "${prefab}")
+file(WRITE "${assets}/hero.cprefab" "${invalid}")
+cook(1)
+file(WRITE "${assets}/hero.cprefab" "${prefab}")
+
+# Registration is checked across all schemas, before looking up any row.
+file(READ "${assets}/schemas/player.schema.json" player_schema)
+foreach(key IN ITEMS "game.Hero" "game.Stats" "comet.scene.Camera" "game..Broken")
+  string(JSON invalid SET "${player_schema}" types 0 metadata
+    "{\"scene.component\":\"${key}\"}")
+  file(WRITE "${assets}/schemas/player.schema.json" "${invalid}")
+  cook(1)
+endforeach()
+file(WRITE "${assets}/schemas/player.schema.json" "${player_schema}")
+
 # Exercise normal incremental cooking, including rapid edits and restoration.
+# A helper struct can be used as data but cannot be attached to a scene.
+string(JSON invalid SET "${prefab}" entities 0 components game.Helper "{}")
+file(WRITE "${assets}/hero.cprefab" "${invalid}")
+cook(1)
 foreach(bad IN ITEMS "game.Unknown" "comet.scene.Typo" "game.Stats")
   string(REPLACE "game.Stats" "${bad}" invalid "${prefab}")
   if(bad STREQUAL "game.Stats")

@@ -29,6 +29,7 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
 
 std::string MakeIncludeGuard(std::string_view path);
 
+void WriteString(std::ostream& out, std::string_view text);
 void WriteHeader(std::string_view guard, const CppBindings& bindings,
                  std::ostream& output);
 void WriteDependencyIncludes(const SemanticModel& model,

@@ -9,6 +9,8 @@ import comet.math.Quat;
 import comet.math.Vec3;
 import comet.resource.MaterialResourceId;
 import game.Stats;
+struct Helper { property bool enabled; }
+@meta("scene.component", "game.Hero")
 struct Player {
   property Stats stats;
   @alias("display_name") @required @nonempty @max_length(8) property TString name;

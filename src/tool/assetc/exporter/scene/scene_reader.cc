@@ -109,24 +109,51 @@ struct BuiltInReader {
   }
 };
 
+// SceneDocument also contains its header and the entity list. Only component
+// tables have rows with an owner and a reflected payload.
+template <typename Visit>
+constexpr bool VisitBuiltIns(Visit visit) {
+  return reflection::AllProperties<scene::SceneDocument>(
+      [&](const auto& property) {
+        using Table = typename remove_cvref_t<decltype(property)>::Value;
+        if constexpr (requires(Table& table) {
+                        table[0].entity_id;
+                        table[0].data;
+                      }) {
+          using Data = decltype(std::declval<Table&>()[0].data);
+          constexpr resource::ResourceTypeName name{
+              GetBuiltInComponentName<Data>()};
+          return visit(name, property.member);
+        }
+        return true;
+      });
+}
+
+static_assert(
+    VisitBuiltIns([](auto name, auto) {
+      usize matches{0};
+      return VisitBuiltIns([&](auto other, auto) {
+        if (other == name) ++matches;
+        return matches <= 1;
+      });
+    }),
+    "Duplicate built-in scene component name");
+
 bool ReadComponent(
     const std::string& name, const Json& value, scene::SceneEntityId owner,
     scene::SceneDocument& document, memory::Allocator* allocator,
     std::set<Json::string_t>* model_paths, SceneComponents& custom,
     std::string& error) {
   const BuiltInReader reader{value, owner, allocator, model_paths, error};
-  if (name == scene_key::kTransform) return reader.Read(document.transforms);
-  if (name == scene_key::kStaticModel)
-    return reader.Read(document.static_models);
-  if (name == scene_key::kMesh) return reader.Read(document.meshes);
-  if (name == scene_key::kSkeleton) return reader.Read(document.skeletons);
-  if (name == scene_key::kSkinnedMesh)
-    return reader.Read(document.skinned_meshes);
-  if (name == scene_key::kAnimation) return reader.Read(document.animations);
-  if (name == scene_key::kLight) return reader.Read(document.lights);
-  if (name == scene_key::kCamera) return reader.Read(document.cameras);
-  return resource::IsValidGameComponentName(name.data(), name.size()) &&
-         custom.Read(owner, name, value, error);
+  bool decoded{false};
+  const bool unmatched{VisitBuiltIns([&](auto key, auto member) {
+    if (key != name) return true;
+    decoded = reader.Read(document.*member);
+    return false;
+  })};
+  // A malformed built-in must never fall through to a game reader.
+  if (unmatched) return custom.Read(owner, name, value, error);
+  return decoded;
 }
 }  // namespace
 

@@ -70,6 +70,26 @@ failure. `GetPrismEnumName(value)` returns the authored spelling or a null
 pointer. `ValidatePrism(value)` checks membership, including gaps and reserved
 values.
 
+## Record metadata
+
+Use `@meta` before a structure to attach a marker or a string value. Keys
+are unique dot-separated identifiers. Each tool interprets its own keys.
+
+```prism
+namespace game;
+
+@meta("scene.component", "game.Hero")
+@meta("editor.label", "Player character")
+struct Player {
+  property u32 health = 100;
+}
+```
+
+For annotated records, generated C++ exposes
+`ReflectionTraits<T>::FindMetadata(key)`. The dynamic schema equivalent is
+`type.metadata.Find(key)`. Both return a null pointer for an absent key and
+an empty string for a marker. Metadata adds no fields or bytes to a record.
+
 ## Authored properties
 
 ```prism
@@ -249,9 +269,10 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-Schema format 4 adds enum declarations and imports with their storage type,
-members, spellings and reserved values. The reader also accepts formats 2
-and 3. Format 3 introduced optional `alias` and `required` property fields.
+Schema format 5 adds an optional `metadata` object to each structure. The
+reader also accepts formats 2 through 4. Format 4 introduced enum declarations
+and imports with their storage type, members, spellings and reserved values.
+Format 3 introduced optional `alias` and `required` property fields.
 Sized external types and their imports carry `sized: true`.
 Constrained properties carry a `constraints` object. For example, the angle
 above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
@@ -421,8 +442,22 @@ prismc -i src/sandbox/components/sandbox_components.prism -g schema -o assets/sc
 comet_assetc -a assets -r resources -m metadata
 ```
 
-A scene or prefab lists schema paths relative to the asset root. Each component
-key is its qualified Prism name. Comet reserves the `comet.scene.` prefix.
+A scene or prefab lists schema paths relative to the asset root. Mark game
+records with `@meta("scene.component")` to register their qualified Prism
+names for authoring. With an explicit value, such as `game.Hero` above, only
+that spelling is accepted. Cooked tables, runtime handlers and standalone
+data resources still use `game.Player`. Names must be unique and the
+`comet.scene.` prefix belongs to built-ins.
+
+When regenerating a pre-format-5 schema, add the marker to each attachable
+record first. Older schemas still resolve structures by their qualified names.
+Helper records in new schemas remain available to data resources and nested
+properties without becoming components.
+
+Built-in payloads declare their existing scene keys with the same annotation.
+Assetc discovers their tables through `SceneDocument` reflection and checks
+for duplicate keys at compile time. The runtime handler bindings stay separate.
+
 For example, the following document sets the sun angle for Sandbox.
 
 ```json

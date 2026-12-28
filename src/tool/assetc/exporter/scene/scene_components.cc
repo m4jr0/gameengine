@@ -12,9 +12,11 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
+#include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "exporter/prism/prism_exporter.h"
+#include "prism/schema/format.h"
 
 namespace comet {
 namespace tool {
@@ -24,7 +26,8 @@ bool SceneComponents::Load(
     memory::Allocator* allocator, nlohmann::json& metadata) {
   std::string error{};
   if (PrismExporter::LoadSchemas(
-          root, paths, allocator, registry_, metadata, error))
+          root, paths, allocator, registry_, metadata, error) &&
+      RegisterComponents(error))
     return true;
   COMET_LOG_ERROR(
       LoggerType::External, "SceneComponents::Load",
@@ -32,12 +35,52 @@ bool SceneComponents::Load(
   return false;
 }
 
+bool SceneComponents::RegisterComponents(std::string& error) {
+  components_.clear();
+  for (const auto& [name, type] : registry_.Types()) {
+    if (type.kind != prism::schema::Kind::Structure) continue;
+    const auto* alias{type.metadata.Find(kSceneComponentKey)};
+
+    // Older schemas predate registration and used the qualified type name.
+    if (!alias) {
+      if (type.format_version >= prism::schema::kRecordMetadataVersion ||
+          !resource::IsValidGameComponentName(name.data(), name.size()))
+        continue;
+      components_.emplace(name, &type);
+      continue;
+    }
+
+    const std::string key{*alias ? alias : name};
+    if (!resource::IsValidGameComponentName(name.data(), name.size()) ||
+        !resource::IsValidGameComponentName(key.data(), key.size()) ||
+        !prism::RecordMetadata::IsValidKey(key)) {
+      error = "invalid scene component registration: " + name + " as " + key;
+      return false;
+    }
+    if ((key != name && registry_.FindType(key)) ||
+        !components_.emplace(key, &type).second) {
+      error = "conflicting scene component key: " + key;
+      return false;
+    }
+  }
+  return true;
+}
+
 bool SceneComponents::Read(
     scene::SceneEntityId owner, const std::string& name,
     const nlohmann::json& value, std::string& error) {
-  auto& row{tables_[name].emplace_back()};
-  row.owner = owner;
-  return PrismExporter::EncodeValue(registry_, name, value, row.bytes, error);
+  const auto it{components_.find(name)};
+  if (it == components_.end()) {
+    error = "unregistered scene component: " + name;
+    return false;
+  }
+
+  const auto& type{it->second->name};
+  Row row{.owner = owner};
+  if (!PrismExporter::EncodeValue(registry_, type, value, row.bytes, error))
+    return false;
+  tables_[type].push_back(std::move(row));
+  return true;
 }
 
 void SceneComponents::Cook(

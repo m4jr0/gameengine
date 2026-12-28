@@ -33,9 +33,11 @@ bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
 
   index.namespace_segments = std::move(unit.namespace_segments);
   index.declarations.clear();
-  index.declarations.reserve(unit.structures.size() +
-                             unit.external_types.size() +
-                             unit.external_constants.size());
+  index.declarations.reserve(
+      unit.enums.size() +
+      unit.structures.size() +
+      unit.external_types.size() +
+      unit.external_constants.size());
 
   const auto collect{[&](const auto& declarations, bool is_external) {
     for (const auto& declaration : declarations) {
@@ -257,9 +259,18 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
 
   while (!Check(TokenType::kEndOfFile)) {
     if (Match(TokenType::kAt)) {
+      if (current_.lexeme == "meta") {
+        StructureDeclaration structure{};
+        if (!ParseMetadata(structure.metadata, diagnostics) ||
+            !ParseStructure(structure, diagnostics))
+          return false;
+        unit.structures.push_back(std::move(structure));
+        continue;
+      }
+
       const bool sized{current_.lexeme == "sized"};
       if (!sized && current_.lexeme != "components")
-        return Error("expected @sized or @components", diagnostics);
+        return Error("expected @meta, @sized or @components", diagnostics);
 
       Advance();
       std::vector<std::string_view> components{};
@@ -374,6 +385,33 @@ bool Parser::ParseEnum(
       return false;
     if (mode_ == Mode::kFull) declaration.members.push_back(std::move(member));
   }
+  return true;
+}
+
+bool Parser::ParseMetadata(
+    RecordMetadata& metadata, std::vector<Diagnostic>& diagnostics) {
+  do {
+    if (current_.lexeme != "meta")
+      return Error("expected @meta on a structure", diagnostics);
+    Advance();
+    std::string key{};
+    std::string value{};
+    if (!Expect(
+            TokenType::kLeftParen, "expected '(' after @meta", diagnostics) ||
+        !ParseString(key, diagnostics))
+      return false;
+    if (!RecordMetadata::IsValidKey(key))
+      return Error("invalid metadata key", diagnostics);
+    if (Match(TokenType::kComma) && !ParseString(value, diagnostics))
+      return false;
+    if (value.find('\0') != std::string::npos)
+      return Error("metadata cannot contain a null character", diagnostics);
+    if (!Expect(
+            TokenType::kRightParen, "expected ')' after metadata", diagnostics))
+      return false;
+    if (!metadata.entries.emplace(std::move(key), std::move(value)).second)
+      return Error("duplicate metadata key", diagnostics);
+  } while (Match(TokenType::kAt));
   return true;
 }
 

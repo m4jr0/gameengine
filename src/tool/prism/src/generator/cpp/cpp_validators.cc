@@ -49,19 +49,6 @@ bool IsDomainLimit(PrimitiveType type, T value, bool minimum) {
   }
 }
 
-// Keep generated source independent of the compiler's execution character set.
-// Three-digit octal escapes cannot consume a following digit.
-void WriteString(std::ostream& out, std::string_view text) {
-  out << '"';
-  for (unsigned char c : text) {
-    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\')
-      out << static_cast<char>(c);
-    else
-      out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
-  }
-  out << '"';
-}
-
 struct FieldCheck {
   const Property& field;
   const CppBindings& bindings;

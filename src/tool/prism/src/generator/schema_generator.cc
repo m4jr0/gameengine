@@ -213,12 +213,13 @@ Json EncodeStructures(const SemanticModel& model) {
 
   auto types = EncodeArray(model.enums, EncodeDeclaration);
   for (const auto* structure : declarations) {
-    types.push_back(
-        Json{
-            {"name", QualifiedName(model.namespace_segments, structure->name)},
-            {"kind", "struct"},
-            {"properties",
-             EncodeArray(structure->properties, EncodeProperty)}});
+    Json type{
+        {"name", QualifiedName(model.namespace_segments, structure->name)},
+        {"kind", "struct"},
+        {"properties", EncodeArray(structure->properties, EncodeProperty)}};
+    if (!structure->metadata.entries.empty())
+      type["metadata"] = structure->metadata.entries;
+    types.push_back(std::move(type));
   }
   return types;
 }

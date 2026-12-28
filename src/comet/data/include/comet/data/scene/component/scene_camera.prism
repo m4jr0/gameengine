@@ -8,6 +8,7 @@ import comet.scene.SceneEntityId;
 
 // The initial/reset pose comes from the entity's world transform.
 // Viewport, projection backend flags and interactive pose are runtime state.
+@meta("scene.component", "comet.scene.Camera")
 struct SceneCamera {
   @finite @range(1, 179) property f32 fov = 45.0;
   @finite @min(0.001) property f32 near_plane = 0.1;

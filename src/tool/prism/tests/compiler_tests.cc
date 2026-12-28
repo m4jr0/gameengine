@@ -18,6 +18,20 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+TEST_CASE(
+    "Prism validates record metadata independently of consumers",
+    "[prism][compiler]") {
+  for (const auto* source :
+       {R"(@meta("a..b") struct S {})", R"(@meta("") struct S {})",
+        R"(@meta("a", "x\u0000y") struct S {})",
+        R"(@meta("a") @meta("a", "b") struct S {})",
+        R"(@meta("a", 1) struct S {})", R"(@meta("a") enum E : u8 { A = 1; })",
+        R"(struct S { @meta("a") property u8 n; })"}) {
+    CAPTURE(source);
+    CHECK_FALSE(prism::Compile(source).Succeeded());
+  }
+}
+
 TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
   for (const auto* source :
        {"enum E : f32 { A = 1; }", "enum E : u8 {}",

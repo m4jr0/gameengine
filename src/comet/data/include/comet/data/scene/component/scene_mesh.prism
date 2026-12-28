@@ -7,6 +7,7 @@ namespace comet.scene;
 import comet.TString;
 import comet.scene.SceneEntityId;
 
+@meta("scene.component", "comet.scene.Mesh")
 struct SceneMesh {
   @alias("asset") @required property TString asset_path;
   @required property u32 mesh_id;

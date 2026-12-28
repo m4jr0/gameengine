@@ -21,15 +21,6 @@ inline constexpr schar kComponents[]{"components"};
 inline constexpr schar kPrefab[]{"prefab"};
 inline constexpr schar kOverrides[]{"overrides"};
 inline constexpr schar kEntityIds[]{"entity_ids"};
-
-inline constexpr schar kTransform[]{"comet.scene.Transform"};
-inline constexpr schar kStaticModel[]{"comet.scene.StaticModel"};
-inline constexpr schar kMesh[]{"comet.scene.Mesh"};
-inline constexpr schar kSkeleton[]{"comet.scene.Skeleton"};
-inline constexpr schar kSkinnedMesh[]{"comet.scene.SkinnedMesh"};
-inline constexpr schar kAnimation[]{"comet.scene.Animation"};
-inline constexpr schar kLight[]{"comet.scene.Light"};
-inline constexpr schar kCamera[]{"comet.scene.Camera"};
 }  // namespace scene_key
 }  // namespace assetc
 }  // namespace tool

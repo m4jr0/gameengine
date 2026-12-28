@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/schema/format.h"
 
 namespace prism {
 namespace schema {
@@ -147,6 +148,21 @@ class Loader {
   [[nodiscard]] const std::string& Context() const { return context_; }
 
  private:
+  static void DecodeMetadata(const Json& declaration, Type& type) {
+    if (!declaration.contains("metadata")) return;
+    const auto& metadata{declaration.at("metadata")};
+    if (type.format_version < kRecordMetadataVersion ||
+        declaration.at("kind") != "struct" ||
+        !metadata.is_object())
+      throw std::runtime_error("expected structure metadata");
+    for (const auto& [key, value] : metadata.items()) {
+      if (!RecordMetadata::IsValidKey(key) ||
+          Text(value).find('\0') != std::string::npos)
+        throw std::runtime_error("invalid metadata entry");
+      type.metadata.entries.emplace(key, Text(value));
+    }
+  }
+
   void Index(Module& module) {
     const auto& ns{Text(module.document.at("namespace"))};
     ValidateNamespace(ns);
@@ -174,6 +190,9 @@ class Loader {
 
         auto& type{registry_.types_[name]};
         type.name = name;
+        type.format_version =
+            module.document.at("format_version").get<unsigned>();
+        DecodeMetadata(declaration, type);
         const bool external{std::string_view{section} == "external_types"};
         if (!external && declaration.at("kind") == "enum") {
           type.kind = Kind::Enum;

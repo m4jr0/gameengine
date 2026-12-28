@@ -13,6 +13,7 @@
 
 #include "prism/frontend/source_location.h"
 #include "prism/semantic/constraint_message.h"
+#include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
 
 namespace prism {
@@ -71,6 +72,7 @@ struct EnumDeclaration {
 };
 
 struct StructureDeclaration {
+  RecordMetadata metadata{};
   std::string_view name{};
   std::vector<PropertyDeclaration> properties{};
   SourceSpan span{};

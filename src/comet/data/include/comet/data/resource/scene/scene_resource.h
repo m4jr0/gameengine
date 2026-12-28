@@ -51,6 +51,8 @@ template <typename Row>
   return &table[index];
 }
 
+inline constexpr schar kBuiltInComponentPrefix[]{"comet.scene."};
+
 // Component names are length-delimited. No trailing null is required.
 [[nodiscard]] bool IsValidGameComponentName(const schar* name, usize length);
 

@@ -165,6 +165,16 @@ TEST_CASE(
   auto& field = document["types"][0]["properties"][0];
   auto& id = document["types"][1]["properties"][0];
   SECTION("format") { document["format_version"] = 1; }
+  SECTION("malformed metadata key") {
+    document["types"][0]["metadata"]["a..b"] = "c";
+  }
+  SECTION("non-string metadata") {
+    document["types"][0]["metadata"]["editor.label"] = 3;
+  }
+  SECTION("metadata on an older format") {
+    document["format_version"] = 4;
+    document["types"][0]["metadata"]["scene.component"] = "";
+  }
   SECTION("invalid alias") { id["alias"] = "bad.path"; }
   SECTION("redundant alias") { id["alias"] = "id"; }
   SECTION("alias collision") {

@@ -9,6 +9,7 @@ import comet.math.Vec3;
 import comet.scene.SceneEntityId;
 
 // Position and forward (-Z) come from the entity transform.
+@meta("scene.component", "comet.scene.Light")
 struct SceneLight {
   property LightType type = LightType.Directional;
   @finite @min(0) property Vec3 color = Vec3(1.0, 1.0, 1.0);

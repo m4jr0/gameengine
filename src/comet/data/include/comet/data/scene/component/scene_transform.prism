@@ -8,6 +8,7 @@ import comet.math.Quat;
 import comet.math.Vec3;
 import comet.scene.SceneEntityId;
 
+@meta("scene.component", "comet.scene.Transform")
 struct SceneTransform {
   @finite property Vec3 position = Vec3(0.0, 0.0, 0.0);
   @finite property Quat rotation = Quat(1.0, 0.0, 0.0, 0.0);

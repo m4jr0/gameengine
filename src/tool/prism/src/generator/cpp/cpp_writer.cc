@@ -20,6 +20,19 @@
 
 namespace prism {
 namespace cpp_detail {
+// Keep generated source independent of the compiler's execution character set.
+// Three-digit octal escapes cannot consume a following digit.
+void WriteString(std::ostream& out, std::string_view text) {
+  out << '"';
+  for (unsigned char c : text) {
+    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\')
+      out << static_cast<char>(c);
+    else
+      out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
+  }
+  out << '"';
+}
+
 std::string MakeIncludeGuard(std::string_view path) {
   std::string guard{};
   guard.reserve(path.size() + 7);
@@ -326,8 +339,20 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
   output << "template <>\nstruct ReflectionTraits<" << name
          << "> {\n  static constexpr char kPrismName[]{\"";
   for (const auto& segment : model.namespace_segments) output << segment << '.';
-  output << structure.name << "\"};\n"
-         << "  static constexpr auto GetProperties() {\n"
+  output << structure.name << "\"};\n";
+  if (!structure.metadata.entries.empty()) {
+    output << "  static constexpr const char* FindMetadata("
+              "::std::string_view key) noexcept {\n";
+    for (const auto& [key, value] : structure.metadata.entries) {
+      output << "    if (key == ";
+      WriteString(output, key);
+      output << ") return ";
+      WriteString(output, value);
+      output << ";\n";
+    }
+    output << "    return nullptr;\n  }\n";
+  }
+  output << "  static constexpr auto GetProperties() {\n"
          << "    return MakeProperties(";
 
   for (std::size_t i{0}; i < structure.properties.size(); ++i) {
@@ -356,15 +381,17 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
 void WriteDependencyIncludes(const SemanticModel& model,
                              const CppBindings& bindings,
                              std::ostream& output) {
-  if (!model.enums.empty()) output << "#include <string_view>\n\n";
+  bool needs_string_view{!model.enums.empty()};
   std::set<std::string> headers{};
 
   for (const auto& structure : model.structures) {
+    if (!structure.metadata.entries.empty()) needs_string_view = true;
     for (const auto& property : structure.properties) {
       CollectPropertyHeaders(property, bindings, headers);
     }
   }
 
+  if (needs_string_view) output << "#include <string_view>\n\n";
   for (const auto& header : headers) {
     output << "#include \"" << header << "\"\n";
   }

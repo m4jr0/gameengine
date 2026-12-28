@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraints.h"
+#include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
 #include "prism/semantic/symbol.h"
 
@@ -40,6 +41,7 @@ struct Property {
 };
 
 struct Structure {
+  RecordMetadata metadata{};
   std::string name{};
   std::vector<Property> properties{};
   // Dependency ordering can move a structure ahead of its declaration.

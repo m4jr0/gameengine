@@ -1,5 +1,7 @@
 namespace prism_test.values;
 
+@meta("scene.component")
+@meta("editor.label", "\u00c9cran \"A\"")
 struct Record {
   property bool enabled = true;
   property Sample sample;
