@@ -79,14 +79,16 @@ void CookHierarchy(
     const scene::SceneDocument& document, const Array<u32>& parent_first,
     SceneIndices& indices, Array<SceneResourceEntity>& cooked) {
   cooked.Reserve(parent_first.GetSize());
+
   for (const auto index : parent_first) {
     const auto& source{document.entities[index]};
     auto& entity{cooked.EmplaceLast()};
     entity.id = source.id;
-    // The parent has already been remapped to its cooked position.
+
     if (scene::IsValid(source.parent_id)) {
       entity.parent_index = indices.Get(source.parent_id);
     }
+
     indices.Set(entity.id, static_cast<u32>(cooked.GetSize() - 1));
   }
 
@@ -103,9 +105,10 @@ void CookTables(
   for (const auto& entry : document.static_models) {
     payload.static_models.PushLast(
         SceneResourceStaticModel{
-            indices.Get(entry.entity_id),
-            GenerateResourceIdFromPath<StaticModelResource>(
-                entry.data.asset_path)});
+            .entity_index = indices.Get(entry.entity_id),
+            .model_id = GenerateResourceIdFromPath<StaticModelResource>(
+                entry.data.asset_path),
+        });
   }
 
   payload.meshes.Reserve(document.meshes.GetSize());
@@ -113,10 +116,11 @@ void CookTables(
   for (const auto& entry : document.meshes) {
     payload.meshes.PushLast(
         SceneResourceMesh{
-            indices.Get(entry.entity_id),
-            GenerateResourceIdFromPath<StaticModelResource>(
+            .entity_index = indices.Get(entry.entity_id),
+            .model_id = GenerateResourceIdFromPath<StaticModelResource>(
                 entry.data.asset_path),
-            entry.data.mesh_id});
+            .mesh_id = entry.data.mesh_id,
+        });
   }
 
   payload.skeletons.Reserve(document.skeletons.GetSize());
@@ -124,9 +128,10 @@ void CookTables(
   for (const auto& entry : document.skeletons) {
     payload.skeletons.PushLast(
         SceneResourceSkeleton{
-            indices.Get(entry.entity_id),
-            GenerateResourceIdFromPath<SkeletonResource>(
-                entry.data.asset_path)});
+            .entity_index = indices.Get(entry.entity_id),
+            .skeleton_id = GenerateResourceIdFromPath<SkeletonResource>(
+                entry.data.asset_path),
+        });
   }
 
   payload.skinned_meshes.Reserve(document.skinned_meshes.GetSize());
@@ -134,10 +139,12 @@ void CookTables(
   for (const auto& entry : document.skinned_meshes) {
     payload.skinned_meshes.PushLast(
         SceneResourceSkinnedMesh{
-            indices.Get(entry.entity_id),
-            GenerateResourceIdFromPath<SkeletalModelResource>(
+            .entity_index = indices.Get(entry.entity_id),
+            .model_id = GenerateResourceIdFromPath<SkeletalModelResource>(
                 entry.data.asset_path),
-            entry.data.mesh_id, indices.Get(entry.data.skeleton_entity_id)});
+            .mesh_id = entry.data.mesh_id,
+            .skeleton_index = indices.Get(entry.data.skeleton_entity_id),
+        });
   }
 
   payload.animations.Reserve(document.animations.GetSize());
@@ -145,30 +152,39 @@ void CookTables(
   for (const auto& entry : document.animations) {
     payload.animations.PushLast(
         SceneResourceAnimation{
-            indices.Get(entry.entity_id),
-            animation::GenerateQualifiedAnimationClipId(
+            .entity_index = indices.Get(entry.entity_id),
+            .clip_id = animation::GenerateQualifiedAnimationClipId(
                 entry.data.asset_path, entry.data.clip, allocator),
-            entry.data.speed, entry.data.loop_mode});
+            .speed = entry.data.speed,
+            .loop_mode = entry.data.loop_mode,
+        });
   }
 
   payload.lights.Reserve(document.lights.GetSize());
 
   for (const auto& entry : document.lights) {
     payload.lights.PushLast(
-        SceneResourceLight{indices.Get(entry.entity_id), entry.data});
+        SceneResourceLight{
+            .entity_index = indices.Get(entry.entity_id),
+            .data = entry.data,
+        });
   }
 
   payload.cameras.Reserve(document.cameras.GetSize());
 
   for (const auto& entry : document.cameras) {
     payload.cameras.PushLast(
-        SceneResourceCamera{indices.Get(entry.entity_id), entry.data});
+        SceneResourceCamera{
+            .entity_index = indices.Get(entry.entity_id),
+            .data = entry.data,
+        });
   }
 
   internal::VisitSceneComponentTables(payload, [](auto& table) {
     Sort(table, [](const auto& a, const auto& b) {
       return a.entity_index < b.entity_index;
     });
+
     return true;
   });
 }

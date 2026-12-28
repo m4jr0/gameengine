@@ -148,13 +148,12 @@ struct ComponentValidator {
     };
   }
 
-  // The first error discards all validation state, so each component can
-  // claim its slot before checking its properties.
   template <typename Table, typename... Rest>
   SceneValidationResult ValidateTables(
       const Table& table, const Rest&... rest) {
     const auto result{ValidateTable(table)};
     if constexpr (sizeof...(rest) > 0) {
+      // The first error discards all validation state.
       if (result.IsValid()) return ValidateTables(rest...);
     }
 
@@ -210,17 +209,17 @@ struct ComponentValidator {
     }
 
     if (state.geometry != Geometry::None) {
-      return {Error::ConflictingGeometryComponents};
+      return {.error = Error::ConflictingGeometryComponents};
     }
 
     const auto& path{data.asset_path};
     if (!resource::IsCanonicalAssetPath(path.GetCTStr(), path.GetLength())) {
-      return {Error::InvalidAssetPath};
+      return {.error = Error::InvalidAssetPath};
     }
 
     if constexpr (requires { data.mesh_id; }) {
       if (!resource::IsValidMeshSubassetId(data.mesh_id)) {
-        return {Error::InvalidMeshId};
+        return {.error = Error::InvalidMeshId};
       }
     }
 
@@ -253,7 +252,7 @@ struct ComponentValidator {
     if (!result.IsValid()) return result;
 
     const auto* index{indices.TryGet(data.skeleton_entity_id)};
-    if (!index) return {Error::InvalidSkeletonReference};
+    if (!index) return {.error = Error::InvalidSkeletonReference};
 
     const auto* asset{states[*index].skeleton_asset};
     if (!asset || *asset != data.asset_path) {
@@ -355,11 +354,11 @@ SceneValidationResult internal::ValidateAndIndex(
   if (diagnostic) diagnostic->Clear();
 
   if (document.version != kSceneDocumentVersion) {
-    return {Error::UnsupportedVersion};
+    return {.error = Error::UnsupportedVersion};
   }
 
   if (document.entities.GetSize() > kMaxSceneEntityCount) {
-    return {Error::TooManyEntities};
+    return {.error = Error::TooManyEntities};
   }
 
   auto result{IndexEntities(document, indices)};
@@ -371,7 +370,12 @@ SceneValidationResult internal::ValidateAndIndex(
   result = ValidateHierarchy(document, indices, states, parent_first);
   if (!result.IsValid()) return result;
 
-  ComponentValidator validator{indices, states, diagnostic};
+  ComponentValidator validator{
+      .indices = indices,
+      .states = states,
+      .diagnostic = diagnostic,
+  };
+
   return validator.ValidateTables(
       document.transforms, document.static_models, document.meshes,
       document.skeletons, document.skinned_meshes, document.animations,
