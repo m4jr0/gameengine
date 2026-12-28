@@ -205,6 +205,47 @@ void WriteType(const Type& type, const CppBindings& bindings,
   }
 }
 
+void WriteEnum(
+    const DeclaredType& type, const CppBindings& bindings,
+    std::ostream& output) {
+  const auto& definition{*type.enumeration};
+  const auto& name{type.name};
+  output << "enum class " << name << " : "
+         << bindings.types.at(definition.underlying) << " {\n";
+  for (const auto& member : definition.members) {
+    output << "  " << member.name << " = ";
+    std::visit(
+        [&](auto number) {
+          WriteDefault(DefaultValue{number}, bindings, output);
+        },
+        member.value);
+    output << ",\n";
+  }
+  output << "};\n\n"
+         << "[[nodiscard]] constexpr const char* GetPrismEnumName(" << name
+         << " value) noexcept {\n"
+         << "  switch (value) {\n";
+  for (const auto& member : definition.members) {
+    if (!member.is_reserved)
+      output << "    case " << name << "::" << member.name << ": return \""
+             << member.GetAuthoredName() << "\";\n";
+  }
+  output << "    default: return nullptr;\n  }\n}\n\n"
+         << "[[nodiscard]] constexpr bool ValidatePrism(" << name
+         << " value) noexcept {\n"
+         << "  return GetPrismEnumName(value) != nullptr;\n}\n\n"
+         << "[[nodiscard]] constexpr bool TryParsePrismEnum(::std::string_view "
+            "text, "
+         << name << "& value) noexcept {\n";
+  for (const auto& member : definition.members) {
+    if (!member.is_reserved)
+      output << "  if (text == \"" << member.GetAuthoredName()
+             << "\") { value = " << name << "::" << member.name
+             << "; return true; }\n";
+  }
+  output << "  return false;\n}\n\n";
+}
+
 void WriteProperty(const Property& property, const CppBindings& bindings,
                    std::ostream& output) {
   output << "  ";
@@ -228,6 +269,7 @@ void WriteStructure(const Structure& structure, const CppBindings& bindings,
 
 void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
                      std::ostream& output) {
+  for (const auto& type : model.enums) WriteEnum(type, bindings, output);
   bool first{true};
 
   for (const auto& structure : model.structures) {
@@ -314,6 +356,7 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
 void WriteDependencyIncludes(const SemanticModel& model,
                              const CppBindings& bindings,
                              std::ostream& output) {
+  if (!model.enums.empty()) output << "#include <string_view>\n\n";
   std::set<std::string> headers{};
 
   for (const auto& structure : model.structures) {

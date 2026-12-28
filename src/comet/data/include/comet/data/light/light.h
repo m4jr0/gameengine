@@ -7,11 +7,10 @@
 
 #include "comet/core/essentials.h"
 #include "comet/core/math/vector.h"
+#include "comet/data/light/light_type.h"
 
 namespace comet {
 namespace light {
-enum class LightType : u8 { Unknown = 0, Directional, Spot, Point };
-
 enum class ShadowType : u8 {
   None = 0,
   DirectionalOrtho,

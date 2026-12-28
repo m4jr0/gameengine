@@ -1207,6 +1207,71 @@ TEST_CASE("Empty text requires only terminator storage",
 }
 
 TEST_CASE(
+    "Prism enums share authored names, validation and storage",
+    "[prism][generated][value]") {
+  using namespace prism_test::values;
+  Motor motor{};
+  REQUIRE(motor.mode == Mode::Forward);
+  CHECK_FALSE(TryParsePrismEnum("Reverse", motor.mode));
+  CHECK_FALSE(TryParsePrismEnum("Unknown", motor.mode));
+  CHECK(motor.mode == Mode::Forward);
+  REQUIRE(TryParsePrismEnum("reverse", motor.mode));
+  CHECK(motor.mode == Mode::Reverse);
+  CHECK(std::string_view{GetPrismEnumName(motor.mode)} == "reverse");
+  CHECK(GetPrismEnumName(Mode::Unknown) == nullptr);
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE_FALSE(ValidatePrism(motor, diagnostic));
+  CHECK(diagnostic.GetProperty() == "speed");
+  motor.speed = 1;
+  REQUIRE(ValidatePrism(motor, diagnostic));
+
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const prism::schema::Source sources[]{{"value_fixture", json}};
+  prism::schema::Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.Motor")};
+  REQUIRE(type);
+  const prism::schema::ValueCodec codec{};
+  prism::schema::Value value{};
+  std::vector<std::uint8_t> bytes{};
+  REQUIRE(codec.Parse(*type, "{}", value, error));
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+  CHECK(bytes == std::vector<std::uint8_t>{7, 0});
+  for (const auto* invalid :
+       {R"({"mode":7})", R"({"mode":"Unknown"})", R"({"mode":"Reverse"})",
+        R"({"mode":"reverse"})"}) {
+    CAPTURE(invalid);
+    CHECK_FALSE(codec.Parse(*type, invalid, value, error));
+  }
+  REQUIRE(codec.Parse(*type, R"({"mode":"reverse","speed":1})", value, error));
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+  REQUIRE(bytes == std::vector<std::uint8_t>{0xfe, 1});
+  comet::u8 storage[2]{};
+  comet::serialization::BinaryWriter writer{storage, sizeof(storage)};
+  REQUIRE(comet::serialization::Serialize(writer, motor));
+  CHECK(storage[0] == bytes[0]);
+  CHECK(storage[1] == bytes[1]);
+  prism::schema::Value decoded{};
+  REQUIRE(codec.Deserialize(*type, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  for (const auto invalid : {Mode::Unknown, static_cast<Mode>(3)}) {
+    motor.mode = invalid;
+    REQUIRE_FALSE(ValidatePrism(motor, diagnostic));
+    CHECK(diagnostic.violation.rule == prism::ValidationRule::EnumMember);
+    CHECK(diagnostic.GetPath() == "prism_test.values.Motor.mode");
+    bytes[0] = static_cast<std::uint8_t>(invalid);
+    REQUIRE_FALSE(codec.Deserialize(*type, bytes, decoded, error, &diagnostic));
+    CHECK(diagnostic.violation.rule == prism::ValidationRule::EnumMember);
+    CHECK(diagnostic.GetPath() == "prism_test.values.Motor.mode");
+    CHECK(decoded == value);
+  }
+}
+
+TEST_CASE(
     "Dynamic and generated Prism records share the same bytes",
     "[prism][generated][value]") {
   using prism_test::values::Record;

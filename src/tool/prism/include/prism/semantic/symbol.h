@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -32,6 +33,57 @@ struct Components {
   std::vector<std::string> names{};
 };
 
+struct EnumMember {
+  std::string name{};
+  std::string alias{};
+  PrimitiveValue value{};
+  bool is_reserved{false};
+
+  [[nodiscard]] const std::string& GetAuthoredName() const noexcept {
+    return alias.empty() ? name : alias;
+  }
+};
+
+struct Enumeration {
+  PrimitiveType underlying{};
+  std::vector<EnumMember> members{};
+
+  // Reserve declared names as well as aliases. Only one spelling is accepted
+  // on input, and every wire value has exactly one owner.
+  [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
+    if (candidate.name == candidate.alias ||
+        (candidate.is_reserved && !candidate.alias.empty()))
+      return false;
+    for (const auto& member : members) {
+      if (member.value == candidate.value ||
+          member.name == candidate.name ||
+          member.alias == candidate.name ||
+          member.name == candidate.alias ||
+          (!candidate.alias.empty() && member.alias == candidate.alias))
+        return false;
+    }
+    return true;
+  }
+
+  [[nodiscard]] const EnumMember* FindMember(std::string_view name) const {
+    for (const auto& member : members)
+      if (!member.is_reserved && member.name == name) return &member;
+    return nullptr;
+  }
+
+  [[nodiscard]] const EnumMember* FindValue(const PrimitiveValue& value) const {
+    for (const auto& member : members)
+      if (!member.is_reserved && member.value == value) return &member;
+    return nullptr;
+  }
+
+  [[nodiscard]] const EnumMember* DefaultMember() const {
+    for (const auto& member : members)
+      if (!member.is_reserved) return &member;
+    return nullptr;
+  }
+};
+
 struct DeclaredType {
   std::string name{};
   std::vector<std::string> namespace_segments{};
@@ -42,6 +94,7 @@ struct DeclaredType {
   bool is_external{false};
   bool is_sized{false};
   std::optional<Components> components{};
+  std::optional<Enumeration> enumeration{};
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;

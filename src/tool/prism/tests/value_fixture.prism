@@ -21,3 +21,14 @@ struct Lens {
   @greater_than(near_plane) @message("Move the far plane back.", "lens.far")
   property f32 far_plane = 10;
 }
+
+enum Mode : s8 {
+  @reserved Unknown = 0;
+  @alias("reverse") Reverse = -2;
+  Forward = 7;
+}
+
+struct Motor {
+  property Mode mode = Mode.Forward;
+  @positive_if(mode, Mode.Reverse) property u8 speed = 0;
+}

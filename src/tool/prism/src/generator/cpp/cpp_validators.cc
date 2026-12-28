@@ -172,11 +172,14 @@ struct FieldCheck {
     const auto other{"value." + relation.other};
     out << "  if (";
     if (relation.IsConditional()) {
-      out << other << " == "
-          << std::visit(
-                 [&](auto trigger) { return Literal(trigger); },
-                 relation.trigger)
-          << " && !(" << value << " > 0)";
+      out << other << " == ";
+      if (!relation.enum_member.empty()) {
+        out << "decltype(" << other << ")::" << relation.enum_member;
+      } else {
+        out << std::visit(
+            [&](auto trigger) { return Literal(trigger); }, relation.trigger);
+      }
+      out << " && !(" << value << " > 0)";
     } else {
       out << "!(" << value << ' ' << relation.kind->comparison << ' ' << other
           << ')';
@@ -193,7 +196,8 @@ struct FieldCheck {
 // Only bindings explicitly declaring sequence semantics can be traversed.
 // A sized native type might be text or another opaque value.
 void WriteNestedCheck(
-    const Property& field, const CppBindings& bindings, std::ostream& output) {
+    const Property& field, const CppBindings& bindings,
+    const std::string& owner, std::ostream& output) {
   const auto* record{std::get_if<DeclaredType>(&field.type)};
   std::size_t depth{0};
   while (record && record->is_external) {
@@ -217,17 +221,27 @@ void WriteNestedCheck(
   output << indent << "if (!::";
   for (const auto& segment : record->namespace_segments)
     output << segment << "::";
-  output << "ValidatePrism(" << expression << ", context)) {\n"
-         << indent << "  if (context.diagnostic) {\n";
-  for (auto i{depth}; i > 0; --i) {
-    output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
-           << ");\n";
+  output << "ValidatePrism(" << expression
+         << (record->enumeration ? "" : ", context") << ")) {\n";
+  if (depth || !record->enumeration) {
+    output << indent << "  if (context.diagnostic) {\n";
+    for (auto i{depth}; i > 0; --i) {
+      output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
+             << ");\n";
+    }
+    if (!record->enumeration)
+      output << indent << "    context.diagnostic->Prepend(\"." << field.name
+             << "\");\n";
+    output << indent << "  }\n";
   }
-  output << indent << "    context.diagnostic->Prepend(\"." << field.name
-         << "\");\n"
-         << indent << "  }\n"
-         << indent << "  return false;\n"
-         << indent << "}\n";
+  if (record->enumeration) {
+    output << indent << "  return context.Fail(\"" << owner << '.' << field.name
+           << "\", ::prism::ValidationRule::EnumMember, " << expression
+           << ");\n";
+  } else {
+    output << indent << "  return false;\n";
+  }
+  output << indent << "}\n";
   while (depth) {
     output << indent << "++index" << --depth << ";\n";
     indent.resize(indent.size() - 2);
@@ -271,7 +285,7 @@ void WriteValidators(
     for (const auto& field : structure.properties) {
       std::visit(
           FieldCheck{field, bindings, record, output}, field.constraints);
-      WriteNestedCheck(field, bindings, output);
+      WriteNestedCheck(field, bindings, record, output);
     }
     for (const auto& field : structure.properties) {
       for (const auto& relation : field.relations)

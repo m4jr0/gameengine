@@ -18,6 +18,25 @@
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
+  for (const auto* source :
+       {"enum E : f32 { A = 1; }", "enum E : u8 {}",
+        "enum E : u8 { @reserved A = 0; }", "enum E : u8 { A = -1; }",
+        "enum E : s8 { A = 128; }", "enum E : u8 { A = 1; B = 1; }",
+        "enum E : u8 { A = 1; A = 2; }",
+        R"(enum E : u8 { @alias("x") A = 1; @alias("x") B = 2; })",
+        R"(enum E : u8 { @alias("B") A = 1; B = 2; })",
+        "enum E : u8 { A = 1; } struct S { property E e = 1; }",
+        "enum E : u8 { A = 1; } struct S { property E e = Other.A; }",
+        "enum E : u8 { @reserved A = 0; B = 1; } struct S { property E e = "
+        "E.A; }",
+        "enum E : u8 { A = 1; } struct S { property E e; "
+        "@positive_if(e, E.B) property u8 x = 1; }"}) {
+    CAPTURE(source);
+    CHECK_FALSE(prism::Compile(source).Succeeded());
+  }
+}
+
 TEST_CASE(
     "Prism separates authoring metadata from constraints",
     "[prism][compiler]") {

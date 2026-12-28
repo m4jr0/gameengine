@@ -19,6 +19,7 @@ class Allocator;
 }  // namespace memory
 
 namespace scene {
+enum class SceneLoopMode : u8;
 struct SceneDocument;
 struct SceneTransform;
 struct SceneLight;
@@ -61,7 +62,10 @@ struct SceneValidationFailure {
 
 using SceneValidationResult = Result<void, SceneValidationFailure>;
 
-[[nodiscard]] bool IsValidScenePlayback(f32 speed, u8 loop_mode);
+[[nodiscard]] bool IsValidScenePlayback(f32 speed, SceneLoopMode loop_mode);
+[[nodiscard]] inline bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
+  return IsValidScenePlayback(speed, static_cast<SceneLoopMode>(loop_mode));
+}
 [[nodiscard]] bool IsValidSceneLight(const SceneLight& data);
 [[nodiscard]] bool IsValidSceneCamera(const SceneCamera& data);
 [[nodiscard]] bool IsValidSceneTransform(const SceneTransform& data);

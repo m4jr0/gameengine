@@ -156,6 +156,12 @@ bool IsPriorLocalType(const DeclaredType& declared, const Structure& structure,
     return false;
   }
 
+  if (declared.enumeration) {
+    for (const auto& type : model.enums)
+      if (type.name == declared.name) return true;
+    return false;
+  }
+
   // By-value dependencies must precede their users.
   for (const auto& dependency : model.structures) {
     if (&dependency == &structure) break;
@@ -187,13 +193,21 @@ bool ValidateType(const Type& type, const Structure& structure,
           IsPriorLocalType(declared, structure, model));
 }
 
-bool ValidateStructure(const Structure& structure, const SemanticModel& model,
-                       const CppBindings& bindings, std::string& error) {
-  if (!ValidateIdentifier(structure.name, error)) return false;
-  if (structure.name == "ValidatePrism") {
-    error = "structure name conflicts with generated ValidatePrism";
+bool ValidateTypeName(const std::string& name, std::string& error) {
+  if (!ValidateIdentifier(name, error)) return false;
+  if (name == "ValidatePrism" ||
+      name == "GetPrismEnumName" ||
+      name == "TryParsePrismEnum") {
+    error = "type name conflicts with generated " + name;
     return false;
   }
+  return true;
+}
+
+bool ValidateStructure(
+    const Structure& structure, const SemanticModel& model,
+    const CppBindings& bindings, std::string& error) {
+  if (!ValidateTypeName(structure.name, error)) return false;
 
   for (const auto& property : structure.properties) {
     if (!property.authoring.alias.empty() &&
@@ -263,6 +277,23 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
       !ValidateNativeConstants(model.external_constants, bindings, error) ||
       !ValidateNativeConstants(model.imported_constants, bindings, error)) {
     return false;
+  }
+
+  for (const auto& type : model.enums) {
+    if (!ValidateTypeName(type.name, error)) return false;
+    if (!type.enumeration ||
+        !bindings.types.contains(type.enumeration->underlying)) {
+      error = "missing enum storage binding";
+      return false;
+    }
+    for (const auto& member : type.enumeration->members) {
+      if (!ValidateIdentifier(member.name, error)) return false;
+      if (!member.alias.empty() &&
+          !PropertyAuthoring::IsValidAlias(member.alias)) {
+        error = "invalid enum alias";
+        return false;
+      }
+    }
   }
 
   for (const auto& structure : model.structures) {

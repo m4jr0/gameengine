@@ -75,6 +75,10 @@ Token Lexer::NextToken() {
       Advance();
       return MakeToken(TokenType::kEqual, start);
 
+    case ':':
+      Advance();
+      return MakeToken(TokenType::kColon, start);
+
     case '.':
       Advance();
       return MakeToken(TokenType::kDot, start);
@@ -231,6 +235,7 @@ TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
   if (lexeme == "extern") return TokenType::kExtern;
   if (lexeme == "import") return TokenType::kImport;
   if (lexeme == "namespace") return TokenType::kNamespace;
+  if (lexeme == "enum") return TokenType::kEnum;
   if (lexeme == "struct") return TokenType::kStruct;
   if (lexeme == "property") return TokenType::kProperty;
   return TokenType::kIdentifier;

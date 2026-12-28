@@ -426,11 +426,11 @@ TEST_CASE(
   CHECK(scene.cameras[0].data.fov == 65.0f);
   CHECK(scene.lights[0].entity_index == 1);
   CHECK(scene.entities[1].parent_index == 0);
-  CHECK(scene.lights[0].data.type == 2);
+  CHECK(scene.lights[0].data.type == light::LightType::Spot);
   CHECK(scene.lights[0].data.shadows);
   CHECK(scene.lights[0].data.intensity == 6.0f);
-  CHECK(scene.lights[1].data.type == 3);
-  CHECK(scene.lights[2].data.type == 1);
+  CHECK(scene.lights[1].data.type == light::LightType::Point);
+  CHECK(scene.lights[2].data.type == light::LightType::Directional);
   CHECK(scene.lights[2].data.cascade_count == 2);
 }
 
@@ -486,8 +486,8 @@ TEST_CASE("Nested prefab instances flatten into stable independent rigs",
   CHECK(scene.animations[0].clip_id == scene.animations[1].clip_id);
   CHECK(scene.animations[0].speed == 3.0f);
   CHECK(scene.animations[1].speed == 2.0f);
-  CHECK(scene.animations[0].loop_mode == 2);
-  CHECK(scene.animations[1].loop_mode == 2);
+  CHECK(scene.animations[0].loop_mode == comet::scene::SceneLoopMode::Loop);
+  CHECK(scene.animations[1].loop_mode == comet::scene::SceneLoopMode::Loop);
   CHECK(scene.lights[0].entity_index == 4);
   CHECK(scene.lights[0].data.intensity == 6.0f);
   CHECK(scene.lights[1].entity_index == 8);

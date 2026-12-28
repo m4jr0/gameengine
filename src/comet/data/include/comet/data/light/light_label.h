@@ -10,19 +10,6 @@
 
 namespace comet {
 namespace light {
-// These names are part of the authored asset format. Display labels may
-// reuse them, but changing a label must not change accepted input.
-struct LightTypeName {
-  LightType type{LightType::Unknown};
-  const schar* name{nullptr};
-};
-
-inline constexpr LightTypeName kLightTypeNames[]{
-    {LightType::Directional, "directional"},
-    {LightType::Spot, "spot"},
-    {LightType::Point, "point"},
-};
-
 const schar* GetLightTypeLabel(LightType type);
 const schar* GetShadowTypeLabel(ShadowType type);
 }  // namespace light

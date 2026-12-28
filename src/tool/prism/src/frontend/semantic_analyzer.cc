@@ -319,6 +319,50 @@ bool AnalyzeConstructor(const PropertyDeclaration& field, const Type& type,
   return matched;
 }
 
+bool AnalyzeEnums(
+    const CompilationUnit& unit, SemanticModel& model, SymbolTable& symbols,
+    std::vector<Diagnostic>& diagnostics) {
+  for (const auto& declaration : unit.enums) {
+    DeclaredType type{
+        .name = std::string{declaration.name},
+        .namespace_segments = model.namespace_segments};
+    auto& definition{type.enumeration.emplace()};
+    auto& underlying{definition.underlying};
+    if (!ResolvePrimitive(declaration.underlying, underlying) ||
+        !(IsSignedInteger(underlying) || IsUnsignedInteger(underlying)))
+      return ReportError(
+          diagnostics, declaration.span, "expected integer enum storage type");
+
+    for (const auto& item : declaration.members) {
+      DefaultValue number{};
+      if (!ParseInteger(item.value, underlying, number))
+        return ReportError(
+            diagnostics, item.span, "invalid or out-of-range enum value");
+      EnumMember member{
+          .name = std::string{item.name},
+          .alias = item.alias,
+          .is_reserved = item.is_reserved};
+      if (IsSignedInteger(underlying))
+        member.value = std::get<std::int64_t>(number);
+      else
+        member.value = std::get<std::uint64_t>(number);
+      if (!definition.CanAdd(member))
+        return ReportError(
+            diagnostics, item.span, "conflicting enum name, alias or value");
+      definition.members.push_back(std::move(member));
+    }
+
+    if (!definition.DefaultMember())
+      return ReportError(
+          diagnostics, declaration.span, "enum needs a non-reserved member");
+    if (IsReservedName(type.name) || !symbols.Register(type))
+      return ReportError(
+          diagnostics, declaration.span, "duplicate or reserved enum name");
+    model.enums.push_back(std::move(type));
+  }
+  return true;
+}
+
 bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
                      const SymbolTable& symbols,
                      std::vector<Diagnostic>& diagnostics) {
@@ -344,7 +388,23 @@ bool AnalyzeProperty(const PropertyDeclaration& field, Structure& structure,
   }
 
   DefaultValue value{};
-  if (field.default_is_constructor) {
+  const auto* declared{std::get_if<DeclaredType>(&type)};
+  if (declared && declared->enumeration) {
+    const auto& definition{*declared->enumeration};
+    const auto* member{definition.DefaultMember()};
+    if (!field.default_value.empty()) {
+      member = definition.FindMember(field.default_value);
+      if (!member || field.default_qualifier != declared->name)
+        return ReportError(
+            diagnostics, field.default_span,
+            "expected a qualified member of the declared enum");
+    }
+    std::visit([&](auto number) { value = number; }, member->value);
+  } else if (!field.default_qualifier.empty()) {
+    return ReportError(
+        diagnostics, field.default_span,
+        "enum default requires an enum property");
+  } else if (field.default_is_constructor) {
     if (!AnalyzeConstructor(field, type, symbols, value)) {
       return ReportError(diagnostics, field.default_span,
                          "invalid or ambiguous constructor");
@@ -424,7 +484,10 @@ bool VisitType(const Type& type, const CompilationUnit& unit,
     }
   }
 
-  if (declared->is_external || !declared->header_path.empty()) return true;
+  if (declared->enumeration ||
+      declared->is_external ||
+      !declared->header_path.empty())
+    return true;
 
   for (std::size_t i{0}; i < model.structures.size(); ++i) {
     if (model.structures[i].name == declared->name) {
@@ -691,6 +754,7 @@ bool Analyze(const CompilationUnit& unit, SemanticModel& model,
 
   if (!AnalyzeExternalTypes(unit, analyzed, symbols, diagnostics) ||
       !AnalyzeExternalConstants(unit, analyzed, symbols, diagnostics) ||
+      !AnalyzeEnums(unit, analyzed, symbols, diagnostics) ||
       !AnalyzeStructures(unit, analyzed, symbols, diagnostics)) {
     model = {};
     return false;

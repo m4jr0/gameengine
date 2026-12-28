@@ -27,6 +27,27 @@ std::string Generate(const prism::CompileResult& result) {
 }
 
 TEST_CASE(
+    "Prism checks enum definitions and defaults on schema load",
+    "[prism][schema]") {
+  auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
+    enum E : u8 { @reserved Missing = 0; @alias("first") A = 1; B = 2; }
+    struct Item { property E e = E.B; }
+  )")));
+  auto& members{document["types"][0]["members"]};
+  SECTION("duplicate spelling") { members[2]["alias"] = "first"; }
+  SECTION("duplicate value") { members[2]["value"] = 1; }
+  SECTION("storage overflow") { members[2]["value"] = 256; }
+  SECTION("reserved default") {
+    document["types"][1]["properties"][0]["default"] = 0;
+  }
+  const auto json{document.dump()};
+  const Source sources[]{{"invalid", json}};
+  Registry registry{};
+  std::string error{};
+  CHECK_FALSE(registry.Load(sources, error));
+}
+
+TEST_CASE(
     "Prism resolves generated modules before publishing them",
     "[prism][schema]") {
   Registry registry{};

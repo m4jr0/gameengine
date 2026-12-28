@@ -46,6 +46,7 @@ bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
     }
   }};
 
+  collect(unit.enums, false);
   collect(unit.structures, false);
   collect(unit.external_types, true);
   collect(unit.external_constants, true);
@@ -282,6 +283,13 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
       continue;
     }
 
+    if (Match(TokenType::kEnum)) {
+      EnumDeclaration declaration{};
+      if (!ParseEnum(declaration, diagnostics)) return false;
+      unit.enums.push_back(std::move(declaration));
+      continue;
+    }
+
     StructureDeclaration structure{};
     if (!ParseStructure(structure, diagnostics)) {
       unit.structures.clear();
@@ -319,6 +327,53 @@ bool Parser::Error(const char* message, std::vector<Diagnostic>& diagnostics) {
 bool Parser::Expect(TokenType type, const char* message,
                     std::vector<Diagnostic>& diagnostics) {
   if (!Match(type)) return Error(message, diagnostics);
+  return true;
+}
+
+bool Parser::ParseEnum(
+    EnumDeclaration& declaration, std::vector<Diagnostic>& diagnostics) {
+  declaration.span = current_.span;
+  declaration.name = current_.lexeme;
+  if (!Expect(TokenType::kIdentifier, "expected enum name", diagnostics) ||
+      !Expect(
+          TokenType::kColon, "expected ':' before enum storage type",
+          diagnostics))
+    return false;
+  declaration.underlying = current_.lexeme;
+  if (!Expect(
+          TokenType::kIdentifier, "expected enum storage type", diagnostics) ||
+      !Expect(
+          TokenType::kLeftBrace, "expected '{' after enum type", diagnostics))
+    return false;
+
+  while (!Match(TokenType::kRightBrace)) {
+    EnumMemberDeclaration member{};
+    if (Match(TokenType::kAt)) {
+      if (current_.lexeme == "alias") {
+        if (!ParseAlias(member.alias, diagnostics)) return false;
+      } else if (current_.lexeme == "reserved") {
+        member.is_reserved = true;
+        Advance();
+      } else {
+        return Error(
+            "expected @alias or @reserved on enum member", diagnostics);
+      }
+    }
+
+    member.span = current_.span;
+    member.name = current_.lexeme;
+    if (!Expect(TokenType::kIdentifier, "expected enum member", diagnostics) ||
+        !Expect(TokenType::kEqual, "expected explicit enum value", diagnostics))
+      return false;
+    member.value = current_.lexeme;
+    if (!Expect(
+            TokenType::kNumber, "expected integer enum value", diagnostics) ||
+        !Expect(
+            TokenType::kSemicolon, "expected ';' after enum member",
+            diagnostics))
+      return false;
+    if (mode_ == Mode::kFull) declaration.members.push_back(std::move(member));
+  }
   return true;
 }
 
@@ -424,12 +479,17 @@ bool Parser::ParseAuthoring(
   }
 
   if (!authoring.alias.empty()) return Error("duplicate @alias", diagnostics);
+  return ParseAlias(authoring.alias, diagnostics);
+}
+
+bool Parser::ParseAlias(
+    std::string& alias, std::vector<Diagnostic>& diagnostics) {
   Advance();
   if (!Expect(
           TokenType::kLeftParen, "expected '(' after @alias", diagnostics) ||
-      !ParseString(authoring.alias, diagnostics))
+      !ParseString(alias, diagnostics))
     return false;
-  if (!PropertyAuthoring::IsValidAlias(authoring.alias))
+  if (!PropertyAuthoring::IsValidAlias(alias))
     return Error("expected an identifier as @alias", diagnostics);
   return Expect(
       TokenType::kRightParen, "expected ')' after alias", diagnostics);
@@ -479,8 +539,21 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
         return Error("expected number or property name", diagnostics);
       }
 
-      if (mode_ == Mode::kFull) annotation.arguments.push_back(current_.lexeme);
+      const auto argument{current_};
       Advance();
+      if (Match(TokenType::kDot)) {
+        if (annotation.name != "positive_if" ||
+            (mode_ == Mode::kFull && annotation.arguments.size() != 1) ||
+            argument.type != TokenType::kIdentifier ||
+            !Check(TokenType::kIdentifier))
+          return Error("expected a qualified enum condition", diagnostics);
+        annotation.enum_qualifier = argument.lexeme;
+        if (mode_ == Mode::kFull)
+          annotation.arguments.push_back(current_.lexeme);
+        Advance();
+      } else if (mode_ == Mode::kFull) {
+        annotation.arguments.push_back(argument.lexeme);
+      }
     } while (Match(TokenType::kComma));
 
     if (!Expect(TokenType::kRightParen, "expected ')'", diagnostics)) {
@@ -542,7 +615,12 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
     property.default_span = current_.span;
     Advance();
 
-    if (property.default_is_identifier && Match(TokenType::kLeftParen)) {
+    if (property.default_is_identifier && Match(TokenType::kDot)) {
+      property.default_qualifier = property.default_value;
+      property.default_value = current_.lexeme;
+      if (!Expect(TokenType::kIdentifier, "expected enum member", diagnostics))
+        return false;
+    } else if (property.default_is_identifier && Match(TokenType::kLeftParen)) {
       if (!ParseConstructorArguments(property, diagnostics)) return false;
     }
   }

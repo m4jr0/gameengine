@@ -246,11 +246,26 @@ bool AnalyzeRelationships(
             "expected another property in this record");
       const auto* source{std::get_if<PrimitiveType>(&field.type)};
       const auto* target{std::get_if<PrimitiveType>(&other->type)};
+      const auto* declared{std::get_if<DeclaredType>(&other->type)};
+      if (relation.IsConditional() && declared && declared->enumeration)
+        target = &declared->enumeration->underlying;
       if (!source || !target || !relation.AcceptsTypes(*source, *target))
         return ReportError(
             diagnostics, annotation.span,
             "incompatible property comparison types");
-      if (relation.IsConditional()) {
+      if (declared && declared->enumeration) {
+        const auto* member{
+            declared->enumeration->FindMember(annotation.arguments[1])};
+        if (!member || annotation.enum_qualifier != declared->name)
+          return ReportError(
+              diagnostics, annotation.span,
+              "expected an enum member as condition");
+        relation.trigger = member->value;
+        relation.enum_member = member->name;
+      } else if (relation.IsConditional()) {
+        if (!annotation.enum_qualifier.empty())
+          return ReportError(
+              diagnostics, annotation.span, "condition requires an integer");
         DefaultValue trigger{};
         if (!AnalyzeDefault(annotation.arguments[1], *target, trigger))
           return ReportError(

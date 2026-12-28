@@ -19,7 +19,6 @@
 #include "comet/core/logger/logger.h"
 #include "comet/core/reflection/reflection.h"
 #include "comet/core/type_trait.h"
-#include "comet/data/light/light_label.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
@@ -38,18 +37,6 @@ bool ReadSceneEntityId(const Json& value, scene::SceneEntityId& id) {
 
 namespace {
 constexpr schar kReaderLabel[]{"SceneExporter::ReadDocument"};
-
-bool ReadLightType(const Json& value, u8& out) {
-  if (!value.is_string()) return false;
-  const auto& name{value.get_ref<const Json::string_t&>()};
-  for (const auto& entry : light::kLightTypeNames) {
-    if (name == entry.name) {
-      out = ToUnderlying(entry.type);
-      return true;
-    }
-  }
-  return false;
-}
 
 struct BuiltInReader {
   const Json& value;
@@ -71,18 +58,14 @@ struct BuiltInReader {
       return true;
     } else if constexpr (is_same_v<T, scene::SceneEntityId>) {
       return ReadSceneEntityId(field, out);
-    } else if constexpr (
-        is_same_v<T, u8> && is_same_v<Data, scene::SceneLight>) {
-      return member == &Data::type && ReadLightType(field, out);
-    } else if constexpr (
-        is_same_v<T, u8> && is_same_v<Data, scene::SceneAnimation>) {
+    } else if constexpr (is_same_v<T, scene::SceneLoopMode>) {
       bool loop{false};
-      if (member != &Data::loop_mode || !ReadJsonField(field, loop))
-        return false;
-      constexpr u8 kOnce{1};
-      constexpr u8 kLoop{2};
-      out = loop ? kLoop : kOnce;
+      if (!ReadJsonField(field, loop)) return false;
+      out = loop ? T::Loop : T::Once;
       return true;
+    } else if constexpr (is_enum_v<T>) {
+      return field.is_string() &&
+             TryParsePrismEnum(field.get_ref<const Json::string_t&>(), out);
     } else {
       return ReadJsonField(field, out);
     }

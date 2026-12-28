@@ -331,7 +331,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
   cooked.lights = Array<SceneResourceLight>{&fixture.allocator};
   auto& authored_light{cooked.lights.EmplaceLast()};
   authored_light.entity_index = 1;
-  authored_light.data.type = 2;
+  authored_light.data.type = light::LightType::Spot;
   authored_light.data.inner_angle = 0.3f;
   authored_light.data.outer_angle = 0.4f;
   authored_light.data.intensity = 6.0f;

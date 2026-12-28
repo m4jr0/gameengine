@@ -16,9 +16,7 @@ namespace comet {
 namespace light {
 const schar* GetLightTypeLabel(LightType type) {
   if (type == LightType::Unknown) return "unknown";
-  for (const auto& entry : kLightTypeNames) {
-    if (entry.type == type) return entry.name;
-  }
+  if (const auto* name{GetPrismEnumName(type)}) return name;
   return kUnknownLabel;
 }
 

@@ -292,7 +292,7 @@ bool ClaimMainCamera(const SceneCamera& camera, bool& has_main) {
 }
 }  // namespace internal
 
-bool IsValidScenePlayback(f32 speed, u8 loop_mode) {
+bool IsValidScenePlayback(f32 speed, SceneLoopMode loop_mode) {
   resource::SceneResourceAnimation playback{};
   playback.speed = speed;
   playback.loop_mode = loop_mode;

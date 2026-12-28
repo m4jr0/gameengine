@@ -1,0 +1,12 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.light;
+
+enum LightType : u8 {
+  @reserved Unknown = 0;
+  @alias("directional") Directional = 1;
+  @alias("spot") Spot = 2;
+  @alias("point") Point = 3;
+}

@@ -63,7 +63,7 @@ struct Property {
   }
 };
 
-enum class Kind { Primitive, External, Structure };
+enum class Kind { Primitive, External, Structure, Enum };
 
 struct Type {
   std::string name{};
@@ -74,6 +74,7 @@ struct Type {
   std::vector<Property> properties{};
   bool is_sized{false};
   std::optional<Components> components{};
+  std::optional<Enumeration> enumeration{};
 
   [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 };

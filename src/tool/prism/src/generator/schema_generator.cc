@@ -78,6 +78,19 @@ Json EncodeDeclaration(const DeclaredType& type) {
   Json result{
       {"name", QualifiedName(type.namespace_segments, type.name)},
       {"kind", type.is_external ? "external" : "struct"}};
+  if (type.enumeration) {
+    result["kind"] = "enum";
+    result["underlying"] = PrimitiveName(type.enumeration->underlying);
+    result["members"] =
+        EncodeArray(type.enumeration->members, [](const EnumMember& member) {
+          Json item{
+              {"name", member.name}, {"value", EncodeLiteral(member.value)}};
+          if (!member.alias.empty()) item["alias"] = member.alias;
+          if (member.is_reserved) item["reserved"] = true;
+          return item;
+        });
+    return result;
+  }
   if (!type.is_external) return result;
 
   if (type.is_sized) result["sized"] = true;
@@ -198,12 +211,16 @@ Json EncodeStructures(const SemanticModel& model) {
         return a->declaration_index < b->declaration_index;
       });
 
-  return EncodeArray(declarations, [&](const Structure* structure) -> Json {
-    return {
-        {"name", QualifiedName(model.namespace_segments, structure->name)},
-        {"kind", "struct"},
-        {"properties", EncodeArray(structure->properties, EncodeProperty)}};
-  });
+  auto types = EncodeArray(model.enums, EncodeDeclaration);
+  for (const auto* structure : declarations) {
+    types.push_back(
+        Json{
+            {"name", QualifiedName(model.namespace_segments, structure->name)},
+            {"kind", "struct"},
+            {"properties",
+             EncodeArray(structure->properties, EncodeProperty)}});
+  }
+  return types;
 }
 }  // namespace
 

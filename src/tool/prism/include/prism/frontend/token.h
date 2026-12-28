@@ -24,6 +24,8 @@ enum class TokenType {
   kImport,
   kExtern,
   kDot,
+  kEnum,
+  kColon,
   kStruct,
   kProperty,
   kLeftParen,

@@ -38,6 +38,7 @@ void ValidateIdentifier(std::string_view name, bool allow_primitive = false);
 void DecodeRelationships(
     const Json& rules, const Type& record, Property& field);
 void CheckNumeric(const PropertyConstraints& rules, const PrimitiveValue& value);
+void DecodeEnum(const Json& declaration, Type& type);
 void DecodeExternal(const Json& declaration, Type& type);
 [[nodiscard]] TypeReference DecodeReference(
     const Json& value, const Registry& registry);

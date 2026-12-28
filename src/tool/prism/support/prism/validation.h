@@ -29,7 +29,8 @@ enum class ValidationRule : std::uint8_t {
   LessEqual,
   GreaterThan,
   GreaterEqual,
-  PositiveIf
+  PositiveIf,
+  EnumMember
 };
 
 // Preserve integer precision, including the full unsigned 64-bit range.
@@ -49,7 +50,9 @@ struct Violation {
 
   template <typename T>
   static ValidationNumber Number(T value) noexcept {
-    if constexpr (std::is_floating_point_v<T>)
+    if constexpr (std::is_enum_v<T>)
+      return Number(static_cast<std::underlying_type_t<T>>(value));
+    else if constexpr (std::is_floating_point_v<T>)
       return value;
     else if constexpr (std::is_signed_v<T>)
       return static_cast<std::int64_t>(value);
@@ -152,6 +155,9 @@ struct Violation {
         break;
       case ValidationRule::GreaterEqual:
         append("expected a value at least ");
+        break;
+      case ValidationRule::EnumMember:
+        append("expected a declared enum member");
         break;
       case ValidationRule::PositiveIf:
         append("expected a positive value when ");

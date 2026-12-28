@@ -260,6 +260,25 @@ struct Builder {
   Reader* binary{nullptr};
   const Json* json{nullptr};
 
+  void Enum(const Enumeration& definition) {
+    if (binary) {
+      Number(definition.underlying);
+      return;
+    }
+    if (!json) {
+      output.data = definition.DefaultMember()->value;
+      return;
+    }
+    const auto& spelling{detail::Text(*json)};
+    for (const auto& member : definition.members) {
+      if (!member.is_reserved && member.GetAuthoredName() == spelling) {
+        output.data = member.value;
+        return;
+      }
+    }
+    throw std::runtime_error("unknown enum spelling " + spelling);
+  }
+
   void Number(PrimitiveType type) {
     if (json) {
       output.data = detail::DecodeLiteral(*json, type);
@@ -370,6 +389,21 @@ class Traversal {
       const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
       const LengthConstraints* length = nullptr) {
     budget_.Enter(depth);
+    if (const auto& definition{reference.definition->enumeration}) {
+      if constexpr (std::is_same_v<Cursor, Builder>) cursor.Enum(*definition);
+      const auto& number{std::get<PrimitiveValue>(cursor.Record().data)};
+      if (!definition->FindValue(number)) {
+        std::visit(
+            [](auto actual) {
+              throw detail::ConstraintError(
+                  {ValidationRule::EnumMember, actual}, {});
+            },
+            number);
+      }
+      if constexpr (std::is_same_v<Cursor, Encoder>)
+        cursor.Number(definition->underlying);
+      return;
+    }
     const auto layout{Resolve(budget_.codec, reference)};
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
       if (length) throw std::runtime_error("scalar layout has no length");

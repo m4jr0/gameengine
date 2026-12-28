@@ -156,7 +156,10 @@ void DecodeRelationships(
     if (!relation.kind || !other || other == &field)
       throw std::runtime_error("invalid property comparison");
     const auto source{field.type.definition->primitive};
-    const auto target{other->type.definition->primitive};
+    auto target{other->type.definition->primitive};
+    const auto& enumeration{other->type.definition->enumeration};
+    if (relation.IsConditional() && enumeration)
+      target = enumeration->underlying;
     if (!source || !target || !relation.AcceptsTypes(*source, *target))
       throw std::runtime_error("incompatible property comparison types");
     auto expected_size{relation.IsConditional() ? 3u : 2u};
@@ -166,8 +169,11 @@ void DecodeRelationships(
     }
     if (item.size() != expected_size)
       throw std::runtime_error("invalid comparison arguments");
-    if (relation.IsConditional())
+    if (relation.IsConditional()) {
       relation.trigger = DecodeLiteral(item.at("equals"), *target);
+      if (enumeration && !enumeration->FindValue(relation.trigger))
+        throw std::runtime_error("invalid enum condition");
+    }
     for (const auto& prior : field.relations)
       if (prior.kind == relation.kind &&
           prior.other == relation.other &&

@@ -58,6 +58,9 @@ class Parser {
                          std::vector<Diagnostic>& diagnostics);
   bool ParseDeclarations(CompilationUnit& unit,
                          std::vector<Diagnostic>& diagnostics);
+  bool ParseAlias(std::string& alias, std::vector<Diagnostic>& diagnostics);
+  bool ParseEnum(
+      EnumDeclaration& declaration, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(StructureDeclaration& structure,
                       std::vector<Diagnostic>& diagnostics);
   bool ParseTypeExpression(TypeExpression& type,

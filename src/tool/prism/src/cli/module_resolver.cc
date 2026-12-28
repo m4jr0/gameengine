@@ -100,6 +100,7 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
     }
   }};
 
+  collect(module.unit.enums, false);
   collect(module.unit.structures, false);
   collect(module.unit.external_types, true);
   collect(module.unit.external_constants, true);
@@ -320,6 +321,11 @@ bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
 
   if (find_declaration(model.external_constants) ||
       find_declaration(model.external_types)) {
+    return true;
+  }
+
+  if (find_declaration(model.enums)) {
+    std::get<DeclaredType>(imported).header_path = modules_.at(path).header;
     return true;
   }
 

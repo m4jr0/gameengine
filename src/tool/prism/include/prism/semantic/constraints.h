@@ -93,6 +93,7 @@ struct PropertyRelation {
   const RelationKind* kind{nullptr};
   std::string other{};
   PrimitiveValue trigger{};
+  std::string enum_member{};
   ConstraintMessage message{};
 
   [[nodiscard]] bool IsConditional() const {

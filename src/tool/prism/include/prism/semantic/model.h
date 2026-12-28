@@ -53,6 +53,7 @@ struct SemanticModel {
   std::vector<DeclaredConstant> imported_constants{};
   std::vector<std::string> namespace_segments{};
   std::vector<Structure> structures{};
+  std::vector<DeclaredType> enums{};
 };
 
 }  // namespace prism

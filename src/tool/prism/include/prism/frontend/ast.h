@@ -6,6 +6,7 @@
 #define PRISM_FRONTEND_AST_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string>
 #include <string_view>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -30,6 +31,7 @@ struct GenericParameterDeclaration {
 
 struct PropertyAnnotation {
   std::string_view name{};
+  std::string_view enum_qualifier{};
   std::vector<std::string_view> arguments{};
   ConstraintMessage message{};
   SourceSpan span{};
@@ -39,6 +41,7 @@ struct PropertyDeclaration {
   TypeExpression type{};
 
   std::string_view name{};
+  std::string_view default_qualifier{};
   std::string_view default_value{};
 
   SourceSpan span{};
@@ -50,6 +53,21 @@ struct PropertyDeclaration {
   bool default_is_constructor{false};
   std::vector<PropertyAnnotation> annotations{};
   PropertyAuthoring authoring{};
+};
+
+struct EnumMemberDeclaration {
+  std::string_view name{};
+  std::string_view value{};
+  std::string alias{};
+  SourceSpan span{};
+  bool is_reserved{false};
+};
+
+struct EnumDeclaration {
+  std::string_view name{};
+  std::string_view underlying{};
+  std::vector<EnumMemberDeclaration> members{};
+  SourceSpan span{};
 };
 
 struct StructureDeclaration {
@@ -93,6 +111,7 @@ struct CompilationUnit {
   std::vector<ExternalTypeDeclaration> external_types{};
   std::vector<ImportDeclaration> imports{};
   std::vector<std::string_view> namespace_segments{};
+  std::vector<EnumDeclaration> enums{};
   std::vector<StructureDeclaration> structures{};
 };
 }  // namespace prism

@@ -358,9 +358,9 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   document.skinned_meshes[0].data.skeleton_entity_id = kChild;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   document.skinned_meshes[0].data.skeleton_entity_id = kRoot;
-  decoded.animations[0].loop_mode = 3;
+  decoded.animations[0].loop_mode = static_cast<SceneLoopMode>(3);
   CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
-  decoded.animations[0].loop_mode = 2;
+  decoded.animations[0].loop_mode = SceneLoopMode::Loop;
   decoded.animations[0].speed = std::numeric_limits<f32>::infinity();
   CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
 
@@ -379,9 +379,9 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   REQUIRE(cooked.animations.GetSize() == 1);
   CHECK(cooked.animations[0].speed == 2.0f);
 
-  CHECK(IsValidScenePlayback(0.0f, 2));
+  CHECK(IsValidScenePlayback(0.0f, SceneLoopMode::Loop));
   CHECK_FALSE(IsValidScenePlayback(1.0f, 3));
-  CHECK_FALSE(IsValidScenePlayback(-1.0f, 0));
+  CHECK_FALSE(IsValidScenePlayback(-1.0f, SceneLoopMode::Inherit));
   document.animations[0].data.clip = TString{COMET_TCHAR("Walk")};
   REQUIRE(CookSceneResource(
       document, kSceneId, &allocator, cooked, &validation, &diagnostic));
@@ -442,7 +442,11 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   light.range = 0.0f;
   CHECK_FALSE(IsValidSceneLight(light));
   light.range = 1.0f;
-  light.type = ToUnderlying(light::LightType::Spot);
+  light.type = light::LightType::Unknown;
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.type = static_cast<light::LightType>(4);
+  CHECK_FALSE(IsValidSceneLight(light));
+  light.type = light::LightType::Spot;
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE_FALSE(ValidatePrism(light, diagnostic));
   CHECK(diagnostic.GetProperty() == "outer_angle");
@@ -468,7 +472,7 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   auto document{MakeDocument(&allocator)};
   auto& light{document.lights.EmplaceLast()};
   light.entity_id = kGrandchild;
-  light.data.type = ToUnderlying(light::LightType::Spot);
+  light.data.type = light::LightType::Spot;
   light.data.intensity = 6.0f;
   light.data.inner_angle = 0.3f;
   light.data.outer_angle = 0.4f;

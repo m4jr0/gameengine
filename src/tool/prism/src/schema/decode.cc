@@ -146,6 +146,31 @@ void ValidateIdentifier(std::string_view name, bool allow_primitive) {
   }
 }
 
+void DecodeEnum(const Json& declaration, Type& type) {
+  auto& definition{type.enumeration.emplace()};
+  definition.underlying = DecodePrimitive(declaration.at("underlying"));
+  if (!IsSignedInteger(definition.underlying) &&
+      !IsUnsignedInteger(definition.underlying))
+    throw std::runtime_error("invalid enum storage type");
+  for (const auto& item : Array(declaration, "members")) {
+    EnumMember member{};
+    member.name = Text(item.at("name"));
+    ValidateIdentifier(member.name, true);
+    if (item.contains("alias")) {
+      member.alias = Text(item.at("alias"));
+      if (!PropertyAuthoring::IsValidAlias(member.alias))
+        throw std::runtime_error("invalid enum alias");
+    }
+    member.is_reserved = item.value("reserved", false);
+    member.value = DecodeLiteral(item.at("value"), definition.underlying);
+    if (!definition.CanAdd(member))
+      throw std::runtime_error("conflicting enum name, alias or value");
+    definition.members.push_back(std::move(member));
+  }
+  if (!definition.DefaultMember())
+    throw std::runtime_error("enum needs a non-reserved member");
+}
+
 void DecodeExternal(const Json& declaration, Type& type) {
   type.is_sized = declaration.value("sized", false);
   std::set<std::string> names{};
@@ -223,6 +248,12 @@ TypeReference DecodeReference(const Json& value, const Registry& registry) {
 
 Default DecodeDefault(
     const Json& value, const Type& type, const Registry& registry) {
+  if (type.enumeration) {
+    const auto number{DecodeLiteral(value, type.enumeration->underlying)};
+    if (!type.enumeration->FindValue(number))
+      throw std::runtime_error("invalid enum default");
+    return number;
+  }
   if (value.contains("constant")) {
     const auto& name{Text(value.at("constant"))};
     const auto* constant{registry.FindConstant(name)};

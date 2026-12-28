@@ -7,14 +7,21 @@ namespace comet.scene;
 import comet.TString;
 import comet.scene.SceneEntityId;
 
+// An omitted loop key inherits the clip setting. An explicit Boolean
+// selects Once or Loop.
+enum SceneLoopMode : u8 {
+  @alias("inherit") Inherit = 0;
+  @alias("once") Once = 1;
+  @alias("loop") Loop = 2;
+}
+
 // An initial clip on the entity owning SceneSkeleton. The asset must match
 // that skeleton; each entity owns its own playback clock.
 struct SceneAnimation {
   @alias("asset") @required property TString asset_path;
   @required @nonempty property TString clip;
   @finite @min(0) property f32 speed = 1.0;
-  // 0 = clip default, 1 = once, 2 = loop.
-  @alias("loop") @max(2) property u8 loop_mode = 0;
+  @alias("loop") property SceneLoopMode loop_mode = SceneLoopMode.Inherit;
 }
 
 struct SceneAnimationEntry {

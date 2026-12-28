@@ -175,6 +175,11 @@ class Loader {
         auto& type{registry_.types_[name]};
         type.name = name;
         const bool external{std::string_view{section} == "external_types"};
+        if (!external && declaration.at("kind") == "enum") {
+          type.kind = Kind::Enum;
+          detail::DecodeEnum(declaration, type);
+          continue;
+        }
         if (declaration.at("kind") != (external ? "external" : "struct")) {
           throw std::runtime_error("incorrect declaration kind");
         }
@@ -218,7 +223,10 @@ class Loader {
       const auto& name{Text(declaration.at("name"))};
       const auto& type_name{Text(declaration.at("type"))};
       const auto* type{registry_.FindType(type_name)};
-      if (!type || type->kind == Kind::Structure || !type->parameters.empty()) {
+      if (!type ||
+          type->kind == Kind::Structure ||
+          type->enumeration ||
+          !type->parameters.empty()) {
         throw std::runtime_error("invalid constant type for " + name);
       }
       if (!type->primitive) module.RequireVisible(type_name);
@@ -239,6 +247,7 @@ class Loader {
   void ResolveStructures(const Module& module) {
     for (const auto& declaration : Array(module.document, "types")) {
       auto& type{registry_.types_.at(Text(declaration.at("name")))};
+      if (type.kind == Kind::Enum) continue;
       context_ = std::string{module.source} + ": " + type.name;
       std::set<std::string_view> names{};
       for (const auto& field : Array(declaration, "properties")) {

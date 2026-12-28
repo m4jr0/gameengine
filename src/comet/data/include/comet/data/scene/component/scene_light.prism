@@ -4,19 +4,19 @@
 
 namespace comet.scene;
 
+import comet.light.LightType;
 import comet.math.Vec3;
 import comet.scene.SceneEntityId;
 
 // Position and forward (-Z) come from the entity transform.
 struct SceneLight {
-  // 1 = directional, 2 = spot, 3 = point.
-  @range(1, 3) property u8 type = 1;
+  property LightType type = LightType.Directional;
   @finite @min(0) property Vec3 color = Vec3(1.0, 1.0, 1.0);
   @finite @min(0) property f32 intensity = 1.0;
   @finite @positive property f32 range = 10.0;
   @finite @min(0) @less_equal(outer_angle) property f32 inner_angle = 0.0;
   // Cone angles are in radians, strictly below pi/2.
-  @finite @min(0) @exclusive_max(half_pi) @positive_if(type, 2)
+  @finite @min(0) @exclusive_max(half_pi) @positive_if(type, LightType.Spot)
   property f32 outer_angle = 0.0;
   property bool shadows = false;
   @finite @positive property f32 shadow_max_distance = 30.0;

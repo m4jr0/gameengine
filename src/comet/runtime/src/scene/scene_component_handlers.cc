@@ -226,9 +226,9 @@ bool SkeletonHandler::Prepare(const InstantiationContext& context) {
     source.animation = animation_manager.GenerateAnimationComponent(
         playback ? playback->clip_id : animation::AnimationClipId::Invalid(),
         playback ? playback->speed : 1.0f,
-        !playback || playback->loop_mode == 0
+        !playback || playback->loop_mode == SceneLoopMode::Inherit
             ? std::nullopt
-            : std::optional<bool>{playback->loop_mode == 2});
+            : std::optional<bool>{playback->loop_mode == SceneLoopMode::Loop});
     source.animation.start_time = start_time;
     if (playback) {
       if (!source.animation.clip_handle) return false;
@@ -323,7 +323,7 @@ bool LightHandler::Attach(InstantiationContext& context) {
     const auto& transform{context.globals[entry.entity_index]};
     light::LightDescr descr{};
     descr.entity_id = owner;
-    descr.props.type = static_cast<light::LightType>(data.type);
+    descr.props.type = data.type;
     descr.props.position = math::Vec3{transform[3]};
     descr.props.direction = math::GetNormalizedCopy(-math::Vec3{transform[2]});
     descr.props.color = data.color;

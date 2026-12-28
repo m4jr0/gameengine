@@ -12,6 +12,7 @@ import comet.resource.StaticModelResourceId;
 import comet.scene.SceneCamera;
 import comet.scene.SceneEntityId;
 import comet.scene.SceneLight;
+import comet.scene.SceneLoopMode;
 import comet.scene.SceneTransform;
 
 // Dense, parent-first layout. No authoring paths or runtime handles.
@@ -50,7 +51,7 @@ struct SceneResourceAnimation {
   property u32 entity_index = 4294967295;
   property AnimationClipId clip_id;
   @finite @min(0) property f32 speed = 1.0;
-  @max(2) property u8 loop_mode;
+  property SceneLoopMode loop_mode = SceneLoopMode.Inherit;
 }
 
 struct SceneResourceLight {

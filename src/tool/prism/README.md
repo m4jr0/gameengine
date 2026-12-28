@@ -38,6 +38,38 @@ Options:
 
 Without a generator, Prism only validates the source and its imports.
 
+## Enums
+
+Declare the integer storage type and assign every member a distinct value.
+Only the integer is stored in cooked data, so reordering members preserves
+explicit values. Import an enum by its qualified name like a structure.
+
+```prism
+enum Mode : u8 {
+  @reserved Unknown = 0;
+  @alias("walk") Walk = 2;
+  @alias("dash") Dash = 9;
+}
+
+struct Movement {
+  property Mode mode = Mode.Walk;
+  @positive_if(mode, Mode.Dash) property u8 speed = 0;
+}
+```
+
+The JSON input `{"mode":"dash","speed":3}` produces bytes `09 03`.
+Member names are case-sensitive. An `@alias` replaces the authored spelling,
+so `"Dash"` and the integer `9` are rejected here. Prism defaults and
+conditions use the declared member name. Without an explicit default, the
+first non-reserved member is selected. Use `@reserved` for native sentinels
+that must be rejected by validators and excluded from authoring.
+
+The C++ generator emits a scoped enum and three constexpr functions in its
+namespace. `TryParsePrismEnum(text, value)` leaves the output unchanged on
+failure. `GetPrismEnumName(value)` returns the authored spelling or a null
+pointer. `ValidatePrism(value)` checks membership, including gaps and reserved
+values.
+
 ## Authored properties
 
 ```prism
@@ -217,8 +249,10 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-Schema format 3 adds optional `alias` and `required` fields to each property.
-Prism still reads version 2 schemas. Both versions record `sized: true` on sized external types and their imports.
+Schema format 4 adds enum declarations and imports with their storage type,
+members, spellings and reserved values. The reader also accepts formats 2
+and 3. Format 3 introduced optional `alias` and `required` property fields.
+Sized external types and their imports carry `sized: true`.
 Constrained properties carry a `constraints` object. For example, the angle
 above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
 elements. Text limits count UTF-8 bytes excluding the terminator.
