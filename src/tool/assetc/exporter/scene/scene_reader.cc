@@ -228,7 +228,7 @@ bool ReadSceneDocument(
     document.entities.PushLast(std::move(entity));
   }
 
-  return custom.ValidateReferences(value[scene_key::kEntities]);
+  return custom.ValidateReferences(document);
 }
 
 bool ReportSceneValidationError(

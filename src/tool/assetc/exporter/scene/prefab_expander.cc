@@ -306,7 +306,7 @@ class PrefabExpander {
   static bool RemapEntities(
       const Json& entry, const EntityKey& root_id, const EntityIdMap& remap,
       Json& entities, const SceneComponents& custom) {
-    const auto remap_reference{[&remap](Json& reference) {
+    const EntityReferenceVisitor remap_reference{[&remap](Json& reference) {
       EntityKey key{};
       if (!ReadEntityKey(reference, key)) return false;
       const auto mapped{remap.find(key)};

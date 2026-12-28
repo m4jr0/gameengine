@@ -120,6 +120,7 @@ void AssetProcessor::Shutdown() {
 bool AssetProcessor::Refresh() {
   struct RefreshContext {
     AssetProcessor& processor;
+    bool updated{false};
     bool success{true};
   } context{*this};
 
@@ -130,7 +131,8 @@ bool AssetProcessor::Refresh() {
         auto& current{*static_cast<RefreshContext*>(user_context)};
         const auto refreshed{
             current.processor.RefreshAsset(path, relative_path)};
-        current.success = refreshed && current.success;
+        if (refreshed == RefreshResult::Updated) current.updated = true;
+        if (refreshed == RefreshResult::Failed) current.success = false;
       },
       &context)};
 
@@ -143,6 +145,11 @@ bool AssetProcessor::Refresh() {
 
   const auto library_meta_path{root_metadata_path_ /
                                COMET_TCHAR("library.meta")};
+
+  // Only advance the library version when an exporter published an update.
+  if (!context.updated && (!context.success || Exists(library_meta_path))) {
+    return context.success;
+  }
 
   return SaveMetadata(library_meta_path,
                       SetAndGetMetadata(library_meta_path)) &&
@@ -157,17 +164,17 @@ const TString& AssetProcessor::GetResourcesRootPath() const noexcept {
   return root_resource_path_;
 }
 
-bool AssetProcessor::RefreshAsset(CTStringView asset_abs_path,
-                                  CTStringView asset_path) {
+AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
+    CTStringView asset_abs_path, CTStringView asset_path) {
   if (IsMetadataFile(asset_abs_path)) {
-    return true;
+    return RefreshResult::Unchanged;
   }
 
   const auto metadata_path{
       GenerateAssetMetadataFilePath(root_metadata_path_ / asset_path)};
 
   if (!IsRefreshNeeded(asset_abs_path, metadata_path)) {
-    return true;
+    return RefreshResult::Unchanged;
   }
 
   AssetExportDescr descr{
@@ -179,13 +186,14 @@ bool AssetProcessor::RefreshAsset(CTStringView asset_abs_path,
 
   for (const auto& exporter : exporters_) {
     if (exporter->IsCompatible(GetExtension(asset_abs_path))) {
-      return exporter->Process(descr);
+      return exporter->Process(descr) ? RefreshResult::Updated
+                                      : RefreshResult::Failed;
     }
   }
 
   // Model sidecars and other files can be inputs to an exporter without
   // producing resources of their own.
-  return true;
+  return RefreshResult::Unchanged;
 }
 
 bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,

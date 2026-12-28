@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -16,6 +17,7 @@
 
 #include "comet/core/reflection/reflection.h"
 #include "comet/data/resource/scene/scene_resource.h"
+#include "comet/data/scene/scene_document.h"
 #include "exporter/prism/prism_references.h"
 #include "prism/schema/registry.h"
 #include "prism/semantic/metadata.h"
@@ -51,7 +53,7 @@ class SceneComponents {
       nlohmann::json& value, AssetReferences* inputs, std::string& error);
   [[nodiscard]] bool Remap(
       nlohmann::json& components, const EntityReferenceVisitor& remap) const;
-  [[nodiscard]] bool ValidateReferences(const nlohmann::json& entities);
+  [[nodiscard]] bool ValidateReferences(const scene::SceneDocument& document);
   void Cook(resource::SceneResource& scene, memory::Allocator* allocator);
 
  private:
@@ -63,7 +65,8 @@ class SceneComponents {
 
   [[nodiscard]] bool RegisterComponents(std::string& error);
 
-  std::set<std::string> references_{};
+  bool has_entity_ids_{false};
+  std::set<std::pair<u64, u64>> references_{};
   prism::schema::Registry registry_{};
   // Authored keys can differ from the stable type names stored in the scene.
   std::map<std::string, const prism::schema::Type*> components_{};

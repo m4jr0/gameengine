@@ -1,4 +1,7 @@
-// tools/assetc/asset/asset_manager.h
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
 #ifndef COMET_TOOL_ASSETC_ASSET_PROCESSOR_H_
 #define COMET_TOOL_ASSETC_ASSET_PROCESSOR_H_
 
@@ -36,8 +39,10 @@ class AssetProcessor {
   const TString& GetResourcesRootPath() const noexcept;
 
  private:
-  [[nodiscard]] bool RefreshAsset(CTStringView asset_abs_path,
-                                  CTStringView asset_path);
+  enum class RefreshResult : u8 { Unchanged, Updated, Failed };
+
+  [[nodiscard]] RefreshResult RefreshAsset(
+      CTStringView asset_abs_path, CTStringView asset_path);
 
   bool IsRefreshNeeded(CTStringView asset_abs_path,
                        CTStringView metadata_file_path) const;

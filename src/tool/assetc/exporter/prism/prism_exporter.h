@@ -24,9 +24,8 @@ class PrismExporter final : public AssetExporter {
       memory::Allocator* allocator, prism::schema::Registry& registry,
       nlohmann::json& metadata, std::string& error);
   [[nodiscard]] static bool EncodeValue(
-      const prism::schema::Registry& registry, const std::string& name,
-      const nlohmann::json& source, std::vector<u8>& payload,
-      std::string& error);
+      const prism::schema::Type& type, const nlohmann::json& source,
+      std::vector<u8>& payload, std::string& error);
   bool IsCompatible(CTStringView extension) const override;
 
  protected:

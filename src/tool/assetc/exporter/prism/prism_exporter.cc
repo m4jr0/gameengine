@@ -68,19 +68,13 @@ bool PrismExporter::LoadSchemas(
 }
 
 bool PrismExporter::EncodeValue(
-    const prism::schema::Registry& registry, const std::string& name,
-    const Json& source, std::vector<u8>& payload, std::string& error) {
-  const auto* type{registry.FindType(name)};
-  if (!type || type->kind != prism::schema::Kind::Structure) {
-    error = "unknown or non-structure root type: " + name;
-    return false;
-  }
-
+    const prism::schema::Type& type, const Json& source,
+    std::vector<u8>& payload, std::string& error) {
   const auto& codec{GetCometValueCodec()};
   prism::schema::Value value{};
-  if (!prism::schema::ParseJsonValue(codec, *type, source, value, error))
+  if (!prism::schema::ParseJsonValue(codec, type, source, value, error))
     return false;
-  return codec.Serialize(*type, value, payload, error);
+  return codec.Serialize(type, value, payload, error);
 }
 
 namespace {
@@ -130,11 +124,15 @@ bool Cook(
   const auto& name{source["type"].get_ref<const std::string&>()};
   AssetReferences inputs{root, asset.metadata};
   const auto* type{registry.FindType(name)};
-  if (type && !VisitPrismReferences(*type, source["value"], &inputs, {}, error))
+  if (!type || type->kind != prism::schema::Kind::Structure) {
+    error = "unknown or non-structure root type: " + name;
+    return false;
+  }
+
+  if (!VisitPrismReferences(*type, source["value"], &inputs, {}, error))
     return false;
   std::vector<u8> payload{};
-  if (!PrismExporter::EncodeValue(
-          registry, name, source["value"], payload, error))
+  if (!PrismExporter::EncodeValue(*type, source["value"], payload, error))
     return false;
   if (!PackValue(context, name, payload)) {
     error = "could not pack Prism resource";

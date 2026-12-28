@@ -16,7 +16,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "exporter/prism/prism_exporter.h"
-#include "exporter/scene/scene_keys.h"
 #include "exporter/scene/scene_reader.h"
 #include "prism/schema/format.h"
 
@@ -38,6 +37,10 @@ bool SceneComponents::Load(
 }
 
 bool SceneComponents::RegisterComponents(std::string& error) {
+  has_entity_ids_ =
+      registry_.FindType(
+          reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName) !=
+      nullptr;
   components_.clear();
   for (const auto& [name, type] : registry_.Types()) {
     if (type.kind != prism::schema::Kind::Structure) continue;
@@ -81,18 +84,13 @@ bool SceneComponents::Read(
   // Keep nested prefab source editable until overrides and remapping finish.
   // The dynamic codec expects the two numeric words of a SceneEntityId.
   nlohmann::json scratch{};
-  const bool preserve{
-      !inputs &&
-      registry_.FindType(
-          reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName)};
+  const bool preserve{!inputs && has_entity_ids_};
   if (preserve) scratch = value;
   auto& source{preserve ? scratch : value};
   const auto encode_id{[this](nlohmann::json& field) {
     scene::SceneEntityId id{scene::kInvalidSceneEntityId};
     if (!ReadSceneEntityId(field, id)) return false;
-    schar key[kId128BufferLength]{};
-    const auto length{FormatId128(scene::ToId128(id), key, sizeof(key))};
-    references_.emplace(key, length);
+    references_.emplace(id.high, id.low);
     field = {{"high", id.high}, {"low", id.low}};
     return true;
   }};
@@ -100,16 +98,16 @@ bool SceneComponents::Read(
     return false;
 
   Row row{.owner = owner};
-  if (!PrismExporter::EncodeValue(
-          registry_, type.name, source, row.bytes, error))
-    return false;
-  tables_[type.name].push_back(std::move(row));
+  if (!PrismExporter::EncodeValue(type, source, row.bytes, error)) return false;
+  // Nested prefab checks enforce the same encoding limits, but only the
+  // final expanded document needs to retain the encoded rows.
+  if (inputs) tables_[type.name].push_back(std::move(row));
   return true;
 }
 
 bool SceneComponents::Remap(
     nlohmann::json& components, const EntityReferenceVisitor& remap) const {
-  if (components_.empty()) return true;
+  if (!has_entity_ids_ || components_.empty()) return true;
   for (auto& [key, value] : components.items()) {
     const auto it{components_.find(key)};
     if (it == components_.end()) continue;
@@ -124,16 +122,18 @@ bool SceneComponents::Remap(
   return true;
 }
 
-bool SceneComponents::ValidateReferences(const nlohmann::json& entities) {
+bool SceneComponents::ValidateReferences(const scene::SceneDocument& document) {
   // Forward links are valid. Check membership only once every ID is known.
-  for (const auto& entity : entities) {
+  for (const auto& entity : document.entities) {
     if (references_.empty()) return true;
-    references_.erase(entity[scene_key::kId].get_ref<const std::string&>());
+    references_.erase({entity.id.high, entity.id.low});
   }
   if (references_.empty()) return true;
+  const auto& [high, low]{*references_.begin()};
+  const scene::SceneEntityId missing{high, low};
   COMET_LOG_ERROR(
       LoggerType::External, "SceneComponents::ValidateReferences",
-      "missing entity", "entity_id", references_.begin()->c_str());
+      "missing entity", "entity_id", missing);
   return false;
 }
 

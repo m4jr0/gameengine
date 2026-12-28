@@ -59,6 +59,8 @@ if (NOT resource_count EQUAL 1)
 endif ()
 
 set(shader_meta "${metadata}/shaders/smoke.vk.vert.meta")
+set(library_meta "${metadata}/library.meta")
+file(READ "${library_meta}" original_library)
 file(READ "${shader_meta}" original_metadata)
 file(GLOB_RECURSE source_metadata "${assets}/*.meta")
 
@@ -67,6 +69,11 @@ if (source_metadata)
 endif ()
 
 run_assetc(TRUE ${asset_args})
+
+file(READ "${library_meta}" refreshed_library)
+if (NOT original_library STREQUAL refreshed_library)
+  message(FATAL_ERROR "unchanged cook advanced the library version")
+endif ()
 
 file(READ "${shader_meta}" refreshed_metadata)
 
@@ -77,6 +84,11 @@ endif ()
 file(REMOVE "${compiled}")
 
 run_assetc(TRUE ${asset_args})
+
+file(READ "${library_meta}" repaired_library)
+if (original_library STREQUAL repaired_library)
+  message(FATAL_ERROR "regenerating a missing resource did not update the library")
+endif ()
 
 if (NOT EXISTS "${compiled}")
   message(FATAL_ERROR "missing resource was not regenerated")
