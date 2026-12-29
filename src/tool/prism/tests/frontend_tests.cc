@@ -9,6 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string_view>
 #include <vector>
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -101,6 +102,88 @@ TEST_CASE("Prism parser rejects malformed type expressions",
   for (const auto* source : {"struct Foo { property Array<> values; }",
                              "struct Foo { property Array<u32,> values; }",
                              "struct Foo { property Array<u32 values; }"}) {
+    prism::Lexer lexer{source};
+    prism::Parser parser{lexer};
+    prism::CompilationUnit unit{};
+    std::vector<prism::Diagnostic> diagnostics{};
+    CHECK_FALSE(parser.ParseCompilationUnit(unit, diagnostics));
+    CHECK_FALSE(diagnostics.empty());
+
+    prism::Lexer index_lexer{source};
+    prism::Parser index_parser{index_lexer};
+    prism::DeclarationIndex index{};
+    diagnostics.clear();
+    CHECK_FALSE(index_parser.ParseDeclarationIndex(index, diagnostics));
+    CHECK_FALSE(diagnostics.empty());
+  }
+}
+
+TEST_CASE(
+    "Prism preserves annotation boundaries in both parser modes",
+    "[prism][parser]") {
+  constexpr std::string_view kSource{R"prism(
+    @sized extern type List<T>;
+    @components(f32, x, y) extern type Pair;
+    enum Mode : u8 { @reserved Unknown = 0; @alias("a\u0062") Active = 1; }
+    @meta("game.type", "A\"B") @meta("game.tag")
+    struct Example {
+      property Mode mode = Mode.Active;
+      @required @positive_if(mode, Mode.Active) @message("Must be \u003e 0", "value.min")
+      property f32 value = 2;
+    }
+  )prism"};
+
+  std::vector<prism::Diagnostic> diagnostics{};
+  prism::Lexer lexer{kSource};
+  prism::Parser parser{lexer};
+  prism::CompilationUnit unit{};
+  REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+  REQUIRE(unit.external_types.size() == 2);
+  CHECK(unit.external_types[0].is_sized);
+  CHECK(unit.external_types[1].components.size() == 3);
+  REQUIRE(unit.enums.size() == 1);
+  REQUIRE(unit.enums[0].members.size() == 2);
+  CHECK(unit.enums[0].members[0].is_reserved);
+  CHECK(unit.enums[0].members[1].alias == "ab");
+
+  REQUIRE(unit.structures.size() == 1);
+  const auto& structure{unit.structures.front()};
+  CHECK(structure.metadata.entries.at("game.type") == "A\"B");
+  CHECK(structure.metadata.entries.contains("game.tag"));
+  REQUIRE(structure.properties.size() == 2);
+  CHECK(structure.properties[0].default_qualifier == "Mode");
+  CHECK(structure.properties[0].default_value == "Active");
+
+  const auto& property{structure.properties[1]};
+  REQUIRE(property.annotations.size() == 1);
+  const auto& constraint{property.annotations.front()};
+  CHECK(constraint.enum_qualifier == "Mode");
+  CHECK(constraint.message.text == "Must be > 0");
+  CHECK(constraint.message.key == "value.min");
+  CHECK(
+      kSource.substr(constraint.span.start.offset, constraint.span.length) ==
+      "@positive_if(mode, Mode.Active)");
+  CHECK(
+      kSource.substr(property.span.start.offset, property.span.length) ==
+      "property f32 value = 2;");
+
+  prism::Lexer index_lexer{kSource};
+  prism::Parser index_parser{index_lexer};
+  prism::DeclarationIndex index{};
+  REQUIRE(index_parser.ParseDeclarationIndex(index, diagnostics));
+  CHECK(index.declarations.size() == 4);
+  CHECK(diagnostics.empty());
+}
+
+TEST_CASE(
+    "Prism requires a message immediately after its constraint",
+    "[prism][parser]") {
+  for (
+      const auto* source :
+      {R"(struct S { @positive @required @message("bad") property f32 x; })",
+       R"(struct S { @positive @meta("tag") @message("bad") property f32 x; })",
+       R"(struct S { @positive @message("a") @message("b") property f32 x; })"}) {
+    CAPTURE(source);
     prism::Lexer lexer{source};
     prism::Parser parser{lexer};
     prism::CompilationUnit unit{};

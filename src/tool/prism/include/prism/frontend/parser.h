@@ -32,6 +32,7 @@ class Parser {
   bool ParseUnit(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
 
   void Advance();
+  void FinishSpan(SourceSpan& span) const;
 
   [[nodiscard]] bool Check(TokenType type) const;
   bool Match(TokenType type);
@@ -56,24 +57,42 @@ class Parser {
   bool ParseGenericParameters(
       ExternalTypeDeclaration& declaration,
       std::vector<Diagnostic>& diagnostics);
-  bool ParseExternalType(
-      CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
   bool ParseDeclarations(
       CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseDeclaration(
+      CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseAnnotatedStructure(
+      CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseAnnotatedExternalType(
+      CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseExternalType(
+      ExternalTypeDeclaration declaration, CompilationUnit& unit,
+      std::vector<Diagnostic>& diagnostics);
   bool ParseAlias(std::string& alias, std::vector<Diagnostic>& diagnostics);
-  bool ParseEnum(
-      EnumDeclaration& declaration, std::vector<Diagnostic>& diagnostics);
+  bool ParseEnum(CompilationUnit& unit, std::vector<Diagnostic>& diagnostics);
+  bool ParseEnumMember(
+      EnumMemberDeclaration& member, std::vector<Diagnostic>& diagnostics);
   bool ParseMetadata(Metadata& metadata, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(
-      StructureDeclaration& structure, std::vector<Diagnostic>& diagnostics);
+      Metadata metadata, CompilationUnit& unit,
+      std::vector<Diagnostic>& diagnostics);
   bool ParseTypeExpression(
       TypeExpression& type, std::vector<Diagnostic>& diagnostics);
   bool ParseString(std::string& value, std::vector<Diagnostic>& diagnostics);
   bool ParseAuthoring(
       PropertyAuthoring& authoring, std::vector<Diagnostic>& diagnostics);
   bool ParseMessage(
+      ConstraintMessage& message, std::vector<Diagnostic>& diagnostics);
+  bool ParseEnumTrigger(
+      const Token& qualifier, PropertyAnnotation& annotation,
+      std::vector<Diagnostic>& diagnostics);
+  bool ParseAnnotationArgument(
+      PropertyAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
+  bool ParseConstraint(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
-  bool ParseAnnotation(
+  bool ParsePropertyAnnotations(
+      PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
+  bool ParsePropertyDefault(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
