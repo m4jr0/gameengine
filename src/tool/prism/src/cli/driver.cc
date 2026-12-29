@@ -58,8 +58,9 @@ struct Options {
   bool public_headers{false};
 };
 
-bool ParseOptions(int argc, char** argv, Options& options,
-                  const GeneratorRegistry& registry) {
+bool ParseOptions(
+    int argc, char** argv, Options& options,
+    const GeneratorRegistry& registry) {
   bool jobs_set{false};
 
   for (int i = 1; i < argc; ++i) {
@@ -79,7 +80,8 @@ bool ParseOptions(int argc, char** argv, Options& options,
           value.data(), value.data() + value.size(), options.jobs)};
 
       if (result.ec != std::errc{} ||
-          result.ptr != value.data() + value.size() || options.jobs == 0) {
+          result.ptr != value.data() + value.size() ||
+          options.jobs == 0) {
         return false;
       }
 
@@ -121,18 +123,23 @@ bool ParseOptions(int argc, char** argv, Options& options,
   }
 
   if (!options.batch.empty()) {
-    return options.input.empty() && options.output.empty() &&
-           options.header_path.empty() && registry.Contains(options.generator);
+    return options.input.empty() &&
+           options.output.empty() &&
+           options.header_path.empty() &&
+           registry.Contains(options.generator);
   }
 
   return !options.input.empty() &&
-         ((options.generator.empty() && options.output.empty() &&
-           options.header_path.empty() && options.bindings.empty()) ||
+         ((options.generator.empty() &&
+           options.output.empty() &&
+           options.header_path.empty() &&
+           options.bindings.empty()) ||
           (registry.Contains(options.generator) && !options.output.empty()));
 }
 
-bool ValidateOutputOwnership(const Generator& generator, std::string_view output,
-                             std::string* existing = nullptr) {
+bool ValidateOutputOwnership(
+    const Generator& generator, std::string_view output,
+    std::string* existing = nullptr) {
   std::error_code status_error{};
   const auto status{std::filesystem::symlink_status(output, status_error)};
   if (status.type() == std::filesystem::file_type::not_found &&
@@ -141,9 +148,11 @@ bool ValidateOutputOwnership(const Generator& generator, std::string_view output
   }
 
   std::string previous{};
-  if (status_error || !std::filesystem::is_regular_file(status) ||
+  if (status_error ||
+      !std::filesystem::is_regular_file(status) ||
       std::filesystem::hard_link_count(output, status_error) != 1 ||
-      status_error || !ReadSource(output.data(), previous) ||
+      status_error ||
+      !ReadSource(output.data(), previous) ||
       !generator.OwnsOutput(previous)) {
     std::fputs("refusing to overwrite non-generated output\n", stderr);
     return false;
@@ -153,26 +162,29 @@ bool ValidateOutputOwnership(const Generator& generator, std::string_view output
   return true;
 }
 
-std::unique_ptr<Generator> CreateGenerator(const Options& options,
-                                           const GeneratorRegistry& registry) {
+std::unique_ptr<Generator> CreateGenerator(
+    const Options& options, const GeneratorRegistry& registry) {
   std::string error{};
   std::vector<std::string> bindings{};
   bindings.reserve(options.bindings.size());
+
   for (const auto path : options.bindings) {
     std::string content{};
     if (!ReadSource(path.data(), content) || content.empty()) {
       std::fprintf(stderr, "cannot read bindings: %s\n", path.data());
       return nullptr;
     }
+
     bindings.push_back(std::move(content));
   }
 
   auto generator{registry.Create(options.generator, bindings, error)};
   if (!generator) {
     for (std::size_t i{0}; i < options.bindings.size(); ++i) {
-      std::fprintf(stderr, "binding file %zu: %s\n", i + 1,
-                   options.bindings[i].data());
+      std::fprintf(
+          stderr, "binding file %zu: %s\n", i + 1, options.bindings[i].data());
     }
+
     std::fprintf(stderr, "%s\n", error.c_str());
     return nullptr;
   }
@@ -180,8 +192,8 @@ std::unique_ptr<Generator> CreateGenerator(const Options& options,
   return generator;
 }
 
-bool GenerateOutput(const Options& options, const SemanticModel& model,
-                    Generator& generator) {
+bool GenerateOutput(
+    const Options& options, const SemanticModel& model, Generator& generator) {
   std::ostringstream generated{};
   std::string error{};
   const std::string header_path{
@@ -211,30 +223,42 @@ struct Request {
 
 bool LoadRequests(const Options& options, std::vector<Request>& requests) {
   if (options.batch.empty()) {
-    requests.push_back({std::filesystem::path{options.input},
-                        std::string{options.output},
-                        std::string{options.header_path}});
+    requests.push_back({
+        .input = std::filesystem::path{options.input},
+        .output = std::string{options.output},
+        .header = std::string{options.header_path},
+    });
   } else {
     std::string content{};
     if (!ReadSource(options.batch.data(), content)) return false;
+
     std::istringstream stream{content};
     std::string line{};
 
     while (std::getline(stream, line)) {
       if (!line.empty() && line.back() == '\r') line.pop_back();
+
       const auto first{line.find('\t')};
       if (first == std::string::npos) return false;
+
       const auto second{line.find('\t', first + 1)};
       if (second == std::string::npos ||
-          line.find('\t', second + 1) != std::string::npos)
+          line.find('\t', second + 1) != std::string::npos) {
         return false;
-      if (first == 0 || second == first + 1 || second + 1 == line.size() ||
-          line.find('\0') != std::string::npos)
-        return false;
+      }
 
-      requests.push_back({line.substr(0, first),
-                          line.substr(first + 1, second - first - 1),
-                          line.substr(second + 1)});
+      if (first == 0 ||
+          second == first + 1 ||
+          second + 1 == line.size() ||
+          line.find('\0') != std::string::npos) {
+        return false;
+      }
+
+      requests.push_back({
+          .input = line.substr(0, first),
+          .output = line.substr(first + 1, second - first - 1),
+          .header = line.substr(second + 1),
+      });
     }
   }
 
@@ -249,8 +273,8 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
   }
 
   ModuleResolver resolver{};
-  if (!resolver.Index(options.import_roots, options.jobs,
-                      options.public_headers)) {
+  if (!resolver.Index(
+          options.import_roots, options.jobs, options.public_headers)) {
     std::fputs("invalid import roots\n", stderr);
     return false;
   }
@@ -272,7 +296,8 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
 
     if (request.output.empty()) continue;
     const auto output{std::filesystem::weakly_canonical(request.output, error)};
-    if (error || !outputs.insert(output).second ||
+    if (error ||
+        !outputs.insert(output).second ||
         !resolver.ValidateOutputPath(request.output) ||
         !ValidateOutputOwnership(*generator, request.output)) {
       std::fputs("invalid output path\n", stderr);
