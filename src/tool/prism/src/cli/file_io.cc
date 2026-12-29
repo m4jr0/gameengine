@@ -72,8 +72,8 @@ bool ValidateOutputOwnership(
   }
 
   // Reject symbolic and hard links before reading the generation marker.
-  // Only overwrite files whose marker this generator recognizes. Preserve
-  // handwritten files and outputs from other formats.
+  // Only overwrite files whose marker this generator recognizes.
+  // Preserve handwritten files and outputs from other formats.
   std::string previous{};
   if (error ||
       !IsSingleLinkRegularFile(output, status) ||

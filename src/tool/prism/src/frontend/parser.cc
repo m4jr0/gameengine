@@ -21,14 +21,14 @@
 namespace prism {
 Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
-bool Parser::ParseCompilationUnit(CompilationUnit& unit,
-                                  std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseCompilationUnit(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
   mode_ = Mode::kFull;
   return ParseUnit(unit, diagnostics);
 }
 
-bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
-                                   std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseDeclarationIndex(
+    DeclarationIndex& index, std::vector<Diagnostic>& diagnostics) {
   mode_ = Mode::kDeclarations;
   CompilationUnit unit{};
   if (!ParseUnit(unit, diagnostics)) return false;
@@ -57,15 +57,16 @@ bool Parser::ParseDeclarationIndex(DeclarationIndex& index,
   return true;
 }
 
-bool Parser::ParseUnit(CompilationUnit& unit,
-                       std::vector<Diagnostic>& diagnostics) {
-  return ParseNamespace(unit, diagnostics) && ParseImports(unit, diagnostics) &&
+bool Parser::ParseUnit(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
+  return ParseNamespace(unit, diagnostics) &&
+         ParseImports(unit, diagnostics) &&
          ParseDeclarations(unit, diagnostics);
 }
 
-bool Parser::ParseQualifiedName(std::vector<std::string_view>& segments,
-                                const char* message,
-                                std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseQualifiedName(
+    std::vector<std::string_view>& segments, const char* message,
+    std::vector<Diagnostic>& diagnostics) {
   do {
     if (!Check(TokenType::kIdentifier)) return Error(message, diagnostics);
     segments.push_back(current_.lexeme);
@@ -75,25 +76,26 @@ bool Parser::ParseQualifiedName(std::vector<std::string_view>& segments,
   return Expect(TokenType::kSemicolon, "expected ';'", diagnostics);
 }
 
-bool Parser::ParseNamespace(CompilationUnit& unit,
-                            std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseNamespace(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
   if (!Match(TokenType::kNamespace)) return true;
-  return ParseQualifiedName(unit.namespace_segments,
-                            "expected namespace identifier", diagnostics);
+  return ParseQualifiedName(
+      unit.namespace_segments, "expected namespace identifier", diagnostics);
 }
 
-bool Parser::ParseImports(CompilationUnit& unit,
-                          std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseImports(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
   while (Match(TokenType::kImport)) {
     ImportDeclaration import{};
     import.span.start = previous_.span.start;
 
-    if (!ParseQualifiedName(import.segments, "expected import identifier",
-                            diagnostics)) {
+    if (!ParseQualifiedName(
+            import.segments, "expected import identifier", diagnostics)) {
       return false;
     }
 
-    import.span.length = previous_.span.start.offset + previous_.span.length -
+    import.span.length = previous_.span.start.offset +
+                         previous_.span.length -
                          import.span.start.offset;
 
     if (mode_ == Mode::kFull) unit.imports.push_back(std::move(import));
@@ -102,11 +104,9 @@ bool Parser::ParseImports(CompilationUnit& unit,
   return true;
 }
 
-bool Parser::ParseExternalConstant(CompilationUnit& unit,
-                                   std::vector<Diagnostic>& diagnostics) {
-  ExternalConstantDeclaration declaration{};
-  declaration.span = current_.span;
-
+bool Parser::ParseExternalConstant(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
+  ExternalConstantDeclaration declaration{.span = current_.span};
   Advance();
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected constant type", diagnostics);
@@ -149,13 +149,14 @@ bool Parser::ParseIdentifierList(
   return Expect(TokenType::kRightParen, "expected ')'", diagnostics);
 }
 
-bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
-                                       std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseConstructorArguments(
+    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   property.default_is_constructor = true;
 
   if (!Check(TokenType::kRightParen)) {
     do {
-      if (!Check(TokenType::kNumber) && !Check(TokenType::kTrue) &&
+      if (!Check(TokenType::kNumber) &&
+          !Check(TokenType::kTrue) &&
           !Check(TokenType::kFalse)) {
         return Error("expected constructor argument literal", diagnostics);
       }
@@ -171,16 +172,17 @@ bool Parser::ParseConstructorArguments(PropertyDeclaration& property,
   return Expect(TokenType::kRightParen, "expected ')'", diagnostics);
 }
 
-bool Parser::ParseGenericParameters(ExternalTypeDeclaration& declaration,
-                                    std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseGenericParameters(
+    ExternalTypeDeclaration& declaration,
+    std::vector<Diagnostic>& diagnostics) {
   if (Match(TokenType::kLeftAngle)) {
     do {
       if (!Check(TokenType::kIdentifier)) {
         return Error("expected type parameter name", diagnostics);
       }
 
-      GenericParameterDeclaration parameter{.name = current_.lexeme,
-                                            .span = current_.span};
+      GenericParameterDeclaration parameter{
+          .name = current_.lexeme, .span = current_.span};
       Advance();
 
       if (Check(TokenType::kIdentifier)) {
@@ -202,8 +204,8 @@ bool Parser::ParseGenericParameters(ExternalTypeDeclaration& declaration,
   return true;
 }
 
-bool Parser::ParseExternalType(CompilationUnit& unit,
-                               std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseExternalType(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kIdentifier) || current_.lexeme != "type") {
     return Error("expected 'type'", diagnostics);
   }
@@ -214,8 +216,8 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
     return Error("expected external type name", diagnostics);
   }
 
-  ExternalTypeDeclaration declaration{.name = current_.lexeme,
-                                      .span = current_.span};
+  ExternalTypeDeclaration declaration{
+      .name = current_.lexeme, .span = current_.span};
 
   Advance();
 
@@ -249,8 +251,8 @@ bool Parser::ParseExternalType(CompilationUnit& unit,
   return true;
 }
 
-bool Parser::ParseDeclarations(CompilationUnit& unit,
-                               std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseDeclarations(
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
   const auto parse_external{[&]() -> bool {
     if (Check(TokenType::kIdentifier) && current_.lexeme == "const") {
       return ParseExternalConstant(unit, diagnostics);
@@ -263,23 +265,31 @@ bool Parser::ParseDeclarations(CompilationUnit& unit,
     if (Match(TokenType::kAt)) {
       if (current_.lexeme == "meta") {
         StructureDeclaration structure{};
+
         do {
           if (!ParseMetadata(structure.metadata, diagnostics)) return false;
         } while (Match(TokenType::kAt));
+
         if (!ParseStructure(structure, diagnostics)) return false;
         unit.structures.push_back(std::move(structure));
         continue;
       }
 
       const bool sized{current_.lexeme == "sized"};
-      if (!sized && current_.lexeme != "components")
+      if (!sized && current_.lexeme != "components") {
         return Error("expected @meta, @sized or @components", diagnostics);
+      }
 
       Advance();
       std::vector<std::string_view> components{};
-      if (!sized && !ParseIdentifierList(components, diagnostics)) return false;
-      if (!sized && mode_ == Mode::kFull && components.size() < 2)
+      if (!sized && !ParseIdentifierList(components, diagnostics)) {
+        return false;
+      }
+
+      if (!sized && mode_ == Mode::kFull && components.size() < 2) {
         return Error("expected a scalar type and component names", diagnostics);
+      }
+
       if (!Expect(
               TokenType::kExtern, "expected 'extern type' after annotation",
               diagnostics) ||
@@ -338,8 +348,8 @@ bool Parser::Error(const char* message, std::vector<Diagnostic>& diagnostics) {
   return false;
 }
 
-bool Parser::Expect(TokenType type, const char* message,
-                    std::vector<Diagnostic>& diagnostics) {
+bool Parser::Expect(
+    TokenType type, const char* message, std::vector<Diagnostic>& diagnostics) {
   if (!Match(type)) return Error(message, diagnostics);
   return true;
 }
@@ -348,20 +358,26 @@ bool Parser::ParseEnum(
     EnumDeclaration& declaration, std::vector<Diagnostic>& diagnostics) {
   declaration.span = current_.span;
   declaration.name = current_.lexeme;
+
   if (!Expect(TokenType::kIdentifier, "expected enum name", diagnostics) ||
       !Expect(
           TokenType::kColon, "expected ':' before enum storage type",
-          diagnostics))
+          diagnostics)) {
     return false;
+  }
+
   declaration.underlying = current_.lexeme;
+
   if (!Expect(
           TokenType::kIdentifier, "expected enum storage type", diagnostics) ||
       !Expect(
-          TokenType::kLeftBrace, "expected '{' after enum type", diagnostics))
+          TokenType::kLeftBrace, "expected '{' after enum type", diagnostics)) {
     return false;
+  }
 
   while (!Match(TokenType::kRightBrace)) {
     EnumMemberDeclaration member{};
+
     if (Match(TokenType::kAt)) {
       if (current_.lexeme == "alias") {
         if (!ParseAlias(member.alias, diagnostics)) return false;
@@ -376,47 +392,70 @@ bool Parser::ParseEnum(
 
     member.span = current_.span;
     member.name = current_.lexeme;
+
     if (!Expect(TokenType::kIdentifier, "expected enum member", diagnostics) ||
-        !Expect(TokenType::kEqual, "expected explicit enum value", diagnostics))
+        !Expect(
+            TokenType::kEqual, "expected explicit enum value", diagnostics)) {
       return false;
+    }
+
     member.value = current_.lexeme;
+
     if (!Expect(
             TokenType::kNumber, "expected integer enum value", diagnostics) ||
         !Expect(
             TokenType::kSemicolon, "expected ';' after enum member",
-            diagnostics))
+            diagnostics)) {
       return false;
+    }
+
     if (mode_ == Mode::kFull) declaration.members.push_back(std::move(member));
   }
+
   return true;
 }
 
 bool Parser::ParseMetadata(
     Metadata& metadata, std::vector<Diagnostic>& diagnostics) {
-  if (current_.lexeme != "meta")
+  if (current_.lexeme != "meta") {
     return Error("expected @meta on a structure", diagnostics);
+  }
+
   Advance();
   std::string key{};
   std::string value{};
+
   if (!Expect(TokenType::kLeftParen, "expected '(' after @meta", diagnostics) ||
-      !ParseString(key, diagnostics))
+      !ParseString(key, diagnostics)) {
     return false;
-  if (!Metadata::IsValidKey(key))
+  }
+
+  if (!Metadata::IsValidKey(key)) {
     return Error("invalid metadata key", diagnostics);
-  if (Match(TokenType::kComma) && !ParseString(value, diagnostics))
+  }
+
+  if (Match(TokenType::kComma) && !ParseString(value, diagnostics)) {
     return false;
-  if (value.find('\0') != std::string::npos)
+  }
+
+  if (value.find('\0') != std::string::npos) {
     return Error("metadata cannot contain a null character", diagnostics);
+  }
+
   if (!Expect(
-          TokenType::kRightParen, "expected ')' after metadata", diagnostics))
+          TokenType::kRightParen, "expected ')' after metadata", diagnostics)) {
     return false;
-  if (!metadata.entries.emplace(std::move(key), std::move(value)).second)
+  }
+
+  if (!metadata.entries.emplace(std::move(key), std::move(value)).second) {
     return Error("duplicate metadata key", diagnostics);
+  }
+
   return true;
 }
 
-bool Parser::ParseStructure(StructureDeclaration& structure,
-                            std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseStructure(
+    StructureDeclaration& structure, std::vector<Diagnostic>& diagnostics) {
   if (!Expect(TokenType::kStruct, "expected 'struct'", diagnostics)) {
     return false;
   }
@@ -448,14 +487,15 @@ bool Parser::ParseStructure(StructureDeclaration& structure,
 
   Advance();
 
-  structure.span.length = previous_.span.start.offset + previous_.span.length -
+  structure.span.length = previous_.span.start.offset +
+                          previous_.span.length -
                           structure.span.start.offset;
 
   return true;
 }
 
-bool Parser::ParseTypeExpression(TypeExpression& type,
-                                 std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseTypeExpression(
+    TypeExpression& type, std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected type identifier", diagnostics);
   }
@@ -487,19 +527,25 @@ bool Parser::ParseTypeExpression(TypeExpression& type,
     }
   }
 
-  type.span.length = previous_.span.start.offset + previous_.span.length -
+  type.span.length = previous_.span.start.offset +
+                     previous_.span.length -
                      type.span.start.offset;
   return true;
 }
 
 bool Parser::ParseString(
     std::string& value, std::vector<Diagnostic>& diagnostics) {
-  if (!Check(TokenType::kString))
+  if (!Check(TokenType::kString)) {
     return Error("expected a quoted string", diagnostics);
+  }
+
   // JSON list initialization wraps a single string in an array.
   const auto decoded = nlohmann::json::parse(current_.lexeme, nullptr, false);
-  if (!decoded.is_string())
+
+  if (!decoded.is_string()) {
     return Error("invalid UTF-8 string or escape", diagnostics);
+  }
+
   value = decoded.get<std::string>();
   Advance();
   return true;
@@ -509,10 +555,14 @@ bool Parser::ParseAuthoring(
     PropertyAuthoring& authoring, std::vector<Diagnostic>& diagnostics) {
   if (current_.lexeme == "required") {
     if (authoring.is_required) return Error("duplicate @required", diagnostics);
+
     authoring.is_required = true;
+
     Advance();
-    if (Check(TokenType::kLeftParen))
+    if (Check(TokenType::kLeftParen)) {
       return Error("@required takes no arguments", diagnostics);
+    }
+
     return true;
   }
 
@@ -525,10 +575,14 @@ bool Parser::ParseAlias(
   Advance();
   if (!Expect(
           TokenType::kLeftParen, "expected '(' after @alias", diagnostics) ||
-      !ParseString(alias, diagnostics))
+      !ParseString(alias, diagnostics)) {
     return false;
-  if (!PropertyAuthoring::IsValidAlias(alias))
+  }
+
+  if (!PropertyAuthoring::IsValidAlias(alias)) {
     return Error("expected an identifier as @alias", diagnostics);
+  }
+
   return Expect(
       TokenType::kRightParen, "expected ')' after alias", diagnostics);
 }
@@ -537,33 +591,45 @@ bool Parser::ParseMessage(
     PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   if (mode_ == Mode::kFull &&
       (property.annotations.empty() ||
-       !property.annotations.back().message.text.empty()))
+       !property.annotations.back().message.text.empty())) {
     return Error(
         "@message must follow one unannotated constraint", diagnostics);
+  }
 
   if (!Expect(
-          TokenType::kLeftParen, "expected '(' after @message", diagnostics))
+          TokenType::kLeftParen, "expected '(' after @message", diagnostics)) {
     return false;
+  }
+
   ConstraintMessage message{};
   if (!ParseString(message.text, diagnostics)) return false;
+
   if (Match(TokenType::kComma)) {
     if (!ParseString(message.key, diagnostics)) return false;
     if (message.key.empty()) return Error("empty message key", diagnostics);
   }
-  if (!message.IsValid())
+
+  if (!message.IsValid()) {
     return Error("invalid or oversized validation message or key", diagnostics);
+  }
+
   if (!Expect(
-          TokenType::kRightParen, "expected ')' after message", diagnostics))
+          TokenType::kRightParen, "expected ')' after message", diagnostics)) {
     return false;
-  if (mode_ == Mode::kFull)
+  }
+
+  if (mode_ == Mode::kFull) {
     property.annotations.back().message = std::move(message);
+  }
+
   return true;
 }
 
-bool Parser::ParseAnnotation(PropertyDeclaration& property,
-                             std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseAnnotation(
+    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   PropertyAnnotation annotation{};
   annotation.span.start = previous_.span.start;
+
   if (!Check(TokenType::kIdentifier)) {
     return Error("expected annotation name after '@'", diagnostics);
   }
@@ -571,6 +637,7 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
   annotation.name = current_.lexeme;
   Advance();
   if (annotation.name == "message") return ParseMessage(property, diagnostics);
+
   if (Match(TokenType::kLeftParen)) {
     do {
       if (!Check(TokenType::kNumber) && !Check(TokenType::kIdentifier)) {
@@ -579,16 +646,23 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
 
       const auto argument{current_};
       Advance();
+
       if (Match(TokenType::kDot)) {
         const auto* relation{FindRelation(annotation.name)};
-        if (!relation || !IsConditional(relation->rule) ||
+        if (!relation ||
+            !IsConditional(relation->rule) ||
             (mode_ == Mode::kFull && annotation.arguments.size() != 1) ||
             argument.type != TokenType::kIdentifier ||
-            !Check(TokenType::kIdentifier))
+            !Check(TokenType::kIdentifier)) {
           return Error("expected a qualified enum condition", diagnostics);
+        }
+
         annotation.enum_qualifier = argument.lexeme;
-        if (mode_ == Mode::kFull)
+
+        if (mode_ == Mode::kFull) {
           annotation.arguments.push_back(current_.lexeme);
+        }
+
         Advance();
       } else if (mode_ == Mode::kFull) {
         annotation.arguments.push_back(argument.lexeme);
@@ -601,7 +675,8 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
   }
 
   if (mode_ == Mode::kFull) {
-    annotation.span.length = previous_.span.start.offset + previous_.span.length -
+    annotation.span.length = previous_.span.start.offset +
+                             previous_.span.length -
                              annotation.span.start.offset;
     property.annotations.push_back(std::move(annotation));
   }
@@ -609,8 +684,8 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
   return true;
 }
 
-bool Parser::ParseProperty(PropertyDeclaration& property,
-                           std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseProperty(
+    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   bool follows_constraint{false};
   while (Match(TokenType::kAt)) {
     if (current_.lexeme == "meta") {
@@ -618,6 +693,7 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
       follows_constraint = false;
       continue;
     }
+
     if (current_.lexeme == "alias" || current_.lexeme == "required") {
       if (!ParseAuthoring(property.authoring, diagnostics)) return false;
       follows_constraint = false;
@@ -625,15 +701,18 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
     }
 
     const bool is_message{current_.lexeme == "message"};
-    if (is_message && !follows_constraint)
+
+    if (is_message && !follows_constraint) {
       return Error(
           "@message must immediately follow a constraint", diagnostics);
+    }
+
     if (!ParseAnnotation(property, diagnostics)) return false;
     follows_constraint = !is_message;
   }
 
-  if (!Expect(TokenType::kProperty, "expected 'property' or '}'",
-              diagnostics)) {
+  if (!Expect(
+          TokenType::kProperty, "expected 'property' or '}'", diagnostics)) {
     return false;
   }
 
@@ -649,8 +728,10 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
   Advance();
 
   if (Match(TokenType::kEqual)) {
-    if (!Check(TokenType::kNumber) && !Check(TokenType::kTrue) &&
-        !Check(TokenType::kFalse) && !Check(TokenType::kIdentifier)) {
+    if (!Check(TokenType::kNumber) &&
+        !Check(TokenType::kTrue) &&
+        !Check(TokenType::kFalse) &&
+        !Check(TokenType::kIdentifier)) {
       return Error("expected default literal", diagnostics);
     }
 
@@ -662,8 +743,11 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
     if (property.default_is_identifier && Match(TokenType::kDot)) {
       property.default_qualifier = property.default_value;
       property.default_value = current_.lexeme;
-      if (!Expect(TokenType::kIdentifier, "expected enum member", diagnostics))
+
+      if (!Expect(
+              TokenType::kIdentifier, "expected enum member", diagnostics)) {
         return false;
+      }
     } else if (property.default_is_identifier && Match(TokenType::kLeftParen)) {
       if (!ParseConstructorArguments(property, diagnostics)) return false;
     }
@@ -673,7 +757,8 @@ bool Parser::ParseProperty(PropertyDeclaration& property,
     return false;
   }
 
-  property.span.length = previous_.span.start.offset + previous_.span.length -
+  property.span.length = previous_.span.start.offset +
+                         previous_.span.length -
                          property.span.start.offset;
 
   return true;

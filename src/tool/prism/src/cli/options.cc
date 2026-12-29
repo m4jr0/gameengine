@@ -134,7 +134,7 @@ bool ParseHelp(std::string_view, ParseState& state) {
   return true;
 }
 
-struct OptionSpec {
+struct OptionDescr {
   const char* short_name;
   const char* name;
   const char* argument;
@@ -142,27 +142,80 @@ struct OptionSpec {
   bool (*parse)(std::string_view, ParseState&);
 };
 
-constexpr OptionSpec kOptions[]{
-    {"-i", "--input", "<file>", "Input source", ParseInput},
-    {"-g", "--generator", "<name>", "Start a group (cpp, cpp-handlers, schema)",
-     ParseGenerator},
-    {"-o", "--output", "<path>", "Output file", ParseOutput},
-    {nullptr, "--batch", "<manifest>",
-     "Tab-separated input, output, header path rows", ParseBatch},
-    {nullptr, "--header-path", "<path>", "Logical include path for the guard",
-     ParseHeaderPath},
-    {"-I", "--import-dir", "<directory>", "Import root (repeatable)",
-     ParseImportDir},
-    {"-j", "--jobs", "<count>", "Module indexing workers (default: 1)",
-     ParseJobs},
-    {nullptr, "--public-headers", nullptr,
-     "Use ordinary headers for generated imports", ParsePublicHeaders},
-    {nullptr, "--bindings", "<path>", "Generator binding file (repeatable)",
-     ParseBindings},
-    {"-h", "--help", nullptr, "Show this help", ParseHelp},
+constexpr OptionDescr kOptions[]{
+    {
+        .short_name = "-i",
+        .name = "--input",
+        .argument = "<file>",
+        .description = "Input source",
+        .parse = ParseInput,
+    },
+    {
+        .short_name = "-g",
+        .name = "--generator",
+        .argument = "<name>",
+        .description = "Start a group (cpp, cpp-handlers, schema)",
+        .parse = ParseGenerator,
+    },
+    {
+        .short_name = "-o",
+        .name = "--output",
+        .argument = "<path>",
+        .description = "Output file",
+        .parse = ParseOutput,
+    },
+    {
+        .short_name = nullptr,
+        .name = "--batch",
+        .argument = "<manifest>",
+        .description = "Tab-separated input, output, header path rows",
+        .parse = ParseBatch,
+    },
+    {
+        .short_name = nullptr,
+        .name = "--header-path",
+        .argument = "<path>",
+        .description = "Logical include path for the guard",
+        .parse = ParseHeaderPath,
+    },
+    {
+        .short_name = "-I",
+        .name = "--import-dir",
+        .argument = "<directory>",
+        .description = "Import root (repeatable)",
+        .parse = ParseImportDir,
+    },
+    {
+        .short_name = "-j",
+        .name = "--jobs",
+        .argument = "<count>",
+        .description = "Module indexing workers (default: 1)",
+        .parse = ParseJobs,
+    },
+    {
+        .short_name = nullptr,
+        .name = "--public-headers",
+        .argument = nullptr,
+        .description = "Use ordinary headers for generated imports",
+        .parse = ParsePublicHeaders,
+    },
+    {
+        .short_name = nullptr,
+        .name = "--bindings",
+        .argument = "<path>",
+        .description = "Generator binding file (repeatable)",
+        .parse = ParseBindings,
+    },
+    {
+        .short_name = "-h",
+        .name = "--help",
+        .argument = nullptr,
+        .description = "Show this help",
+        .parse = ParseHelp,
+    },
 };
 
-constexpr const OptionSpec* FindOption(std::string_view name) {
+constexpr const OptionDescr* FindOption(std::string_view name) {
   for (const auto& option : kOptions) {
     if (name == option.name ||
         (option.short_name && name == option.short_name)) {
@@ -194,17 +247,18 @@ bool ParseOptions(
     Options& options) {
   ParseState state{options};
   for (int i{1}; i < argc; ++i) {
-    const auto* option{FindOption(argv[i])};
-    if (!option) return false;
+    const auto* descr{FindOption(argv[i])};
+    if (!descr) return false;
 
     std::string_view value{};
-    if (option->argument) {
+    if (descr->argument) {
       if (++i == argc) return false;
+
       value = argv[i];
       if (value.empty() || value.starts_with('-')) return false;
     }
 
-    if (!option->parse(value, state)) return false;
+    if (!descr->parse(value, state)) return false;
     if (options.show_help) return argc == 2;
   }
 

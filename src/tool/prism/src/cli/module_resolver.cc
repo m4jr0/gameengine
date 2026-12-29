@@ -39,8 +39,8 @@ std::string QualifiedName(const std::vector<std::string_view>& segments) {
   return name;
 }
 
-bool IsPrismFile(const std::filesystem::directory_entry& entry,
-                 std::error_code& error) {
+bool IsPrismFile(
+    const std::filesystem::directory_entry& entry, std::error_code& error) {
   return entry.path().extension() == ".prism" && entry.is_regular_file(error);
 }
 
@@ -54,8 +54,9 @@ std::filesystem::path ResolveFilePath(
 }
 }  // namespace
 
-bool ModuleResolver::Index(const std::vector<std::filesystem::path>& roots,
-                           std::size_t jobs, bool public_headers) {
+bool ModuleResolver::Index(
+    const std::vector<std::filesystem::path>& roots, std::size_t jobs,
+    bool public_headers) {
   declarations_.clear();
   modules_.clear();
 
@@ -89,9 +90,10 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
   auto segments{module.unit.namespace_segments};
   // Reuse the final segment for each declaration name.
   segments.emplace_back();
-  entry.declarations.reserve(module.unit.structures.size() +
-                             module.unit.external_types.size() +
-                             module.unit.external_constants.size());
+  entry.declarations.reserve(
+      module.unit.structures.size() +
+      module.unit.external_types.size() +
+      module.unit.external_constants.size());
 
   const auto collect{[&](const auto& declarations, bool is_external) {
     for (const auto& declaration : declarations) {
@@ -107,8 +109,8 @@ void ModuleResolver::ParseModule(IndexedModule& entry) {
   module.state = ModuleState::kParsed;
 }
 
-void ModuleResolver::ParseModules(std::vector<IndexedModule>& indexed,
-                                  std::size_t jobs) {
+void ModuleResolver::ParseModules(
+    std::vector<IndexedModule>& indexed, std::size_t jobs) {
   const auto worker_count{std::min(jobs, indexed.size())};
 
   if (worker_count <= 1) {
@@ -161,9 +163,10 @@ bool ModuleResolver::ConsolidateDeclarations(
           Declaration{.path = entry.path, .is_external = is_external})};
 
       if (!inserted) {
-        std::fprintf(stderr, "duplicate declaration '%s': %s and %s\n",
-                     it->first.c_str(), it->second.path->string().c_str(),
-                     entry.path->string().c_str());
+        std::fprintf(
+            stderr, "duplicate declaration '%s': %s and %s\n",
+            it->first.c_str(), it->second.path->string().c_str(),
+            entry.path->string().c_str());
         return false;
       }
     }
@@ -172,8 +175,8 @@ bool ModuleResolver::ConsolidateDeclarations(
   return true;
 }
 
-bool ModuleResolver::IndexRoot(const std::filesystem::path& root,
-                               bool public_headers) {
+bool ModuleResolver::IndexRoot(
+    const std::filesystem::path& root, bool public_headers) {
   std::error_code error{};
   const auto canonical_root{std::filesystem::canonical(root, error)};
   if (error) return false;
@@ -199,8 +202,8 @@ bool ModuleResolver::IndexRoot(const std::filesystem::path& root,
   return !error;
 }
 
-bool ModuleResolver::IndexModule(const std::filesystem::path& path,
-                                 std::string header) {
+bool ModuleResolver::IndexModule(
+    const std::filesystem::path& path, std::string header) {
   if (const auto it{modules_.find(path)}; it != modules_.end()) {
     return it->second.header == header;
   }
@@ -291,8 +294,8 @@ bool ModuleResolver::ValidateModule(const std::filesystem::path& path) {
   return true;
 }
 
-bool ModuleResolver::Resolve(const std::vector<std::string_view>& segments,
-                             Symbol& imported) {
+bool ModuleResolver::Resolve(
+    const std::vector<std::string_view>& segments, Symbol& imported) {
   if (segments.empty()) return false;
 
   const auto name{QualifiedName(segments)};

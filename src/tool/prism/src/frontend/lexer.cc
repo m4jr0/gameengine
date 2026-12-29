@@ -119,9 +119,10 @@ Token Lexer::NextToken() {
 
     while (IsIdentifierContinue(Peek())) Advance();
 
-    return MakeToken(GetIdentifierType(source_.substr(
-                         start.offset, position_ - start.offset)),
-                     start);
+    return MakeToken(
+        GetIdentifierType(
+            source_.substr(start.offset, position_ - start.offset)),
+        start);
   }
 
   Advance();

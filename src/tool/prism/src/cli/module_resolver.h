@@ -28,8 +28,9 @@ class ModuleResolver {
   ModuleResolver(ModuleResolver&&) = delete;
   ModuleResolver& operator=(ModuleResolver&&) = delete;
 
-  bool Index(const std::vector<std::filesystem::path>& roots,
-             std::size_t jobs = 1, bool public_headers = false);
+  bool Index(
+      const std::vector<std::filesystem::path>& roots, std::size_t jobs = 1,
+      bool public_headers = false);
 
   const CompileResult* Compile(const std::filesystem::path& path);
 
@@ -59,8 +60,8 @@ class ModuleResolver {
   };
 
   static void ParseModule(IndexedModule& entry);
-  static void ParseModules(std::vector<IndexedModule>& indexed,
-                           std::size_t jobs);
+  static void ParseModules(
+      std::vector<IndexedModule>& indexed, std::size_t jobs);
 
   bool ConsolidateDeclarations(std::vector<IndexedModule>& indexed);
 
