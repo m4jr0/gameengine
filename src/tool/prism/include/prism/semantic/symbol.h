@@ -27,7 +27,6 @@ struct GenericParameter {
   std::optional<PrimitiveType> value_type{};
 };
 
-// Named scalar members in authored order. Native storage order is independent.
 struct Components {
   PrimitiveType type{};
   std::vector<std::string> names{};
@@ -48,20 +47,22 @@ struct Enumeration {
   PrimitiveType underlying{};
   std::vector<EnumMember> members{};
 
-  // Reserve declared names as well as aliases. Only one spelling is accepted
-  // on input, and every wire value has exactly one owner.
   [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
     if (candidate.name == candidate.alias ||
-        (candidate.is_reserved && !candidate.alias.empty()))
+        (candidate.is_reserved && !candidate.alias.empty())) {
       return false;
+    }
+
     for (const auto& member : members) {
       if (member.value == candidate.value ||
           member.name == candidate.name ||
           member.alias == candidate.name ||
           member.name == candidate.alias ||
-          (!candidate.alias.empty() && member.alias == candidate.alias))
+          (!candidate.alias.empty() && member.alias == candidate.alias)) {
         return false;
+      }
     }
+
     return true;
   }
 

@@ -22,7 +22,6 @@
 
 namespace prism {
 namespace schema {
-// Values own their contents. The schema supplies scalar widths and field order.
 struct Value {
   using Array = std::vector<Value>;
   using Object = std::map<std::string, Value, std::less<>>;
@@ -33,8 +32,6 @@ struct Value {
 
 enum class Container { Utf8, Array, FixedArray };
 
-// Homogeneous native values are stored in wire order. A binding can map
-// each component to a different position in authored JSON.
 struct ScalarTuple {
   PrimitiveType component{};
   std::size_t count{0};
@@ -46,11 +43,12 @@ struct BoundedUtf8 {
 };
 
 struct ValueCodec {
-  // Native declarations carry no implicit storage or constructor semantics.
   std::map<
-      std::string, std::variant<PrimitiveType, Container, ScalarTuple, BoundedUtf8>,
+      std::string,
+      std::variant<PrimitiveType, Container, ScalarTuple, BoundedUtf8>,
       std::less<>>
       layouts{};
+
   std::map<std::string, PrimitiveValue, std::less<>> scalar_defaults{};
   std::function<Value(const Property&)> resolve_default{};
   std::size_t max_depth{64};
@@ -60,9 +58,11 @@ struct ValueCodec {
   [[nodiscard]] bool MakeDefault(
       const Type& type, Value& output, std::string& error,
       ValidationDiagnostic* diagnostic = nullptr) const;
+
   [[nodiscard]] bool Parse(
       const Type& type, std::string_view json, Value& output,
       std::string& error, ValidationDiagnostic* diagnostic = nullptr) const;
+
   [[nodiscard]] bool Serialize(
       const Type& type, const Value& value, std::vector<std::uint8_t>& output,
       std::string& error, ValidationDiagnostic* diagnostic = nullptr) const;

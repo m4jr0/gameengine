@@ -22,15 +22,15 @@
 #include "prism/validation.h"
 
 namespace prism {
-// Bounds use the property's literal representation.
-// Keep integer bounds exact, including values beyond the precision of f64.
 template <typename T>
 struct NumericConstraints {
   std::optional<T> minimum{};
   std::optional<T> maximum{};
+
   bool finite{false};
   bool exclusive_min{false};
   bool exclusive_max{false};
+
   ConstraintMessage finite_message{};
   ConstraintMessage minimum_message{};
   ConstraintMessage maximum_message{};
@@ -43,26 +43,30 @@ struct NumericConstraints {
     return !maximum || (exclusive_max ? value < *maximum : value <= *maximum);
   }
 
-  // Check for a representable value, including adjacent open endpoints.
   [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {
     if constexpr (std::is_floating_point_v<T>) {
       const auto limit{
           finite ? std::numeric_limits<T>::max()
                  : std::numeric_limits<T>::infinity()};
+
       const auto first{
           exclusive_min
               ? std::nextafter(*minimum, std::numeric_limits<T>::infinity())
               : minimum.value_or(-limit)};
+
       return first <= limit && AcceptsMaximum(first);
     } else {
       constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};
+
       const auto last{static_cast<T>(kAllBits >> (64 - GetPrecision(type)))};
       const T lowest{std::is_signed_v<T> ? static_cast<T>(-1 - last) : T{0}};
       auto first{minimum.value_or(lowest)};
+
       if (exclusive_min) {
         if (first == last) return false;
         ++first;
       }
+
       return AcceptsMaximum(first);
     }
   }
@@ -84,8 +88,10 @@ inline constexpr RelationKind kRelationKinds[]{
 };
 
 [[nodiscard]] inline const RelationKind* FindRelation(std::string_view name) {
-  for (const auto& kind : kRelationKinds)
+  for (const auto& kind : kRelationKinds) {
     if (kind.name == name) return &kind;
+  }
+
   return nullptr;
 }
 
@@ -103,6 +109,7 @@ struct PropertyRelation {
   [[nodiscard]] bool AcceptsTypes(
       PrimitiveType source, PrimitiveType target) const {
     if (!IsNumericType(source)) return false;
+
     return IsConditional()
                ? IsSignedInteger(target) || IsUnsignedInteger(target)
                : source == target;
@@ -111,10 +118,13 @@ struct PropertyRelation {
   [[nodiscard]] bool Accepts(
       const PrimitiveValue& value, const PrimitiveValue& reference) const {
     if (IsConditional() && reference != trigger) return true;
+
     return std::visit(
         [&](auto number) {
           if (IsConditional()) return number > 0;
+
           const auto limit{std::get<decltype(number)>(reference)};
+
           switch (kind->rule) {
             case ValidationRule::LessThan:
               return number < limit;
@@ -139,10 +149,10 @@ struct LengthConstraints {
   ConstraintMessage max_length_message{};
 };
 
-using PropertyConstraints =
-    std::variant<std::monostate, NumericConstraints<std::int64_t>,
-                 NumericConstraints<std::uint64_t>, NumericConstraints<float>,
-                 NumericConstraints<double>, LengthConstraints>;
+using PropertyConstraints = std::variant<
+    std::monostate, NumericConstraints<std::int64_t>,
+    NumericConstraints<std::uint64_t>, NumericConstraints<float>,
+    NumericConstraints<double>, LengthConstraints>;
 }  // namespace prism
 
 #endif  // PRISM_SEMANTIC_CONSTRAINTS_H_

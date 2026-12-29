@@ -31,18 +31,23 @@ struct CppBindings {
   bool comet_reflection{false};
 
   static CppBindings Standard();
-  static bool Extend(std::string_view content, CppBindings& bindings,
-                     std::string* error = nullptr);
-  static bool Parse(std::string_view content, CppBindings& bindings,
-                    std::string* error = nullptr);
+
+  static bool Extend(
+      std::string_view content, CppBindings& bindings,
+      std::string* error = nullptr);
+
+  static bool Parse(
+      std::string_view content, CppBindings& bindings,
+      std::string* error = nullptr);
 };
 
 class CppGenerator final : public Generator {
  public:
   explicit CppGenerator(CppBindings bindings = CppBindings::Standard());
 
-  bool Generate(const SemanticModel& model, std::string_view header_path,
-                std::ostream& output, std::string& error) const override;
+  bool Generate(
+      const SemanticModel& model, std::string_view header_path,
+      std::ostream& output, std::string& error) const override;
 
  private:
   CppBindings bindings_{};

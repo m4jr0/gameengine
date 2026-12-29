@@ -6,14 +6,13 @@
 #define PRISM_SCHEMA_JSON_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <nlohmann/json_fwd.hpp>
+#include "nlohmann/json_fwd.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/schema/value.h"
 
 namespace prism {
 namespace schema {
-// For tools that already parsed and bounded the containing document.
 [[nodiscard]] bool ParseJsonValue(
     const ValueCodec& codec, const Type& type, const nlohmann::json& json,
     Value& output, std::string& error,

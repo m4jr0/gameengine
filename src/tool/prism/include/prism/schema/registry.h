@@ -83,8 +83,6 @@ struct Type {
   [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 };
 
-// Owns all resolved references. A successful Load replaces the entire registry.
-// Source buffers only need to live for the duration of the call.
 class Registry {
  public:
   Registry() = default;

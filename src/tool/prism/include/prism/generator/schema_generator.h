@@ -11,8 +11,10 @@ namespace prism {
 class SchemaGenerator final : public Generator {
  public:
   [[nodiscard]] bool OwnsOutput(std::string_view content) const override;
-  bool Generate(const SemanticModel& model, std::string_view header_path,
-                std::ostream& output, std::string& error) const override;
+
+  bool Generate(
+      const SemanticModel& model, std::string_view header_path,
+      std::ostream& output, std::string& error) const override;
 };
 }  // namespace prism
 

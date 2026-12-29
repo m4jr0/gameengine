@@ -14,8 +14,6 @@
 #include "prism/semantic/property_authoring.h"
 
 namespace prism {
-// Keys are dotted identifiers. Consumers own their meaning. A marker has
-// an empty value, so a missing key can be distinguished from a present flag.
 struct Metadata {
   std::map<std::string, std::string, std::less<>> entries{};
 

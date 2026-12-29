@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace prism {
-// Presence is an input rule. A constructed value has no missing fields.
 struct PropertyAuthoring {
   std::string alias{};
   bool is_required{false};
@@ -20,6 +19,7 @@ struct PropertyAuthoring {
   [[nodiscard]] static constexpr bool IsValidAlias(std::string_view key) {
     constexpr std::string_view kCharacters{
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"};
+
     return !key.empty() &&
            !(key.front() >= '0' && key.front() <= '9') &&
            key.find_first_not_of(kCharacters) == std::string_view::npos;

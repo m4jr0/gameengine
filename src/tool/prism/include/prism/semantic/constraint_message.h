@@ -12,17 +12,19 @@
 #include "prism/validation.h"
 
 namespace prism {
-// Both the compiler and schema loader reject invalid or oversized metadata.
 struct ConstraintMessage {
   std::string text{};
   std::string key{};
 
   [[nodiscard]] bool IsValid() const {
     if (text.size() > kMaxMessageBytes ||
-        text.find_first_not_of(' ') == std::string::npos)
+        text.find_first_not_of(' ') == std::string::npos) {
       return false;
-    for (unsigned char c : text)
+    }
+
+    for (unsigned char c : text) {
       if (c < 0x20 || c == 0x7f) return false;
+    }
 
     constexpr auto kKeyCharacters{
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"};

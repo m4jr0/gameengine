@@ -28,12 +28,12 @@ struct CompileResult {
 using ImportResolver =
     std::function<bool(const std::vector<std::string_view>&, Symbol&)>;
 
-[[nodiscard]] CompileResult Compile(std::string_view source,
-                                    const ImportResolver& resolver = {});
+[[nodiscard]] CompileResult Compile(
+    std::string_view source, const ImportResolver& resolver = {});
 
 // Compile a parsed unit without invalidating its backing source.
-[[nodiscard]] CompileResult CompileUnit(const CompilationUnit& unit,
-                                        const ImportResolver& resolver = {});
+[[nodiscard]] CompileResult CompileUnit(
+    const CompilationUnit& unit, const ImportResolver& resolver = {});
 }  // namespace prism
 
 #endif  // PRISM_COMPILER_H_

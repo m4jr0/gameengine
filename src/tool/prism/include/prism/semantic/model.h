@@ -27,9 +27,9 @@ struct ConstructorDefault {
   std::vector<ConstructorArgument> arguments{};
 };
 
-using DefaultValue =
-    std::variant<std::monostate, bool, std::int64_t, std::uint64_t, float,
-                 double, DeclaredConstant, ConstructorDefault>;
+using DefaultValue = std::variant<
+    std::monostate, bool, std::int64_t, std::uint64_t, float, double,
+    DeclaredConstant, ConstructorDefault>;
 
 struct Property {
   std::string name{};
@@ -45,7 +45,6 @@ struct Structure {
   Metadata metadata{};
   std::string name{};
   std::vector<Property> properties{};
-  // Dependency ordering can move a structure ahead of its declaration.
   std::size_t declaration_index{0};
 };
 
