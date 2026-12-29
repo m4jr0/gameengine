@@ -37,6 +37,19 @@ enum class ValidationRule : std::uint8_t {
   return rule == ValidationRule::PositiveIf;
 }
 
+// The caller has already matched the trigger against the other property.
+// Generated C++ and dynamic validation share the same predicate.
+template <typename T>
+[[nodiscard]] constexpr bool SatisfiesConditionalRule(
+    ValidationRule rule, T value) noexcept {
+  switch (rule) {
+    case ValidationRule::PositiveIf:
+      return value > 0;
+    default:
+      return false;
+  }
+}
+
 // Preserve integer precision, including the full unsigned 64-bit range.
 using ValidationNumber =
     std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;

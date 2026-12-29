@@ -66,7 +66,12 @@ struct PropertyRelation {
     // A conditional constraint only applies when the other field matches.
     if (IsConditional()) {
       if (reference != trigger) return true;
-      return std::visit([](auto number) { return number > 0; }, value);
+
+      return std::visit(
+          [this](auto number) {
+            return SatisfiesConditionalRule(kind->rule, number);
+          },
+          value);
     }
 
     return std::visit(

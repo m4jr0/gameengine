@@ -59,6 +59,8 @@ struct Enumeration {
   PrimitiveType underlying{};
   std::vector<EnumMember> members{};
 
+  // TODO(m4jr0): consider hashing values and spellings separately if large
+  // enums make these repeated linear scans a compilation bottleneck.
   [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
     if (!candidate.HasValidAlias()) return false;
 

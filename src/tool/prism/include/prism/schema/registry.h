@@ -18,6 +18,7 @@
 #include "prism/semantic/constraints.h"
 #include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
+#include "prism/semantic/property_relation.h"
 #include "prism/semantic/symbol.h"
 
 namespace prism {

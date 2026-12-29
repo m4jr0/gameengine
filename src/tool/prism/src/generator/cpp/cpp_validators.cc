@@ -160,7 +160,8 @@ struct FieldCheck {
         out << std::visit(
             [&](auto trigger) { return Literal(trigger); }, relation.trigger);
       }
-      out << " && !(" << value << " > 0)";
+      out << " && !::prism::SatisfiesConditionalRule(::prism::ValidationRule::"
+          << relation.kind->cpp_name << ", " << value << ')';
     } else {
       out << "!(" << value << ' ' << relation.kind->comparison << ' ' << other
           << ')';

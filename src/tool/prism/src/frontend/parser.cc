@@ -16,6 +16,8 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/property_relation.h"
+
 namespace prism {
 Parser::Parser(Lexer& lexer) : lexer_{lexer} { Advance(); }
 
@@ -578,7 +580,8 @@ bool Parser::ParseAnnotation(PropertyDeclaration& property,
       const auto argument{current_};
       Advance();
       if (Match(TokenType::kDot)) {
-        if (annotation.name != "positive_if" ||
+        const auto* relation{FindRelation(annotation.name)};
+        if (!relation || !IsConditional(relation->rule) ||
             (mode_ == Mode::kFull && annotation.arguments.size() != 1) ||
             argument.type != TokenType::kIdentifier ||
             !Check(TokenType::kIdentifier))

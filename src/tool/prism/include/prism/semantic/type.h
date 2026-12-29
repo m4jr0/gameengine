@@ -62,7 +62,8 @@ struct IntegerRange {
   T highest{};
 };
 
-// Prism holds integer literals in 64 bits, even for narrow properties.
+// T stores the bounds. The declared Prism type determines the range.
+// For a u8 property, T is std::uint64_t but the valid range is still [0, 255].
 template <typename T>
 [[nodiscard]] IntegerRange<T> GetIntegerRange(PrimitiveType type) {
   constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};

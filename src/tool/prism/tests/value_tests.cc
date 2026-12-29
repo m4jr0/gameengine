@@ -396,6 +396,13 @@ TEST_CASE_METHOD(
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(codec.MakeDefault(type, value, error));
+  // Only mode 2 requires a strictly positive amount.
+  CHECK(codec.Parse(type, R"({"mode":1,"amount":-1})", value, error));
+  CHECK_FALSE(codec.Parse(
+      type, R"({"mode":2,"amount":-1})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
+  CHECK(codec.Parse(type, R"({"mode":2,"amount":1})", value, error));
+
   CHECK_FALSE(codec.Parse(type, R"({"start":2})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Window.start");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::LessThan);
