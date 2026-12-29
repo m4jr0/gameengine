@@ -176,8 +176,8 @@ struct FieldCheck {
       out << " && !::prism::SatisfiesConditionalRule(::prism::ValidationRule::"
           << relation.kind->cpp_name << ", " << value << ')';
     } else {
-      out << "!(" << value << ' ' << relation.kind->comparison << ' ' << other
-          << ')';
+      out << "!::prism::SatisfiesComparisonRule(::prism::ValidationRule::"
+          << relation.kind->cpp_name << ", " << value << ", " << other << ')';
     }
     out << ")\n";
     WriteFailure(relation.message);

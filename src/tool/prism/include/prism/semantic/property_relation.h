@@ -21,20 +21,19 @@ struct RelationKind {
   std::string_view name;
   ValidationRule rule;
   const char* cpp_name;
-  const char* comparison;
 };
 
 inline constexpr RelationKind kRelationKinds[]{
-    {"less_than", ValidationRule::LessThan, "LessThan", "<"},
-    {"less_equal", ValidationRule::LessEqual, "LessEqual", "<="},
-    {"greater_than", ValidationRule::GreaterThan, "GreaterThan", ">"},
-    {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual", ">="},
-    {"positive_if", ValidationRule::PositiveIf, "PositiveIf", nullptr},
-    {"negative_if", ValidationRule::NegativeIf, "NegativeIf", nullptr},
-    {"nonzero_if", ValidationRule::NonzeroIf, "NonzeroIf", nullptr},
-    {"zero_if", ValidationRule::ZeroIf, "ZeroIf", nullptr},
-    {"nonempty_if", ValidationRule::NonemptyIf, "NonemptyIf", nullptr},
-    {"required_if", ValidationRule::RequiredIf, "RequiredIf", nullptr},
+    {"less_than", ValidationRule::LessThan, "LessThan"},
+    {"less_equal", ValidationRule::LessEqual, "LessEqual"},
+    {"greater_than", ValidationRule::GreaterThan, "GreaterThan"},
+    {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual"},
+    {"positive_if", ValidationRule::PositiveIf, "PositiveIf"},
+    {"negative_if", ValidationRule::NegativeIf, "NegativeIf"},
+    {"nonzero_if", ValidationRule::NonzeroIf, "NonzeroIf"},
+    {"zero_if", ValidationRule::ZeroIf, "ZeroIf"},
+    {"nonempty_if", ValidationRule::NonemptyIf, "NonemptyIf"},
+    {"required_if", ValidationRule::RequiredIf, "RequiredIf"},
 };
 
 [[nodiscard]] constexpr const RelationKind* FindRelation(
@@ -75,8 +74,7 @@ struct PropertyRelation {
     if (ChecksPresence()) return true;
     if (ChecksLength()) return sized;
     if (!source || !IsNumericType(*source)) return false;
-    return kind->rule != ValidationRule::NegativeIf ||
-           !IsUnsignedInteger(*source);
+    return !RequiresSignedValue(kind->rule) || !IsUnsignedInteger(*source);
   }
 
   [[nodiscard]] bool ConflictsWith(
@@ -115,19 +113,7 @@ struct PropertyRelation {
         [&](auto number) {
           // AcceptsTypes requires the same primitive type on both sides.
           const auto limit{std::get<decltype(number)>(reference)};
-
-          switch (kind->rule) {
-            case ValidationRule::LessThan:
-              return number < limit;
-            case ValidationRule::LessEqual:
-              return number <= limit;
-            case ValidationRule::GreaterThan:
-              return number > limit;
-            case ValidationRule::GreaterEqual:
-              return number >= limit;
-            default:
-              return false;
-          }
+          return SatisfiesComparisonRule(kind->rule, number, limit);
         },
         value);
   }

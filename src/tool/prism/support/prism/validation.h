@@ -64,6 +64,28 @@ enum class ValidationRule : std::uint8_t {
          rule == ValidationRule::NonemptyIf;
 }
 
+[[nodiscard]] constexpr bool RequiresSignedValue(ValidationRule rule) noexcept {
+  return rule == ValidationRule::NegativeIf;
+}
+
+// Both properties must have the same numeric type.
+template <typename T>
+[[nodiscard]] constexpr bool SatisfiesComparisonRule(
+    ValidationRule rule, T value, T reference) noexcept {
+  switch (rule) {
+    case ValidationRule::LessThan:
+      return value < reference;
+    case ValidationRule::LessEqual:
+      return value <= reference;
+    case ValidationRule::GreaterThan:
+      return value > reference;
+    case ValidationRule::GreaterEqual:
+      return value >= reference;
+    default:
+      return false;
+  }
+}
+
 // The caller has already matched the trigger against the other property.
 // Generated C++ and dynamic validation share the same predicate.
 template <typename T>
