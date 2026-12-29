@@ -92,6 +92,8 @@ target_precompile_headers(prism_compiler PRIVATE
 add_library(prism_cli_driver STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/driver.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/options.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/options.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/file_io.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/file_io.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/module_resolver.h"

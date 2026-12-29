@@ -35,6 +35,20 @@ foreach(name IN ITEMS item inventory)
   endif()
 endforeach()
 
+# Each generator can select its own modules and destinations.
+set(schemas "${root}/schemas.tsv")
+set(schema_output "${root}/batch/item.schema.json")
+file(WRITE "${schemas}" "${item}\t${schema_output}\titem.schema.json\r\n")
+run_prism(TRUE ${args} -g schema --batch "${schemas}")
+run_prism(TRUE -i "${item}" -g schema -o "${root}/single/item.schema.json")
+file(SHA256 "${root}/single/item.schema.json" expected)
+file(SHA256 "${schema_output}" actual)
+if(NOT actual STREQUAL expected)
+  message(FATAL_ERROR "Combined batch schema differs from single output")
+endif()
+run_prism(FALSE ${args} -g schema --batch "${manifest}")
+run_prism(FALSE ${args} -g schema -o "${schema_output}")
+
 # Allow for filesystems with coarse timestamp resolution.
 file(TIMESTAMP "${item_output}" item_time UTC)
 file(TIMESTAMP "${inventory_output}" inventory_time UTC)

@@ -6,6 +6,7 @@
 #define PRISM_SEMANTIC_PROPERTY_RELATION_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <cassert>
 #include <string>
 #include <string_view>
 #include <variant>

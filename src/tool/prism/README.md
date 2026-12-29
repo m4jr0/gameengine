@@ -23,20 +23,31 @@ directly with the same arguments, without building the consumer.
 ```sh
 build/prismc -i example.prism
 build/prismc -i example.prism -g cpp -o example.generated.h --header-path example.generated.h
+build/prismc -i example.prism -g cpp -o example.generated.h -g schema -o example.schema.json
+build/prismc -g cpp --batch headers.tsv -g schema --batch schemas.tsv
 ```
 
 Options:
 
-- `-i, --input <file>`: source file (required).
-- `-g, --generator <name>`: output generator (`cpp`, `cpp-handlers`, or `schema`).
-- `-o, --output <path>`: generated file (required with a generator).
+- `-i, --input <file>`: source shared by all generators in single-input mode.
+- `-g, --generator <name>`: start a generator group (`cpp`, `cpp-handlers`, or `schema`).
+- `-o, --output <path>`: output for the current generator in single-input mode.
+- `--batch <manifest>`: one manifest per generator in batch mode. Each row has three tab-separated fields for the input, output and logical header path.
 - `--header-path <path>`: logical include path for the include guard.
 - `-I, --import-dir <directory>`: recursively index `.prism` files (repeatable).
 - `-j, --jobs <count>`: module indexing workers (default: 1).
-- `--bindings <path>`: generator binding file.
+- `--bindings <path>`: binding file for the current generator (repeatable).
 - `-h, --help`: show usage.
 
 Without a generator, Prism only validates the source and its imports.
+Each subsequent `-g` starts a fresh group of output options and bindings.
+Use either a shared `-i` or a separate `--batch` for every group. All groups
+share the module cache, import roots and indexing settings. Output paths must
+be distinct across groups. Prism checks all modules and destinations before
+generation. A later generation or write failure can leave earlier files updated.
+
+The CLI accepts up to 256 binding files totaling 16 MiB per invocation.
+Repeated files count each time they are supplied.
 
 The C++ generator accepts an optional top-level `license` string in its base
 TOML bindings file. Place it before the first table.
