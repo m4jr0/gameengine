@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
-#include <type_traits>
 #include <utility>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
@@ -22,18 +21,6 @@
 namespace prism {
 namespace semantic_detail {
 namespace {
-std::optional<PrimitiveValue> GetLiteral(const DefaultValue& value) {
-  return std::visit(
-      [](const auto& item) -> std::optional<PrimitiveValue> {
-        if constexpr (std::is_constructible_v<PrimitiveValue, decltype(item)>) {
-          return PrimitiveValue{item};
-        }
-
-        return std::nullopt;
-      },
-      value);
-}
-
 const Property* FindSibling(
     const Structure& record, const Property& field,
     const PropertyRelation& relation) {

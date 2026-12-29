@@ -6,6 +6,7 @@
 #define PRISM_FRONTEND_SEMANTIC_DETAIL_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <optional>
 #include <string_view>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
@@ -22,6 +23,9 @@ inline bool ReportError(std::vector<Diagnostic>& diagnostics, SourceSpan span,
   return false;
 }
 
+[[nodiscard]] std::optional<PrimitiveValue> GetLiteral(const DefaultValue& value);
+bool ParseInteger(std::string_view spelling, PrimitiveType type,
+                  DefaultValue& value);
 bool AnalyzeDefault(std::string_view spelling, PrimitiveType type,
                     DefaultValue& value);
 bool AnalyzeRelationships(

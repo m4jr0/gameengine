@@ -10,9 +10,17 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace prism {
+namespace spelling {
+// Boolean literals are reserved tokens in every context.
+inline constexpr std::string_view kTrue{"true"};
+inline constexpr std::string_view kFalse{"false"};
+
+[[nodiscard]] constexpr bool IsBooleanLiteral(std::string_view text) {
+  return text == kTrue || text == kFalse;
+}
+
 // These names have special meaning only in specific grammar positions.
 // They remain legal identifiers elsewhere.
-namespace spelling {
 inline constexpr std::string_view kAlias{"alias"};
 inline constexpr std::string_view kComponents{"components"};
 inline constexpr std::string_view kConst{"const"};

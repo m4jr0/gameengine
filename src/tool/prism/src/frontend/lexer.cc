@@ -15,12 +15,29 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/ascii.h"
+#include "spelling.h"
 
 namespace prism {
 namespace {
 using ascii::IsDigit;
 using ascii::IsIdentifierContinue;
 using ascii::IsIdentifierStart;
+
+struct Keyword {
+  std::string_view name;
+  TokenType type;
+};
+
+constexpr Keyword kKeywords[]{
+    {spelling::kTrue, TokenType::kTrue},
+    {spelling::kFalse, TokenType::kFalse},
+    {"extern", TokenType::kExtern},
+    {"import", TokenType::kImport},
+    {"namespace", TokenType::kNamespace},
+    {"enum", TokenType::kEnum},
+    {"struct", TokenType::kStruct},
+    {"property", TokenType::kProperty},
+};
 
 bool IsWhitespace(char value) {
   return value == ' ' || value == '\n' || value == '\t' || value == '\r';
@@ -226,14 +243,10 @@ Token Lexer::MakeToken(TokenType type, SourceLocation start) const {
 }
 
 TokenType Lexer::GetIdentifierType(std::string_view lexeme) const {
-  if (lexeme == "true") return TokenType::kTrue;
-  if (lexeme == "false") return TokenType::kFalse;
-  if (lexeme == "extern") return TokenType::kExtern;
-  if (lexeme == "import") return TokenType::kImport;
-  if (lexeme == "namespace") return TokenType::kNamespace;
-  if (lexeme == "enum") return TokenType::kEnum;
-  if (lexeme == "struct") return TokenType::kStruct;
-  if (lexeme == "property") return TokenType::kProperty;
+  for (const auto& keyword : kKeywords) {
+    if (lexeme == keyword.name) return keyword.type;
+  }
+
   return TokenType::kIdentifier;
 }
 }  // namespace prism

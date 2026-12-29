@@ -12,15 +12,12 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,6 +27,7 @@
 namespace prism {
 namespace {
 using semantic_detail::AnalyzeDefault;
+using semantic_detail::ParseInteger;
 using semantic_detail::ReportError;
 
 bool IsReservedName(std::string_view name) {
@@ -37,120 +35,11 @@ bool IsReservedName(std::string_view name) {
   return ResolvePrimitive(name, type);
 }
 
-template <typename Records>
-bool ContainsName(const Records& records, std::string_view name) {
-  for (const auto& record : records) {
-    if (record.name == name) return true;
-  }
-
-  return false;
+bool ResolveIntegerType(std::string_view name, PrimitiveType& type) {
+  return ResolvePrimitive(name, type) &&
+         (IsSignedInteger(type) || IsUnsignedInteger(type));
 }
 
-enum class LiteralKind {
-  kBool,
-  kInteger,
-  kFloatingPoint,
-};
-
-LiteralKind GetLiteralKind(std::string_view spelling) {
-  if (spelling == "true" || spelling == "false") {
-    return LiteralKind::kBool;
-  }
-
-  if (spelling.find_first_of(".eE") != std::string_view::npos) {
-    return LiteralKind::kFloatingPoint;
-  }
-
-  return LiteralKind::kInteger;
-}
-
-bool ParseBool(std::string_view spelling, DefaultValue& value) {
-  if (spelling != "true" && spelling != "false") return false;
-  value = spelling == "true";
-  return true;
-}
-
-template <typename T>
-bool ParseNumber(std::string_view spelling, T& value) {
-  const auto end{spelling.data() + spelling.size()};
-  const auto result{std::from_chars(spelling.data(), end, value)};
-  return result.ec == std::errc{} && result.ptr == end;
-}
-
-bool ConvertInteger(
-    std::uint64_t magnitude, bool negative, PrimitiveType type,
-    DefaultValue& value) {
-  if (negative ? !CanRepresentNegativeInteger(type, magnitude)
-               : !CanRepresentInteger(type, magnitude))
-    return false;
-
-  if (IsSignedInteger(type)) {
-    if (negative && magnitude == (std::uint64_t{1} << 63)) {
-      value = std::numeric_limits<std::int64_t>::min();
-    } else {
-      const auto integer{static_cast<std::int64_t>(magnitude)};
-      value = negative ? -integer : integer;
-    }
-  } else if (IsUnsignedInteger(type)) {
-    value = magnitude;
-  } else if (type == PrimitiveType::kF32) {
-    const auto number{static_cast<float>(magnitude)};
-    value = negative ? -number : number;
-  } else {
-    const auto number{static_cast<double>(magnitude)};
-    value = negative ? -number : number;
-  }
-
-  return true;
-}
-
-bool ParseInteger(
-    std::string_view spelling, PrimitiveType type, DefaultValue& value) {
-  const bool negative{spelling.front() == '-'};
-  if (negative) spelling.remove_prefix(1);
-
-  std::uint64_t magnitude{0};
-  if (!ParseNumber(spelling, magnitude)) return false;
-
-  return ConvertInteger(magnitude, negative, type, value);
-}
-
-template <typename T>
-bool ParseFloating(std::string_view spelling, DefaultValue& value) {
-  T number{};
-  if (!ParseNumber(spelling, number)) return false;
-  value = number;
-  return true;
-}
-}  // namespace
-
-namespace semantic_detail {
-bool AnalyzeDefault(
-    std::string_view spelling, PrimitiveType type, DefaultValue& value) {
-  if (spelling.empty()) return true;
-
-  switch (GetLiteralKind(spelling)) {
-    case LiteralKind::kBool:
-      return type == PrimitiveType::kBool && ParseBool(spelling, value);
-    case LiteralKind::kInteger:
-      return ParseInteger(spelling, type, value);
-    case LiteralKind::kFloatingPoint:
-      if (type == PrimitiveType::kF32) {
-        return ParseFloating<float>(spelling, value);
-      }
-
-      if (type == PrimitiveType::kF64) {
-        return ParseFloating<double>(spelling, value);
-      }
-
-      return false;
-  }
-
-  return false;
-}
-}  // namespace semantic_detail
-
-namespace {
 bool ResolveType(
     std::string_view spelling, const SymbolTable& symbols, Type& type) {
   PrimitiveType primitive{};
@@ -160,7 +49,9 @@ bool ResolveType(
   }
 
   if (const auto* declared{symbols.FindType(spelling)}) {
-    if (!declared->type_parameters.empty()) return false;
+    if (!declared->type_parameters.empty()) {
+      return false;
+    }
     type = *declared;
     return true;
   }
@@ -186,7 +77,6 @@ bool ResolveTypeArgument(
 
   DefaultValue literal{};
   if (!argument.is_value ||
-      GetLiteralKind(argument.name) != LiteralKind::kInteger ||
       !ParseInteger(argument.name, *parameter.value_type, literal)) {
     return ReportError(
         diagnostics, argument.span,
@@ -279,47 +169,48 @@ bool SameType(const Type& left, const Type& right) {
   return true;
 }
 
+bool ParseConstructorArguments(
+    const PropertyDeclaration& field, ConstructorDefault& candidate) {
+  const auto& signature{candidate.parameter_types};
+  candidate.arguments.reserve(signature.size());
+
+  for (std::size_t i{0}; i < signature.size(); ++i) {
+    DefaultValue argument{};
+    if (!AnalyzeDefault(
+            field.constructor_arguments[i], signature[i], argument)) {
+      return false;
+    }
+
+    const auto literal{semantic_detail::GetLiteral(argument)};
+    if (!literal) return false;
+    candidate.arguments.push_back(*literal);
+  }
+
+  return true;
+}
+
 bool AnalyzeConstructor(
     const PropertyDeclaration& field, const Type& type,
     const SymbolTable& symbols, DefaultValue& value) {
   const auto* declared{symbols.FindType(field.default_value)};
-
   if (!declared || !declared->is_external || !SameType(type, Type{*declared})) {
     return false;
   }
 
   bool matched{false};
-
   for (const auto& signature : declared->constructors) {
-    if (signature.size() != field.constructor_arguments.size()) continue;
+    if (signature.size() != field.constructor_arguments.size()) {
+      continue;
+    }
 
     ConstructorDefault candidate{
         .type = *declared, .parameter_types = signature};
-
-    bool valid{true};
-
-    for (std::size_t i{0}; i < signature.size(); ++i) {
-      DefaultValue argument{};
-
-      if (!AnalyzeDefault(
-              field.constructor_arguments[i], signature[i], argument)) {
-        valid = false;
-        break;
-      }
-
-      std::visit(
-          [&candidate](const auto& literal) {
-            using T = std::remove_cvref_t<decltype(literal)>;
-            if constexpr (std::is_constructible_v<ConstructorArgument, T>) {
-              candidate.arguments.emplace_back(literal);
-            }
-          },
-          argument);
+    if (!ParseConstructorArguments(field, candidate)) {
+      continue;
     }
 
-    if (!valid) continue;
+    // A second matching overload makes the constructor ambiguous.
     if (matched) return false;
-
     value = std::move(candidate);
     matched = true;
   }
@@ -327,72 +218,87 @@ bool AnalyzeConstructor(
   return matched;
 }
 
+bool AnalyzeEnumMember(
+    const EnumMemberDeclaration& item, Enumeration& definition,
+    std::vector<Diagnostic>& diagnostics) {
+  DefaultValue number{};
+  if (!ParseInteger(item.value, definition.underlying, number)) {
+    return ReportError(
+        diagnostics, item.span, "invalid or out-of-range enum value");
+  }
+
+  EnumMember member{
+      .name = std::string{item.name},
+      .alias = item.alias,
+      .is_reserved = item.is_reserved,
+  };
+
+  if (IsSignedInteger(definition.underlying)) {
+    member.value = std::get<std::int64_t>(number);
+  } else {
+    member.value = std::get<std::uint64_t>(number);
+  }
+
+  if (!definition.CanAdd(member)) {
+    return ReportError(
+        diagnostics, item.span, "conflicting enum name, alias or value");
+  }
+
+  definition.members.push_back(std::move(member));
+  return true;
+}
+
+bool AnalyzeEnum(
+    const EnumDeclaration& declaration, SemanticModel& model,
+    SymbolTable& symbols, std::vector<Diagnostic>& diagnostics) {
+  DeclaredType type{
+      .name = std::string{declaration.name},
+      .namespace_segments = model.namespace_segments,
+  };
+
+  auto& definition{type.enumeration.emplace()};
+  if (!ResolveIntegerType(declaration.underlying, definition.underlying)) {
+    return ReportError(
+        diagnostics, declaration.span, "expected integer enum storage type");
+  }
+
+  definition.members.reserve(declaration.members.size());
+  for (const auto& item : declaration.members) {
+    if (!AnalyzeEnumMember(item, definition, diagnostics)) {
+      return false;
+    }
+  }
+
+  if (!definition.DefaultMember()) {
+    return ReportError(
+        diagnostics, declaration.span, "enum needs a non-reserved member");
+  }
+
+  if (IsReservedName(type.name) || !symbols.Register(type)) {
+    return ReportError(
+        diagnostics, declaration.span, "duplicate or reserved enum name");
+  }
+
+  model.enums.push_back(std::move(type));
+  return true;
+}
+
 bool AnalyzeEnums(
     const CompilationUnit& unit, SemanticModel& model, SymbolTable& symbols,
     std::vector<Diagnostic>& diagnostics) {
+  model.enums.reserve(unit.enums.size());
   for (const auto& declaration : unit.enums) {
-    DeclaredType type{
-        .name = std::string{declaration.name},
-        .namespace_segments = model.namespace_segments,
-    };
-
-    auto& definition{type.enumeration.emplace()};
-    auto& underlying{definition.underlying};
-    if (!ResolvePrimitive(declaration.underlying, underlying) ||
-        !(IsSignedInteger(underlying) || IsUnsignedInteger(underlying))) {
-      return ReportError(
-          diagnostics, declaration.span, "expected integer enum storage type");
+    if (!AnalyzeEnum(declaration, model, symbols, diagnostics)) {
+      return false;
     }
-
-    for (const auto& item : declaration.members) {
-      DefaultValue number{};
-      if (!ParseInteger(item.value, underlying, number)) {
-        return ReportError(
-            diagnostics, item.span, "invalid or out-of-range enum value");
-      }
-
-      EnumMember member{
-          .name = std::string{item.name},
-          .alias = item.alias,
-          .is_reserved = item.is_reserved,
-      };
-
-      if (IsSignedInteger(underlying)) {
-        member.value = std::get<std::int64_t>(number);
-      } else {
-        member.value = std::get<std::uint64_t>(number);
-      }
-
-      if (!definition.CanAdd(member)) {
-        return ReportError(
-            diagnostics, item.span, "conflicting enum name, alias or value");
-      }
-
-      definition.members.push_back(std::move(member));
-    }
-
-    if (!definition.DefaultMember()) {
-      return ReportError(
-          diagnostics, declaration.span, "enum needs a non-reserved member");
-    }
-
-    if (IsReservedName(type.name) || !symbols.Register(type)) {
-      return ReportError(
-          diagnostics, declaration.span, "duplicate or reserved enum name");
-    }
-
-    model.enums.push_back(std::move(type));
   }
 
   return true;
 }
 
-bool AnalyzeProperty(
-    const PropertyDeclaration& field, Structure& structure,
-    const SymbolTable& symbols, std::vector<Diagnostic>& diagnostics) {
-  Type type{};
-  if (!ResolveType(field.type, symbols, type, diagnostics)) return false;
-
+bool ValidatePropertyName(
+    const PropertyDeclaration& field, const Structure& structure,
+    std::vector<Diagnostic>& diagnostics) {
   if (IsReservedName(field.name)) {
     return ReportError(diagnostics, field.span, "reserved primitive type name");
   }
@@ -414,63 +320,116 @@ bool AnalyzeProperty(
     }
   }
 
-  DefaultValue value{};
-  const auto* declared{std::get_if<DeclaredType>(&type)};
-  if (declared && declared->enumeration) {
-    const auto& definition{*declared->enumeration};
-    const auto* member{definition.DefaultMember()};
-    if (!field.default_value.empty()) {
-      member = definition.FindMember(field.default_value);
-      if (!member || field.default_qualifier != declared->name) {
-        return ReportError(
-            diagnostics, field.default_span,
-            "expected a qualified member of the declared enum");
-      }
-    }
+  return true;
+}
 
-    std::visit([&](auto number) { value = number; }, member->value);
-  } else if (!field.default_qualifier.empty()) {
+bool AnalyzeEnumDefault(
+    const PropertyDeclaration& field, const DeclaredType& type,
+    DefaultValue& value, std::vector<Diagnostic>& diagnostics) {
+  const auto& definition{*type.enumeration};
+  const auto* member{definition.DefaultMember()};
+  if (!field.default_value.empty()) {
+    member = definition.FindMember(field.default_value);
+    if (!member || field.default_qualifier != type.name) {
+      return ReportError(
+          diagnostics, field.default_span,
+          "expected a qualified member of the declared enum");
+    }
+  } else if (!member) {
+    return ReportError(
+        diagnostics, field.span, "enum needs a non-reserved member");
+  }
+
+  std::visit([&value](auto number) { value = number; }, member->value);
+  return true;
+}
+
+bool AnalyzeConstantDefault(
+    const PropertyDeclaration& field, const SymbolTable& symbols,
+    Property& property, std::vector<Diagnostic>& diagnostics) {
+  const auto* constant{symbols.FindConstant(field.default_value)};
+  if (!constant || !SameType(property.type, constant->type)) {
+    return ReportError(
+        diagnostics, field.default_span,
+        "unknown constant or incompatible constant type");
+  }
+
+  property.default_value = *constant;
+  return true;
+}
+
+bool AnalyzePropertyDefault(
+    const PropertyDeclaration& field, const SymbolTable& symbols,
+    Property& property, std::vector<Diagnostic>& diagnostics) {
+  auto& value{property.default_value};
+  const auto* declared{std::get_if<DeclaredType>(&property.type)};
+
+  // Enums also need a member when the author omits the default.
+  if (declared && declared->enumeration) {
+    return AnalyzeEnumDefault(field, *declared, value, diagnostics);
+  }
+
+  if (field.default_value.empty()) return true;
+
+  if (!field.default_qualifier.empty()) {
     return ReportError(
         diagnostics, field.default_span,
         "enum default requires an enum property");
-  } else if (field.default_is_constructor) {
-    if (!AnalyzeConstructor(field, type, symbols, value)) {
+  }
+
+  if (field.default_is_constructor) {
+    if (!AnalyzeConstructor(field, property.type, symbols, value)) {
       return ReportError(
           diagnostics, field.default_span, "invalid or ambiguous constructor");
     }
-  } else if (field.default_is_identifier) {
-    const auto* constant{symbols.FindConstant(field.default_value)};
-    if (!constant || !SameType(type, constant->type)) {
-      return ReportError(
-          diagnostics, field.default_span,
-          "unknown constant or incompatible constant type");
-    }
-    value = *constant;
-  } else if (const auto* primitive = std::get_if<PrimitiveType>(&type)) {
-    if (!AnalyzeDefault(field.default_value, *primitive, value)) {
-      return ReportError(
-          diagnostics, field.default_span,
-          "invalid or out-of-range default value");
-    }
-  } else if (!field.default_value.empty()) {
+
+    return true;
+  }
+
+  if (field.default_is_identifier) {
+    return AnalyzeConstantDefault(field, symbols, property, diagnostics);
+  }
+
+  const auto* primitive{std::get_if<PrimitiveType>(&property.type)};
+  if (!primitive) {
     return ReportError(
         diagnostics, field.default_span,
         "custom type defaults are not supported");
   }
 
-  Property property{
-      .name = std::string{field.name},
-      .type = std::move(type),
-      .default_value = std::move(value),
-      .authoring = field.authoring,
-      .metadata = field.metadata};
+  if (!AnalyzeDefault(field.default_value, *primitive, value)) {
+    return ReportError(
+        diagnostics, field.default_span,
+        "invalid or out-of-range default value");
+  }
+
+  return true;
+}
+
+bool AnalyzeProperty(
+    const PropertyDeclaration& field, Structure& structure,
+    const SymbolTable& symbols, std::vector<Diagnostic>& diagnostics) {
+  Property property{};
+  if (!ResolveType(field.type, symbols, property.type, diagnostics)) {
+    return false;
+  }
+
+  if (!ValidatePropertyName(field, structure, diagnostics)) {
+    return false;
+  }
+  if (!AnalyzePropertyDefault(field, symbols, property, diagnostics)) {
+    return false;
+  }
+
+  property.name = field.name;
+  property.authoring = field.authoring;
+  property.metadata = field.metadata;
 
   if (!semantic_detail::AnalyzeConstraints(field, property, diagnostics)) {
     return false;
   }
 
   structure.properties.push_back(std::move(property));
-
   return true;
 }
 
@@ -508,6 +467,12 @@ bool VisitStructure(
     std::vector<VisitState>& states, std::vector<std::size_t>& order,
     std::vector<Diagnostic>& diagnostics);
 
+// Only structures defined in this unit participate in declaration ordering.
+// Enums are already defined. Native and imported types come from other headers.
+bool NeedsLocalOrdering(const DeclaredType& type) {
+  return !type.enumeration && !type.is_external && type.header_path.empty();
+}
+
 bool VisitType(
     const Type& type, const CompilationUnit& unit, const SemanticModel& model,
     std::vector<VisitState>& states, std::vector<std::size_t>& order,
@@ -522,16 +487,13 @@ bool VisitType(
     }
   }
 
-  if (declared->enumeration ||
-      declared->is_external ||
-      !declared->header_path.empty()) {
-    return true;
-  }
+  if (!NeedsLocalOrdering(*declared)) return true;
 
-  for (std::size_t i{0}; i < model.structures.size(); ++i) {
-    if (model.structures[i].name == declared->name) {
-      return VisitStructure(i, unit, model, states, order, diagnostics);
-    }
+  const auto dependency{
+      std::ranges::find(model.structures, declared->name, &Structure::name)};
+  if (dependency != model.structures.end()) {
+    return VisitStructure(
+        dependency->declaration_index, unit, model, states, order, diagnostics);
   }
 
   return true;
@@ -568,9 +530,11 @@ bool OrderStructures(
   std::vector states(model.structures.size(), VisitState::kUnvisited);
   std::vector<std::size_t> order{};
 
+  order.reserve(model.structures.size());
   for (std::size_t i{0}; i < model.structures.size(); ++i) {
-    if (!VisitStructure(i, unit, model, states, order, diagnostics))
+    if (!VisitStructure(i, unit, model, states, order, diagnostics)) {
       return false;
+    }
   }
 
   std::vector<Structure> sorted{};
@@ -612,11 +576,10 @@ bool AnalyzeConstructorSignatures(
       signature.push_back(primitive);
     }
 
-    for (const auto& previous : type.constructors) {
-      if (previous == signature) {
-        return ReportError(
-            diagnostics, declaration.span, "duplicate constructor signature");
-      }
+    if (std::ranges::find(type.constructors, signature) !=
+        type.constructors.end()) {
+      return ReportError(
+          diagnostics, declaration.span, "duplicate constructor signature");
     }
 
     type.constructors.push_back(std::move(signature));
@@ -636,7 +599,9 @@ bool AnalyzeGenericParameters(
           diagnostics, parameter.span, "reserved type parameter name");
     }
 
-    if (ContainsName(type.type_parameters, parameter.name)) {
+    const auto previous{std::ranges::find(
+        type.type_parameters, parameter.name, &GenericParameter::name)};
+    if (previous != type.type_parameters.end()) {
       return ReportError(
           diagnostics, parameter.span, "duplicate type parameter");
     }
@@ -645,8 +610,7 @@ bool AnalyzeGenericParameters(
 
     if (!parameter.value_type.empty()) {
       PrimitiveType primitive{};
-      if (!ResolvePrimitive(parameter.value_type, primitive) ||
-          (!IsSignedInteger(primitive) && !IsUnsignedInteger(primitive))) {
+      if (!ResolveIntegerType(parameter.value_type, primitive)) {
         return ReportError(
             diagnostics, parameter.span,
             "value parameter must have integer type");
@@ -656,6 +620,36 @@ bool AnalyzeGenericParameters(
     }
 
     type.type_parameters.push_back(std::move(resolved));
+  }
+
+  return true;
+}
+
+bool AnalyzeComponents(
+    const ExternalTypeDeclaration& declaration, DeclaredType& type,
+    std::vector<Diagnostic>& diagnostics) {
+  if (declaration.components.empty()) return true;
+
+  auto& components{type.components.emplace()};
+  if (!type.type_parameters.empty() ||
+      !ResolvePrimitive(declaration.components.front(), components.type) ||
+      !IsNumericType(components.type)) {
+    return ReportError(
+        diagnostics, declaration.span,
+        "@components requires a numeric scalar and a non-generic type");
+  }
+
+  // The scalar type precedes the component names in @components(f32, x, y).
+  auto& names{components.names};
+  names.reserve(declaration.components.size() - 1);
+  for (std::size_t i{1}; i < declaration.components.size(); ++i) {
+    const auto name{declaration.components[i]};
+    if (std::ranges::find(names, name) != names.end()) {
+      return ReportError(
+          diagnostics, declaration.span, "duplicate component name");
+    }
+
+    names.emplace_back(name);
   }
 
   return true;
@@ -674,29 +668,12 @@ bool AnalyzeExternalTypes(
         .is_sized = declaration.is_sized,
     };
 
-    if (!AnalyzeGenericParameters(declaration, type, diagnostics)) return false;
+    if (!AnalyzeGenericParameters(declaration, type, diagnostics)) {
+      return false;
+    }
 
-    if (!declaration.components.empty()) {
-      auto& components{type.components.emplace()};
-
-      if (!type.type_parameters.empty() ||
-          !ResolvePrimitive(declaration.components.front(), components.type) ||
-          !IsNumericType(components.type)) {
-        return ReportError(
-            diagnostics, declaration.span,
-            "@components requires a numeric scalar and a non-generic type");
-      }
-
-      for (std::size_t i{1}; i < declaration.components.size(); ++i) {
-        const auto name{declaration.components[i]};
-        if (std::find(components.names.begin(), components.names.end(), name) !=
-            components.names.end()) {
-          return ReportError(
-              diagnostics, declaration.span, "duplicate component name");
-        }
-
-        components.names.emplace_back(name);
-      }
+    if (!AnalyzeComponents(declaration, type, diagnostics)) {
+      return false;
     }
 
     if (!type.type_parameters.empty() && !declaration.constructors.empty()) {
@@ -761,7 +738,9 @@ bool AnalyzeStructure(
   structure.properties.reserve(declaration.properties.size());
 
   for (const auto& field : declaration.properties) {
-    if (!AnalyzeProperty(field, structure, symbols, diagnostics)) return false;
+    if (!AnalyzeProperty(field, structure, symbols, diagnostics)) {
+      return false;
+    }
   }
 
   return semantic_detail::AnalyzeRelationships(
@@ -771,7 +750,9 @@ bool AnalyzeStructure(
 bool AnalyzeStructures(
     const CompilationUnit& unit, SemanticModel& model, SymbolTable& symbols,
     std::vector<Diagnostic>& diagnostics) {
-  if (!DeclareStructures(unit, model, symbols, diagnostics)) return false;
+  if (!DeclareStructures(unit, model, symbols, diagnostics)) {
+    return false;
+  }
 
   for (std::size_t i{0}; i < unit.structures.size(); ++i) {
     if (!AnalyzeStructure(

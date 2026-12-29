@@ -204,6 +204,26 @@ TEST_CASE("Prism validates primitive defaults", "[prism][compiler]") {
   CHECK(std::holds_alternative<std::monostate>(properties[5].default_value));
 }
 
+TEST_CASE("Prism resolves Boolean defaults and constructor arguments",
+          "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    extern type Flags { constructor(bool, bool); }
+    struct Options {
+      property bool false_alarm = false;
+      property Flags flags = Flags(true, false);
+    }
+  )")};
+
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures.at(0).properties};
+  CHECK_FALSE(std::get<bool>(fields.at(0).default_value));
+  const auto& flags{
+      std::get<prism::ConstructorDefault>(fields.at(1).default_value)};
+  REQUIRE(flags.arguments.size() == 2);
+  CHECK(std::get<bool>(flags.arguments[0]));
+  CHECK_FALSE(std::get<bool>(flags.arguments[1]));
+}
+
 TEST_CASE("Prism rejects invalid defaults", "[prism][compiler]") {
   const char* sources[]{
       "struct X { property u8 x = 256; }",
@@ -221,6 +241,7 @@ TEST_CASE("Prism rejects invalid defaults", "[prism][compiler]") {
       "struct X { property f64 x = 1e400; }",
       "struct X { property f32 x = 1e; }",
       "struct X { property f32 x = true; }",
+      "struct X { property u8 x = false; }",
       "struct X { property u8 x = ; }",
   };
 

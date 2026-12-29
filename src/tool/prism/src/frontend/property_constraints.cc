@@ -44,9 +44,18 @@ bool ReadBound(
   }
 
   const auto argument{annotation.arguments[index]};
-  if constexpr (std::is_floating_point_v<T>) {
-    bound = FindBoundConstant<T>(argument);
-    if (bound) return true;
+  bound = FindBoundConstant<T>(argument);
+  if (bound) {
+    // The storage type may be wider than the declared type (e.g. u64 for u8).
+    if constexpr (std::is_integral_v<T>) {
+      const auto range{GetIntegerRange<T>(type)};
+      if (*bound < range.lowest || *bound > range.highest) {
+        return ReportError(
+            diagnostics, annotation.span, "out-of-range validation constant");
+      }
+    }
+
+    return true;
   }
 
   bound = ParseBoundLiteral<T>(argument, type);
