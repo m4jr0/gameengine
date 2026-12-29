@@ -71,6 +71,7 @@ bool ResolveIntegerTrigger(
       AnalyzeDefault(annotation.arguments[1], type, trigger)
           ? GetLiteral(trigger)
           : std::nullopt};
+
   if (!literal) {
     return ReportError(diagnostics, annotation.span, "invalid condition value");
   }

@@ -14,15 +14,12 @@
 
 namespace prism {
 namespace semantic_detail {
-// Bounds must be known during analysis. Native constants are resolved later
-// by the generator and cannot participate in these comparisons.
 template <std::floating_point T>
 struct NumericConstant {
   std::string_view name;
   T value;
 };
 
-// Compute directly at the property's precision, including vector components.
 template <std::floating_point T>
 inline constexpr NumericConstant<T> kBoundConstants[]{
     {"half_pi", std::numbers::pi_v<T> / 2},
