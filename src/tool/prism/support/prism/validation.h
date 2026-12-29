@@ -54,6 +54,16 @@ enum class ValidationRule : std::uint8_t {
   }
 }
 
+[[nodiscard]] constexpr bool IsPresenceRule(ValidationRule rule) noexcept {
+  return rule == ValidationRule::RequiredIf;
+}
+
+[[nodiscard]] constexpr bool IsLengthRule(ValidationRule rule) noexcept {
+  return rule == ValidationRule::Nonempty ||
+         rule == ValidationRule::MaxLength ||
+         rule == ValidationRule::NonemptyIf;
+}
+
 // The caller has already matched the trigger against the other property.
 // Generated C++ and dynamic validation share the same predicate.
 template <typename T>
@@ -240,7 +250,7 @@ struct Violation {
     }
     std::visit(number, bound);
     if (related_property[0] && !IsConditional(rule)) append(")");
-    if (rule != ValidationRule::None && rule != ValidationRule::RequiredIf) {
+    if (rule != ValidationRule::None && !IsPresenceRule(rule)) {
       append(", got ");
       std::visit(number, actual);
     }

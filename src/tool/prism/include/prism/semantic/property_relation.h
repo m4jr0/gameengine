@@ -54,16 +54,16 @@ struct PropertyRelation {
   std::string enum_member{};
   ConstraintMessage message{};
 
-  [[nodiscard]] bool IsConditional() const {
+  [[nodiscard]] constexpr bool IsConditional() const noexcept {
     return prism::IsConditional(kind->rule);
   }
 
-  [[nodiscard]] bool ChecksPresence() const {
-    return kind->rule == ValidationRule::RequiredIf;
+  [[nodiscard]] constexpr bool ChecksPresence() const noexcept {
+    return prism::IsPresenceRule(kind->rule);
   }
 
-  [[nodiscard]] bool ChecksLength() const {
-    return kind->rule == ValidationRule::NonemptyIf;
+  [[nodiscard]] constexpr bool ChecksLength() const noexcept {
+    return prism::IsLengthRule(kind->rule);
   }
 
   [[nodiscard]] bool AcceptsTypes(
