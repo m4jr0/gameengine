@@ -7,7 +7,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
-#include <cstdint>
 #include <limits>
 #include <optional>
 #include <type_traits>
@@ -15,7 +14,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraint_message.h"
-#include "prism/semantic/property_relation.h"
 #include "prism/semantic/type.h"
 
 namespace prism {

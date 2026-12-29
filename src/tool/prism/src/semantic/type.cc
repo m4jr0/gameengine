@@ -69,13 +69,17 @@ bool ResolvePrimitive(std::string_view spelling, PrimitiveType& type) {
 }
 
 bool IsSignedInteger(PrimitiveType type) {
-  return type == PrimitiveType::kS8 || type == PrimitiveType::kS16 ||
-         type == PrimitiveType::kS32 || type == PrimitiveType::kS64;
+  return type == PrimitiveType::kS8 ||
+         type == PrimitiveType::kS16 ||
+         type == PrimitiveType::kS32 ||
+         type == PrimitiveType::kS64;
 }
 
 bool IsUnsignedInteger(PrimitiveType type) {
-  return type == PrimitiveType::kU8 || type == PrimitiveType::kU16 ||
-         type == PrimitiveType::kU32 || type == PrimitiveType::kU64;
+  return type == PrimitiveType::kU8 ||
+         type == PrimitiveType::kU16 ||
+         type == PrimitiveType::kU32 ||
+         type == PrimitiveType::kU64;
 }
 
 bool IsFloatingPoint(PrimitiveType type) {
@@ -83,7 +87,8 @@ bool IsFloatingPoint(PrimitiveType type) {
 }
 
 bool IsNumericType(PrimitiveType type) {
-  return IsSignedInteger(type) || IsUnsignedInteger(type) ||
+  return IsSignedInteger(type) ||
+         IsUnsignedInteger(type) ||
          IsFloatingPoint(type);
 }
 

@@ -67,6 +67,7 @@ template <typename T>
 [[nodiscard]] IntegerRange<T> GetIntegerRange(PrimitiveType type) {
   constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};
   constexpr auto kWidth{std::numeric_limits<std::uint64_t>::digits};
+
   const auto precision{GetPrecision(type)};
   if (precision == 0) return {};
 
