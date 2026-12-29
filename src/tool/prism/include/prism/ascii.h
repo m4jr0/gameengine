@@ -11,7 +11,6 @@
 
 namespace prism {
 namespace ascii {
-// Prism identifiers have a fixed, locale-independent spelling.
 [[nodiscard]] constexpr bool IsDigit(char c) noexcept {
   return c >= '0' && c <= '9';
 }
@@ -34,6 +33,8 @@ namespace ascii {
   return true;
 }
 
+// ASCII reserves values 0x00 through 0x1F and 0x7F for control characters,
+// including null, tab, line feed, escape and delete.
 [[nodiscard]] constexpr bool IsControl(unsigned char c) noexcept {
   constexpr unsigned char kSpace{0x20};
   constexpr unsigned char kDelete{0x7f};

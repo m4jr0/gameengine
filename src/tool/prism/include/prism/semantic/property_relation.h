@@ -67,13 +67,15 @@ struct PropertyRelation {
 
   [[nodiscard]] bool AcceptsTypes(
       const PrimitiveType* source, bool sized, PrimitiveType target) const {
-    if (!IsConditional())
+    if (!IsConditional()) {
       return source && IsNumericType(*source) && *source == target;
+    }
 
     if (!IsSignedInteger(target) && !IsUnsignedInteger(target)) return false;
     if (ChecksPresence()) return true;
     if (ChecksLength()) return sized;
     if (!source || !IsNumericType(*source)) return false;
+
     return !RequiresSignedValue(kind->rule) || !IsUnsignedInteger(*source);
   }
 
@@ -89,7 +91,30 @@ struct PropertyRelation {
   [[nodiscard]] bool ConflictsWith(const PropertyRelation& prior) const {
     if (other != prior.other || trigger != prior.trigger) return false;
     if (kind == prior.kind) return true;
-    // For the same trigger, two sign tests are redundant or contradictory.
+
+    // Case: two conditional constraints share the same trigger.
+    //
+    // For example, when foo == 2:
+    //   @positive_if(foo, 2) + @nonzero_if(foo, 2) is redundant.
+    //   A positive value is necessarily nonzero.
+    //
+    //   @positive_if(foo, 2) + @negative_if(foo, 2) is contradictory.
+    //   A value cannot be both positive and negative.
+    //
+    // Presence constraints are independent of value constraints.
+    // For example:
+    //   @required_if(foo, 2)
+    //   @positive_if(foo, 2)
+    //   property f32 bar = 1.0;
+    //
+    // When foo == 2:
+    //   @required_if requires bar to be explicitly provided,
+    //   even though its default value is already positive.
+    //   @positive_if requires its value to be strictly positive.
+    //
+    // Neither constraint implies the other.
+    //
+    // A property can be both required and constrained to a positive value.
     return IsConditional() &&
            prior.IsConditional() &&
            !ChecksPresence() &&
@@ -98,8 +123,8 @@ struct PropertyRelation {
 
   [[nodiscard]] bool Accepts(
       const PrimitiveValue& value, const PrimitiveValue& reference) const {
-    // A conditional constraint only applies when the other field matches.
     if (IsConditional()) {
+      // A conditional constraint only applies when the other field matches.
       if (reference != trigger) return true;
 
       return std::visit(
@@ -109,9 +134,14 @@ struct PropertyRelation {
           value);
     }
 
+    // AcceptsTypes requires the same primitive type on both sides.
+    assert(
+        value.index() == reference.index() &&
+        "PropertyRelation::Accepts: comparison operands must have the same "
+        "primitive type");
+
     return std::visit(
-        [&](auto number) {
-          // AcceptsTypes requires the same primitive type on both sides.
+        [this, &reference](auto number) {
           const auto limit{std::get<decltype(number)>(reference)};
           return SatisfiesComparisonRule(kind->rule, number, limit);
         },

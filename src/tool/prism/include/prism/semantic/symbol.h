@@ -45,8 +45,11 @@ struct EnumMember {
   // Member names and authored aliases share a single spelling space.
   [[nodiscard]] bool ConflictsWith(const EnumMember& other) const {
     if (value == other.value || name == other.name) return true;
-    if (!alias.empty() && (alias == other.name || alias == other.alias))
+
+    if (!alias.empty() && (alias == other.name || alias == other.alias)) {
       return true;
+    }
+
     return !other.alias.empty() && name == other.alias;
   }
 
