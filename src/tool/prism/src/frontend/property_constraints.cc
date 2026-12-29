@@ -14,15 +14,26 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <optional>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "numeric_constants.h"
+#include "spelling.h"
+
 namespace prism {
 namespace semantic_detail {
 namespace {
+template <typename T>
+std::optional<T> ParseBoundLiteral(std::string_view text, PrimitiveType type) {
+  DefaultValue literal{};
+  if (!AnalyzeDefault(text, type, literal)) return std::nullopt;
+  if (const auto* value{std::get_if<T>(&literal)}) return *value;
+  return std::nullopt;
+}
+
 template <typename T>
 bool ReadBound(
     const PropertyAnnotation& annotation, std::size_t index, PrimitiveType type,
@@ -32,24 +43,121 @@ bool ReadBound(
         diagnostics, annotation.span, "duplicate validation bound");
   }
 
-  const auto spelling{annotation.arguments[index]};
+  const auto argument{annotation.arguments[index]};
   if constexpr (std::is_floating_point_v<T>) {
-    if (spelling == "half_pi") {
-      bound = std::numbers::pi_v<T> / 2;
-      return true;
-    }
+    bound = FindBoundConstant<T>(argument);
+    if (bound) return true;
   }
 
-  DefaultValue literal{};
-  if (!AnalyzeDefault(spelling, type, literal) ||
-      !std::holds_alternative<T>(literal)) {
+  bound = ParseBoundLiteral<T>(argument, type);
+  if (!bound) {
     return ReportError(
         diagnostics, annotation.span,
         "invalid or out-of-range validation bound");
   }
 
-  bound = std::get<T>(literal);
   return true;
+}
+
+template <typename T>
+bool ApplyFinite(
+    const PropertyAnnotation& annotation, NumericConstraints<T>& bounds,
+    std::vector<Diagnostic>& diagnostics) {
+  if (!std::is_floating_point_v<T> || !annotation.arguments.empty()) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "@finite requires a float and no arguments");
+  }
+
+  if (bounds.finite) {
+    return ReportError(diagnostics, annotation.span, "duplicate @finite");
+  }
+
+  bounds.finite = true;
+  bounds.finite_message = annotation.message;
+  return true;
+}
+
+template <typename T>
+bool ApplySign(
+    const PropertyAnnotation& annotation, NumericConstraints<T>& bounds,
+    std::vector<Diagnostic>& diagnostics) {
+  // @positive and @negative are exclusive bounds at zero.
+  const bool positive{annotation.name == spelling::kPositive};
+  auto& bound{positive ? bounds.minimum : bounds.maximum};
+  if (bound || !annotation.arguments.empty()) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "duplicate bound or unexpected sign constraint arguments");
+  }
+
+  bound = T{0};
+  if (positive) {
+    bounds.minimum_message = annotation.message;
+    bounds.exclusive_min = true;
+  } else {
+    bounds.maximum_message = annotation.message;
+    bounds.exclusive_max = true;
+  }
+
+  return true;
+}
+
+template <typename T>
+bool ApplyBounds(
+    const PropertyAnnotation& annotation, PrimitiveType type,
+    NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
+  const auto name{annotation.name};
+  const bool lower{spelling::TakesLowerBound(name)};
+  const bool upper{spelling::TakesUpperBound(name)};
+  if (!lower && !upper) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "expected @finite, @positive, @negative, @min, @max, @exclusive_min, "
+        "@exclusive_max or @range");
+  }
+
+  const bool range{name == spelling::kRange};
+  if (annotation.arguments.size() != (range ? 2u : 1u)) {
+    return ReportError(
+        diagnostics, annotation.span, "expected one bound or two for @range");
+  }
+
+  if (lower) {
+    if (!ReadBound(annotation, 0, type, bounds.minimum, diagnostics)) {
+      return false;
+    }
+
+    bounds.minimum_message = annotation.message;
+    bounds.exclusive_min = name == spelling::kExclusiveMin;
+  }
+
+  if (upper) {
+    if (!ReadBound(
+            annotation, range ? 1 : 0, type, bounds.maximum, diagnostics)) {
+      return false;
+    }
+
+    bounds.maximum_message = annotation.message;
+    bounds.exclusive_max = name == spelling::kExclusiveMax;
+  }
+
+  return true;
+}
+
+template <typename T>
+bool ApplyNumericConstraint(
+    const PropertyAnnotation& annotation, PrimitiveType type,
+    NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
+  if (annotation.name == spelling::kFinite) {
+    return ApplyFinite(annotation, bounds, diagnostics);
+  }
+
+  if (spelling::IsSignConstraint(annotation.name)) {
+    return ApplySign(annotation, bounds, diagnostics);
+  }
+
+  return ApplyBounds(annotation, type, bounds, diagnostics);
 }
 
 template <typename T>
@@ -59,74 +167,10 @@ bool AnalyzeNumericConstraints(
   auto& bounds{property.constraints.emplace<NumericConstraints<T>>()};
 
   for (const auto& annotation : field.annotations) {
-    const auto name{annotation.name};
-
-    // Resolved after all properties are known.
-    if (FindRelation(name)) continue;
-
-    if (name == "finite") {
-      if (!IsFloatingPoint(type) || !annotation.arguments.empty()) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "@finite requires a float and no arguments");
-      }
-
-      if (bounds.finite) {
-        return ReportError(diagnostics, annotation.span, "duplicate @finite");
-      }
-
-      bounds.finite = true;
-      bounds.finite_message = annotation.message;
-      continue;
-    }
-
-    if (name == "positive" || name == "negative") {
-      const bool positive{name == "positive"};
-      auto& bound{positive ? bounds.minimum : bounds.maximum};
-      if (bound || !annotation.arguments.empty()) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "duplicate bound or unexpected sign constraint arguments");
-      }
-
-      bound = T{0};
-      (positive ? bounds.minimum_message : bounds.maximum_message) =
-          annotation.message;
-      (positive ? bounds.exclusive_min : bounds.exclusive_max) = true;
-      continue;
-    }
-
-    const bool range{name == "range"};
-    const bool lower{name == "min" || name == "exclusive_min"};
-    const bool upper{name == "max" || name == "exclusive_max"};
-    if (!range && !lower && !upper) {
-      return ReportError(
-          diagnostics, annotation.span,
-          "expected @finite, @positive, @negative, @min, @max, @exclusive_min, "
-          "@exclusive_max or "
-          "@range");
-    }
-
-    if (annotation.arguments.size() != (range ? 2u : 1u)) {
-      return ReportError(
-          diagnostics, annotation.span, "expected one bound or two for @range");
-    }
-
-    if ((range || lower) &&
-        !ReadBound(annotation, 0, type, bounds.minimum, diagnostics)) {
+    if (FindRelation(annotation.name)) continue;
+    if (!ApplyNumericConstraint(annotation, type, bounds, diagnostics)) {
       return false;
     }
-
-    if ((range || upper) &&
-        !ReadBound(
-            annotation, range ? 1 : 0, type, bounds.maximum, diagnostics)) {
-      return false;
-    }
-
-    if (range || lower) bounds.minimum_message = annotation.message;
-    if (range || upper) bounds.maximum_message = annotation.message;
-    if (lower) bounds.exclusive_min = name == "exclusive_min";
-    if (upper) bounds.exclusive_max = name == "exclusive_max";
   }
 
   if (!bounds.IsSatisfiable(type)) {
@@ -135,8 +179,8 @@ bool AnalyzeNumericConstraints(
         "validation bounds admit no representable value");
   }
 
-  // Constants are resolved by native bindings.
-  // Only literal defaults are available for checking during semantic analysis.
+  // Native constants are resolved by bindings. Only literal defaults can be
+  // checked against the bounds during semantic analysis.
   if (const auto* value{std::get_if<T>(&property.default_value)}) {
     if (!bounds.AcceptsMinimum(*value) || !bounds.AcceptsMaximum(*value)) {
       return ReportError(
@@ -148,6 +192,38 @@ bool AnalyzeNumericConstraints(
   return true;
 }
 
+bool ApplyNonempty(
+    const PropertyAnnotation& annotation, LengthConstraints& length,
+    std::vector<Diagnostic>& diagnostics) {
+  if (length.nonempty || !annotation.arguments.empty()) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "duplicate @nonempty or unexpected arguments");
+  }
+
+  length.nonempty = true;
+  length.nonempty_message = annotation.message;
+  return true;
+}
+
+bool ApplyMaxLength(
+    const PropertyAnnotation& annotation, LengthConstraints& length,
+    std::vector<Diagnostic>& diagnostics) {
+  if (annotation.arguments.size() != 1) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "@max_length requires one unsigned integer");
+  }
+
+  if (!ReadBound(
+          annotation, 0, PrimitiveType::kU64, length.max_length, diagnostics)) {
+    return false;
+  }
+
+  length.max_length_message = annotation.message;
+  return true;
+}
+
 bool AnalyzeLengthConstraints(
     const PropertyDeclaration& field, Property& property,
     std::vector<Diagnostic>& diagnostics) {
@@ -156,29 +232,10 @@ bool AnalyzeLengthConstraints(
   for (const auto& annotation : field.annotations) {
     if (FindRelation(annotation.name)) continue;
 
-    if (annotation.name == "nonempty") {
-      if (length.nonempty || !annotation.arguments.empty()) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "duplicate @nonempty or unexpected arguments");
-      }
-
-      length.nonempty = true;
-      length.nonempty_message = annotation.message;
-    } else if (annotation.name == "max_length") {
-      if (annotation.arguments.size() != 1) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "@max_length requires one unsigned integer");
-      }
-
-      length.max_length_message = annotation.message;
-
-      if (!ReadBound(
-              annotation, 0, PrimitiveType::kU64, length.max_length,
-              diagnostics)) {
-        return false;
-      }
+    if (annotation.name == spelling::kNonempty) {
+      if (!ApplyNonempty(annotation, length, diagnostics)) return false;
+    } else if (annotation.name == spelling::kMaxLength) {
+      if (!ApplyMaxLength(annotation, length, diagnostics)) return false;
     } else {
       return ReportError(
           diagnostics, annotation.span, "expected @nonempty or @max_length");
@@ -193,171 +250,61 @@ bool AnalyzeLengthConstraints(
 
   return true;
 }
+
+const PrimitiveType* GetScalarType(const Type& type) {
+  if (const auto* declared{std::get_if<DeclaredType>(&type)}) {
+    return declared->components ? &declared->components->type : nullptr;
+  }
+
+  return std::get_if<PrimitiveType>(&type);
+}
+
+bool AnalyzeScalarConstraints(
+    const PropertyDeclaration& field, PrimitiveType type, Property& property,
+    std::vector<Diagnostic>& diagnostics) {
+  // Smaller integers share storage, but the declared type still determines
+  // which literals and bounds are representable.
+  if (IsSignedInteger(type)) {
+    return AnalyzeNumericConstraints<std::int64_t>(
+        field, type, property, diagnostics);
+  }
+
+  if (IsUnsignedInteger(type)) {
+    return AnalyzeNumericConstraints<std::uint64_t>(
+        field, type, property, diagnostics);
+  }
+
+  if (type == PrimitiveType::kF32) {
+    return AnalyzeNumericConstraints<float>(field, type, property, diagnostics);
+  }
+
+  return AnalyzeNumericConstraints<double>(field, type, property, diagnostics);
+}
 }  // namespace
 
 bool AnalyzeConstraints(
     const PropertyDeclaration& field, Property& property,
     std::vector<Diagnostic>& diagnostics) {
   // Relationships are resolved once all sibling properties are known.
-  if (std::all_of(
-          field.annotations.begin(), field.annotations.end(),
-          [](const auto& entry) { return FindRelation(entry.name); })) {
+  if (std::ranges::all_of(field.annotations, [](const auto& annotation) {
+        return FindRelation(annotation.name) != nullptr;
+      })) {
     return true;
   }
 
-  const auto* scalar{std::get_if<PrimitiveType>(&property.type)};
-  if (const auto* declared{std::get_if<DeclaredType>(&property.type)}) {
-    if (declared->is_sized) {
-      return AnalyzeLengthConstraints(field, property, diagnostics);
-    }
-
-    if (declared->components) scalar = &declared->components->type;
+  const auto* declared{std::get_if<DeclaredType>(&property.type)};
+  if (declared && declared->is_sized) {
+    return AnalyzeLengthConstraints(field, property, diagnostics);
   }
 
-  if (scalar) {
-    const auto type{*scalar};
-    if (IsSignedInteger(type)) {
-      return AnalyzeNumericConstraints<std::int64_t>(
-          field, type, property, diagnostics);
-    }
-
-    if (IsUnsignedInteger(type)) {
-      return AnalyzeNumericConstraints<std::uint64_t>(
-          field, type, property, diagnostics);
-    }
-
-    if (type == PrimitiveType::kF32) {
-      return AnalyzeNumericConstraints<float>(
-          field, type, property, diagnostics);
-    }
-
-    if (type == PrimitiveType::kF64) {
-      return AnalyzeNumericConstraints<double>(
-          field, type, property, diagnostics);
-    }
+  const auto* scalar{GetScalarType(property.type)};
+  if (!scalar || !IsNumericType(*scalar)) {
+    return ReportError(
+        diagnostics, field.annotations.front().span,
+        "validation requires a numeric, @components or @sized type");
   }
 
-  return ReportError(
-      diagnostics, field.annotations.front().span,
-      "validation requires a numeric, @components or @sized type");
-}
-
-namespace {
-std::optional<PrimitiveValue> Literal(const DefaultValue& value) {
-  return std::visit(
-      [](const auto& item) -> std::optional<PrimitiveValue> {
-        if constexpr (std::is_constructible_v<PrimitiveValue, decltype(item)>) {
-          return PrimitiveValue{item};
-        }
-
-        return {};
-      },
-      value);
-}
-}  // namespace
-
-bool AnalyzeRelationships(
-    const StructureDeclaration& declaration, Structure& record,
-    std::vector<Diagnostic>& diagnostics) {
-  for (std::size_t i{0}; i < record.properties.size(); ++i) {
-    auto& field{record.properties[i]};
-
-    for (const auto& annotation : declaration.properties[i].annotations) {
-      const auto* kind{FindRelation(annotation.name)};
-      if (!kind) continue;
-
-      PropertyRelation relation{.kind = kind, .message = annotation.message};
-      if (annotation.arguments.size() != (relation.IsConditional() ? 2u : 1u)) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "invalid property comparison arguments");
-      }
-
-      relation.other = annotation.arguments[0];
-      const auto& fields{record.properties};
-      const auto other{std::find_if(
-          fields.begin(), fields.end(), [&](const Property& candidate) {
-            return candidate.name == relation.other;
-          })};
-
-      if (other == fields.end() || field.name == relation.other) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "expected another property in this record");
-      }
-
-      const auto* source{std::get_if<PrimitiveType>(&field.type)};
-      const auto* target{std::get_if<PrimitiveType>(&other->type)};
-      const auto* declared{std::get_if<DeclaredType>(&other->type)};
-      if (relation.IsConditional() && declared && declared->enumeration) {
-        target = &declared->enumeration->underlying;
-      }
-
-      const auto* owner{std::get_if<DeclaredType>(&field.type)};
-      if (!target ||
-          !relation.AcceptsTypes(source, owner && owner->is_sized, *target)) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "incompatible property comparison types");
-      }
-
-      if (declared && declared->enumeration) {
-        const auto* member{
-            declared->enumeration->FindMember(annotation.arguments[1])};
-
-        if (!member || annotation.enum_qualifier != declared->name) {
-          return ReportError(
-              diagnostics, annotation.span,
-              "expected an enum member as condition");
-        }
-
-        relation.trigger = member->value;
-        relation.enum_member = member->name;
-      } else if (relation.IsConditional()) {
-        if (!annotation.enum_qualifier.empty()) {
-          return ReportError(
-              diagnostics, annotation.span, "condition requires an integer");
-        }
-
-        DefaultValue trigger{};
-        if (!AnalyzeDefault(annotation.arguments[1], *target, trigger)) {
-          return ReportError(
-              diagnostics, annotation.span, "invalid condition value");
-        }
-
-        relation.trigger = *Literal(trigger);
-      }
-
-      if (relation.ConflictsWith(
-              field.constraints, field.authoring.is_required)) {
-        return ReportError(
-            diagnostics, annotation.span, "conflicting property constraint");
-      }
-
-      for (const auto& prior : field.relations) {
-        if (relation.ConflictsWith(prior)) {
-          return ReportError(
-              diagnostics, annotation.span,
-              "duplicate or conflicting property comparison");
-        }
-      }
-
-      const auto value{Literal(field.default_value)};
-      const auto reference{Literal(other->default_value)};
-      if (!relation.ChecksPresence() &&
-          value &&
-          reference &&
-          !relation.Accepts(*value, *reference)) {
-        return ReportError(
-            diagnostics, annotation.span,
-            "defaults violate property comparison");
-      }
-
-      field.relations.push_back(std::move(relation));
-    }
-  }
-
-  return true;
+  return AnalyzeScalarConstraints(field, *scalar, property, diagnostics);
 }
 }  // namespace semantic_detail
 }  // namespace prism

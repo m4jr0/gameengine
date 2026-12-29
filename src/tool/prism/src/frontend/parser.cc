@@ -17,24 +17,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/property_relation.h"
+#include "spelling.h"
 
 namespace prism {
 namespace {
-// These names have special meaning only in specific grammar positions.
-// They remain legal identifiers elsewhere.
-namespace spelling {
-constexpr std::string_view kAlias{"alias"};
-constexpr std::string_view kComponents{"components"};
-constexpr std::string_view kConst{"const"};
-constexpr std::string_view kConstructor{"constructor"};
-constexpr std::string_view kMessage{"message"};
-constexpr std::string_view kMeta{"meta"};
-constexpr std::string_view kRequired{"required"};
-constexpr std::string_view kReserved{"reserved"};
-constexpr std::string_view kSized{"sized"};
-constexpr std::string_view kType{"type"};
-}  // namespace spelling
-
 // Prism quoted strings use JSON escapes. Decode one token and validate UTF-8
 // here so aliases, metadata and messages accept exactly the same literals.
 bool DecodeStringLiteral(std::string_view literal, std::string& value) {

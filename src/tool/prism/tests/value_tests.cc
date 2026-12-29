@@ -70,6 +70,7 @@ struct Fixture {
       }
       struct Cone {
         @exclusive_max(half_pi) property f32 angle;
+        @range(pi, two_pi) property f64 sweep = 4;
       }
       struct OpenInterval {
         @negative property s32 offset = -1;
@@ -352,6 +353,10 @@ TEST_CASE_METHOD(
   const auto& type{*registry.FindType("game.Cone")};
   Value value{};
   REQUIRE(codec.Parse(type, R"({"angle":1.57})", value, error));
+  CHECK(codec.Parse(type, R"({"sweep":3.141592653589793})", value, error));
+  CHECK(codec.Parse(type, R"({"sweep":6.283185307179586})", value, error));
+  CHECK_FALSE(codec.Parse(type, R"({"sweep":3.14})", value, error));
+  CHECK_FALSE(codec.Parse(type, R"({"sweep":6.29})", value, error));
   CHECK_FALSE(
       codec.Parse(type, R"({"angle":1.5707963267948966})", value, error));
 }

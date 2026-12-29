@@ -494,6 +494,40 @@ TEST_CASE(
           .minimum == std::numbers::pi / 2);
 }
 
+TEST_CASE("Named bounds apply to scalar ranges and vector components",
+          "[prism][validation]") {
+  const auto result{prism::Compile(R"(
+    @components(f32, x, y) extern type Pair;
+    struct Angles {
+      @range(pi, two_pi) property f64 rotation = 4;
+      @exclusive_min(pi) @max(two_pi) property Pair limits;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures.at(0).properties};
+  const auto& rotation{
+      std::get<prism::NumericConstraints<double>>(fields.at(0).constraints)};
+  CHECK(rotation.minimum == std::numbers::pi);
+  CHECK(rotation.maximum == 2 * std::numbers::pi);
+
+  const auto& limits{
+      std::get<prism::NumericConstraints<float>>(fields.at(1).constraints)};
+  CHECK(limits.minimum == std::numbers::pi_v<float>);
+  CHECK(limits.exclusive_min);
+  CHECK(limits.maximum == 2 * std::numbers::pi_v<float>);
+}
+
+TEST_CASE("Bound names preserve native constant lookup in defaults",
+          "[prism][validation]") {
+  const auto result{prism::Compile(
+      "extern const f32 pi; struct S { @max(pi) property f32 x = pi; }")};
+  REQUIRE(result.Succeeded());
+  const auto& field{result.model.structures.at(0).properties.at(0)};
+  CHECK(std::get<prism::DeclaredConstant>(field.default_value).name == "pi");
+  CHECK(std::get<prism::NumericConstraints<float>>(field.constraints).maximum ==
+        std::numbers::pi_v<float>);
+}
+
 TEST_CASE("Length constraints follow imported sized declarations",
           "[prism][validation]") {
   const auto native{prism::Compile(
@@ -528,6 +562,10 @@ TEST_CASE("Prism rejects malformed and incompatible constraints",
         "@exclusive_max(1) property f32 id = 1;",
         "@exclusive_max(half_pi) property f32 id = 1.5707963267948966;",
         "@max(half_pi) property u32 id;",
+        "@min(pi) property s32 id;",
+        "@max_length(two_pi) property Text id;",
+        "@range(two_pi, pi) property f64 id;",
+        "@max(pi) property f32 id = 4;",
         "@max(unknown_bound) property f64 id;",
         "@unknown property u32 id;",
         "@finite property u8 id;",

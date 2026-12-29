@@ -20,10 +20,13 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_generator.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/compiler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/lexer.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/numeric_constants.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/parser.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/property_constraints.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/property_relationships.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_detail.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/semantic_analyzer.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/spelling.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/symbol_table.cc"
 )
 
