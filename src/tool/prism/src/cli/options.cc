@@ -85,6 +85,7 @@ bool ParseGeneratorOption(
           stderr, "too many binding files (maximum %zu)\n", kMaxBindingFiles);
       return false;
     }
+
     generator.bindings.push_back(value);
     return true;
   }
@@ -117,8 +118,10 @@ bool ParseOptions(
     const GeneratorRegistry& registry) {
   bool jobs_set{false};
   std::size_t binding_count{0};
+
   for (int i{1}; i < argc; ++i) {
     const std::string_view option{argv[i]};
+
     if (option == "--public-headers") {
       if (options.public_headers) return false;
       options.public_headers = true;
@@ -126,6 +129,7 @@ bool ParseOptions(
     }
 
     if (++i == argc) return false;
+
     const std::string_view value{argv[i]};
     if (value.empty() || value.starts_with('-')) return false;
 

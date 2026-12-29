@@ -77,6 +77,7 @@ std::unique_ptr<Generator> CreateGenerator(
       std::fprintf(
           stderr, "binding file %zu: %s\n", i + 1, options.bindings[i].data());
     }
+
     std::fprintf(stderr, "%s\n", error.c_str());
   }
 
@@ -93,6 +94,7 @@ bool LoadRequests(
         .output = std::string{options.output},
         .header = std::string{options.header_path},
     });
+
     return true;
   }
 
@@ -138,6 +140,7 @@ bool PrepareJobs(
     std::vector<GenerationJob>& jobs) {
   std::size_t remaining{kMaxBindingBytes};
   jobs.reserve(options.generators.size());
+
   for (const auto& group : options.generators) {
     auto& job{jobs.emplace_back()};
     if (!LoadRequests(options.input, group, job.requests)) {
@@ -203,14 +206,16 @@ bool ValidateOutputs(
       std::error_code error{};
       const auto path{std::filesystem::absolute(request.output, error)};
       if (error) return false;
+
       const auto output{std::filesystem::weakly_canonical(path, error)};
       if (error || !outputs.insert(output).second) return false;
 
       // All input modules are now registered, including those outside -I roots.
       if (!resolver.ValidateOutputPath(output)) return false;
       if (IsGeneratorInput(options, output)) return false;
-      if (!ValidateOutputOwnership(*job.generator, request.output))
+      if (!ValidateOutputOwnership(*job.generator, request.output)) {
         return false;
+      }
     }
   }
 
@@ -231,8 +236,9 @@ bool GenerateOutput(const Request& request, const Generator& generator) {
   }
 
   std::string previous{};
-  if (!ValidateOutputOwnership(generator, request.output, &previous))
+  if (!ValidateOutputOwnership(generator, request.output, &previous)) {
     return false;
+  }
 
   const auto content{std::move(generated).str()};
   if (previous == content) return true;
