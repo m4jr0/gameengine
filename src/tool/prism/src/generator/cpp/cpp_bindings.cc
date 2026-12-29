@@ -54,6 +54,7 @@ constexpr std::string_view kName{"name"};
 constexpr std::string_view kTarget{"target"};
 constexpr std::string_view kPrimitives{"primitives"};
 constexpr std::string_view kNative{"native"};
+constexpr std::string_view kLicense{"license"};
 constexpr std::string_view kReflection{"reflection"};
 constexpr std::string_view kBackend{"backend"};
 constexpr std::string_view kCpp{"cpp"};
@@ -212,9 +213,16 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
 }
 
 bool ParseBase(const toml::table& table, CppBindings& bindings) {
-  if (!ValidateKeys(table, {kTarget, kPrimitives, kNative, kReflection}) ||
+  if (!ValidateKeys(
+          table, {kTarget, kPrimitives, kNative, kReflection, kLicense}) ||
       table[kTarget].value<std::string>().value_or("") != kCpp) {
     return false;
+  }
+
+  if (table.contains(kLicense)) {
+    auto license{table[kLicense].value<std::string>()};
+    if (!license) return false;
+    bindings.license = std::move(*license);
   }
 
   const auto* primitives{table[kPrimitives].as_table()};

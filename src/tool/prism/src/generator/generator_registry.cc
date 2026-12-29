@@ -55,7 +55,7 @@ std::unique_ptr<Generator> CreateSchemaGenerator(
 
 bool GeneratorRegistry::Register(std::string name, Factory factory) {
   if (name.empty() || !factory) return false;
-  return factories_.emplace(std::move(name), std::move(factory)).second;
+  return factories_.emplace(std::move(name), factory).second;
 }
 
 bool GeneratorRegistry::Contains(std::string_view name) const {

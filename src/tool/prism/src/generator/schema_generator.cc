@@ -228,7 +228,15 @@ Json EncodeStructures(const SemanticModel& model) {
 }  // namespace
 
 bool SchemaGenerator::OwnsOutput(std::string_view content) const {
-  return content.starts_with("{\n  \"generated_by\": \"prismc/schema\",\n");
+  // Match the canonical prologue independently of the schema version so
+  // prismc can regenerate outputs from earlier compiler builds.
+  constexpr std::string_view kPrefix{"{\n  \"generated_by\": \""};
+  if (!content.starts_with(kPrefix)) return false;
+  content.remove_prefix(kPrefix.size());
+  constexpr std::string_view kName{schema::kGenerator};
+  return content.starts_with(kName) &&
+         content.substr(kName.size())
+             .starts_with("\",\n  \"format_version\": ");
 }
 
 bool SchemaGenerator::Generate(

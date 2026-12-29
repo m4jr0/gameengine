@@ -9,6 +9,7 @@
 #include <string>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/ascii.h"
 #include "prism/validation.h"
 
 namespace prism {
@@ -16,20 +17,32 @@ struct ConstraintMessage {
   std::string text{};
   std::string key{};
 
-  [[nodiscard]] bool IsValid() const {
+  [[nodiscard]] bool IsValid() const { return HasValidText() && HasValidKey(); }
+
+ private:
+  [[nodiscard]] bool HasValidText() const {
     if (text.size() > kMaxMessageBytes ||
         text.find_first_not_of(' ') == std::string::npos) {
       return false;
     }
 
-    for (unsigned char c : text) {
-      if (c < 0x20 || c == 0x7f) return false;
+    // Allow UTF-8 bytes, but keep the diagnostic on one line.
+    for (const unsigned char c : text) {
+      if (ascii::IsControl(c)) return false;
     }
 
-    constexpr auto kKeyCharacters{
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"};
-    return key.size() <= kMaxMessageKeyBytes &&
-           key.find_first_not_of(kKeyCharacters) == std::string::npos;
+    return true;
+  }
+
+  [[nodiscard]] bool HasValidKey() const {
+    // Localization keys are optional and can include dots and hyphens.
+    if (key.size() > kMaxMessageKeyBytes) return false;
+
+    for (const char c : key) {
+      if (!ascii::IsIdentifierContinue(c) && c != '.' && c != '-') return false;
+    }
+
+    return true;
   }
 };
 }  // namespace prism

@@ -212,7 +212,7 @@ bool CheckCoverage(const Registry& registry, const SemanticModel& model,
   return true;
 }
 
-class HandlerGenerator final : public Generator {
+class HandlerGenerator final : public CppHeaderGenerator {
  public:
   explicit HandlerGenerator(Registry registry)
       : registry_{std::move(registry)} {}

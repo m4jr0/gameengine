@@ -14,7 +14,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
-#include "prism/schema/format.h"
 
 namespace prism {
 namespace schema {
@@ -148,11 +147,10 @@ class Loader {
   [[nodiscard]] const std::string& Context() const { return context_; }
 
  private:
-  static void DecodeMetadata(
-      const Json& declaration, bool supported, Metadata& result) {
+  static void DecodeMetadata(const Json& declaration, Metadata& result) {
     if (!declaration.contains("metadata")) return;
     const auto& metadata{declaration.at("metadata")};
-    if (!supported || !metadata.is_object())
+    if (!metadata.is_object())
       throw std::runtime_error("invalid or unsupported metadata");
     for (const auto& [key, value] : metadata.items()) {
       if (!Metadata::IsValidKey(key) ||
@@ -189,13 +187,11 @@ class Loader {
 
         auto& type{registry_.types_[name]};
         type.name = name;
-        type.format_version =
-            module.document.at("format_version").get<unsigned>();
-        DecodeMetadata(
-            declaration,
-            type.format_version >= kRecordMetadataVersion &&
-                declaration.at("kind") == "struct",
-            type.metadata);
+        if (declaration.at("kind") == "struct") {
+          DecodeMetadata(declaration, type.metadata);
+        } else if (declaration.contains("metadata")) {
+          throw std::runtime_error("metadata requires a structure");
+        }
         const bool external{std::string_view{section} == "external_types"};
         if (!external && declaration.at("kind") == "enum") {
           type.kind = Kind::Enum;
@@ -296,9 +292,7 @@ class Loader {
             throw std::runtime_error("expected boolean required flag");
           property.authoring.is_required = required.get<bool>();
         }
-        DecodeMetadata(
-            field, type.format_version >= kPropertyMetadataVersion,
-            property.metadata);
+        DecodeMetadata(field, property.metadata);
         property.type = detail::DecodeReference(field.at("type"), registry_);
         CheckReference(module, type, property.type);
         if (field.contains("constraints")) {

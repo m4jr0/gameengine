@@ -164,20 +164,17 @@ TEST_CASE(
   )")));
   auto& field = document["types"][0]["properties"][0];
   auto& id = document["types"][1]["properties"][0];
-  SECTION("format") { document["format_version"] = 1; }
+  SECTION("missing version") { document.erase("format_version"); }
+  SECTION("zero version") { document["format_version"] = 0; }
+  SECTION("unknown version") { document["format_version"] = 2; }
   SECTION("malformed metadata key") {
     document["types"][0]["metadata"]["a..b"] = "c";
   }
   SECTION("non-string metadata") {
     document["types"][0]["metadata"]["editor.label"] = 3;
   }
-  SECTION("metadata on an older format") {
-    document["format_version"] = 4;
-    document["types"][0]["metadata"]["scene.component"] = "";
-  }
-  SECTION("property metadata on an older format") {
-    document["format_version"] = 5;
-    id["metadata"]["asset.ref"] = "";
+  SECTION("metadata on an external type") {
+    document["external_types"][0]["metadata"]["scene.component"] = "";
   }
   SECTION("invalid property metadata key") {
     id["metadata"]["editor..label"] = "ID";

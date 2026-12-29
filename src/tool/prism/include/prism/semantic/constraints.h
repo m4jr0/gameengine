@@ -10,16 +10,13 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
-#include <string>
-#include <string_view>
 #include <type_traits>
 #include <variant>
-#include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraint_message.h"
-#include "prism/semantic/symbol.h"
-#include "prism/validation.h"
+#include "prism/semantic/property_relation.h"
+#include "prism/semantic/type.h"
 
 namespace prism {
 template <typename T>
@@ -45,100 +42,38 @@ struct NumericConstraints {
 
   [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {
     if constexpr (std::is_floating_point_v<T>) {
-      const auto limit{
-          finite ? std::numeric_limits<T>::max()
-                 : std::numeric_limits<T>::infinity()};
-
-      const auto first{
-          exclusive_min
-              ? std::nextafter(*minimum, std::numeric_limits<T>::infinity())
-              : minimum.value_or(-limit)};
-
-      return first <= limit && AcceptsMaximum(first);
+      return HasFloatingPointValue();
     } else {
-      constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};
-
-      const auto last{static_cast<T>(kAllBits >> (64 - GetPrecision(type)))};
-      const T lowest{std::is_signed_v<T> ? static_cast<T>(-1 - last) : T{0}};
-      auto first{minimum.value_or(lowest)};
-
-      if (exclusive_min) {
-        if (first == last) return false;
-        ++first;
-      }
-
-      return AcceptsMaximum(first);
+      return HasIntegerValue(type);
     }
   }
-};
 
-struct RelationKind {
-  std::string_view name;
-  ValidationRule rule;
-  const char* cpp_name;
-  const char* comparison;
-};
+ private:
+  // The range is nonempty if its first representable value fits the upper
+  // bound.
+  [[nodiscard]] bool HasFloatingPointValue() const {
+    constexpr auto kInfinity{std::numeric_limits<T>::infinity()};
+    const auto limit{finite ? std::numeric_limits<T>::max() : kInfinity};
+    auto first{minimum.value_or(-limit)};
 
-inline constexpr RelationKind kRelationKinds[]{
-    {"less_than", ValidationRule::LessThan, "LessThan", "<"},
-    {"less_equal", ValidationRule::LessEqual, "LessEqual", "<="},
-    {"greater_than", ValidationRule::GreaterThan, "GreaterThan", ">"},
-    {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual", ">="},
-    {"positive_if", ValidationRule::PositiveIf, "PositiveIf", nullptr},
-};
+    // Step to the next representable number, even when adding 1 would round
+    // back to the same value or skip many possible values.
+    if (exclusive_min) first = std::nextafter(first, kInfinity);
 
-[[nodiscard]] inline const RelationKind* FindRelation(std::string_view name) {
-  for (const auto& kind : kRelationKinds) {
-    if (kind.name == name) return &kind;
+    return first <= limit && AcceptsMaximum(first);
   }
 
-  return nullptr;
-}
+  [[nodiscard]] bool HasIntegerValue(PrimitiveType type) const {
+    const auto range{GetIntegerRange<T>(type)};
+    auto first{minimum.value_or(range.lowest)};
 
-struct PropertyRelation {
-  const RelationKind* kind{nullptr};
-  std::string other{};
-  PrimitiveValue trigger{};
-  std::string enum_member{};
-  ConstraintMessage message{};
+    if (exclusive_min) {
+      // No successor exists at the largest value of the declared type.
+      if (first == range.highest) return false;
+      ++first;
+    }
 
-  [[nodiscard]] bool IsConditional() const {
-    return kind->rule == ValidationRule::PositiveIf;
-  }
-
-  [[nodiscard]] bool AcceptsTypes(
-      PrimitiveType source, PrimitiveType target) const {
-    if (!IsNumericType(source)) return false;
-
-    return IsConditional()
-               ? IsSignedInteger(target) || IsUnsignedInteger(target)
-               : source == target;
-  }
-
-  [[nodiscard]] bool Accepts(
-      const PrimitiveValue& value, const PrimitiveValue& reference) const {
-    if (IsConditional() && reference != trigger) return true;
-
-    return std::visit(
-        [&](auto number) {
-          if (IsConditional()) return number > 0;
-
-          const auto limit{std::get<decltype(number)>(reference)};
-
-          switch (kind->rule) {
-            case ValidationRule::LessThan:
-              return number < limit;
-            case ValidationRule::LessEqual:
-              return number <= limit;
-            case ValidationRule::GreaterThan:
-              return number > limit;
-            case ValidationRule::GreaterEqual:
-              return number >= limit;
-            default:
-              return false;
-          }
-        },
-        value);
+    return AcceptsMaximum(first);
   }
 };
 

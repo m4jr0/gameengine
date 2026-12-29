@@ -174,13 +174,16 @@ file(WRITE "${TEST_ROOT}/game/stats.prism"
 generate(stats "${TEST_ROOT}/game/stats.prism")
 cook(0)
 
-# A pre-metadata schema continues to expose its qualified record name.
+# Neither an unregistered record nor a stale schema can expose a component.
 file(READ "${assets}/schemas/stats.schema.json" stats_schema)
-string(JSON legacy REMOVE "${stats_schema}" types 0 metadata)
-string(JSON legacy SET "${legacy}" format_version 4)
-file(WRITE "${assets}/schemas/stats.schema.json" "${legacy}")
-cook(0)
+string(JSON unregistered REMOVE "${stats_schema}" types 0 metadata)
+file(WRITE "${assets}/schemas/stats.schema.json" "${unregistered}")
+cook(1)
+string(JSON stale SET "${stats_schema}" format_version 6)
+file(WRITE "${assets}/schemas/stats.schema.json" "${stale}")
+cook(1)
 file(WRITE "${assets}/schemas/stats.schema.json" "${stats_schema}")
+cook(0)
 
 # Scene aliases replace the authored spelling. The .cdata root and runtime
 # registration above still use the stable game.Player identity.

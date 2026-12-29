@@ -71,7 +71,6 @@ struct Type {
   Metadata metadata{};
   std::string name{};
   Kind kind{Kind::Structure};
-  unsigned format_version{0};
   std::optional<PrimitiveType> primitive{};
   std::vector<GenericParameter> parameters{};
   std::vector<Signature> constructors{};

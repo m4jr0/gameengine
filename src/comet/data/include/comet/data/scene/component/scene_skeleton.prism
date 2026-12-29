@@ -9,8 +9,10 @@ import comet.scene.SceneEntityId;
 
 @meta("scene.component", "comet.scene.Skeleton")
 struct SceneSkeleton {
+  @alias("asset")
   @meta("asset.ref", "model")
-  @alias("asset") @required property TString asset_path;
+  @required
+  property TString asset_path;
 }
 
 struct SceneSkeletonEntry {

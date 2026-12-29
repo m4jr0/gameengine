@@ -11,7 +11,7 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/semantic/property_authoring.h"
+#include "prism/ascii.h"
 
 namespace prism {
 struct Metadata {
@@ -20,7 +20,7 @@ struct Metadata {
   [[nodiscard]] static constexpr bool IsValidKey(std::string_view key) {
     for (;;) {
       const auto dot{key.find('.')};
-      if (!PropertyAuthoring::IsValidAlias(key.substr(0, dot))) return false;
+      if (!ascii::IsIdentifier(key.substr(0, dot))) return false;
       if (dot == std::string_view::npos) return true;
       key.remove_prefix(dot + 1);
     }

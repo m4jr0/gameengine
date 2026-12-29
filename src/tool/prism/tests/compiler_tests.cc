@@ -23,7 +23,8 @@ TEST_CASE(
     "[prism][compiler]") {
   for (const auto* source :
        {R"(@meta("a..b") struct S {})", R"(@meta("") struct S {})",
-        R"(@meta("a", "x\u0000y") struct S {})",
+        R"(@meta("a.") struct S {})", R"(@meta(".a") struct S {})",
+        R"(@meta("a.2b") struct S {})", R"(@meta("a", "x\u0000y") struct S {})",
         R"(@meta("a") @meta("a", "b") struct S {})",
         R"(@meta("a", 1) struct S {})", R"(@meta("a") enum E : u8 { A = 1; })",
         R"(struct S { @meta("a") @meta("a") property u8 n; })"}) {
@@ -39,6 +40,9 @@ TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
         "enum E : s8 { A = 128; }", "enum E : u8 { A = 1; B = 1; }",
         "enum E : u8 { A = 1; A = 2; }",
         R"(enum E : u8 { @alias("x") A = 1; @alias("x") B = 2; })",
+        R"(enum E : u8 { @alias("A") A = 1; })",
+        R"(enum E : u8 { A = 1; @alias("A") B = 2; })",
+        R"(enum E : u8 { @reserved @alias("none") A = 0; B = 1; })",
         R"(enum E : u8 { @alias("B") A = 1; B = 2; })",
         "enum E : u8 { A = 1; } struct S { property E e = 1; }",
         "enum E : u8 { A = 1; } struct S { property E e = Other.A; }",
@@ -586,6 +590,7 @@ TEST_CASE(
         "@less_equal(limit) property s8 x;",
         "@greater_equal(limit) property f32 x;",
         "@less_than(limit) property u8 x = 1;",
+        "@positive_if(limit, 1) property f32 x = -1;",
         "@positive_if(limit, 1) property f32 x = 0;",
         "@positive_if(limit, 256) property f32 x;",
         "@less_than(limit) @less_than(limit) property u8 x;",
@@ -605,6 +610,7 @@ TEST_CASE(
         R"(@positive @message("a") @message("b"))", R"(@positive @message())",
         R"(@positive @message(2))", R"(@positive @message(" "))",
         R"(@positive @message("embedded\u0000null"))",
+        R"(@positive @message("delete\u007f"))",
         R"(@positive @message("line\nbreak"))",
         R"(@positive @message("bad\q"))", R"(@positive @message("unfinished))",
         R"(@positive @message("text", ""))",

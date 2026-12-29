@@ -17,7 +17,6 @@
 
 #include "exporter/prism/prism_exporter.h"
 #include "exporter/scene/scene_reader.h"
-#include "prism/schema/format.h"
 
 namespace comet {
 namespace tool {
@@ -46,14 +45,7 @@ bool SceneComponents::RegisterComponents(std::string& error) {
     if (type.kind != prism::schema::Kind::Structure) continue;
     const auto* alias{type.metadata.Find(kSceneComponentKey)};
 
-    // Older schemas predate registration and used the qualified type name.
-    if (!alias) {
-      if (type.format_version >= prism::schema::kRecordMetadataVersion ||
-          !resource::IsValidGameComponentName(name.data(), name.size()))
-        continue;
-      components_.emplace(name, &type);
-      continue;
-    }
+    if (!alias) continue;
 
     const std::string key{*alias ? alias : name};
     if (!resource::IsValidGameComponentName(name.data(), name.size()) ||

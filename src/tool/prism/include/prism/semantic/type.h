@@ -7,6 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstdint>
+#include <limits>
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,6 +55,34 @@ bool IsNumericType(PrimitiveType type);
 
 // Number of value bits, excluding the sign for signed integers.
 [[nodiscard]] int GetPrecision(PrimitiveType type);
+
+template <typename T>
+struct IntegerRange {
+  T lowest{};
+  T highest{};
+};
+
+// Prism holds integer literals in 64 bits, even for narrow properties.
+template <typename T>
+[[nodiscard]] IntegerRange<T> GetIntegerRange(PrimitiveType type) {
+  constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};
+  constexpr auto kWidth{std::numeric_limits<std::uint64_t>::digits};
+  const auto precision{GetPrecision(type)};
+  if (precision == 0) return {};
+
+  // Keep the low value bits. Signed precision excludes the sign bit.
+  // u8: 1111 1111 = 255      s8: 0111 1111 = 127
+  // u64 keeps all 64 bits, so the shift is zero.
+  const auto highest{static_cast<T>(kAllBits >> (kWidth - precision))};
+
+  if constexpr (std::numeric_limits<T>::is_signed) {
+    // s8: 1000 0000 = -128. Subtracting from -1 also works for s64.
+    return {static_cast<T>(-1 - highest), highest};
+  } else {
+    return {T{0}, highest};
+  }
+}
+
 bool CanImplicitlyConvert(PrimitiveType from, PrimitiveType to);
 bool CanRepresentInteger(PrimitiveType type, std::uint64_t value);
 bool CanRepresentNegativeInteger(PrimitiveType type, std::uint64_t magnitude);

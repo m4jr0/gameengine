@@ -38,6 +38,18 @@ struct EnumMember {
   PrimitiveValue value{};
   bool is_reserved{false};
 
+  [[nodiscard]] bool HasValidAlias() const {
+    return alias.empty() || (!is_reserved && alias != name);
+  }
+
+  // Member names and authored aliases share a single spelling space.
+  [[nodiscard]] bool ConflictsWith(const EnumMember& other) const {
+    if (value == other.value || name == other.name) return true;
+    if (!alias.empty() && (alias == other.name || alias == other.alias))
+      return true;
+    return !other.alias.empty() && name == other.alias;
+  }
+
   [[nodiscard]] const std::string& GetAuthoredName() const noexcept {
     return alias.empty() ? name : alias;
   }
@@ -48,19 +60,10 @@ struct Enumeration {
   std::vector<EnumMember> members{};
 
   [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
-    if (candidate.name == candidate.alias ||
-        (candidate.is_reserved && !candidate.alias.empty())) {
-      return false;
-    }
+    if (!candidate.HasValidAlias()) return false;
 
     for (const auto& member : members) {
-      if (member.value == candidate.value ||
-          member.name == candidate.name ||
-          member.alias == candidate.name ||
-          member.name == candidate.alias ||
-          (!candidate.alias.empty() && member.alias == candidate.alias)) {
-        return false;
-      }
+      if (member.ConflictsWith(candidate)) return false;
     }
 
     return true;

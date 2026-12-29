@@ -14,18 +14,13 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/ascii.h"
+
 namespace prism {
 namespace {
-bool IsDigit(char value) { return value >= '0' && value <= '9'; }
-
-bool IsIdentifierStart(char value) {
-  return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
-         value == '_';
-}
-
-bool IsIdentifierContinue(char value) {
-  return IsIdentifierStart(value) || (value >= '0' && value <= '9');
-}
+using ascii::IsDigit;
+using ascii::IsIdentifierContinue;
+using ascii::IsIdentifierStart;
 
 bool IsWhitespace(char value) {
   return value == ' ' || value == '\n' || value == '\t' || value == '\r';

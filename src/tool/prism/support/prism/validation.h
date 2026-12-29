@@ -33,6 +33,10 @@ enum class ValidationRule : std::uint8_t {
   EnumMember
 };
 
+[[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
+  return rule == ValidationRule::PositiveIf;
+}
+
 // Preserve integer precision, including the full unsigned 64-bit range.
 using ValidationNumber =
     std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;
@@ -172,10 +176,10 @@ struct Violation {
     if (related_property[0]) {
       append(related_property);
       if (related_property_truncated) append("...");
-      append(rule == ValidationRule::PositiveIf ? " equals " : " (");
+      append(IsConditional(rule) ? " equals " : " (");
     }
     std::visit(number, bound);
-    if (related_property[0] && rule != ValidationRule::PositiveIf) append(")");
+    if (related_property[0] && !IsConditional(rule)) append(")");
     if (rule != ValidationRule::None) {
       append(", got ");
       std::visit(number, actual);

@@ -28,6 +28,7 @@ struct CppBindings {
   std::map<std::string, CppNativeBinding> native_types{};
   std::map<std::string, CppNativeBinding> native_constants{};
 
+  std::string license{};
   bool comet_reflection{false};
 
   static CppBindings Standard();
@@ -41,7 +42,12 @@ struct CppBindings {
       std::string* error = nullptr);
 };
 
-class CppGenerator final : public Generator {
+class CppHeaderGenerator : public Generator {
+ public:
+  [[nodiscard]] bool OwnsOutput(std::string_view content) const final;
+};
+
+class CppGenerator final : public CppHeaderGenerator {
  public:
   explicit CppGenerator(CppBindings bindings = CppBindings::Standard());
 

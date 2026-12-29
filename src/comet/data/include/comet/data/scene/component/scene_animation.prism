@@ -19,9 +19,13 @@ enum SceneLoopMode : u8 {
 // that skeleton; each entity owns its own playback clock.
 @meta("scene.component", "comet.scene.Animation")
 struct SceneAnimation {
+  @alias("asset")
   @meta("asset.ref", "model")
-  @alias("asset") @required property TString asset_path;
+  @required
+  property TString asset_path;
+
   @required @nonempty property TString clip;
+
   @finite @min(0) property f32 speed = 1.0;
   @alias("loop") property SceneLoopMode loop_mode = SceneLoopMode.Inherit;
 }

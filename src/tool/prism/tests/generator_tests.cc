@@ -221,8 +221,34 @@ TEST_CASE("Prism optionally generates reflection traits",
         std::string::npos);
 }
 
+TEST_CASE("C++ ownership survives a license change", "[prism][generator]") {
+  const auto result{prism::Compile("struct S {}")};
+  REQUIRE(result.Succeeded());
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.license = "Copyright Example\nSPDX-License-Identifier: MIT";
+  const prism::CppGenerator generator{bindings};
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(generator.Generate(result.model, "s.h", output, error));
+  CHECK(
+      output.str().find(
+          "\n// Copyright Example\n// SPDX-License-Identifier: "
+          "MIT\n#ifndef ") != std::string::npos);
+  CHECK(prism::CppGenerator{}.OwnsOutput(output.str()));
+  CHECK_FALSE(generator.OwnsOutput("// handwritten\n" + output.str()));
+  CHECK_FALSE(generator.OwnsOutput("// Copyright Example\n"));
+
+  for (const char* invalid : {"test\r#error", "splice\\\nnext", "splice\\ "}) {
+    bindings.license = invalid;
+    CHECK_FALSE(
+        prism::CppGenerator{bindings}.Generate(
+            result.model, "s.h", output, error));
+  }
+}
+
 TEST_CASE("Prism validates TOML bindings", "[prism][generator]") {
   const std::string source{R"toml(target = "cpp"
+license = "Copyright Example"
 
 [primitives]
 include = "<cstdint>"
@@ -254,6 +280,7 @@ backend = "comet"
   prism::CppBindings bindings{};
 
   REQUIRE(prism::CppBindings::Parse(source, bindings));
+  CHECK(bindings.license == "Copyright Example");
   CHECK(bindings.comet_reflection);
   CHECK(bindings.native_types.at("game.Array").include == "vector");
   CHECK(bindings.native_types.at("game.Map").include == "map");

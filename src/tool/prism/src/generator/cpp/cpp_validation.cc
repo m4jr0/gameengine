@@ -14,22 +14,15 @@
 #include <cstdint>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/ascii.h"
+
 namespace prism {
 namespace cpp_detail {
 bool IsCppIdentifier(std::string_view name) {
-  if (name.empty() || name.front() == '_' ||
+  if (!ascii::IsIdentifier(name) ||
+      name.front() == '_' ||
       name.find("__") != std::string_view::npos)
     return false;
-
-  const auto is_letter = [](char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-  };
-
-  if (!is_letter(name.front())) return false;
-
-  for (const char c : name) {
-    if (!is_letter(c) && !(c >= '0' && c <= '9') && c != '_') return false;
-  }
 
   constexpr std::string_view reserved[]{
       "alignas",       "alignof",     "and",
@@ -264,10 +257,32 @@ bool ValidateNativeConstants(const std::vector<DeclaredConstant>& constants,
 
   return true;
 }
+
+// Each line is emitted as a C++ line comment. A trailing backslash would
+// splice the next line into the comment before the compiler sees it.
+bool IsValidLicense(std::string_view license) {
+  char last{' '};
+  for (const char c : license) {
+    if (c == '\n') {
+      if (last == '\\') return false;
+      last = ' ';
+    } else if (ascii::IsControl(c)) {
+      return false;
+    } else if (c != ' ') {
+      last = c;
+    }
+  }
+  return last != '\\';
+}
 }  // namespace
 
 bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
                    std::string& error) {
+  if (!IsValidLicense(bindings.license)) {
+    error = "invalid character in C++ license header";
+    return false;
+  }
+
   for (const auto& segment : model.namespace_segments) {
     if (!ValidateIdentifier(segment, error)) return false;
   }

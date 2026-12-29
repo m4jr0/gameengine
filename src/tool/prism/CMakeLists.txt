@@ -72,6 +72,8 @@ add_library(prism_schema STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/ascii.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/property_relation.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/format.h")
 target_include_directories(prism_schema PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/support")
@@ -130,6 +132,8 @@ if(PRISM_TESTS_ENABLED)
 endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Prism.cmake")
+prism_get_cpp_marker(prism_cpp_marker)
+target_compile_definitions(prism_compiler PRIVATE PRISM_CPP_MARKER="${prism_cpp_marker}")
 
 # Compile generated code against the real Comet headers in embedded builds.
 if(PRISM_TESTS_ENABLED AND DEFINED COMET_CORE_TARGET)

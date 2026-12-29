@@ -14,6 +14,7 @@
 #include <stdexcept>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/ascii.h"
 #include "prism/schema/format.h"
 
 namespace prism {
@@ -119,8 +120,7 @@ Json ParseDocument(std::string_view text) {
   const auto& version{document.at("format_version")};
   if (document.at("generated_by") != kGenerator ||
       !version.is_number_unsigned() ||
-      version < kFirstSupportedVersion ||
-      version > kFormatVersion) {
+      version != kFormatVersion) {
     throw std::runtime_error("unsupported Prism schema format");
   }
   return document;
@@ -135,12 +135,8 @@ const std::string& Text(const Json& value) {
 }
 
 void ValidateIdentifier(std::string_view name, bool allow_primitive) {
-  constexpr std::string_view kCharacters{
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"};
   PrimitiveType primitive{};
-  if (name.empty() ||
-      (name.front() >= '0' && name.front() <= '9') ||
-      name.find_first_not_of(kCharacters) != std::string_view::npos ||
+  if (!ascii::IsIdentifier(name) ||
       (!allow_primitive && ResolvePrimitive(name, primitive))) {
     throw std::runtime_error("invalid identifier '" + std::string{name} + "'");
   }

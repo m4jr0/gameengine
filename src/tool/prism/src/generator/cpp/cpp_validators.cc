@@ -38,14 +38,8 @@ bool IsDomainLimit(PrimitiveType type, T value, bool minimum) {
   if constexpr (std::is_floating_point_v<T>) {
     return false;
   } else {
-    constexpr auto kAllBits{std::numeric_limits<std::uint64_t>::max()};
-    const auto maximum{kAllBits >> (64 - GetPrecision(type))};
-    if constexpr (std::is_unsigned_v<T>) {
-      return value == (minimum ? 0 : maximum);
-    } else {
-      const auto upper{static_cast<T>(maximum)};
-      return value == (minimum ? -upper - 1 : upper);
-    }
+    const auto range{GetIntegerRange<T>(type)};
+    return value == (minimum ? range.lowest : range.highest);
   }
 }
 

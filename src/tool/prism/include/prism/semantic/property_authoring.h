@@ -10,6 +10,8 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/ascii.h"
+
 namespace prism {
 struct PropertyAuthoring {
   std::string alias{};
@@ -17,12 +19,7 @@ struct PropertyAuthoring {
 
   // Keep each authored key a single, unambiguous diagnostic path segment.
   [[nodiscard]] static constexpr bool IsValidAlias(std::string_view key) {
-    constexpr std::string_view kCharacters{
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"};
-
-    return !key.empty() &&
-           !(key.front() >= '0' && key.front() <= '9') &&
-           key.find_first_not_of(kCharacters) == std::string_view::npos;
+    return ascii::IsIdentifier(key);
   }
 };
 }  // namespace prism

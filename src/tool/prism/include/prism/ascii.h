@@ -1,0 +1,45 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+#ifndef PRISM_ASCII_H_
+#define PRISM_ASCII_H_
+
+// External. ///////////////////////////////////////////////////////////////////
+#include <string_view>
+////////////////////////////////////////////////////////////////////////////////
+
+namespace prism {
+namespace ascii {
+// Prism identifiers have a fixed, locale-independent spelling.
+[[nodiscard]] constexpr bool IsDigit(char c) noexcept {
+  return c >= '0' && c <= '9';
+}
+
+[[nodiscard]] constexpr bool IsIdentifierStart(char c) noexcept {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+[[nodiscard]] constexpr bool IsIdentifierContinue(char c) noexcept {
+  return IsIdentifierStart(c) || IsDigit(c);
+}
+
+[[nodiscard]] constexpr bool IsIdentifier(std::string_view text) noexcept {
+  if (text.empty() || !IsIdentifierStart(text.front())) return false;
+
+  for (const char c : text.substr(1)) {
+    if (!IsIdentifierContinue(c)) return false;
+  }
+
+  return true;
+}
+
+[[nodiscard]] constexpr bool IsControl(unsigned char c) noexcept {
+  constexpr unsigned char kSpace{0x20};
+  constexpr unsigned char kDelete{0x7f};
+  return c < kSpace || c == kDelete;
+}
+}  // namespace ascii
+}  // namespace prism
+
+#endif  // PRISM_ASCII_H_

@@ -6,7 +6,6 @@
 #define PRISM_GENERATOR_GENERATOR_REGISTRY_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <functional>
 #include <map>
 #include <memory>
 #include <span>
@@ -19,8 +18,8 @@
 namespace prism {
 class GeneratorRegistry {
  public:
-  using Factory = std::function<std::unique_ptr<Generator>(
-      std::span<const std::string>, std::string&)>;
+  using Factory = std::unique_ptr<Generator> (*)(
+      std::span<const std::string>, std::string&);
 
   bool Register(std::string name, Factory factory);
 

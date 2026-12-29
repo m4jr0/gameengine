@@ -38,6 +38,17 @@ Options:
 
 Without a generator, Prism only validates the source and its imports.
 
+The C++ generator accepts an optional top-level `license` string in its base
+TOML bindings file. Place it before the first table.
+
+```toml
+license = "Copyright Example\nSPDX-License-Identifier: MIT"
+```
+
+Prism prefixes each line with `//` after the fixed ownership marker. Changing
+the license leaves existing headers eligible for regeneration. Use line feeds
+between lines and avoid trailing backslashes, which splice C++ source lines.
+
 ## Enums
 
 Declare the integer storage type and assign every member a distinct value.
@@ -274,10 +285,9 @@ means no explicit initializer. Constants remain symbolic, and constructor calls
 include the selected parameter types. Read integer literals with a parser that
 preserves signed and unsigned 64-bit values.
 
-Schema format 6 extends the optional `metadata` object from structures
-(format 5) to properties. The reader also accepts formats 2 through 5. Format 4 introduced enum declarations
-and imports with their storage type, members, spellings and reserved values.
-Format 3 introduced optional `alias` and `required` property fields.
+Schema format 1 supports optional `metadata` on structures and properties.
+Enum declarations and imports carry their storage type, members, spellings
+and reserved values. Properties can specify `alias` and `required`.
 Sized external types and their imports carry `sized: true`.
 Constrained properties carry a `constraints` object. For example, the angle
 above has `{"finite":true,"min":-180.0,"max":180.0}`. Sequence limits count
@@ -289,8 +299,9 @@ A relationship carries `message` and optional `key` directly on its entry.
 Unannotated rules keep their compact representation. Message metadata lives
 in the schema and generated validators. It adds no bytes to cooked records.
 
-Regenerate schema documents when authoring rules change. Version 2 readers
-reject version 3 schemas. The cooked binary layout is unchanged.
+The reader accepts only format 1. Regenerate schema documents with the
+current compiler when authoring rules change or when replacing a pre-release
+schema. The schema version is independent of the cooked binary layout.
 
 ## Loading schemas
 
@@ -454,10 +465,8 @@ that spelling is accepted. Cooked tables, runtime handlers and standalone
 data resources still use `game.Player`. Names must be unique and the
 `comet.scene.` prefix belongs to built-ins.
 
-When regenerating a pre-format-5 schema, add the marker to each attachable
-record first. Older schemas still resolve structures by their qualified names.
-Helper records in new schemas remain available to data resources and nested
-properties without becoming components.
+Mark each attachable record with `@meta("scene.component")`. Unmarked
+helper records remain available to data resources and nested properties.
 
 Built-in payloads declare their existing scene keys with the same annotation.
 Assetc discovers their tables through `SceneDocument` reflection and checks
