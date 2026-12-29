@@ -170,8 +170,26 @@ Relationships compare numeric properties of the same primitive type on one
 record. Use `@less_than(end)`, `@less_equal(end)`, `@greater_than(start)` or
 `@greater_equal(start)`. References can point forward. The compiler checks
 literal defaults together and validators check relationships after all local
-constraints. `@positive_if(type, 2)` requires a positive value when an integer
-sibling equals the specified literal. Other values leave local bounds intact.
+constraints. Conditional rules apply when an integer or enum sibling matches
+the trigger, for example `@negative_if(mode, Mode.Reverse)`. Other sibling
+values leave local constraints intact.
+
+| Annotation | Requirement when triggered |
+|---|---|
+| `@positive_if(mode, 1)` | A numeric value greater than zero |
+| `@negative_if(mode, 1)` | A signed integer or floating-point value below zero |
+| `@nonzero_if(mode, 1)` | A numeric value other than zero or NaN |
+| `@zero_if(mode, 1)` | A numeric value equal to zero |
+| `@nonempty_if(mode, 1)` | An `@sized` value with at least one element or byte |
+| `@required_if(mode, 1)` | An explicitly supplied key, even if its value equals the default |
+
+Use `@finite` as well to reject infinity. A missing key and an explicitly
+supplied zero become indistinguishable after decoding. The schema codec
+checks `@required_if` on supplied JSON objects after resolving sibling values.
+Generated C++ readers can call `ValidatePrismRequiredIf(record, has_key, context)`
+on records carrying that rule. The callback receives the authored key,
+including any alias. Ordinary `ValidatePrism` checks the resulting values.
+Presence adds no fields to records or bytes to serialized data.
 
 ```prism
 struct Lens {

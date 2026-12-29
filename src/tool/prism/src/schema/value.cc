@@ -256,6 +256,7 @@ void ValidateUtf8(std::string_view text) {
 // receives its complete default. An explicit null is invalid.
 struct Builder {
   Value& output;
+  const Json* AuthoredFields() const { return json; }
   const Value& Record() const { return output; }
   Reader* binary{nullptr};
   const Json* json{nullptr};
@@ -337,6 +338,7 @@ struct Builder {
 struct Encoder {
   const Value& value;
   Writer& writer;
+  const Json* AuthoredFields() const { return nullptr; }
   const Value& Record() const { return value; }
 
   template <typename T>
@@ -440,7 +442,7 @@ class Traversal {
           throw;
         }
       }
-      CheckRelationships(**record, cursor.Record());
+      CheckRelationships(**record, cursor.Record(), cursor.AuthoredFields());
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
       const auto count{cursor.Count(sequence->count)};
       if (sequence->count && count != *sequence->count) {
@@ -487,14 +489,33 @@ class Traversal {
   }
 
  private:
-  void CheckRelationships(const Type& type, const Value& record) {
+  static std::uint64_t GetLength(const Value& value) {
+    if (const auto* text{std::get_if<std::string>(&value.data)})
+      return text->size();
+    return std::get<Value::Array>(value.data).size();
+  }
+
+  void CheckRelationships(
+      const Type& type, const Value& record, const Json* authored) {
     const auto& fields{std::get<Value::Object>(record.data)};
     for (const auto& field : type.properties) {
       if (field.relations.empty()) continue;
-      const auto& value{std::get<PrimitiveValue>(fields.at(field.name).data)};
+      const auto& field_value{fields.at(field.name)};
       for (const auto& relation : field.relations) {
+        // Only the original JSON distinguishes omission from an explicit
+        // default. Check after decoding so forward triggers work too.
+        if (relation.ChecksPresence() && !authored) continue;
         const auto& reference{
             std::get<PrimitiveValue>(fields.at(relation.other).data)};
+
+        PrimitiveValue value{};
+        if (relation.ChecksPresence()) {
+          value = authored->contains(field.GetAuthoredName());
+        } else if (relation.ChecksLength()) {
+          value = GetLength(field_value);
+        } else {
+          value = std::get<PrimitiveValue>(field_value.data);
+        }
         if (relation.Accepts(value, reference)) continue;
         suffix_.insert(0, "." + field.name);
         std::visit(

@@ -37,23 +37,29 @@ import game.Mode;
 struct Movement {
   property Mode mode = Mode.Walk;
   @positive_if(mode, Mode.Dash) property u8 speed = 0;
+  @required_if(mode, Mode.Dash) @zero_if(mode, Mode.Dash) property u8 delay = 0;
 }
 ]=])
 generate(mode "${TEST_ROOT}/game/mode.prism")
 generate(movement "${TEST_ROOT}/game/movement.prism")
 set(movement [=[
 {"type":"game.Movement","schemas":["schemas/mode.schema.json","schemas/movement.schema.json"],
- "value":{"mode":"dash","speed":3}}
+ "value":{"mode":"dash","speed":3,"delay":0}}
 ]=])
 file(WRITE "${assets}/movement.cdata" "${movement}")
 cook(0)
 file(READ "${metadata}/movement.cdata.meta" movement_meta)
 string(JSON movement_id GET "${movement_meta}" resource_files 0)
 file(READ "${resources}/${movement_id}" movement_bytes HEX)
-if(NOT movement_bytes MATCHES "0903$")
-  message(FATAL_ERROR "Unexpected enum or speed byte")
+if(NOT movement_bytes MATCHES "090300$")
+  message(FATAL_ERROR "Unexpected mode, speed or delay byte")
 endif()
-foreach(value IN ITEMS [[{"mode":"Dash","speed":3}]] [[{"mode":"dash"}]] [[{"mode":9,"speed":3}]])
+foreach(value IN ITEMS
+    [[{"mode":"Dash","speed":3,"delay":0}]]
+    [[{"mode":"dash","delay":0}]]
+    [[{"mode":9,"speed":3,"delay":0}]]
+    [[{"mode":"dash","speed":3}]]
+    [[{"mode":"dash","speed":3,"delay":1}]])
   string(JSON invalid SET "${movement}" value "${value}")
   file(WRITE "${assets}/movement.cdata" "${invalid}")
   cook(1)

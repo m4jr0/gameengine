@@ -148,8 +148,21 @@ struct FieldCheck {
     }
   }
 
-  void WriteRelation(const PropertyRelation& relation) const {
+  std::string RelationOperand(const PropertyRelation& relation) const {
+    if (relation.ChecksPresence()) {
+      const auto& alias{field.authoring.alias};
+      return "has_key(\"" + (alias.empty() ? field.name : alias) + "\")";
+    }
     const auto value{"value." + field.name};
+    if (!relation.ChecksLength()) return value;
+
+    const auto& type{std::get<DeclaredType>(field.type)};
+    const auto& binding{bindings.native_types.at(QualifiedName(type))};
+    return value + "." + binding.length_method + "()";
+  }
+
+  void WriteRelation(const PropertyRelation& relation) const {
+    const auto value{RelationOperand(relation)};
     const auto other{"value." + relation.other};
     out << "  if (";
     if (relation.IsConditional()) {
@@ -168,12 +181,36 @@ struct FieldCheck {
     }
     out << ")\n";
     WriteFailure(relation.message);
-    out << relation.kind->cpp_name << ", " << value << ", " << other << ", \""
-        << relation.other << "\");\n";
+    out << relation.kind->cpp_name << ", "
+        << (relation.ChecksPresence() ? "false" : value) << ", " << other
+        << ", \"" << relation.other << "\");\n";
   }
 
   void operator()(std::monostate) const {}
 };
+
+// Presence is available to authoring readers, never to a cooked record.
+// Emit a separate check only for records that actually use @required_if.
+void WritePresenceChecks(
+    const Structure& structure, const CppBindings& bindings,
+    const std::string& record, std::ostream& output) {
+  bool started{false};
+  for (const auto& field : structure.properties) {
+    for (const auto& relation : field.relations) {
+      if (!relation.ChecksPresence()) continue;
+      if (!started) {
+        output << "\ntemplate <typename HasKey>\n"
+               << "[[nodiscard]] inline bool ValidatePrismRequiredIf(\n"
+               << "    const " << structure.name
+               << "& value, HasKey&& has_key, ::prism::ValidationContext "
+                  "context) {\n";
+        started = true;
+      }
+      FieldCheck{field, bindings, record, output}.WriteRelation(relation);
+    }
+  }
+  if (started) output << "  return true;\n}\n";
+}
 
 // Only bindings explicitly declaring sequence semantics can be traversed.
 // A sized native type might be text or another opaque value.
@@ -260,6 +297,7 @@ void WriteValidators(
 
   for (const auto& structure : model.structures) {
     const auto record{prefix + structure.name};
+    WritePresenceChecks(structure, bindings, record, output);
     output
         << "\n[[nodiscard]] inline bool ValidatePrism(\n"
         << "    [[maybe_unused]] const " << structure.name
@@ -270,8 +308,10 @@ void WriteValidators(
       WriteNestedCheck(field, bindings, record, output);
     }
     for (const auto& field : structure.properties) {
-      for (const auto& relation : field.relations)
+      for (const auto& relation : field.relations) {
+        if (relation.ChecksPresence()) continue;
         FieldCheck{field, bindings, record, output}.WriteRelation(relation);
+      }
     }
 
     output << "  return true;\n}\n"

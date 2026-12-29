@@ -33,6 +33,12 @@ struct Fixture {
       struct Tint { @finite @min(0) @message("Use nonnegative channels.") property Pair color; }
       extern type Id { constructor(u32); }
       extern const u32 Limit;
+      struct Delivery {
+        @max_length(5) @nonempty_if(mode, 1) property Label label;
+        @nonempty_if(mode, 1) property List<u8> ids;
+        @required_if(mode, 1) property u8 count = 0;
+        property u8 mode = 0;
+      }
       struct Window {
         @less_than(end) property u64 start = 1;
         @greater_equal(start) property u64 end = 2;
@@ -389,6 +395,34 @@ TEST_CASE_METHOD(
   codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
   CHECK_FALSE(codec.MakeDefault(type, value, error));
 }
+TEST_CASE_METHOD(
+    Fixture, "Conditional lengths and key presence read forward references",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Delivery")};
+  Value value{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(codec.Parse(type, "{}", value, error));
+  CHECK_FALSE(codec.Parse(type, R"({"mode":1})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Delivery.label");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+  CHECK_FALSE(codec.Parse(
+      type, R"({"mode":1,"label":"A","ids":[]})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Delivery.ids");
+  CHECK_FALSE(codec.Parse(
+      type, R"({"mode":1,"label":"A","ids":[0]})", value, error, &diagnostic));
+  CHECK(
+      error.find("expected an explicit field when mode equals 1") !=
+      std::string::npos);
+  REQUIRE(codec.Parse(
+      type, R"({"mode":1,"label":"A","ids":[0],"count":0})", value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  auto& fields{std::get<Value::Object>(value.data)};
+  std::get<Value::Array>(fields.at("ids").data).clear();
+  CHECK_FALSE(codec.Serialize(type, value, bytes, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+}
+
 TEST_CASE_METHOD(
     Fixture, "Relationships apply to JSON, edited values and binary input",
     "[prism][value]") {

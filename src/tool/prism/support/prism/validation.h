@@ -30,11 +30,26 @@ enum class ValidationRule : std::uint8_t {
   GreaterThan,
   GreaterEqual,
   PositiveIf,
-  EnumMember
+  EnumMember,
+  NegativeIf,
+  NonzeroIf,
+  ZeroIf,
+  NonemptyIf,
+  RequiredIf
 };
 
 [[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
-  return rule == ValidationRule::PositiveIf;
+  switch (rule) {
+    case ValidationRule::PositiveIf:
+    case ValidationRule::NegativeIf:
+    case ValidationRule::NonzeroIf:
+    case ValidationRule::ZeroIf:
+    case ValidationRule::NonemptyIf:
+    case ValidationRule::RequiredIf:
+      return true;
+    default:
+      return false;
+  }
 }
 
 // The caller has already matched the trigger against the other property.
@@ -44,7 +59,22 @@ template <typename T>
     ValidationRule rule, T value) noexcept {
   switch (rule) {
     case ValidationRule::PositiveIf:
+    case ValidationRule::NonemptyIf:  // Element or byte count.
+    case ValidationRule::RequiredIf:  // Authored key presence.
       return value > 0;
+    case ValidationRule::NegativeIf:
+      if constexpr (std::is_unsigned_v<T>)
+        return false;
+      else
+        return value < 0;
+    case ValidationRule::NonzeroIf:
+      // Neither signed zero nor NaN is a valid nonzero value.
+      if constexpr (std::is_floating_point_v<T>)
+        return value < 0 || value > 0;
+      else
+        return value != 0;
+    case ValidationRule::ZeroIf:
+      return value == 0;
     default:
       return false;
   }
@@ -179,6 +209,21 @@ struct Violation {
       case ValidationRule::PositiveIf:
         append("expected a positive value when ");
         break;
+      case ValidationRule::NegativeIf:
+        append("expected a negative value when ");
+        break;
+      case ValidationRule::NonzeroIf:
+        append("expected a nonzero value when ");
+        break;
+      case ValidationRule::ZeroIf:
+        append("expected zero when ");
+        break;
+      case ValidationRule::NonemptyIf:
+        append("expected a nonempty value when ");
+        break;
+      case ValidationRule::RequiredIf:
+        append("expected an explicit field when ");
+        break;
       case ValidationRule::Nonempty:
         append("expected a nonempty value");
         break;
@@ -193,7 +238,7 @@ struct Violation {
     }
     std::visit(number, bound);
     if (related_property[0] && !IsConditional(rule)) append(")");
-    if (rule != ValidationRule::None) {
+    if (rule != ValidationRule::None && rule != ValidationRule::RequiredIf) {
       append(", got ");
       std::visit(number, actual);
     }

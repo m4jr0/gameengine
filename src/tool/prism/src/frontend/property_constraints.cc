@@ -142,6 +142,7 @@ bool AnalyzeLengthConstraints(const PropertyDeclaration& field,
                               std::vector<Diagnostic>& diagnostics) {
   auto& length{property.constraints.emplace<LengthConstraints>()};
   for (const auto& annotation : field.annotations) {
+    if (FindRelation(annotation.name)) continue;
     if (annotation.name == "nonempty") {
       if (length.nonempty || !annotation.arguments.empty()) {
         return ReportError(diagnostics, annotation.span,
@@ -176,7 +177,11 @@ bool AnalyzeLengthConstraints(const PropertyDeclaration& field,
 
 bool AnalyzeConstraints(const PropertyDeclaration& field, Property& property,
                         std::vector<Diagnostic>& diagnostics) {
-  if (field.annotations.empty()) return true;
+  // Relationships are resolved once all sibling properties are known.
+  if (std::all_of(
+          field.annotations.begin(), field.annotations.end(),
+          [](const auto& entry) { return FindRelation(entry.name); }))
+    return true;
 
   const auto* scalar{std::get_if<PrimitiveType>(&property.type)};
   if (const auto* declared{std::get_if<DeclaredType>(&property.type)}) {
@@ -249,7 +254,9 @@ bool AnalyzeRelationships(
       const auto* declared{std::get_if<DeclaredType>(&other->type)};
       if (relation.IsConditional() && declared && declared->enumeration)
         target = &declared->enumeration->underlying;
-      if (!source || !target || !relation.AcceptsTypes(*source, *target))
+      const auto* owner{std::get_if<DeclaredType>(&field.type)};
+      if (!target ||
+          !relation.AcceptsTypes(source, owner && owner->is_sized, *target))
         return ReportError(
             diagnostics, annotation.span,
             "incompatible property comparison types");
@@ -272,15 +279,21 @@ bool AnalyzeRelationships(
               diagnostics, annotation.span, "invalid condition value");
         relation.trigger = *Literal(trigger);
       }
+      if (relation.ConflictsWith(
+              field.constraints, field.authoring.is_required))
+        return ReportError(
+            diagnostics, annotation.span, "conflicting property constraint");
       for (const auto& prior : field.relations)
-        if (prior.other == relation.other &&
-            prior.kind == kind &&
-            prior.trigger == relation.trigger)
+        if (relation.ConflictsWith(prior))
           return ReportError(
-              diagnostics, annotation.span, "duplicate property comparison");
+              diagnostics, annotation.span,
+              "duplicate or conflicting property comparison");
       const auto value{Literal(field.default_value)};
       const auto reference{Literal(other->default_value)};
-      if (value && reference && !relation.Accepts(*value, *reference))
+      if (!relation.ChecksPresence() &&
+          value &&
+          reference &&
+          !relation.Accepts(*value, *reference))
         return ReportError(
             diagnostics, annotation.span,
             "defaults violate property comparison");

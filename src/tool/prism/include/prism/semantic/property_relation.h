@@ -12,6 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/semantic/constraint_message.h"
+#include "prism/semantic/constraints.h"
 #include "prism/semantic/symbol.h"
 #include "prism/validation.h"
 
@@ -29,6 +30,11 @@ inline constexpr RelationKind kRelationKinds[]{
     {"greater_than", ValidationRule::GreaterThan, "GreaterThan", ">"},
     {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual", ">="},
     {"positive_if", ValidationRule::PositiveIf, "PositiveIf", nullptr},
+    {"negative_if", ValidationRule::NegativeIf, "NegativeIf", nullptr},
+    {"nonzero_if", ValidationRule::NonzeroIf, "NonzeroIf", nullptr},
+    {"zero_if", ValidationRule::ZeroIf, "ZeroIf", nullptr},
+    {"nonempty_if", ValidationRule::NonemptyIf, "NonemptyIf", nullptr},
+    {"required_if", ValidationRule::RequiredIf, "RequiredIf", nullptr},
 };
 
 [[nodiscard]] constexpr const RelationKind* FindRelation(
@@ -52,13 +58,44 @@ struct PropertyRelation {
     return prism::IsConditional(kind->rule);
   }
 
-  [[nodiscard]] bool AcceptsTypes(
-      PrimitiveType source, PrimitiveType target) const {
-    if (!IsNumericType(source)) return false;
+  [[nodiscard]] bool ChecksPresence() const {
+    return kind->rule == ValidationRule::RequiredIf;
+  }
 
-    return IsConditional()
-               ? IsSignedInteger(target) || IsUnsignedInteger(target)
-               : source == target;
+  [[nodiscard]] bool ChecksLength() const {
+    return kind->rule == ValidationRule::NonemptyIf;
+  }
+
+  [[nodiscard]] bool AcceptsTypes(
+      const PrimitiveType* source, bool sized, PrimitiveType target) const {
+    if (!IsConditional())
+      return source && IsNumericType(*source) && *source == target;
+
+    if (!IsSignedInteger(target) && !IsUnsignedInteger(target)) return false;
+    if (ChecksPresence()) return true;
+    if (ChecksLength()) return sized;
+    if (!source || !IsNumericType(*source)) return false;
+    return kind->rule != ValidationRule::NegativeIf ||
+           !IsUnsignedInteger(*source);
+  }
+
+  [[nodiscard]] bool ConflictsWith(
+      const PropertyConstraints& constraints, bool required) const {
+    if (ChecksPresence()) return required;
+    const auto* length{std::get_if<LengthConstraints>(&constraints)};
+    return ChecksLength() &&
+           length &&
+           (length->nonempty || length->max_length == 0);
+  }
+
+  [[nodiscard]] bool ConflictsWith(const PropertyRelation& prior) const {
+    if (other != prior.other || trigger != prior.trigger) return false;
+    if (kind == prior.kind) return true;
+    // For the same trigger, two sign tests are redundant or contradictory.
+    return IsConditional() &&
+           prior.IsConditional() &&
+           !ChecksPresence() &&
+           !prior.ChecksPresence();
   }
 
   [[nodiscard]] bool Accepts(

@@ -48,6 +48,35 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Prism rejects inconsistent conditional schema rules", "[prism][schema]") {
+  auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
+    struct S {
+      @zero_if(mode, 1) property u8 delay = 0;
+      property u8 mode = 0;
+    }
+  )")));
+  auto& field = document["types"][0]["properties"][0];
+  auto& relations = field["constraints"]["relations"];
+  SECTION("negative unsigned operand") { relations[0]["rule"] = "negative_if"; }
+  SECTION("missing trigger") { relations[0].erase("equals"); }
+  SECTION("length of a scalar") { relations[0]["rule"] = "nonempty_if"; }
+  SECTION("conflicting signs") {
+    auto other = relations[0];
+    other["rule"] = "nonzero_if";
+    relations.push_back(other);
+  }
+  SECTION("redundant presence") {
+    field["required"] = true;
+    relations[0]["rule"] = "required_if";
+  }
+  const auto json{document.dump()};
+  const Source sources[]{{"invalid", json}};
+  Registry registry{};
+  std::string error{};
+  CHECK_FALSE(registry.Load(sources, error));
+}
+
+TEST_CASE(
     "Prism resolves generated modules before publishing them",
     "[prism][schema]") {
   Registry registry{};

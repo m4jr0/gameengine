@@ -57,3 +57,9 @@ struct OpenInterval {
   @exclusive_min(0) @exclusive_max(2) property f32 amount = 1;
   @exclusive_min(18446744073709551614) property u64 id = 18446744073709551615;
 }
+
+struct ConditionalList {
+  property u8 mode = 0;
+  @nonempty_if(mode, 1) @max_length(5) property TString label;
+  @nonempty_if(mode, 1) property Array<u32> ids;
+}

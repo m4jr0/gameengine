@@ -23,6 +23,7 @@
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
 #include "json_field.h"
+#include "prism/validation.h"
 
 namespace comet {
 namespace tool {
@@ -107,6 +108,24 @@ struct BuiltInReader {
     if (matched != value.size()) {
       error = "unknown component field";
       return false;
+    }
+
+    // Evaluate conditional presence once all sibling values are available.
+    const auto has_key{
+        [this](const schar* key) { return value.contains(key); }};
+    if constexpr (requires {
+                    ValidatePrismRequiredIf(
+                        entry.data, has_key, prism::ValidationContext{});
+                  }) {
+      prism::ValidationDiagnostic diagnostic{};
+      if (!ValidatePrismRequiredIf(
+              entry.data, has_key,
+              prism::ValidationContext{nullptr, &diagnostic})) {
+        schar reason[512]{};
+        diagnostic.violation.Format(reason, sizeof(reason));
+        error = std::string{diagnostic.GetProperty()} + ": " + reason;
+        return false;
+      }
     }
 
     table.PushLast(std::move(entry));

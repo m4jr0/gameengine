@@ -1339,6 +1339,90 @@ TEST_CASE(
   CHECK(value == decoded);
 }
 
+TEST_CASE(
+    "Conditional validation matches the loaded schema", "[prism][validation]") {
+  using namespace prism_test::values;
+  using prism::ValidationRule;
+  ConditionalSettings settings{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(ValidatePrism(settings, diagnostic));
+  settings.mode = Mode::Reverse;
+  CHECK_FALSE(ValidatePrism(settings, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::NegativeIf);
+  settings.delta = -1;
+  settings.gain = -0.0f;
+  CHECK_FALSE(ValidatePrism(settings, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::NonzeroIf);
+  settings.gain = std::numeric_limits<float>::quiet_NaN();
+  CHECK_FALSE(ValidatePrism(settings));
+  settings.gain = -1;
+  settings.delay = 1;
+  CHECK_FALSE(ValidatePrism(settings, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::ZeroIf);
+  settings.delay = 0;
+  REQUIRE(ValidatePrism(settings));
+
+  // The key can be present even when its value is false.
+  const auto present{[](std::string_view key) { return key == "explicit"; }};
+  const auto missing{[](const char*) { return false; }};
+  diagnostic.Clear();
+  CHECK_FALSE(
+      ValidatePrismRequiredIf(settings, missing, {nullptr, &diagnostic}));
+  CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
+  CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
+  CHECK(ValidatePrismRequiredIf(settings, present, {}));
+  settings.mode = Mode::Forward;
+  CHECK(ValidatePrismRequiredIf(settings, missing, {}));
+
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const prism::schema::Source sources[]{{"value_fixture", json}};
+  prism::schema::Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.ConditionalSettings")};
+  REQUIRE(type);
+  const prism::schema::ValueCodec codec{};
+  prism::schema::Value value{};
+  REQUIRE(codec.Parse(*type, "{}", value, error));
+  CHECK_FALSE(codec.Parse(
+      *type, R"({"mode":"reverse","delta":-1,"gain":-1})", value, error,
+      &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
+  CHECK(diagnostic.GetPath() == "prism_test.values.ConditionalSettings.flag");
+  CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
+  REQUIRE(codec.Parse(
+      *type, R"({"mode":"reverse","delta":-1,"gain":-1,"explicit":false})",
+      value, error));
+  std::vector<std::uint8_t> bytes{};
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+  REQUIRE(bytes.size() == 14);
+  REQUIRE(codec.Deserialize(*type, bytes, value, error));
+  // Corrupt the first byte of delay. Presence has no on-wire state.
+  bytes[8] = 1;
+  CHECK_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::ZeroIf);
+}
+
+TEST_CASE(
+    "Conditional lengths use the native size binding", "[prism][validation]") {
+  using namespace comet;
+  prism_test::generated::ConditionalList list{};
+  list.ids = Array<u32>{&memory::GetDefaultAllocator()};
+  REQUIRE(ValidatePrism(list));
+  list.mode = 1;
+  prism::ValidationDiagnostic diagnostic{};
+  CHECK_FALSE(ValidatePrism(list, diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+  CHECK(diagnostic.GetProperty() == "label");
+  list.label = TString{COMET_TCHAR("ok")};
+  CHECK_FALSE(ValidatePrism(list, diagnostic));
+  CHECK(diagnostic.GetProperty() == "ids");
+  list.ids.PushLast(u32{0});
+  CHECK(ValidatePrism(list));
+}
+
 TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") {
   using namespace comet;
   prism_test::generated::ValidatedSettings value{};

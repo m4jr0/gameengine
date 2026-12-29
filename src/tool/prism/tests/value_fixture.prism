@@ -34,3 +34,16 @@ struct Motor {
   property Mode mode = Mode.Forward;
   @positive_if(mode, Mode.Reverse) property u8 speed = 0;
 }
+
+struct ConditionalSettings {
+  @negative_if(mode, Mode.Reverse) property s32 delta = 0;
+  @nonzero_if(mode, Mode.Reverse) property f32 gain = 0;
+  @zero_if(mode, Mode.Reverse) property u32 delay = 0;
+
+  @alias("explicit")
+  @required_if(mode, Mode.Reverse)
+  @message("Specify the flag.", "settings.flag")
+  property bool flag = false;
+
+  property Mode mode = Mode.Forward;
+}

@@ -67,6 +67,7 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
 LengthConstraints DecodeLength(const Json& rules) {
   LengthConstraints length{};
   for (const auto& [key, value] : rules.items()) {
+    if (key == "relations") continue;
     if (key == "nonempty" &&
         DecodeRule(value, length.nonempty_message) == true) {
       length.nonempty = true;
@@ -129,6 +130,7 @@ ConstraintError::ConstraintError(
 PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty())
     throw std::runtime_error("expected a nonempty constraints object");
+  if (rules.size() == 1 && rules.contains("relations")) return {};
   if (type.is_sized) return DecodeLength(rules);
   if (!type.components && (!type.primitive || !IsNumericType(*type.primitive)))
     throw std::runtime_error("constraints unsupported for " + type.name);
@@ -155,12 +157,14 @@ void DecodeRelationships(
     const auto* other{record.FindProperty(relation.other)};
     if (!relation.kind || !other || other == &field)
       throw std::runtime_error("invalid property comparison");
-    const auto source{field.type.definition->primitive};
+    const auto& source{*field.type.definition};
     auto target{other->type.definition->primitive};
     const auto& enumeration{other->type.definition->enumeration};
     if (relation.IsConditional() && enumeration)
       target = enumeration->underlying;
-    if (!source || !target || !relation.AcceptsTypes(*source, *target))
+    if (!target || !relation.AcceptsTypes(
+                       source.primitive ? &*source.primitive : nullptr,
+                       source.is_sized, *target))
       throw std::runtime_error("incompatible property comparison types");
     auto expected_size{relation.IsConditional() ? 3u : 2u};
     if (item.contains("message")) {
@@ -174,14 +178,18 @@ void DecodeRelationships(
       if (enumeration && !enumeration->FindValue(relation.trigger))
         throw std::runtime_error("invalid enum condition");
     }
+    if (relation.ConflictsWith(field.constraints, field.authoring.is_required))
+      throw std::runtime_error("conflicting property constraint");
     for (const auto& prior : field.relations)
-      if (prior.kind == relation.kind &&
-          prior.other == relation.other &&
-          prior.trigger == relation.trigger)
-        throw std::runtime_error("duplicate property comparison");
+      if (relation.ConflictsWith(prior))
+        throw std::runtime_error(
+            "duplicate or conflicting property comparison");
     const auto* value{std::get_if<PrimitiveValue>(&field.default_value)};
     const auto* reference{std::get_if<PrimitiveValue>(&other->default_value)};
-    if (value && reference && !relation.Accepts(*value, *reference))
+    if (!relation.ChecksPresence() &&
+        value &&
+        reference &&
+        !relation.Accepts(*value, *reference))
       throw std::runtime_error("defaults violate property comparison");
     field.relations.push_back(std::move(relation));
   }
