@@ -29,13 +29,15 @@ enum class ValidationRule : std::uint8_t {
   LessEqual,
   GreaterThan,
   GreaterEqual,
-  PositiveIf,
+
   EnumMember,
-  NegativeIf,
-  NonzeroIf,
-  ZeroIf,
-  NonemptyIf,
-  RequiredIf
+
+  PositiveIf,  // Value > 0.
+  NegativeIf,  // Value < 0.
+  NonzeroIf,   // Value != 0 (excluding NaN).
+  ZeroIf,      // Value == 0.
+  NonemptyIf,  // Collection or text must contain something.
+  RequiredIf   // Property must be explicitly authored.
 };
 
 [[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
