@@ -14,6 +14,11 @@ run_prism(TRUE -h)
 run_prism(TRUE --input "${valid}")
 run_prism(FALSE)
 run_prism(FALSE -i "${valid}" --unknown)
+run_prism(FALSE -i "${valid}" --unknown value)
+run_prism(FALSE -i "${valid}" --input "${valid}")
+run_prism(FALSE -i "${valid}" --help)
+run_prism(FALSE --help -i "${valid}")
+run_prism(FALSE -i "${valid}" --public-headers --public-headers)
 run_prism(TRUE -i "${valid}")
 run_prism(FALSE -i "${invalid}")
 run_prism(FALSE --unknown)
@@ -29,6 +34,10 @@ run_prism(FALSE -i "${valid}" -j)
 run_prism(FALSE -i "${valid}" -j 1 --jobs 2)
 
 set(generated "${TEST_ROOT}/generated.h")
+
+# Output options can precede the first -g. Aliases name the same option.
+run_prism(TRUE -i "${valid}" -o "${generated}" -g cpp)
+run_prism(FALSE -i "${valid}" -g cpp -o "${generated}" --output "${generated}")
 
 run_prism(TRUE -i "${valid}" --generator cpp --output "${generated}"
   --header-path "test/generated.h")

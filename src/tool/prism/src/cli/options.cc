@@ -34,7 +34,8 @@ bool IsValidSingleInput(const GeneratorOptions& generator) {
 
 bool ValidateOptions(
     const Options& options, const GeneratorRegistry& registry) {
-  // Case: validate one source without generating output.
+  // Case: prismc -i example.prism validates the source and its imports.
+  // An input is still required even when no output is requested.
   if (options.generators.empty()) return !options.input.empty();
 
   for (const auto& generator : options.generators) {
@@ -49,48 +50,127 @@ bool ValidateOptions(
   return true;
 }
 
-bool ParseJobs(std::string_view value, std::size_t& jobs) {
-  const auto* end{value.data() + value.size()};
-  const auto result{std::from_chars(value.data(), end, jobs)};
-  return result.ec == std::errc{} && result.ptr == end && jobs != 0;
-}
+struct ParseState {
+  Options& options;
+  std::size_t binding_count{0};
+  bool jobs_set{false};
 
-bool SetOnce(std::string_view& target, std::string_view value) {
+  GeneratorOptions& CurrentGenerator() {
+    // Existing commands may specify output options before the first -g.
+    auto& generators{options.generators};
+    if (generators.empty()) generators.emplace_back();
+    return generators.back();
+  }
+};
+
+bool SetOnce(std::string_view value, std::string_view& target) {
   if (!target.empty()) return false;
   target = value;
   return true;
 }
 
-bool ParseGeneratorOption(
-    std::string_view option, std::string_view value,
-    std::vector<GeneratorOptions>& generators, std::size_t& binding_count) {
-  const bool is_generator{option == "-g" || option == "--generator"};
-  // Allow output options before the first -g for existing invocations.
-  // Each subsequent -g starts a new group with its own bindings and outputs.
-  if (generators.empty() || (is_generator && !generators.back().name.empty())) {
-    generators.emplace_back();
+bool ParseInput(std::string_view value, ParseState& state) {
+  return SetOnce(value, state.options.input);
+}
+
+bool ParseGenerator(std::string_view value, ParseState& state) {
+  // Each subsequent -g starts a group with its own bindings and outputs.
+  if (!state.CurrentGenerator().name.empty()) {
+    state.options.generators.emplace_back();
   }
 
-  auto& generator{generators.back()};
-  if (is_generator) return SetOnce(generator.name, value);
-  if (option == "--batch") return SetOnce(generator.batch, value);
-  if (option == "--header-path") return SetOnce(generator.header_path, value);
-  if (option == "-o" || option == "--output") {
-    return SetOnce(generator.output, value);
+  state.CurrentGenerator().name = value;
+  return true;
+}
+
+bool ParseOutput(std::string_view value, ParseState& state) {
+  return SetOnce(value, state.CurrentGenerator().output);
+}
+
+bool ParseBatch(std::string_view value, ParseState& state) {
+  return SetOnce(value, state.CurrentGenerator().batch);
+}
+
+bool ParseHeaderPath(std::string_view value, ParseState& state) {
+  return SetOnce(value, state.CurrentGenerator().header_path);
+}
+
+bool ParseImportDir(std::string_view value, ParseState& state) {
+  state.options.import_roots.emplace_back(value);
+  return true;
+}
+
+bool ParseJobs(std::string_view value, ParseState& state) {
+  if (state.jobs_set) return false;
+
+  const auto* end{value.data() + value.size()};
+  auto& jobs{state.options.jobs};
+  const auto result{std::from_chars(value.data(), end, jobs)};
+  if (result.ec != std::errc{} || result.ptr != end || jobs == 0) return false;
+
+  state.jobs_set = true;
+  return true;
+}
+
+bool ParsePublicHeaders(std::string_view, ParseState& state) {
+  if (state.options.public_headers) return false;
+  state.options.public_headers = true;
+  return true;
+}
+
+bool ParseBindings(std::string_view value, ParseState& state) {
+  if (++state.binding_count > kMaxBindingFiles) {
+    std::fprintf(
+        stderr, "too many binding files (maximum %zu)\n", kMaxBindingFiles);
+    return false;
   }
 
-  if (option == "--bindings") {
-    if (++binding_count > kMaxBindingFiles) {
-      std::fprintf(
-          stderr, "too many binding files (maximum %zu)\n", kMaxBindingFiles);
-      return false;
+  state.CurrentGenerator().bindings.push_back(value);
+  return true;
+}
+
+bool ParseHelp(std::string_view, ParseState& state) {
+  state.options.show_help = true;
+  return true;
+}
+
+struct OptionSpec {
+  const char* short_name;
+  const char* name;
+  const char* argument;
+  const char* description;
+  bool (*parse)(std::string_view, ParseState&);
+};
+
+constexpr OptionSpec kOptions[]{
+    {"-i", "--input", "<file>", "Input source", ParseInput},
+    {"-g", "--generator", "<name>", "Start a group (cpp, cpp-handlers, schema)",
+     ParseGenerator},
+    {"-o", "--output", "<path>", "Output file", ParseOutput},
+    {nullptr, "--batch", "<manifest>",
+     "Tab-separated input, output, header path rows", ParseBatch},
+    {nullptr, "--header-path", "<path>", "Logical include path for the guard",
+     ParseHeaderPath},
+    {"-I", "--import-dir", "<directory>", "Import root (repeatable)",
+     ParseImportDir},
+    {"-j", "--jobs", "<count>", "Module indexing workers (default: 1)",
+     ParseJobs},
+    {nullptr, "--public-headers", nullptr,
+     "Use ordinary headers for generated imports", ParsePublicHeaders},
+    {nullptr, "--bindings", "<path>", "Generator binding file (repeatable)",
+     ParseBindings},
+    {"-h", "--help", nullptr, "Show this help", ParseHelp},
+};
+
+constexpr const OptionSpec* FindOption(std::string_view name) {
+  for (const auto& option : kOptions) {
+    if (name == option.name ||
+        (option.short_name && name == option.short_name)) {
+      return &option;
     }
-
-    generator.bindings.push_back(value);
-    return true;
   }
 
-  return false;
+  return nullptr;
 }
 }  // namespace
 
@@ -99,51 +179,33 @@ void PrintUsage() {
   std::puts(
       "       prismc -g <name> --batch <manifest> [-g <name> --batch "
       "<manifest>]...");
-  std::puts("  -i, --input <file>  Input source");
-  std::puts(
-      "  -g, --generator <name>  Start a group (cpp, cpp-handlers, schema)");
-  std::puts("  -o, --output <path>  Output file");
-  std::puts(
-      "  --batch <manifest>  Tab-separated input, output, header path rows");
-  std::puts("  --header-path <path>  Logical include path for the guard");
-  std::puts("  -I, --import-dir <directory>  Import root (repeatable)");
-  std::puts("  -j, --jobs <count>  Module indexing workers (default: 1)");
-  std::puts("  --public-headers  Use ordinary headers for generated imports");
-  std::puts("  --bindings <path>  Generator binding file (repeatable)");
-  std::puts("  -h, --help    Show this help");
+
+  for (const auto& option : kOptions) {
+    std::fputs("  ", stdout);
+    if (option.short_name) std::printf("%s, ", option.short_name);
+    std::fputs(option.name, stdout);
+    if (option.argument) std::printf(" %s", option.argument);
+    std::printf("  %s\n", option.description);
+  }
 }
 
 bool ParseOptions(
-    int argc, char** argv, Options& options,
-    const GeneratorRegistry& registry) {
-  bool jobs_set{false};
-  std::size_t binding_count{0};
-
+    int argc, char** argv, const GeneratorRegistry& registry,
+    Options& options) {
+  ParseState state{options};
   for (int i{1}; i < argc; ++i) {
-    const std::string_view option{argv[i]};
+    const auto* option{FindOption(argv[i])};
+    if (!option) return false;
 
-    if (option == "--public-headers") {
-      if (options.public_headers) return false;
-      options.public_headers = true;
-      continue;
+    std::string_view value{};
+    if (option->argument) {
+      if (++i == argc) return false;
+      value = argv[i];
+      if (value.empty() || value.starts_with('-')) return false;
     }
 
-    if (++i == argc) return false;
-
-    const std::string_view value{argv[i]};
-    if (value.empty() || value.starts_with('-')) return false;
-
-    if (option == "-j" || option == "--jobs") {
-      if (jobs_set || !ParseJobs(value, options.jobs)) return false;
-      jobs_set = true;
-    } else if (option == "-I" || option == "--import-dir") {
-      options.import_roots.emplace_back(value);
-    } else if (option == "-i" || option == "--input") {
-      if (!SetOnce(options.input, value)) return false;
-    } else if (!ParseGeneratorOption(
-                   option, value, options.generators, binding_count)) {
-      return false;
-    }
+    if (!option->parse(value, state)) return false;
+    if (options.show_help) return argc == 2;
   }
 
   return ValidateOptions(options, registry);

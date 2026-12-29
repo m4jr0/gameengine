@@ -115,7 +115,11 @@ endif()
 file(WRITE "${inventory}" "namespace game; import game.Item; struct Inventory { property Item item; }")
 
 # Reject malformed manifests and duplicate output paths.
-foreach(invalid IN ITEMS "" "missing fields" "${rows}${rows}")
+foreach(invalid IN ITEMS "" "missing fields" "${rows}${rows}"
+    "\t${item_output}\titem.generated.h"
+    "${item}\t\titem.generated.h"
+    "${item}\t${item_output}\t"
+    "${item}\t${item_output}\titem.generated.h\textra")
   file(WRITE "${manifest}" "${invalid}")
   run_prism(FALSE ${args})
 endforeach()

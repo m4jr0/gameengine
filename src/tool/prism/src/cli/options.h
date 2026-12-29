@@ -29,11 +29,12 @@ struct Options {
   std::vector<std::filesystem::path> import_roots{};
   std::vector<GeneratorOptions> generators{};
   bool public_headers{false};
+  bool show_help{false};
 };
 
 void PrintUsage();
 [[nodiscard]] bool ParseOptions(
-    int argc, char** argv, Options& options, const GeneratorRegistry& registry);
+    int argc, char** argv, const GeneratorRegistry& registry, Options& options);
 }  // namespace prism
 
 #endif  // PRISM_CLI_OPTIONS_H_

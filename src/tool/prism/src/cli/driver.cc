@@ -108,27 +108,29 @@ bool LoadRequests(
     if (!line.empty() && line.back() == '\r') line.pop_back();
 
     // Each row has exactly three tab-separated fields.
-    const auto first{line.find('\t')};
-    if (first == std::string::npos) return false;
+    const auto first_tab{line.find('\t')};
+    if (first_tab == std::string::npos) return false;
 
-    const auto second{line.find('\t', first + 1)};
-    if (second == std::string::npos ||
-        line.find('\t', second + 1) != std::string::npos) {
+    const auto output_start{first_tab + 1};
+    const auto second_tab{line.find('\t', output_start)};
+    if (second_tab == std::string::npos) return false;
+
+    const auto header_start{second_tab + 1};
+    if (line.find('\t', header_start) != std::string::npos) return false;
+
+    if (first_tab == 0 ||               // Empty input path.
+        second_tab == output_start ||   // Empty output path.
+        header_start == line.size()) {  // Empty header path.
       return false;
     }
 
-    // Reject empty fields and paths that would be truncated by file APIs.
-    if (first == 0 ||
-        second == first + 1 ||
-        second + 1 == line.size() ||
-        line.find('\0') != std::string::npos) {
-      return false;
-    }
+    // File APIs would truncate a path containing an embedded null.
+    if (line.find('\0') != std::string::npos) return false;
 
     requests.push_back({
-        .input = line.substr(0, first),
-        .output = line.substr(first + 1, second - first - 1),
-        .header = line.substr(second + 1),
+        .input = line.substr(0, first_tab),
+        .output = line.substr(output_start, second_tab - output_start),
+        .header = line.substr(header_start),
     });
   }
 
@@ -281,17 +283,16 @@ bool CompileFile(const Options& options, const GeneratorRegistry& registry) {
 }  // namespace
 
 int RunCommandLine(int argc, char** argv) {
-  if (argc == 2 && (std::string_view{argv[1]} == "-h" ||
-                    std::string_view{argv[1]} == "--help")) {
-    PrintUsage();
-    return EXIT_SUCCESS;
-  }
-
   const auto registry{GeneratorRegistry::Builtins()};
   Options options{};
-  if (!ParseOptions(argc, argv, options, registry)) {
+  if (!ParseOptions(argc, argv, registry, options)) {
     PrintUsage();
     return EXIT_FAILURE;
+  }
+
+  if (options.show_help) {
+    PrintUsage();
+    return EXIT_SUCCESS;
   }
 
   return CompileFile(options, registry) ? EXIT_SUCCESS : EXIT_FAILURE;
