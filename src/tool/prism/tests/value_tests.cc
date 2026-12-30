@@ -5,12 +5,15 @@
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "prism/compiler.h"
 #include "prism/generator/schema_generator.h"
+#include "prism/schema/json.h"
 #include "prism/schema/value.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <limits>
+#include <nlohmann/json.hpp>
 #include <sstream>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,6 +98,38 @@ struct Fixture {
     codec.layouts["game.Label"] = Container::Utf8;
   }
 };
+
+TEST_CASE_METHOD(
+    Fixture, "JSON integers use their value and the declared Prism width",
+    "[prism][value]") {
+  Value value{};
+  const auto& u8{*registry.FindType("u8")};
+  const auto& s8{*registry.FindType("s8")};
+  const auto& f32{*registry.FindType("f32")};
+  const auto& f64{*registry.FindType("f64")};
+
+  // JSON created directly by a tool may store positive numbers as signed.
+  const nlohmann::json positive = 127;
+  REQUIRE_FALSE(positive.is_number_unsigned());
+  REQUIRE(ParseJsonValue(codec, s8, positive, value, error));
+  CHECK(
+      std::get<prism::PrimitiveValue>(value.data) ==
+      prism::PrimitiveValue{std::int64_t{127}});
+  REQUIRE(ParseJsonValue(codec, u8, positive, value, error));
+  CHECK(
+      std::get<prism::PrimitiveValue>(value.data) ==
+      prism::PrimitiveValue{std::uint64_t{127}});
+  CHECK_FALSE(codec.Parse(s8, "128", value, error));
+  CHECK_FALSE(codec.Parse(u8, "-1", value, error));
+
+  CHECK(codec.Parse(f32, "16777216", value, error));
+  CHECK_FALSE(codec.Parse(f32, "16777217", value, error));
+  CHECK_FALSE(codec.Parse(f32, "-16777217", value, error));
+  CHECK_FALSE(codec.Parse(f64, "9007199254740993", value, error));
+  CHECK_FALSE(codec.Parse(f32, "1e-50", value, error));
+  CHECK_FALSE(codec.Parse(f32, "1e40", value, error));
+  CHECK_FALSE(codec.Parse(u8, "true", value, error));
+}
 
 TEST_CASE_METHOD(
     Fixture, "Authored keys govern JSON presence only", "[prism][value]") {

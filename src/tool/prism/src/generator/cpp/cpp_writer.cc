@@ -154,11 +154,12 @@ void WriteFloatingDefault(T value, std::ostream& output) {
 }
 
 void WriteSignedDefault(std::int64_t value, std::ostream& output) {
-  if (value == std::numeric_limits<std::int64_t>::min()) {
+  using Limits = std::numeric_limits<std::int64_t>;
+  if (value == Limits::min()) {
     // C++ parses the minus sign separately.
     // The positive literal 2^63 cannot fit in a signed 64-bit long long, so
     // spell -2^63 as -MAX - 1.
-    output << "(-9223372036854775807LL - 1LL)";
+    output << "(-" << Limits::max() << "LL - 1LL)";
   } else {
     output << value << "LL";
   }

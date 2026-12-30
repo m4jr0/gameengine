@@ -9,9 +9,11 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/ascii.h"
@@ -22,6 +24,10 @@ namespace prism {
 namespace schema {
 namespace detail {
 namespace {
+// Limit JSON syntax nesting in both schema documents and authored values.
+// ValueCodec::max_depth separately limits traversal of decoded values.
+constexpr int kMaxJsonDepth{256};
+
 PrimitiveType DecodePrimitive(const Json& value) {
   PrimitiveType type{};
   if (!ResolvePrimitive(Text(value), type)) {
@@ -40,43 +46,78 @@ Signature DecodeSignature(const Json& parameters) {
 
   return result;
 }
+
+[[noreturn]] void InvalidLiteral(PrimitiveType type) {
+  throw std::runtime_error(
+      Concatenate("invalid literal for ", PrimitiveName(type)));
+}
+
+PrimitiveValue DecodeBooleanLiteral(const Json& value, PrimitiveType type) {
+  if (type != PrimitiveType::kBool) InvalidLiteral(type);
+  return value.get<bool>();
+}
+
+PrimitiveValue DecodeFloatingLiteral(double number, PrimitiveType type) {
+  if (type == PrimitiveType::kF64) return number;
+  if (type != PrimitiveType::kF32 ||
+      !std::isfinite(number) ||
+      std::abs(number) > std::numeric_limits<float>::max()) {
+    InvalidLiteral(type);
+  }
+
+  // Reject underflow to zero, while preserving representable subnormals.
+  const auto narrowed{static_cast<float>(number)};
+  if (number != 0 && narrowed == 0) {
+    InvalidLiteral(type);
+  }
+
+  return narrowed;
+}
+
+PrimitiveValue DecodeUnsignedLiteral(std::uint64_t number, PrimitiveType type) {
+  // Check integer precision before converting to double. Otherwise a u64
+  // literal may already have lost its low bits by the time we check it.
+  if (!CanRepresentInteger(type, number)) {
+    throw std::runtime_error("integer out of range");
+  }
+
+  if (IsUnsignedInteger(type)) return number;
+  if (IsSignedInteger(type)) return static_cast<std::int64_t>(number);
+  return DecodeFloatingLiteral(static_cast<double>(number), type);
+}
+
+PrimitiveValue DecodeSignedLiteral(std::int64_t number, PrimitiveType type) {
+  // Tools can build JSON directly, storing a nonnegative value as signed.
+  if (number >= 0) {
+    return DecodeUnsignedLiteral(static_cast<std::uint64_t>(number), type);
+  }
+
+  // Compute the magnitude in unsigned arithmetic, including for INT64_MIN.
+  const auto magnitude{std::uint64_t{0} - static_cast<std::uint64_t>(number)};
+  if (!CanRepresentNegativeInteger(type, magnitude)) {
+    throw std::runtime_error("integer out of range");
+  }
+
+  if (IsSignedInteger(type)) return number;
+  return DecodeFloatingLiteral(static_cast<double>(number), type);
+}
 }  // namespace
 
 PrimitiveValue DecodeLiteral(const Json& value, PrimitiveType type) {
-  if (type == PrimitiveType::kBool && value.is_boolean()) {
-    return value.get<bool>();
+  // Dispatch on the JSON representation. The Prism target type determines
+  // which conversions are permitted and which variant alternative to return.
+  switch (value.type()) {
+    case Json::value_t::boolean:
+      return DecodeBooleanLiteral(value, type);
+    case Json::value_t::number_unsigned:
+      return DecodeUnsignedLiteral(value.get<std::uint64_t>(), type);
+    case Json::value_t::number_integer:
+      return DecodeSignedLiteral(value.get<std::int64_t>(), type);
+    case Json::value_t::number_float:
+      return DecodeFloatingLiteral(value.get<double>(), type);
+    default:
+      InvalidLiteral(type);
   }
-
-  if (value.is_number_unsigned()) {
-    const auto number{value.get<std::uint64_t>()};
-    if (!CanRepresentInteger(type, number)) {
-      throw std::runtime_error("integer out of range");
-    }
-
-    if (IsUnsignedInteger(type)) return number;
-    if (IsSignedInteger(type)) return static_cast<std::int64_t>(number);
-  } else if (value.is_number_integer()) {
-    const auto number{value.get<std::int64_t>()};
-    const auto magnitude{std::uint64_t{0} - static_cast<std::uint64_t>(number)};
-    if (!CanRepresentNegativeInteger(type, magnitude)) {
-      throw std::runtime_error("integer out of range");
-    }
-
-    if (IsSignedInteger(type)) return number;
-  }
-
-  if (value.is_number() && IsFloatingPoint(type)) {
-    const auto number{value.get<double>()};
-    if (type == PrimitiveType::kF64) return number;
-
-    if (std::abs(number) <= std::numeric_limits<float>::max()) {
-      const auto narrowed{static_cast<float>(number)};
-      if (number == 0 || narrowed != 0) return narrowed;
-    }
-  }
-
-  throw std::runtime_error(
-      Concatenate("invalid literal for ", PrimitiveName(type)));
 }
 
 namespace {
@@ -108,11 +149,10 @@ TypeReference DecodeArgument(
 Json ParseJson(std::string_view text, std::size_t remaining) {
   // Bound recursive generic references and reject duplicate keys before the
   // JSON parser can silently replace an earlier declaration.
-  constexpr int kMaxDepth{256};
   std::vector<std::set<std::string>> keys{};
   return Json::parse(
       text, [&](int depth, Json::parse_event_t event, Json& value) {
-        if (depth > kMaxDepth) {
+        if (depth > kMaxJsonDepth) {
           throw std::runtime_error("excessive JSON nesting");
         }
 
@@ -166,31 +206,107 @@ void ValidateIdentifier(std::string_view name, bool allow_primitive) {
   }
 }
 
-void DecodeEnum(const Json& declaration, Type& type) {
-  auto& definition{type.enumeration.emplace()};
-  definition.underlying = DecodePrimitive(declaration.at(keys::kUnderlying));
-  if (!IsSignedInteger(definition.underlying) &&
-      !IsUnsignedInteger(definition.underlying)) {
-    throw std::runtime_error("invalid enum storage type");
+namespace {
+PrimitiveType DecodeIntegerType(const Json& value, const char* error) {
+  const auto type{DecodePrimitive(value)};
+  if (!IsSignedInteger(type) && !IsUnsignedInteger(type)) {
+    throw std::runtime_error(error);
   }
 
-  for (const auto& item : Array(declaration, keys::kMembers)) {
-    EnumMember member{
-        .name = Text(item.at(keys::kName)),
-    };
+  return type;
+}
 
-    ValidateIdentifier(member.name, true);
+EnumMember DecodeEnumMember(const Json& item, PrimitiveType underlying) {
+  EnumMember member{.name = Text(item.at(keys::kName))};
+  ValidateIdentifier(member.name, true);
 
-    if (item.contains(keys::kAlias)) {
-      member.alias = Text(item.at(keys::kAlias));
-      if (!PropertyAuthoring::IsValidAlias(member.alias)) {
-        throw std::runtime_error("invalid enum alias");
-      }
+  if (item.contains(keys::kAlias)) {
+    member.alias = Text(item.at(keys::kAlias));
+    if (!PropertyAuthoring::IsValidAlias(member.alias)) {
+      throw std::runtime_error("invalid enum alias");
+    }
+  }
+
+  member.is_reserved = item.value(keys::kReserved, false);
+  member.value = DecodeLiteral(item.at(keys::kValue), underlying);
+  return member;
+}
+
+void DecodeParameters(const Json& declaration, Type& type) {
+  std::set<std::string> names{};
+  for (const auto& parameter : Array(declaration, keys::kParameters)) {
+    const auto& name{Text(parameter.at(keys::kName))};
+    ValidateIdentifier(name);
+    if (!names.insert(name).second) {
+      throw std::runtime_error(Concatenate("duplicate parameter ", name));
     }
 
-    member.is_reserved = item.value(keys::kReserved, false);
-    member.value = DecodeLiteral(item.at(keys::kValue), definition.underlying);
+    GenericParameter entry{.name = name};
+    const auto& kind{Text(parameter.at(keys::kKind))};
+    if (kind == keys::kValue) {
+      entry.value_type = DecodeIntegerType(
+          parameter.at(keys::kType), "generic value must have integer type");
+    } else if (kind != keys::kType) {
+      throw std::runtime_error(Concatenate("invalid parameter kind ", kind));
+    }
 
+    type.parameters.push_back(std::move(entry));
+  }
+}
+
+void DecodeComponents(const Json& layout, Type& type) {
+  auto& components{type.components.emplace()};
+  components.type = DecodePrimitive(layout.at(keys::kType));
+  if (!IsNumericType(components.type) ||
+      type.is_sized ||
+      !type.parameters.empty()) {
+    throw std::runtime_error("invalid component declaration");
+  }
+
+  std::set<std::string> names{};
+  for (const auto& member : Array(layout, keys::kNames)) {
+    const auto& name{Text(member)};
+    ValidateIdentifier(name, true);
+    if (!names.insert(name).second) {
+      throw std::runtime_error("duplicate component name");
+    }
+
+    components.names.push_back(name);
+  }
+
+  if (components.names.empty()) {
+    throw std::runtime_error("missing components");
+  }
+}
+
+bool HasConstructor(const Type& type, const Signature& parameters) {
+  return std::ranges::find(type.constructors, parameters) !=
+         type.constructors.end();
+}
+
+void DecodeConstructors(const Json& declaration, Type& type) {
+  for (const auto& signature : Array(declaration, keys::kConstructors)) {
+    if (!type.parameters.empty()) {
+      throw std::runtime_error("generic constructor");
+    }
+
+    auto parameters{DecodeSignature(signature)};
+    if (HasConstructor(type, parameters)) {
+      throw std::runtime_error("duplicate constructor signature");
+    }
+
+    type.constructors.push_back(std::move(parameters));
+  }
+}
+}  // namespace
+
+void DecodeEnum(const Json& declaration, Type& type) {
+  auto& definition{type.enumeration.emplace()};
+  definition.underlying = DecodeIntegerType(
+      declaration.at(keys::kUnderlying), "invalid enum storage type");
+
+  for (const auto& item : Array(declaration, keys::kMembers)) {
+    auto member{DecodeEnumMember(item, definition.underlying)};
     if (!definition.CanAdd(member)) {
       throw std::runtime_error("conflicting enum name, alias or value");
     }
@@ -203,77 +319,14 @@ void DecodeEnum(const Json& declaration, Type& type) {
   }
 }
 
-void vv(const Json& declaration, Type& type) {
+void DecodeExternal(const Json& declaration, Type& type) {
   type.is_sized = declaration.value(keys::kSized, false);
-  std::set<std::string> names{};
-
-  for (const auto& parameter : Array(declaration, keys::kParameters)) {
-    const auto& name{Text(parameter.at(keys::kName))};
-    ValidateIdentifier(name);
-    if (!names.insert(name).second) {
-      throw std::runtime_error(Concatenate("duplicate parameter ", name));
-    }
-
-    GenericParameter entry{
-        .name = name,
-    };
-
-    const auto& kind{Text(parameter.at(keys::kKind))};
-    if (kind == keys::kValue) {
-      const auto primitive{DecodePrimitive(parameter.at(keys::kType))};
-      if (!IsSignedInteger(primitive) && !IsUnsignedInteger(primitive)) {
-        throw std::runtime_error("generic value must have integer type");
-      }
-
-      entry.value_type = primitive;
-    } else if (kind != keys::kType) {
-      throw std::runtime_error(Concatenate("invalid parameter kind ", kind));
-    }
-
-    type.parameters.push_back(std::move(entry));
-  }
-
+  DecodeParameters(declaration, type);
   if (declaration.contains(keys::kComponents)) {
-    const auto& layout{declaration.at(keys::kComponents)};
-    auto& components{type.components.emplace()};
-    components.type = DecodePrimitive(layout.at(keys::kType));
-
-    if (!IsNumericType(components.type) ||
-        type.is_sized ||
-        !type.parameters.empty()) {
-      throw std::runtime_error("invalid component declaration");
-    }
-
-    for (const auto& member : Array(layout, keys::kNames)) {
-      const auto& name{Text(member)};
-      ValidateIdentifier(name, true);
-
-      if (!names.insert(name).second) {
-        throw std::runtime_error("duplicate component name");
-      }
-
-      components.names.push_back(name);
-    }
-
-    if (components.names.empty()) {
-      throw std::runtime_error("missing components");
-    }
+    DecodeComponents(declaration.at(keys::kComponents), type);
   }
 
-  for (const auto& signature : Array(declaration, keys::kConstructors)) {
-    if (!type.parameters.empty()) {
-      throw std::runtime_error("generic constructor");
-    }
-
-    auto parameters = DecodeSignature(signature);
-    if (std::ranges::find(type.constructors, parameters) ==
-        type.constructors.end()) {
-      type.constructors.push_back(std::move(parameters));
-      continue;
-    }
-
-    throw std::runtime_error("duplicate constructor signature");
-  }
+  DecodeConstructors(declaration, type);
 }
 
 TypeReference DecodeReference(const Json& value, const Registry& registry) {
@@ -306,53 +359,65 @@ TypeReference DecodeReference(const Json& value, const Registry& registry) {
   return result;
 }
 
-Default DecodeDefault(
+namespace {
+PrimitiveValue DecodeEnumDefault(
+    const Json& value, const Enumeration& enumeration) {
+  const auto number{DecodeLiteral(value, enumeration.underlying)};
+  if (!enumeration.FindValue(number)) {
+    throw std::runtime_error("invalid enum default");
+  }
+
+  return number;
+}
+
+const Constant* DecodeConstantDefault(
     const Json& value, const Type& type, const Registry& registry) {
-  if (type.enumeration) {
-    const auto number{DecodeLiteral(value, type.enumeration->underlying)};
-
-    if (!type.enumeration->FindValue(number)) {
-      throw std::runtime_error("invalid enum default");
-    }
-
-    return number;
+  const auto& name{Text(value.at(keys::kConstant))};
+  const auto* constant{registry.FindConstant(name)};
+  if (value.size() != 1 || !constant || constant->type != &type) {
+    throw std::runtime_error(
+        Concatenate("unknown or incompatible constant ", name));
   }
 
-  if (value.contains(keys::kConstant)) {
-    const auto& name{Text(value.at(keys::kConstant))};
-    const auto* constant{registry.FindConstant(name)};
+  return constant;
+}
 
-    if (value.size() != 1 || !constant || constant->type != &type) {
-      throw std::runtime_error(
-          Concatenate("unknown or incompatible constant ", name));
-    }
-
-    return constant;
-  }
-
-  if (type.primitive) return DecodeLiteral(value, *type.primitive);
-
-  Constructor result{};
-
+Constructor DecodeConstructorDefault(const Json& value, const Type& type) {
   if (value.at(keys::kConstructor) != type.name) {
     throw std::runtime_error("incorrect constructor type");
   }
 
+  Constructor result{};
   result.parameter_types = DecodeSignature(value.at(keys::kParameterTypes));
   const auto& arguments{Array(value, keys::kArguments)};
 
-  if (std::ranges::find(type.constructors, result.parameter_types) ==
-          type.constructors.end() ||
+  if (!HasConstructor(type, result.parameter_types) ||
       result.parameter_types.size() != arguments.size()) {
     throw std::runtime_error("invalid constructor signature");
   }
 
+  result.arguments.reserve(arguments.size());
   for (std::size_t i{0}; i < arguments.size(); ++i) {
     result.arguments.push_back(
         DecodeLiteral(arguments[i], result.parameter_types[i]));
   }
 
   return result;
+}
+}  // namespace
+
+Default DecodeDefault(
+    const Json& value, const Type& type, const Registry& registry) {
+  if (type.enumeration) {
+    return DecodeEnumDefault(value, *type.enumeration);
+  }
+
+  if (value.contains(keys::kConstant)) {
+    return DecodeConstantDefault(value, type, registry);
+  }
+
+  if (type.primitive) return DecodeLiteral(value, *type.primitive);
+  return DecodeConstructorDefault(value, type);
 }
 }  // namespace detail
 }  // namespace schema

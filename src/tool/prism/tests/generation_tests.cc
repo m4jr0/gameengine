@@ -53,7 +53,7 @@ TEST_CASE("Prism generated defaults preserve values", "[prism][generated]") {
 
   static_assert(defaults.enabled);
   static_assert(defaults.small == -128);
-  static_assert(defaults.low == (-9223372036854775807LL - 1LL));
+  static_assert(defaults.low == std::numeric_limits<comet::s64>::min());
   static_assert(defaults.high == 18446744073709551615ULL);
   static_assert(defaults.count == 12);
   static_assert(defaults.speed == 1.0f);

@@ -714,7 +714,7 @@ class Traversal {
     CheckNumber(property, child);
   }
 
-  Budget budget_{};
+  Budget budget_;
   // Only populated when unwinding a failed traversal.
   std::string suffix_{};
 };

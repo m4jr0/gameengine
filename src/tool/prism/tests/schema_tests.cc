@@ -83,6 +83,15 @@ TEST_CASE(
   auto& field = document["types"][0]["properties"][0];
   auto& relations = field["constraints"]["relations"];
   SECTION("negative unsigned operand") { relations[0]["rule"] = "negative_if"; }
+  SECTION("unexpected field") { relations[0]["extra"] = true; }
+  SECTION("message key without a message") { relations[0]["key"] = "mode"; }
+  SECTION("trigger on an ordinary comparison") {
+    relations[0]["rule"] = "less_equal";
+  }
+  SECTION("defaults violate trigger") {
+    field["default"] = 1;
+    document["types"][0]["properties"][1]["default"] = 1;
+  }
   SECTION("missing trigger") { relations[0].erase("equals"); }
   SECTION("length of a scalar") { relations[0]["rule"] = "nonempty_if"; }
   SECTION("conflicting signs") {
@@ -250,6 +259,9 @@ TEST_CASE(
   SECTION("invalid default") { id["default"] = 256; }
   SECTION("overlapping lower bounds") {
     id["constraints"] = {{"min", 0}, {"exclusive_min", 0}};
+  }
+  SECTION("overlapping upper bounds") {
+    id["constraints"] = {{"max", 3}, {"exclusive_max", 3}};
   }
   SECTION("empty interval") { id["constraints"] = {{"exclusive_min", 255}}; }
   SECTION("invalid relationship reference") {
