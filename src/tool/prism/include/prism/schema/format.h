@@ -10,8 +10,7 @@ namespace schema {
 inline constexpr unsigned kFormatVersion{1};
 inline constexpr char kGenerator[]{"prismc/schema"};
 
-// JSON spellings shared by the schema writer and reader. These belong to
-// the file format even when they coincide with Prism source annotations.
+// JSON spellings shared by the schema writer and reader.
 namespace keys {
 // Module.
 inline constexpr char kGeneratedBy[]{"generated_by"};

@@ -253,8 +253,9 @@ bool OrderHandlers(Registry& registry, std::string& error) {
   std::vector<Dependencies> graph{};
   if (!ResolveDependencies(handlers, graph, error)) return false;
 
-  // Only handlers with all dependencies resolved are ready. When several
-  // are ready, choose the earliest declaration in the combined file order.
+  // Only handlers with all dependencies resolved are ready.
+  // When several are ready, choose the earliest declaration in the combined
+  // file order.
   std::set<std::size_t> ready{};
 
   for (std::size_t i{0}; i < graph.size(); ++i) {

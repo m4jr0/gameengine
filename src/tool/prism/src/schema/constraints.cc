@@ -22,27 +22,38 @@ ConstraintMessage DecodeMessage(const Json& rule) {
   ConstraintMessage message{.text = Text(rule.at(keys::kMessage))};
   if (rule.contains(keys::kKey)) {
     message.key = Text(rule.at(keys::kKey));
-    if (message.key.empty()) throw std::runtime_error("empty message key");
+    if (message.key.empty()) {
+      throw std::runtime_error("empty message key");
+    }
   }
-  if (!message.IsValid())
+
+  if (!message.IsValid()) {
     throw std::runtime_error("invalid validation message or key");
+  }
+
   return message;
 }
 
 const Json& DecodeRule(const Json& rule, ConstraintMessage& message) {
   if (!rule.is_object()) return rule;
+
   message = DecodeMessage(rule);
-  if (rule.size() != (message.key.empty() ? 2u : 3u))
+
+  if (rule.size() != (message.key.empty() ? 2u : 3u)) {
     throw std::runtime_error("unexpected validation message field");
+  }
+
   return rule.at(keys::kValue);
 }
 
 template <typename T>
 NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
   NumericConstraints<T> bounds{};
+
   for (const auto& [key, value] : rules.items()) {
     // The registry resolves these after all sibling types are known.
     if (key == keys::kRelations) continue;
+
     if ((key == keys::kMin || key == keys::kExclusiveMin) && !bounds.minimum) {
       bounds.exclusive_min = key == keys::kExclusiveMin;
       bounds.minimum = std::get<T>(
@@ -62,30 +73,38 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
     }
   }
 
-  if (!bounds.IsSatisfiable(type))
+  if (!bounds.IsSatisfiable(type)) {
     throw std::runtime_error("validation bounds admit no representable value");
+  }
+
   return bounds;
 }
 
 LengthConstraints DecodeLength(const Json& rules) {
   LengthConstraints length{};
   for (const auto& [key, value] : rules.items()) {
+    // The registry resolves these after all sibling types are known.
     if (key == keys::kRelations) continue;
+
     if (key == keys::kNonempty &&
         DecodeRule(value, length.nonempty_message) == true) {
       length.nonempty = true;
     } else if (key == keys::kMaxLength) {
       const auto& count{DecodeRule(value, length.max_length_message)};
-      if (!count.is_number_unsigned())
+      if (!count.is_number_unsigned()) {
         throw std::runtime_error("invalid max_length");
+      }
+
       length.max_length = count.get<std::uint64_t>();
     } else {
       throw std::runtime_error("invalid length constraint " + key);
     }
   }
 
-  if (length.nonempty && length.max_length == 0)
+  if (length.nonempty && length.max_length == 0) {
     throw std::runtime_error("nonempty conflicts with max_length of zero");
+  }
+
   return length;
 }
 
@@ -93,30 +112,39 @@ template <typename T>
 void CheckBounds(
     const NumericConstraints<T>& bounds, const PrimitiveValue& value) {
   const auto* number{std::get_if<T>(&value)};
-  if (!number) throw std::runtime_error("incorrect numeric type");
+  if (!number) {
+    throw std::runtime_error("incorrect numeric type");
+  }
+
   if constexpr (std::is_floating_point_v<T>) {
-    if (bounds.finite && !std::isfinite(*number))
+    if (bounds.finite && !std::isfinite(*number)) {
       throw ConstraintError(
           {ValidationRule::Finite, *number}, bounds.finite_message);
+    }
   }
 
   // Positive comparisons also reject NaN for one-sided bounds.
-  if (!bounds.AcceptsMinimum(*number))
+  if (!bounds.AcceptsMinimum(*number)) {
     throw ConstraintError(
         {bounds.exclusive_min ? ValidationRule::ExclusiveMinimum
                               : ValidationRule::Minimum,
          *number, *bounds.minimum},
         bounds.minimum_message);
-  if (!bounds.AcceptsMaximum(*number))
+  }
+
+  if (!bounds.AcceptsMaximum(*number)) {
     throw ConstraintError(
         {bounds.exclusive_max ? ValidationRule::ExclusiveMaximum
                               : ValidationRule::Maximum,
          *number, *bounds.maximum},
         bounds.maximum_message);
+  }
 }
 
-std::string Describe(const Violation& violation, const ConstraintMessage& custom) {
+std::string Describe(
+    const Violation& violation, const ConstraintMessage& custom) {
   if (!custom.text.empty()) return custom.text;
+
   char message[192]{};
   const auto size{violation.Format(message, sizeof(message))};
   return {message, size};
@@ -125,75 +153,120 @@ std::string Describe(const Violation& violation, const ConstraintMessage& custom
 
 ConstraintError::ConstraintError(
     Violation failure, const ConstraintMessage& message)
-    : std::runtime_error{Describe(failure, message)},
-      violation{failure} {
+    : std::runtime_error{Describe(failure, message)}, violation{failure} {
   violation.SetMessage(message.text, message.key);
 }
 
 PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
-  if (!rules.is_object() || rules.empty())
+  if (!rules.is_object() || rules.empty()) {
     throw std::runtime_error("expected a nonempty constraints object");
-  if (rules.size() == 1 && rules.contains(keys::kRelations)) return {};
-  if (type.is_sized) return DecodeLength(rules);
-  if (!type.components && (!type.primitive || !IsNumericType(*type.primitive)))
+  }
+
+  if (rules.size() == 1 && rules.contains(keys::kRelations)) {
+    return {};
+  }
+
+  if (type.is_sized) {
+    return DecodeLength(rules);
+  }
+
+  if (!type.components &&
+      (!type.primitive || !IsNumericType(*type.primitive))) {
     throw std::runtime_error("constraints unsupported for " + type.name);
+  }
 
   const auto primitive{
       type.components ? type.components->type : *type.primitive};
-  if (IsSignedInteger(primitive))
+
+  if (IsSignedInteger(primitive)) {
     return DecodeBounds<std::int64_t>(rules, primitive);
-  if (IsUnsignedInteger(primitive))
+  }
+
+  if (IsUnsignedInteger(primitive)) {
     return DecodeBounds<std::uint64_t>(rules, primitive);
-  if (primitive == PrimitiveType::kF32)
+  }
+
+  if (primitive == PrimitiveType::kF32) {
     return DecodeBounds<float>(rules, primitive);
+  }
+
   return DecodeBounds<double>(rules, primitive);
 }
 
 void DecodeRelationships(
     const Json& rules, const Type& record, Property& field) {
   const auto& relations{Array(rules, keys::kRelations)};
-  if (relations.empty()) throw std::runtime_error("empty relationship list");
+
+  if (relations.empty()) {
+    throw std::runtime_error("empty relationship list");
+  }
+
   for (const auto& item : relations) {
     PropertyRelation relation{
         .kind = FindRelation(Text(item.at(keys::kRule))),
-        .other = Text(item.at(keys::kProperty))};
+        .other = Text(item.at(keys::kProperty)),
+    };
+
     const auto* other{record.FindProperty(relation.other)};
-    if (!relation.kind || !other || other == &field)
+    if (!relation.kind || !other || other == &field) {
       throw std::runtime_error("invalid property comparison");
+    }
+
     const auto& source{*field.type.definition};
     auto target{other->type.definition->primitive};
+
     const auto& enumeration{other->type.definition->enumeration};
-    if (relation.IsConditional() && enumeration)
+    if (relation.IsConditional() && enumeration) {
       target = enumeration->underlying;
+    }
+
     if (!target || !relation.AcceptsTypes(
                        source.primitive ? &*source.primitive : nullptr,
-                       source.is_sized, *target))
+                       source.is_sized, *target)) {
       throw std::runtime_error("incompatible property comparison types");
+    }
+
     auto expected_size{relation.IsConditional() ? 3u : 2u};
+
     if (item.contains(keys::kMessage)) {
       relation.message = DecodeMessage(item);
       expected_size += relation.message.key.empty() ? 1u : 2u;
     }
-    if (item.size() != expected_size)
+
+    if (item.size() != expected_size) {
       throw std::runtime_error("invalid comparison arguments");
+    }
+
     if (relation.IsConditional()) {
       relation.trigger = DecodeLiteral(item.at(keys::kEquals), *target);
-      if (enumeration && !enumeration->FindValue(relation.trigger))
+
+      if (enumeration && !enumeration->FindValue(relation.trigger)) {
         throw std::runtime_error("invalid enum condition");
+      }
     }
-    if (relation.ConflictsWith(field.constraints, field.authoring.is_required))
+
+    if (relation.ConflictsWith(
+            field.constraints, field.authoring.is_required)) {
       throw std::runtime_error("conflicting property constraint");
-    for (const auto& prior : field.relations)
-      if (relation.ConflictsWith(prior))
+    }
+
+    for (const auto& prior : field.relations) {
+      if (relation.ConflictsWith(prior)) {
         throw std::runtime_error(
             "duplicate or conflicting property comparison");
+      }
+    }
+
     const auto* value{std::get_if<PrimitiveValue>(&field.default_value)};
     const auto* reference{std::get_if<PrimitiveValue>(&other->default_value)};
+
     if (!relation.ChecksPresence() &&
         value &&
         reference &&
-        !relation.Accepts(*value, *reference))
+        !relation.Accepts(*value, *reference)) {
       throw std::runtime_error("defaults violate property comparison");
+    }
+
     field.relations.push_back(std::move(relation));
   }
 }

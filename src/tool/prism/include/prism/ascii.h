@@ -58,7 +58,7 @@ inline constexpr unsigned char kDelete{0x7f};
   return c < kSpace || c == kDelete;
 }
 
-// Bytes above DEL are outside ASCII, so !IsControl alone is insufficient.
+// Bytes above DEL are outside ASCII.
 [[nodiscard]] constexpr bool IsPrintable(unsigned char c) noexcept {
   return c >= kSpace && c < kDelete;
 }

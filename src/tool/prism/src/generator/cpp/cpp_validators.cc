@@ -255,9 +255,12 @@ void WritePresenceHeader(const Structure& structure, std::ostream& output) {
       << "& value, HasKey&& has_key, ::prism::ValidationContext context) {\n";
 }
 
-// A record may need two different validation functions. The authoring
-// reader supplies has_key for presence checks. Value checks also run on
-// cooked records, after defaults have erased which keys were supplied.
+// A record may need two different validation functions.
+//
+// The authoring reader supplies has_key for presence checks.
+// Value checks also run on cooked records, AFTER defaults have erased which
+// keys were supplied.
+//
 // Visit the same relations in each pass to keep their declaration order.
 enum class RelationPass { Presence, Value };
 

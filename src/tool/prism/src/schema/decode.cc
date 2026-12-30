@@ -26,14 +26,17 @@ PrimitiveType DecodePrimitive(const Json& value) {
   if (!ResolvePrimitive(Text(value), type)) {
     throw std::runtime_error("unknown primitive " + Text(value));
   }
+
   return type;
 }
 
 Signature DecodeSignature(const Json& parameters) {
   Signature result{};
+
   for (const auto& parameter : parameters.get_ref<const Json::array_t&>()) {
     result.push_back(DecodePrimitive(parameter));
   }
+
   return result;
 }
 }  // namespace

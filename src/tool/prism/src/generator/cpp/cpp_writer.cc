@@ -40,8 +40,8 @@ namespace {
 //   groups      011 000 011
 //   octal         3   0   3    (the C++ escape is \303)
 //
-// C++ consumes at most three octal digits. Always emit all three so a
-// following digit cannot become part of this escape.
+// C++ consumes at most three octal digits.
+// Always emit all three so a following digit cannot become part of this escape.
 void WriteOctalEscape(unsigned char byte, std::ostream& out) {
   constexpr unsigned kBitsPerDigit{3};
   constexpr unsigned kDigitMask{(1u << kBitsPerDigit) - 1};
@@ -155,8 +155,9 @@ void WriteFloatingDefault(T value, std::ostream& output) {
 
 void WriteSignedDefault(std::int64_t value, std::ostream& output) {
   if (value == std::numeric_limits<std::int64_t>::min()) {
-    // C++ parses the minus sign separately. The positive literal 2^63
-    // cannot fit in a signed 64-bit long long, so spell -2^63 as -MAX - 1.
+    // C++ parses the minus sign separately.
+    // The positive literal 2^63 cannot fit in a signed 64-bit long long, so
+    // spell -2^63 as -MAX - 1.
     output << "(-9223372036854775807LL - 1LL)";
   } else {
     output << value << "LL";

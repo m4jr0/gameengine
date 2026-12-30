@@ -265,8 +265,9 @@ Json EncodeStructures(const SemanticModel& model) {
     declarations.push_back(&structure);
   }
 
-  // The C++ backend needs dependencies first. The schema preserves the
-  // authored order, including ties in synthetic models.
+  // The C++ backend needs dependencies first.
+  // The schema preserves the authored order, including ties in synthetic
+  // models.
   std::ranges::stable_sort(declarations, {}, &Structure::declaration_index);
 
   auto types = EncodeArray(model.enums, EncodeDeclaration);
@@ -292,7 +293,8 @@ Json EncodeStructures(const SemanticModel& model) {
 bool SchemaGenerator::OwnsOutput(std::string_view content) const {
   // Recognize our exact opening lines before replacing an existing file.
   // Stop before the version number so even an obsolete schema can be
-  // regenerated. ParseDocument checks the version when reading a schema.
+  // regenerated.
+  // ParseDocument checks the version when reading a schema.
   constexpr std::string_view kPrologue[]{
       "{\n  \"",   keys::kGeneratedBy,   "\": \"", schema::kGenerator,
       "\",\n  \"", keys::kFormatVersion, "\": "};
