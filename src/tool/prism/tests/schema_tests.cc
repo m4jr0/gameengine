@@ -12,6 +12,7 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -20,9 +21,11 @@ using namespace prism::schema;
 
 std::string Generate(const prism::CompileResult& result) {
   REQUIRE(result.Succeeded());
+
   std::ostringstream stream{};
   std::string error{};
   REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
+
   return stream.str();
 }
 
@@ -36,6 +39,7 @@ TEST_CASE(
   constexpr std::string_view kVersion{"\"format_version\": "};
   const auto position{json.find(kVersion)};
   REQUIRE(position != std::string::npos);
+
   json.insert(position + kVersion.size(), "9");
   CHECK(generator.OwnsOutput(json));
 
@@ -47,6 +51,7 @@ TEST_CASE(
 
   const auto marker{json.find("prismc/schema")};
   REQUIRE(marker != std::string::npos);
+
   json.replace(marker, 1, "X");
   CHECK_FALSE(generator.OwnsOutput(json));
 }
@@ -58,13 +63,17 @@ TEST_CASE(
     enum E : u8 { @reserved Missing = 0; @alias("first") A = 1; B = 2; }
     struct Item { property E e = E.B; }
   )")));
+
   auto& members{document["types"][0]["members"]};
+
   SECTION("duplicate spelling") { members[2]["alias"] = "first"; }
   SECTION("duplicate value") { members[2]["value"] = 1; }
   SECTION("storage overflow") { members[2]["value"] = 256; }
+
   SECTION("reserved default") {
     document["types"][1]["properties"][0]["default"] = 0;
   }
+
   const auto json{document.dump()};
   const Source sources[]{{"invalid", json}};
   Registry registry{};
@@ -80,29 +89,37 @@ TEST_CASE(
       property u8 mode = 0;
     }
   )")));
+
   auto& field = document["types"][0]["properties"][0];
   auto& relations = field["constraints"]["relations"];
+
   SECTION("negative unsigned operand") { relations[0]["rule"] = "negative_if"; }
   SECTION("unexpected field") { relations[0]["extra"] = true; }
   SECTION("message key without a message") { relations[0]["key"] = "mode"; }
+
   SECTION("trigger on an ordinary comparison") {
     relations[0]["rule"] = "less_equal";
   }
+
   SECTION("defaults violate trigger") {
     field["default"] = 1;
     document["types"][0]["properties"][1]["default"] = 1;
   }
+
   SECTION("missing trigger") { relations[0].erase("equals"); }
   SECTION("length of a scalar") { relations[0]["rule"] = "nonempty_if"; }
+
   SECTION("conflicting signs") {
     auto other = relations[0];
     other["rule"] = "nonzero_if";
     relations.push_back(other);
   }
+
   SECTION("redundant presence") {
     field["required"] = true;
     relations[0]["rule"] = "required_if";
   }
+
   const auto json{document.dump()};
   const Source sources[]{{"invalid", json}};
   Registry registry{};
@@ -115,6 +132,7 @@ TEST_CASE(
     "[prism][schema]") {
   Registry registry{};
   std::string error{};
+
   {
     const auto common{prism::Compile(R"(
       namespace shared;
@@ -123,6 +141,7 @@ TEST_CASE(
       struct Item { property u32 id; }
     )")};
     const auto shared{Generate(common)};
+
     const auto game{Generate(
         prism::Compile(
             R"(
@@ -154,6 +173,7 @@ TEST_CASE(
                     .name = "Item",
                     .namespace_segments = {"shared"},
                     .header_path = "item.h"};
+
               return true;
             }))};
 
@@ -161,6 +181,7 @@ TEST_CASE(
     const auto loaded{registry.Load(sources, error)};
     INFO(error);
     REQUIRE(loaded);
+
     const auto* original{registry.FindType("game.Player")};
     REQUIRE(original);
 
@@ -180,10 +201,12 @@ TEST_CASE(
   const auto* player{registry.FindType("game.Player")};
   REQUIRE(player);
   REQUIRE(player->properties.size() == 4);
+
   const auto* health{registry.FindType("game.Health")};
   REQUIRE(health);
   REQUIRE(player->properties.front().type.definition == health);
   REQUIRE(health->properties.size() == 4);
+
   using Literal = prism::PrimitiveValue;
   CHECK(
       std::get<std::uint64_t>(
@@ -193,6 +216,7 @@ TEST_CASE(
       std::get<std::int64_t>(
           std::get<Literal>(health->properties[1].default_value)) ==
       std::numeric_limits<std::int64_t>::min());
+
   CHECK_FALSE(
       std::get<bool>(std::get<Literal>(health->properties[2].default_value)));
   CHECK(
@@ -202,15 +226,19 @@ TEST_CASE(
   const auto& items{player->properties[1].type};
   REQUIRE(items.arguments.size() == 2);
   CHECK(items.definition == registry.FindType("shared.Fixed"));
+
   REQUIRE(items.arguments[0].arguments.size() == 2);
   CHECK(
       items.arguments[0].arguments[0].definition ==
       registry.FindType("shared.Item"));
+
   REQUIRE(items.arguments[1].value);
   CHECK(std::get<std::uint64_t>(*items.arguments[1].value) == 3);
+
   const auto& point{std::get<Constructor>(player->properties[2].default_value)};
   REQUIRE(point.arguments.size() == 2);
   CHECK(std::get<float>(point.arguments[0]) == 0.5f);
+
   REQUIRE(player->FindProperty("count"));
   CHECK(
       std::get<const Constant*>(player->FindProperty("count")->default_value) ==
@@ -225,76 +253,102 @@ TEST_CASE(
     struct Bag { property Fixed<Item, 2> items; }
     struct Item { property u8 id = 1; }
   )")));
+
   auto& field = document["types"][0]["properties"][0];
   auto& id = document["types"][1]["properties"][0];
+
   SECTION("missing version") { document.erase("format_version"); }
   SECTION("zero version") { document["format_version"] = 0; }
   SECTION("unknown version") { document["format_version"] = 2; }
+
   SECTION("malformed metadata key") {
     document["types"][0]["metadata"]["a..b"] = "c";
   }
+
   SECTION("non-string metadata") {
     document["types"][0]["metadata"]["editor.label"] = 3;
   }
+
   SECTION("metadata on an external type") {
     document["external_types"][0]["metadata"]["scene.component"] = "";
   }
+
   SECTION("invalid property metadata key") {
     id["metadata"]["editor..label"] = "ID";
   }
+
   SECTION("invalid alias") { id["alias"] = "bad.path"; }
   SECTION("redundant alias") { id["alias"] = "id"; }
+
   SECTION("alias collision") {
     auto other = id;
     other["name"] = "other";
     other["alias"] = "id";
     document["types"][1]["properties"].push_back(other);
   }
+
   SECTION("invalid presence flag") { id["required"] = 1; }
+
   SECTION("duplicate declaration") { document["types"][1]["name"] = "Bag"; }
+
   SECTION("duplicate property") {
     document["types"][0]["properties"].push_back(nlohmann::json(field));
   }
+
   SECTION("unresolved type") { id["type"] = "Missing"; }
   SECTION("invalid default") { id["default"] = 256; }
+
   SECTION("overlapping lower bounds") {
     id["constraints"] = {{"min", 0}, {"exclusive_min", 0}};
   }
+
   SECTION("overlapping upper bounds") {
     id["constraints"] = {{"max", 3}, {"exclusive_max", 3}};
   }
+
   SECTION("empty interval") { id["constraints"] = {{"exclusive_min", 255}}; }
+
   SECTION("invalid relationship reference") {
     id["constraints"]["relations"] = {
         {{"rule", "less_than"}, {"property", "missing"}}};
   }
+
   SECTION("message without a constraint value") {
     id["constraints"]["min"] = {{"message", "orphan"}};
   }
+
   SECTION("message with invalid key") {
     id["constraints"]["min"] = {
         {"value", 0}, {"message", "text"}, {"key", "bad key"}};
   }
+
   SECTION("empty message") {
     id["constraints"]["min"] = {{"value", 0}, {"message", ""}};
   }
+
   SECTION("unknown rule") { id["constraints"] = {{"minimum", 0}}; }
   SECTION("empty rules") { id["constraints"] = nlohmann::json::object(); }
   SECTION("wrong type") { id["constraints"] = {{"finite", true}}; }
+
   SECTION("impossible bound") { id["constraints"] = {{"max", 256}}; }
   SECTION("reversed range") {
     id["constraints"] = {{"min", 5}, {"max", 1}};
   }
   SECTION("default outside bounds") { id["constraints"] = {{"min", 2}}; }
+
   SECTION("unsized type") { field["constraints"] = {{"max_length", 3}}; }
+
   SECTION("impossible length") {
     document["external_types"][0]["sized"] = true;
     field["constraints"] = {{"nonempty", true}, {"max_length", 0}};
   }
+
   SECTION("invalid generic arity") { field["type"]["arguments"].erase(1); }
+
   SECTION("invalid generic argument") {
     field["type"]["arguments"][1]["value"] = -1;
   }
+
   SECTION("indirect cycle through generic") {
     id["type"] = "Bag";
     id.erase("default");
@@ -302,20 +356,25 @@ TEST_CASE(
 
   Registry registry{};
   std::string error{};
+
   const auto json{document.dump()};
   const Source sources[]{{"bad.schema.json", json}};
   CHECK_FALSE(registry.Load(sources, error));
   CHECK(error.find("bad.schema.json") != std::string::npos);
   CHECK_FALSE(registry.FindType("Bag"));
 }
+
 TEST_CASE("Prism requires explicit acyclic imports", "[prism][schema]") {
   auto first = nlohmann::json::parse(Generate(
       prism::Compile("namespace a; struct A { property u32 field; }")));
   auto second = nlohmann::json::parse(
       Generate(prism::Compile("namespace b; struct B {}")));
+
   first["types"][0]["properties"][0]["type"] = "b.B";
+
   Registry registry{};
   std::string error{};
+
   const auto load{[&]() {
     const auto a{first.dump()};
     const auto b{second.dump()};
@@ -325,8 +384,10 @@ TEST_CASE("Prism requires explicit acyclic imports", "[prism][schema]") {
 
   CHECK_FALSE(load());
   CHECK(error.find("missing import") != std::string::npos);
+
   first["imports"].push_back({{"name", "b.B"}, {"kind", "struct"}});
   REQUIRE(load());
+
   second["imports"].push_back({{"name", "a.A"}, {"kind", "struct"}});
   CHECK_FALSE(load());
   CHECK(error.find("cyclic schema imports") != std::string::npos);
