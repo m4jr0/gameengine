@@ -21,8 +21,11 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "literal.h"
 #include "prism/semantic/symbol_table.h"
-#include "semantic_detail.h"
+#include "property_constraints.h"
+#include "property_relationships.h"
+#include "semantic_diagnostic.h"
 
 namespace prism {
 namespace {

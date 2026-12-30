@@ -460,6 +460,18 @@ after = ["Transform"]
     CHECK(output.str().empty());
   }
 
+  SECTION("The document must match the complete namespace") {
+    auto other{base};
+    other.replace(other.find("game.Document"), 4, "games");
+    const std::string bindings[]{other};
+    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    REQUIRE(generator);
+    CHECK_FALSE(generator->Generate(result.model, "scene.h", output, error));
+    CHECK(error.find("missing handler document: games.Document") !=
+          std::string::npos);
+    CHECK(output.str().empty());
+  }
+
   SECTION("Bad bindings fail before emitting any C++") {
     const auto reject = [&](const std::string& entry, std::string_view reason) {
       INFO(entry);
@@ -479,9 +491,33 @@ after = ["Transform"]
         "[[handlers]]\ntype='Effect'\nfields=['fx']\nafter=['Sound']",
         "cycle");
     reject("type='Transform'\nfields=['sounds']", "duplicate handler");
+    reject("type='Sound'\nfields=[]", "invalid handler fields");
+    reject("type='Sound'\nfields=['sounds','sounds']", "invalid handler fields");
+    reject("type='Sound'\nfields=['sounds',42]", "invalid handler fields");
+    reject("type='Sound'\nfields=['sounds']\nafter=['Rig','Rig']",
+           "invalid handler dependencies");
+    reject("type='Sound'\nfields=['sounds']\nafter='Rig'",
+           "handler bindings file 2");
     reject("type='class'\nfields=['sounds']", "invalid handler");
     reject("type='Sound'\nfields=['sounds']\naftre=['Rig']", "invalid handler");
   }
+}
+
+TEST_CASE("Only inclusive integer domain limits can be omitted",
+          "[prism][generator]") {
+  const auto result{prism::Compile(
+      "struct Limits { @range(0, 255) property u8 full;"
+      " @exclusive_min(0) @exclusive_max(255) property u8 interior = 1; }")};
+  REQUIRE(result.Succeeded());
+  std::ostringstream output{};
+  std::string error{};
+  const prism::CppGenerator generator{};
+  REQUIRE(generator.Generate(result.model, "limits.h", output, error));
+  const auto code{output.str()};
+  CHECK(code.find("value.full") == std::string::npos);
+  CHECK(code.find("value.interior > ") != std::string::npos);
+  CHECK(code.find("value.interior < ") != std::string::npos);
+  CHECK(code.find("ValidatePrismRequiredIf") == std::string::npos);
 }
 
 TEST_CASE("Prism generates standalone validation", "[prism][generator]") {

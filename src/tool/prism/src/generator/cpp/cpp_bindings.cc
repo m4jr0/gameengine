@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "cpp_detail.h"
+#include "prism/generator/cpp/cpp_bindings.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -15,38 +15,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp_binding_utils.h"
+#include "cpp_names.h"
 
 namespace prism {
-namespace cpp_detail {
-namespace {
-std::string QualifiedName(
-    std::string_view type_name,
-    const std::vector<std::string>& namespace_segments) {
-  std::size_t size{type_name.size() + namespace_segments.size()};
-  for (const auto& segment : namespace_segments) size += segment.size();
-
-  std::string name{};
-  name.reserve(size);
-
-  for (const auto& segment : namespace_segments) {
-    name += segment;
-    name += '.';
-  }
-
-  name += type_name;
-  return name;
-}
-}  // namespace
-
-std::string QualifiedName(const DeclaredType& type) {
-  return QualifiedName(type.name, type.namespace_segments);
-}
-
-std::string QualifiedName(const DeclaredConstant& constant) {
-  return QualifiedName(constant.name, constant.namespace_segments);
-}
-}  // namespace cpp_detail
-
 namespace {
 constexpr std::string_view kInclude{"include"};
 constexpr std::string_view kTypes{"types"};
@@ -69,7 +40,9 @@ bool ParsePrimitiveInclude(const toml::table& table, CppBindings& bindings) {
   if (!table.contains(kInclude)) return true;
 
   auto header{table[kInclude].value<std::string>()};
-  if (!header || !IsText(*header)) return false;
+  if (!header || !IsText(*header)) {
+    return false;
+  }
 
   if (header->starts_with('<') && header->ends_with('>')) {
     if (!IsHeader(std::string_view{*header}.substr(1, header->size() - 2))) {
@@ -96,7 +69,9 @@ bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
   if (!ValidateKeys(table, {kInclude, kTypes})) return false;
 
   const auto* types{table[kTypes].as_table()};
-  if (!types || !ParsePrimitiveInclude(table, bindings)) return false;
+  if (!types || !ParsePrimitiveInclude(table, bindings)) {
+    return false;
+  }
 
   for (const auto& [key, node] : *types) {
     PrimitiveType type{};
@@ -117,7 +92,9 @@ bool ReadOptionalNativeHeader(const toml::table& table, std::string& header) {
   if (!table.contains(kInclude)) return true;
 
   auto value{table[kInclude].value<std::string>()};
-  if (!value || !IsHeader(*value)) return false;
+  if (!value || !IsHeader(*value)) {
+    return false;
+  }
 
   header = std::move(*value);
   return true;
@@ -145,14 +122,18 @@ bool ParseNativeEntry(
 
     if (entry->contains("sequence")) {
       const auto sequence{(*entry)["sequence"].value<bool>()};
-      if (!is_type || !sequence) return false;
+      if (!is_type || !sequence) {
+        return false;
+      }
       binding.sequence = *sequence;
     }
 
     name = (*entry)[kName].value<std::string>();
   }
 
-  if (!name || !IsText(*name) || !IsHeader(header)) return false;
+  if (!name || !IsText(*name) || !IsHeader(header)) {
+    return false;
+  }
 
   binding.type = std::move(*name);
   binding.include = std::move(header);

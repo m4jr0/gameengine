@@ -14,7 +14,8 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "cpp/cpp_detail.h"
+#include "cpp/cpp_handlers.h"
+#include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/schema_generator.h"
 
 namespace prism {

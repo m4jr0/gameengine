@@ -7,64 +7,20 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "cpp_detail.h"
+#include "cpp_model_validation.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstdint>
+#include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "cpp_names.h"
 #include "prism/ascii.h"
 
 namespace prism {
 namespace cpp_detail {
-bool IsCppIdentifier(std::string_view name) {
-  if (!ascii::IsIdentifier(name) ||
-      name.front() == '_' ||
-      name.find("__") != std::string_view::npos)
-    return false;
-
-  constexpr std::string_view reserved[]{
-      "alignas",       "alignof",     "and",
-      "and_eq",        "asm",         "auto",
-      "bitand",        "bitor",       "bool",
-      "break",         "case",        "catch",
-      "char",          "char8_t",     "char16_t",
-      "char32_t",      "class",       "compl",
-      "concept",       "const",       "consteval",
-      "constexpr",     "constinit",   "const_cast",
-      "continue",      "co_await",    "co_return",
-      "co_yield",      "decltype",    "default",
-      "delete",        "do",          "double",
-      "dynamic_cast",  "else",        "enum",
-      "explicit",      "export",      "extern",
-      "false",         "float",       "for",
-      "friend",        "goto",        "if",
-      "inline",        "int",         "long",
-      "mutable",       "namespace",   "new",
-      "noexcept",      "not",         "not_eq",
-      "nullptr",       "operator",    "or",
-      "or_eq",         "private",     "protected",
-      "public",        "register",    "reinterpret_cast",
-      "requires",      "return",      "short",
-      "signed",        "sizeof",      "static",
-      "static_assert", "static_cast", "struct",
-      "switch",        "template",    "this",
-      "thread_local",  "throw",       "true",
-      "try",           "typedef",     "typeid",
-      "typename",      "union",       "unsigned",
-      "using",         "virtual",     "void",
-      "volatile",      "wchar_t",     "while",
-      "xor",           "xor_eq",      "import",
-      "module",        "std"};
-
-  for (const auto word : reserved) {
-    if (name == word) return false;
-  }
-
-  return true;
-}
-
 namespace {
 bool ValidateIdentifier(const std::string& name, std::string& error) {
   if (IsCppIdentifier(name)) return true;
@@ -79,7 +35,9 @@ bool ValidateType(
 bool ValidateIntegerArgument(
     const TypeArgument& argument, PrimitiveType expected) {
   const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
-  if (!argument.value || !primitive || *primitive != expected) return false;
+  if (!argument.value || !primitive || *primitive != expected) {
+    return false;
+  }
 
   if (const auto* integer{std::get_if<std::int64_t>(&*argument.value)}) {
     if (!IsSignedInteger(expected)) return false;
@@ -151,11 +109,8 @@ bool IsPriorLocalType(
   }
 
   if (declared.enumeration) {
-    for (const auto& type : model.enums) {
-      if (type.name == declared.name) return true;
-    }
-
-    return false;
+    return std::ranges::find(model.enums, declared.name, &DeclaredType::name) !=
+           model.enums.end();
   }
 
   // By-value dependencies must precede their users.
@@ -175,8 +130,9 @@ bool ValidateType(
   }
 
   const auto& declared{std::get<DeclaredType>(type)};
-  if (!ValidateTypeArguments(declared, structure, model, bindings))
+  if (!ValidateTypeArguments(declared, structure, model, bindings)) {
     return false;
+  }
 
   if (declared.is_external) {
     if (declared.components) {
@@ -201,6 +157,29 @@ bool ValidateTypeName(const std::string& name, std::string& error) {
       name == "TryParsePrismEnum") {
     error = "type name conflicts with generated " + name;
     return false;
+  }
+
+  return true;
+}
+
+bool ValidateEnum(
+    const DeclaredType& type, const CppBindings& bindings, std::string& error) {
+  if (!ValidateTypeName(type.name, error)) return false;
+
+  if (!type.enumeration ||
+      !bindings.types.contains(type.enumeration->underlying)) {
+    error = "missing enum storage binding";
+    return false;
+  }
+
+  for (const auto& member : type.enumeration->members) {
+    if (!ValidateIdentifier(member.name, error)) return false;
+
+    if (!member.alias.empty() &&
+        !PropertyAuthoring::IsValidAlias(member.alias)) {
+      error = "invalid enum alias";
+      return false;
+    }
   }
 
   return true;
@@ -275,8 +254,8 @@ bool ValidateNativeConstants(
 }
 
 // Each line is emitted as a C++ line comment.
-// A trailing backslash would splice the next line into the comment before the
-// compiler sees it.
+// C++ joins backslash-continued lines before it recognizes comments, so
+// the last license line could swallow the next generated directive.
 bool IsValidLicense(std::string_view license) {
   char last{' '};
 
@@ -314,23 +293,7 @@ bool ValidateModel(
   }
 
   for (const auto& type : model.enums) {
-    if (!ValidateTypeName(type.name, error)) return false;
-
-    if (!type.enumeration ||
-        !bindings.types.contains(type.enumeration->underlying)) {
-      error = "missing enum storage binding";
-      return false;
-    }
-
-    for (const auto& member : type.enumeration->members) {
-      if (!ValidateIdentifier(member.name, error)) return false;
-
-      if (!member.alias.empty() &&
-          !PropertyAuthoring::IsValidAlias(member.alias)) {
-        error = "invalid enum alias";
-        return false;
-      }
-    }
+    if (!ValidateEnum(type, bindings, error)) return false;
   }
 
   for (const auto& structure : model.structures) {

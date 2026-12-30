@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "cpp_detail.h"
+#include "cpp_writer.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -17,6 +17,9 @@
 #include <set>
 #include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "cpp_names.h"
+#include "prism/generator/cpp/cpp_generator.h"
 
 namespace prism {
 namespace {
@@ -33,10 +36,11 @@ namespace cpp_detail {
 void WriteString(std::ostream& out, std::string_view text) {
   out << '"';
   for (unsigned char c : text) {
-    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\')
+    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\') {
       out << static_cast<char>(c);
-    else
+    } else {
       out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
+    }
   }
   out << '"';
 }

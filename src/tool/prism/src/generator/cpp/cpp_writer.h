@@ -2,32 +2,21 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef PRISM_GENERATOR_CPP_CPP_DETAIL_H_
-#define PRISM_GENERATOR_CPP_CPP_DETAIL_H_
+#ifndef PRISM_GENERATOR_CPP_CPP_WRITER_H_
+#define PRISM_GENERATOR_CPP_CPP_WRITER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <iosfwd>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/generator/cpp/cpp_generator.h"
+#include "prism/generator/cpp/cpp_bindings.h"
+#include "prism/semantic/model.h"
 
 namespace prism {
 namespace cpp_detail {
-bool IsCppIdentifier(std::string_view name);
-std::unique_ptr<Generator> CreateHandlerGenerator(
-    std::span<const std::string> content, std::string& error);
-
-std::string QualifiedName(const DeclaredType& type);
-std::string QualifiedName(const DeclaredConstant& constant);
-
-bool ValidateModel(
-    const SemanticModel& model, const CppBindings& bindings,
-    std::string& error);
-
 std::string MakeIncludeGuard(std::string_view path);
 
 void WriteString(std::ostream& out, std::string_view text);
@@ -43,12 +32,6 @@ void WriteNamespaceClosing(
 void WriteStructures(
     const SemanticModel& model, const CppBindings& bindings,
     std::ostream& output);
-void WriteValidationIncludes(
-    const SemanticModel& model, const CppBindings& bindings,
-    std::ostream& output);
-void WriteValidators(
-    const SemanticModel& model, const CppBindings& bindings,
-    std::ostream& output);
 void WriteDefault(
     const DefaultValue& value, const CppBindings& bindings,
     std::ostream& output);
@@ -57,4 +40,4 @@ void WriteFooter(std::string_view guard, std::ostream& output);
 }  // namespace cpp_detail
 }  // namespace prism
 
-#endif  // PRISM_GENERATOR_CPP_CPP_DETAIL_H_
+#endif  // PRISM_GENERATOR_CPP_CPP_WRITER_H_

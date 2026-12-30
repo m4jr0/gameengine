@@ -6,42 +6,15 @@
 #define PRISM_GENERATOR_CPP_CPP_GENERATOR_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <map>
+#include <iosfwd>
 #include <string>
 #include <string_view>
-#include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/generator/cpp/cpp_bindings.h"
 #include "prism/generator/generator.h"
 
 namespace prism {
-struct CppNativeBinding {
-  std::string type{};
-  std::string include{};
-  std::string length_method{"size"};
-  bool sequence{false};
-};
-
-struct CppBindings {
-  std::map<PrimitiveType, std::string> types{};
-  std::vector<std::string> includes{};
-  std::map<std::string, CppNativeBinding> native_types{};
-  std::map<std::string, CppNativeBinding> native_constants{};
-
-  std::string license{};
-  bool comet_reflection{false};
-
-  static CppBindings Standard();
-
-  static bool Extend(
-      std::string_view content, CppBindings& bindings,
-      std::string* error = nullptr);
-
-  static bool Parse(
-      std::string_view content, CppBindings& bindings,
-      std::string* error = nullptr);
-};
-
 class CppHeaderGenerator : public Generator {
  public:
   [[nodiscard]] bool OwnsOutput(std::string_view content) const final;

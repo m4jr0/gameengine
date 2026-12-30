@@ -7,12 +7,14 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "cpp_detail.h"
+#include "cpp_validators.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -20,6 +22,9 @@
 #include <type_traits>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "cpp_names.h"
+#include "cpp_writer.h"
 
 namespace prism {
 namespace cpp_detail {
@@ -31,15 +36,22 @@ bool NeedsFinite(const NumericConstraints<T>& bounds) {
 
 bool NeedsFinite(const auto&) { return false; }
 
-// Avoid tautological integer comparisons such as an unsigned value >= 0.
-// Test representability in the original property width, before C++ promotion.
+enum class Bound { Minimum, Maximum };
+
+// An inclusive bound at the integer type's limit is always satisfied.
+// Use the original Prism width here, before C++ promotes small integers.
 template <typename T>
-bool IsDomainLimit(PrimitiveType type, T value, bool minimum) {
+bool ShouldEmitBound(
+    PrimitiveType type, Bound side, const std::optional<T>& bound,
+    bool exclusive) {
+  if (!bound) return false;
+  if (exclusive) return true;
+
   if constexpr (std::is_floating_point_v<T>) {
-    return false;
+    return true;
   } else {
     const auto range{GetIntegerRange<T>(type)};
-    return value == (minimum ? range.lowest : range.highest);
+    return *bound != (side == Bound::Minimum ? range.lowest : range.highest);
   }
 }
 
@@ -50,7 +62,10 @@ struct FieldCheck {
   std::ostream& out;
   std::string component{};
 
-  void WriteFailure(const ConstraintMessage& message) const {
+  void WriteFailure(
+      const ConstraintMessage& message, std::string_view rule,
+      std::string_view actual, std::string_view bound = {},
+      std::string_view other = {}) const {
     out << "    return context.";
 
     if (message.text.empty()) {
@@ -64,7 +79,10 @@ struct FieldCheck {
     }
 
     out << '"' << record << '.' << field.name
-        << "\", ::prism::ValidationRule::";
+        << "\", ::prism::ValidationRule::" << rule << ", " << actual;
+    if (!bound.empty()) out << ", " << bound;
+    if (!other.empty()) out << ", \"" << other << '"';
+    out << ");\n";
   }
 
   void Emit(
@@ -78,11 +96,7 @@ struct FieldCheck {
           << component << "\");\n";
     }
 
-    WriteFailure(message);
-
-    out << rule << ", " << actual;
-    if (!bound.empty()) out << ", " << bound;
-    out << ");\n";
+    WriteFailure(message, rule, actual, bound);
     if (!component.empty()) out << "  }\n";
   }
 
@@ -121,8 +135,8 @@ struct FieldCheck {
     }
 
     // Negate positive comparisons so NaN fails even a one-sided bound.
-    if (bounds.minimum &&
-        (bounds.exclusive_min || !IsDomainLimit(type, *bounds.minimum, true))) {
+    if (ShouldEmitBound(
+            type, Bound::Minimum, bounds.minimum, bounds.exclusive_min)) {
       const auto bound{Literal(*bounds.minimum)};
 
       Emit(
@@ -131,8 +145,8 @@ struct FieldCheck {
           bounds.minimum_message, bound);
     }
 
-    if (bounds.maximum && (bounds.exclusive_max ||
-                           !IsDomainLimit(type, *bounds.maximum, false))) {
+    if (ShouldEmitBound(
+            type, Bound::Maximum, bounds.maximum, bounds.exclusive_max)) {
       const auto bound{Literal(*bounds.maximum)};
 
       Emit(
@@ -142,19 +156,24 @@ struct FieldCheck {
     }
   }
 
+  const std::string& LengthMethod() const {
+    const auto& type{std::get<DeclaredType>(field.type)};
+    return bindings.native_types.at(QualifiedName(type)).length_method;
+  }
+
   void operator()(const LengthConstraints& length) const {
     const bool limited{
         length.max_length &&
         *length.max_length != std::numeric_limits<std::uint64_t>::max()};
 
-    if (!limited && !length.nonempty) return;
+    if (!limited && !length.nonempty) {
+      return;
+    }
 
-    const auto& type{std::get<DeclaredType>(field.type)};
-    const auto& binding{bindings.native_types.at(QualifiedName(type))};
     const auto size{"size_" + field.name};
 
     out << "  const auto " << size << "{value." << field.name << '.'
-        << binding.length_method << "()};\n";
+        << LengthMethod() << "()};\n";
 
     if (length.nonempty) {
       Emit(size + " != 0", "Nonempty", size, length.nonempty_message);
@@ -178,96 +197,132 @@ struct FieldCheck {
     const auto value{"value." + field.name};
     if (!relation.ChecksLength()) return value;
 
-    const auto& type{std::get<DeclaredType>(field.type)};
-    const auto& binding{bindings.native_types.at(QualifiedName(type))};
-    return value + "." + binding.length_method + "()";
+    return value + "." + LengthMethod() + "()";
+  }
+
+  void WriteTrigger(
+      const PropertyRelation& relation, std::string_view other) const {
+    if (!relation.enum_member.empty()) {
+      out << "decltype(" << other << ")::" << relation.enum_member;
+      return;
+    }
+
+    std::visit(
+        [&](auto trigger) {
+          WriteDefault(DefaultValue{trigger}, bindings, out);
+        },
+        relation.trigger);
   }
 
   void WriteRelation(const PropertyRelation& relation) const {
     const auto value{RelationOperand(relation)};
     const auto other{"value." + relation.other};
+    const auto rule{relation.kind->cpp_name};
 
     out << "  if (";
-
     if (relation.IsConditional()) {
       out << other << " == ";
-
-      if (!relation.enum_member.empty()) {
-        out << "decltype(" << other << ")::" << relation.enum_member;
-      } else {
-        out << std::visit(
-            [&](auto trigger) { return Literal(trigger); }, relation.trigger);
-      }
-
-      out << " && !::prism::SatisfiesConditionalRule(::prism::ValidationRule::"
-          << relation.kind->cpp_name << ", " << value << ')';
+      WriteTrigger(relation, other);
+      out << " && !::prism::SatisfiesConditionalRule(";
     } else {
-      out << "!::prism::SatisfiesComparisonRule(::prism::ValidationRule::"
-          << relation.kind->cpp_name << ", " << value << ", " << other << ')';
+      out << "!::prism::SatisfiesComparisonRule(";
     }
 
-    out << ")\n";
+    out << "::prism::ValidationRule::" << rule << ", " << value;
+    if (!relation.IsConditional()) out << ", " << other;
+    out << "))\n";
 
-    WriteFailure(relation.message);
-
-    out << relation.kind->cpp_name << ", "
-        << (relation.ChecksPresence() ? "false" : value) << ", " << other
-        << ", \"" << relation.other << "\");\n";
+    // A failed presence check already tells us the key was absent.
+    // Avoid calling has_key a second time just to report the failure.
+    const std::string_view actual{
+        relation.ChecksPresence() ? "false" : std::string_view{value}};
+    WriteFailure(relation.message, rule, actual, other, relation.other);
   }
 
   void operator()(std::monostate) const {}
 };
 
-// Presence is available to authoring readers, never to a cooked record.
-// Emit a separate check only for records that actually use @required_if.
-void WritePresenceChecks(
+// Only the authoring reader knows whether a key was present. A cooked
+// value may have come from an explicit key or from the property's default.
+void WritePresenceHeader(const Structure& structure, std::ostream& output) {
+  output
+      << "\ntemplate <typename HasKey>\n"
+      << "[[nodiscard]] inline bool ValidatePrismRequiredIf(\n"
+      << "    const " << structure.name
+      << "& value, HasKey&& has_key, ::prism::ValidationContext context) {\n";
+}
+
+enum class RelationPass { Presence, Value };
+
+void WriteRelations(
     const Structure& structure, const CppBindings& bindings,
-    const std::string& record, std::ostream& output) {
-  bool started{false};
+    const std::string& record, RelationPass pass, std::ostream& output) {
+  const bool presence{pass == RelationPass::Presence};
+  bool opened{false};
 
   for (const auto& field : structure.properties) {
     for (const auto& relation : field.relations) {
-      if (!relation.ChecksPresence()) continue;
+      if (relation.ChecksPresence() != presence) continue;
 
-      if (!started) {
-        output << "\ntemplate <typename HasKey>\n"
-               << "[[nodiscard]] inline bool ValidatePrismRequiredIf(\n"
-               << "    const " << structure.name
-               << "& value, HasKey&& has_key, ::prism::ValidationContext "
-                  "context) {\n";
-
-        started = true;
+      // Emit a separate function only when the record uses @required_if.
+      if (presence && !opened) {
+        WritePresenceHeader(structure, output);
+        opened = true;
       }
 
-      FieldCheck{
-          .field = field,
-          .bindings = bindings,
-          .record = record,
-          .out = output,
-      }
-          .WriteRelation(relation);
+      FieldCheck{field, bindings, record, output}.WriteRelation(relation);
     }
   }
 
-  if (started) output << "  return true;\n}\n";
+  if (opened) output << "  return true;\n}\n";
 }
 
 // Only bindings explicitly declaring sequence semantics can be traversed.
 // A sized native type might be text or another opaque value.
-void WriteNestedCheck(
-    const Property& field, const CppBindings& bindings,
-    const std::string& owner, std::ostream& output) {
+const DeclaredType* FindNestedRecord(
+    const Property& field, const CppBindings& bindings, std::size_t& depth) {
   const auto* record{std::get_if<DeclaredType>(&field.type)};
-  std::size_t depth{0};
+  depth = 0;
 
   while (record && record->is_external) {
     const auto& binding{bindings.native_types.at(QualifiedName(*record))};
-    if (!binding.sequence || record->type_arguments.empty()) return;
+    if (!binding.sequence || record->type_arguments.empty()) {
+      return nullptr;
+    }
 
     record = std::get_if<DeclaredType>(&record->type_arguments[0].type);
     ++depth;
   }
 
+  return record;
+}
+
+void WriteNestedPath(
+    const Property& field, const DeclaredType& record, std::size_t depth,
+    std::string_view indent, std::ostream& output) {
+  if (depth == 0 && record.enumeration) {
+    return;
+  }
+  output << indent << "  if (context.diagnostic) {\n";
+
+  for (auto i{depth}; i > 0; --i) {
+    output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
+           << ");\n";
+  }
+
+  if (!record.enumeration) {
+    output << indent << "    context.diagnostic->Prepend(\"." << field.name
+           << "\");\n";
+  }
+
+  output << indent << "  }\n";
+}
+
+void WriteNestedCheck(
+    const Property& field, const CppBindings& bindings,
+    const std::string& owner, std::ostream& output) {
+  std::size_t depth{0};
+  const auto* record{FindNestedRecord(field, bindings, depth)};
   if (!record) return;
 
   std::string expression{"value." + field.name};
@@ -292,21 +347,7 @@ void WriteNestedCheck(
   output << "ValidatePrism(" << expression
          << (record->enumeration ? "" : ", context") << ")) {\n";
 
-  if (depth || !record->enumeration) {
-    output << indent << "  if (context.diagnostic) {\n";
-
-    for (auto i{depth}; i > 0; --i) {
-      output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
-             << ");\n";
-    }
-
-    if (!record->enumeration) {
-      output << indent << "    context.diagnostic->Prepend(\"." << field.name
-             << "\");\n";
-    }
-
-    output << indent << "  }\n";
-  }
+  WriteNestedPath(field, *record, depth, indent, output);
 
   if (record->enumeration) {
     output << indent << "  return context.Fail(\"" << owner << '.' << field.name
@@ -324,6 +365,51 @@ void WriteNestedCheck(
     output << indent << "}\n";
   }
 }
+
+void WriteValueChecks(
+    const Structure& structure, const CppBindings& bindings,
+    const std::string& record, std::ostream& output) {
+  output << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+         << "    [[maybe_unused]] const " << structure.name
+         << "& value, [[maybe_unused]] ::prism::ValidationContext context) {\n";
+
+  for (const auto& field : structure.properties) {
+    std::visit(FieldCheck{field, bindings, record, output}, field.constraints);
+
+    WriteNestedCheck(field, bindings, record, output);
+  }
+
+  WriteRelations(structure, bindings, record, RelationPass::Value, output);
+  output << "  return true;\n}\n";
+}
+
+void WriteValidationOverloads(
+    const Structure& structure, const std::string& record,
+    std::ostream& output) {
+  output << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+         << "    const " << structure.name
+         << "& value, const char** invalid_property = nullptr,\n"
+         << "    ::prism::ValidationDiagnostic* diagnostic = nullptr) {\n"
+         << "  if (invalid_property) *invalid_property = nullptr;\n"
+         << "  if (diagnostic) diagnostic->Clear();\n"
+         << "  const bool valid{ValidatePrism(value, "
+            "::prism::ValidationContext{invalid_property, diagnostic})};\n"
+         << "  if (!valid && diagnostic) diagnostic->Prepend(\"" << record
+         << "\");\n"
+         << "  return valid;\n}\n"
+         << "\n[[nodiscard]] inline bool ValidatePrism(\n"
+         << "    const " << structure.name
+         << "& value, ::prism::ValidationDiagnostic& diagnostic) {\n"
+         << "  return ValidatePrism(value, nullptr, &diagnostic);\n}\n";
+}
+
+bool NeedsMathHeader(const Structure& structure) {
+  return std::ranges::any_of(structure.properties, [](const Property& field) {
+    return std::visit(
+        [](const auto& rules) { return NeedsFinite(rules); },
+        field.constraints);
+  });
+}
 }  // namespace
 
 void WriteValidationIncludes(
@@ -333,18 +419,11 @@ void WriteValidationIncludes(
     output << "#include \"prism/validation.h\"\n\n";
   }
 
-  for (const auto& structure : model.structures) {
-    for (const auto& field : structure.properties) {
-      if (std::visit(
-              [](const auto& rules) { return NeedsFinite(rules); },
-              field.constraints)) {
-        output
-            << (bindings.comet_reflection
-                    ? "#include \"comet/core/math/math_scalar.h\"\n\n"
-                    : "#include <cmath>\n\n");
-        return;
-      }
-    }
+  if (std::ranges::any_of(model.structures, NeedsMathHeader)) {
+    output
+        << (bindings.comet_reflection
+                ? "#include \"comet/core/math/math_scalar.h\"\n\n"
+                : "#include <cmath>\n\n");
   }
 }
 
@@ -360,49 +439,9 @@ void WriteValidators(
   for (const auto& structure : model.structures) {
     const auto record{prefix + structure.name};
 
-    WritePresenceChecks(structure, bindings, record, output);
-
-    output
-        << "\n[[nodiscard]] inline bool ValidatePrism(\n"
-        << "    [[maybe_unused]] const " << structure.name
-        << "& value, [[maybe_unused]] ::prism::ValidationContext context) {\n";
-
-    for (const auto& field : structure.properties) {
-      std::visit(
-          FieldCheck{field, bindings, record, output}, field.constraints);
-
-      WriteNestedCheck(field, bindings, record, output);
-    }
-
-    for (const auto& field : structure.properties) {
-      for (const auto& relation : field.relations) {
-        if (relation.ChecksPresence()) continue;
-        FieldCheck{
-            .field = field,
-            .bindings = bindings,
-            .record = record,
-            .out = output,
-        }
-            .WriteRelation(relation);
-      }
-    }
-
-    output << "  return true;\n}\n"
-           << "\n[[nodiscard]] inline bool ValidatePrism(\n"
-           << "    const " << structure.name
-           << "& value, const char** invalid_property = nullptr,\n"
-           << "    ::prism::ValidationDiagnostic* diagnostic = nullptr) {\n"
-           << "  if (invalid_property) *invalid_property = nullptr;\n"
-           << "  if (diagnostic) diagnostic->Clear();\n"
-           << "  const bool valid{ValidatePrism(value, "
-              "::prism::ValidationContext{invalid_property, diagnostic})};\n"
-           << "  if (!valid && diagnostic) diagnostic->Prepend(\"" << record
-           << "\");\n"
-           << "  return valid;\n}\n"
-           << "\n[[nodiscard]] inline bool ValidatePrism(\n"
-           << "    const " << structure.name
-           << "& value, ::prism::ValidationDiagnostic& diagnostic) {\n"
-           << "  return ValidatePrism(value, nullptr, &diagnostic);\n}\n";
+    WriteRelations(structure, bindings, record, RelationPass::Presence, output);
+    WriteValueChecks(structure, bindings, record, output);
+    WriteValidationOverloads(structure, record, output);
   }
 }
 }  // namespace cpp_detail
