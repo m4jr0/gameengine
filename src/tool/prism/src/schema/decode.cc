@@ -59,6 +59,7 @@ PrimitiveValue DecodeBooleanLiteral(const Json& value, PrimitiveType type) {
 
 PrimitiveValue DecodeFloatingLiteral(double number, PrimitiveType type) {
   if (type == PrimitiveType::kF64) return number;
+
   if (type != PrimitiveType::kF32 ||
       !std::isfinite(number) ||
       std::abs(number) > std::numeric_limits<float>::max()) {
@@ -234,6 +235,7 @@ EnumMember DecodeEnumMember(const Json& item, PrimitiveType underlying) {
 
 void DecodeParameters(const Json& declaration, Type& type) {
   std::set<std::string> names{};
+
   for (const auto& parameter : Array(declaration, keys::kParameters)) {
     const auto& name{Text(parameter.at(keys::kName))};
     ValidateIdentifier(name);
@@ -242,6 +244,7 @@ void DecodeParameters(const Json& declaration, Type& type) {
     }
 
     GenericParameter entry{.name = name};
+
     const auto& kind{Text(parameter.at(keys::kKind))};
     if (kind == keys::kValue) {
       entry.value_type = DecodeIntegerType(
@@ -264,6 +267,7 @@ void DecodeComponents(const Json& layout, Type& type) {
   }
 
   std::set<std::string> names{};
+
   for (const auto& member : Array(layout, keys::kNames)) {
     const auto& name{Text(member)};
     ValidateIdentifier(name, true);
@@ -322,6 +326,7 @@ void DecodeEnum(const Json& declaration, Type& type) {
 void DecodeExternal(const Json& declaration, Type& type) {
   type.is_sized = declaration.value(keys::kSized, false);
   DecodeParameters(declaration, type);
+
   if (declaration.contains(keys::kComponents)) {
     DecodeComponents(declaration.at(keys::kComponents), type);
   }

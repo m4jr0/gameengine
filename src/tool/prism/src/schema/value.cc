@@ -216,8 +216,9 @@ struct Writer {
   Bytes bytes{};
 
   void Require(std::size_t size) const {
-    if (size > limit - bytes.size())
+    if (size > limit - bytes.size()) {
       throw std::runtime_error("byte limit exceeded");
+    }
   }
 
   template <typename T>
@@ -292,8 +293,9 @@ void ValidateUtf8(std::string_view text) {
 }
 
 // Both binary input and authored JSON produce fully populated, owned values.
-// Only supplied objects enforce key presence. A missing optional object
-// receives its complete default. An explicit null is invalid.
+// Only supplied objects enforce key presence.
+// A missing optional object receives its complete default.
+// An explicit null is invalid.
 struct Builder {
   Value& output;
   const Json* AuthoredFields() const { return json; }

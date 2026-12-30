@@ -73,6 +73,7 @@ class Dependencies {
 
   const Node* FindCycle() {
     std::vector<const Node*> ready{};
+
     for (const auto& [node, entry] : entries_) {
       if (!entry.pending) ready.push_back(node);
     }
@@ -80,14 +81,18 @@ class Dependencies {
     while (!ready.empty()) {
       const auto* node{ready.back()};
       ready.pop_back();
+
       for (const auto* user : entries_.at(node).users) {
-        if (--entries_.at(user).pending == 0) ready.push_back(user);
+        if (--entries_.at(user).pending == 0) {
+          ready.push_back(user);
+        }
       }
     }
 
     for (const auto& [node, entry] : entries_) {
       if (entry.pending) return node;
     }
+
     return nullptr;
   }
 
@@ -387,7 +392,7 @@ class Loader {
     }
   }
 
-  Registry& registry_;
+  Registry& registry_{};
   std::string context_{};
   std::vector<Module> modules_{};
   std::map<std::string_view, Definition> definitions_{};
