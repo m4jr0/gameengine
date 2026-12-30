@@ -26,6 +26,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+
 #include "catch2/catch_message.hpp"
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -624,6 +625,7 @@ TEST_CASE("Serialized counts reject the invalid-size sentinel",
   OrderedSet<u32> ordered{};
   RingQueue<u32> queue{};
   Bitset bits{};
+
   check(map);
   check(set);
   check(ordered);
@@ -679,6 +681,7 @@ TEST_CASE("Bulk scalar arrays preserve scalar wire encoding",
     Array<T> input{allocator};
     input.PushLast(first);
     input.PushLast(second);
+
     u8 actual[8 + 2 * sizeof(T)]{}, expected[sizeof(actual)]{};
     BinaryWriter reference{expected, sizeof(expected)};
     REQUIRE(Serialize(reference, u64{2}));
@@ -770,6 +773,7 @@ TEST_CASE("Exact array decoding rejects every truncated prefix",
   Array<u32> input{allocator};
   input.PushLast(u32{42});
   input.PushLast(u32{99});
+
   u8 bytes[16]{};
   BinaryWriter writer{bytes, sizeof(bytes)};
 
@@ -778,6 +782,7 @@ TEST_CASE("Exact array decoding rejects every truncated prefix",
   for (usize size{0}; size < sizeof(bytes); ++size) {
     Array<u32> output{allocator};
     output.PushLast(u32{7});
+
     BinaryReader reader{bytes, size, allocator, 128, 16};
     CHECK_FALSE(Deserialize(reader, output));
     CHECK_FALSE(reader.IsValid());
@@ -1212,48 +1217,59 @@ TEST_CASE(
   using namespace prism_test::values;
   Motor motor{};
   REQUIRE(motor.mode == Mode::Forward);
+
   CHECK_FALSE(TryParsePrismEnum("Reverse", motor.mode));
   CHECK_FALSE(TryParsePrismEnum("Unknown", motor.mode));
   CHECK(motor.mode == Mode::Forward);
+
   REQUIRE(TryParsePrismEnum("reverse", motor.mode));
   CHECK(motor.mode == Mode::Reverse);
   CHECK(std::string_view{GetPrismEnumName(motor.mode)} == "reverse");
   CHECK(GetPrismEnumName(Mode::Unknown) == nullptr);
+
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE_FALSE(ValidatePrism(motor, diagnostic));
   CHECK(diagnostic.GetProperty() == "speed");
+
   motor.speed = 1;
   REQUIRE(ValidatePrism(motor, diagnostic));
 
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);
+
   const std::string json{std::istreambuf_iterator<char>{input}, {}};
   const prism::schema::Source sources[]{{"value_fixture", json}};
   prism::schema::Registry registry{};
   std::string error{};
   REQUIRE(registry.Load(sources, error));
+
   const auto* type{registry.FindType("prism_test.values.Motor")};
   REQUIRE(type);
+
   const prism::schema::ValueCodec codec{};
   prism::schema::Value value{};
   std::vector<std::uint8_t> bytes{};
   REQUIRE(codec.Parse(*type, "{}", value, error));
   REQUIRE(codec.Serialize(*type, value, bytes, error));
   CHECK(bytes == std::vector<std::uint8_t>{7, 0});
+
   for (const auto* invalid :
        {R"({"mode":7})", R"({"mode":"Unknown"})", R"({"mode":"Reverse"})",
         R"({"mode":"reverse"})"}) {
     CAPTURE(invalid);
     CHECK_FALSE(codec.Parse(*type, invalid, value, error));
   }
+
   REQUIRE(codec.Parse(*type, R"({"mode":"reverse","speed":1})", value, error));
   REQUIRE(codec.Serialize(*type, value, bytes, error));
   REQUIRE(bytes == std::vector<std::uint8_t>{0xfe, 1});
+
   comet::u8 storage[2]{};
   comet::serialization::BinaryWriter writer{storage, sizeof(storage)};
   REQUIRE(comet::serialization::Serialize(writer, motor));
   CHECK(storage[0] == bytes[0]);
   CHECK(storage[1] == bytes[1]);
+
   prism::schema::Value decoded{};
   REQUIRE(codec.Deserialize(*type, bytes, decoded, error));
   CHECK(decoded == value);
@@ -1263,6 +1279,7 @@ TEST_CASE(
     REQUIRE_FALSE(ValidatePrism(motor, diagnostic));
     CHECK(diagnostic.violation.rule == prism::ValidationRule::EnumMember);
     CHECK(diagnostic.GetPath() == "prism_test.values.Motor.mode");
+
     bytes[0] = static_cast<std::uint8_t>(invalid);
     REQUIRE_FALSE(codec.Deserialize(*type, bytes, decoded, error, &diagnostic));
     CHECK(diagnostic.violation.rule == prism::ValidationRule::EnumMember);
@@ -1282,15 +1299,19 @@ TEST_CASE(
       std::string_view{std::get<2>(properties).GetAuthoredName()} == "key");
   static_assert(std::get<2>(properties).authoring.is_required);
   static_assert(!std::get<0>(properties).authoring.is_required);
+
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);
+
   const std::string json{std::istreambuf_iterator<char>{input}, {}};
   const prism::schema::Source sources[]{{"value_fixture", json}};
   prism::schema::Registry registry{};
   std::string error{};
   REQUIRE(registry.Load(sources, error));
+
   const auto* type{registry.FindType("prism_test.values.Record")};
   REQUIRE(type);
+
   using Traits = comet::reflection::ReflectionTraits<Record>;
   static_assert(
       std::string_view{Traits::FindPropertyMetadata("id", "editor.label")} ==
@@ -1302,11 +1323,13 @@ TEST_CASE(
   constexpr std::string_view kLabel{"\303\211cran \"A\""};
   static_assert(
       std::string_view{Traits::FindMetadata("editor.label")} == kLabel);
+
   CHECK_FALSE(type->metadata.Find("missing"));
   REQUIRE(type->metadata.Find("scene.component"));
   CHECK(std::string_view{type->metadata.Find("scene.component")}.empty());
   REQUIRE(type->metadata.Find("editor.label"));
   CHECK(std::string_view{type->metadata.Find("editor.label")} == kLabel);
+
   REQUIRE(type->FindProperty("id"));
   const auto* label{type->FindProperty("id")->metadata.Find("editor.label")};
   REQUIRE(label);
@@ -1318,6 +1341,7 @@ TEST_CASE(
   REQUIRE(codec.Parse(
       *type, R"({"sample":{"weight":0.25},"key":18446744073709551615})", value,
       error));
+
   std::vector<std::uint8_t> bytes{};
   REQUIRE(codec.Serialize(*type, value, bytes, error));
 
@@ -1346,19 +1370,24 @@ TEST_CASE(
   ConditionalSettings settings{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(ValidatePrism(settings, diagnostic));
+
   settings.mode = Mode::Reverse;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::NegativeIf);
+
   settings.delta = -1;
   settings.gain = -0.0f;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::NonzeroIf);
+
   settings.gain = std::numeric_limits<float>::quiet_NaN();
   CHECK_FALSE(ValidatePrism(settings));
+
   settings.gain = -1;
   settings.delay = 1;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::ZeroIf);
+
   settings.delay = 0;
   REQUIRE(ValidatePrism(settings));
 
@@ -1369,6 +1398,7 @@ TEST_CASE(
     ++lookups;
     return false;
   }};
+
   diagnostic.Clear();
   CHECK_FALSE(
       ValidatePrismRequiredIf(settings, missing, {nullptr, &diagnostic}));
@@ -1376,35 +1406,43 @@ TEST_CASE(
   CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
   CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
   CHECK(ValidatePrismRequiredIf(settings, present, {}));
+
   settings.mode = Mode::Forward;
   CHECK(ValidatePrismRequiredIf(settings, missing, {}));
   CHECK(lookups == 1);
 
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);
+
   const std::string json{std::istreambuf_iterator<char>{input}, {}};
   const prism::schema::Source sources[]{{"value_fixture", json}};
   prism::schema::Registry registry{};
   std::string error{};
   REQUIRE(registry.Load(sources, error));
+
   const auto* type{registry.FindType("prism_test.values.ConditionalSettings")};
   REQUIRE(type);
+
   const prism::schema::ValueCodec codec{};
   prism::schema::Value value{};
   REQUIRE(codec.Parse(*type, "{}", value, error));
+
   CHECK_FALSE(codec.Parse(
       *type, R"({"mode":"reverse","delta":-1,"gain":-1})", value, error,
       &diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
   CHECK(diagnostic.GetPath() == "prism_test.values.ConditionalSettings.flag");
   CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
+
   REQUIRE(codec.Parse(
       *type, R"({"mode":"reverse","delta":-1,"gain":-1,"explicit":false})",
       value, error));
+
   std::vector<std::uint8_t> bytes{};
   REQUIRE(codec.Serialize(*type, value, bytes, error));
   REQUIRE(bytes.size() == 14);
   REQUIRE(codec.Deserialize(*type, bytes, value, error));
+
   // Corrupt the first byte of delay. Presence has no on-wire state.
   bytes[8] = 1;
   CHECK_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
@@ -1417,14 +1455,17 @@ TEST_CASE(
   prism_test::generated::ConditionalList list{};
   list.ids = Array<u32>{&memory::GetDefaultAllocator()};
   REQUIRE(ValidatePrism(list));
+
   list.mode = 1;
   prism::ValidationDiagnostic diagnostic{};
   CHECK_FALSE(ValidatePrism(list, diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
   CHECK(diagnostic.GetProperty() == "label");
+
   list.label = TString{COMET_TCHAR("ok")};
   CHECK_FALSE(ValidatePrism(list, diagnostic));
   CHECK(diagnostic.GetProperty() == "ids");
+
   list.ids.PushLast(u32{0});
   CHECK(ValidatePrism(list));
 }
@@ -1443,11 +1484,14 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
   value.child.id = 1;
   value.ids = Array<u32>{&memory::GetDefaultAllocator()};
   CHECK_FALSE(ValidatePrism(value));
+
   value.label = TString{COMET_TCHAR("hello")};
   CHECK_FALSE(ValidatePrism(value));
+
   value.ids.PushLast(u32{1});
   REQUIRE(ValidatePrism(value, &invalid));
   CHECK(invalid == nullptr);
+
   value.angle = 180.0f;
   value.ids.PushLast(u32{2});
   REQUIRE(ValidatePrism(value));
@@ -1455,9 +1499,11 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
   SECTION("Numeric bounds retain their native precision") {
     value.low = 1;
     CHECK_FALSE(ValidatePrism(value));
+
     value.low = std::numeric_limits<s64>::min();
     --value.high;
     CHECK(ValidatePrism(value));
+
     --value.high;
     CHECK_FALSE(ValidatePrism(value));
   }
@@ -1465,6 +1511,7 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
   SECTION("Finite and range checks are independent") {
     value.angle = 181.0f;
     CHECK_FALSE(ValidatePrism(value));
+
     value.angle = 0.0f;
     value.weight = std::numeric_limits<f32>::infinity();
     CHECK_FALSE(ValidatePrism(value));
@@ -1478,10 +1525,13 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
   SECTION("Length limits use the bound container API") {
     value.label = TString{COMET_TCHAR("\u00e9abc")};
     CHECK(ValidatePrism(value));
+
     value.label = TString{COMET_TCHAR("\u00e9abcd")};
     CHECK_FALSE(ValidatePrism(value));
+
     value.label = TString{COMET_TCHAR("longer")};
     CHECK_FALSE(ValidatePrism(value));
+
     value.label = TString{COMET_TCHAR("ok")};
     value.ids.PushLast(u32{3});
     CHECK_FALSE(ValidatePrism(value));
@@ -1505,6 +1555,7 @@ TEST_CASE("Prism follows nested sequences of records", "[prism][validation]") {
   CHECK_FALSE(ValidatePrism(value, &invalid));
   REQUIRE(invalid != nullptr);
   CHECK(std::string_view{invalid} == "prism_test.generic.Item.id");
+
   item.id = 1;
   CHECK(ValidatePrism(value, &invalid));
   CHECK(invalid == nullptr);
@@ -1531,6 +1582,7 @@ TEST_CASE(
   CHECK(diagnostic.violation.rule == ValidationRule::Minimum);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == kU64Max - 2);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == kU64Max - 1);
+
   char reason[128]{};
   diagnostic.violation.Format(reason, sizeof(reason));
   CHECK(
@@ -1553,6 +1605,7 @@ TEST_CASE(
   row.EmplaceLast().id = 1;
   row.EmplaceLast().id = 1;
   row.EmplaceLast().id = 0;
+
   const char* property{nullptr};
   REQUIRE_FALSE(ValidatePrism(nested, &property, &diagnostic));
   CHECK(std::string_view{property} == "prism_test.generic.Item.id");
@@ -1561,6 +1614,7 @@ TEST_CASE(
       "prism_test.generated.GenericFixture.nested[1][2].id");
   CHECK_FALSE(diagnostic.truncated);
   CHECK(diagnostic.violation.GetMessageKey() == "item.id");
+
   row[2].id = 2;
   REQUIRE(ValidatePrism(nested, &property, &diagnostic));
   CHECK(property == nullptr);
@@ -1573,12 +1627,15 @@ TEST_CASE(
   prism_test::generated::OpenInterval value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(ValidatePrism(value));
+
   value.amount = -0.0f;
   CHECK_FALSE(ValidatePrism(value, diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
+
   value.amount = 2.0f;
   CHECK_FALSE(ValidatePrism(value, diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMaximum);
+
   value.amount = 1.0f;
   --value.id;
   CHECK_FALSE(ValidatePrism(value));
@@ -1590,6 +1647,7 @@ TEST_CASE(
   const std::string text(prism::kMaxMessageBytes, 'x');
   prism::Violation violation{};
   violation.SetMessage(text, {});
+
   char output[prism::kValidationMessageCapacity]{};
   output[sizeof(output) - 1] = '!';
   CHECK(violation.Format(output, sizeof(output)) == text.size());
@@ -1610,6 +1668,7 @@ TEST_CASE(
   prism::ValidationDiagnostic native{};
   prism::ValidationDiagnostic dynamic{};
   constexpr std::string_view kText{"\303\211cran \"A\" \\ 100% {fov}"};
+
   Lens lens{};
   lens.fov = 180.0f;
   const char* property{nullptr};
@@ -1618,13 +1677,16 @@ TEST_CASE(
   CHECK(native.GetPath() == property);
   CHECK(native.violation.GetMessage() == kText);
   CHECK(native.violation.GetMessageKey() == "lens.fov");
+
   char output[prism::kValidationMessageCapacity]{};
   native.violation.Format(output, sizeof(output));
   CHECK(std::string_view{output} == kText);
   CHECK(native.violation.Format(output, 2) == 0);
   CHECK(output[0] == '\0');
+
   native.violation.FormatDefault(output, sizeof(output));
   CHECK(std::string_view{output} == "expected a maximum of 179, got 180");
+
   {
     std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
     const std::string json{std::istreambuf_iterator<char>{input}, {}};
@@ -1632,8 +1694,10 @@ TEST_CASE(
     prism::schema::Registry registry{};
     std::string error{};
     REQUIRE(registry.Load(sources, error));
+
     const auto* type{registry.FindType("prism_test.values.Lens")};
     REQUIRE(type);
+
     const prism::schema::ValueCodec codec{};
     prism::schema::Value value{};
     REQUIRE_FALSE(codec.Parse(*type, R"({"fov":180})", value, error, &dynamic));
@@ -1649,6 +1713,7 @@ TEST_CASE(
     std::vector<std::uint8_t> bytes{};
     REQUIRE(codec.Serialize(*type, value, bytes, error));
     REQUIRE(bytes.size() == 12);
+
     bytes[0] = bytes[1] = bytes[2] = bytes[3] = 0;
     REQUIRE_FALSE(codec.Deserialize(*type, bytes, value, error, &dynamic));
     CHECK(dynamic.violation.rule == ValidationRule::Minimum);
@@ -1660,6 +1725,7 @@ TEST_CASE(
     CHECK(native.violation.GetMessageKey().empty());
     native.violation.Format(output, sizeof(output));
     CHECK(std::string_view{output}.starts_with("expected a finite value"));
+
     lens.fov = 45.0f;
     lens.far_plane = lens.near_plane;
     REQUIRE_FALSE(ValidatePrism(lens, native));
@@ -1669,8 +1735,10 @@ TEST_CASE(
     CHECK(native.violation.GetMessage() == dynamic.violation.GetMessage());
     CHECK(std::string_view{dynamic.violation.related_property} == "near_plane");
   }
+
   CHECK(dynamic.violation.GetMessageKey() == "lens.far");
   CHECK(dynamic.violation.GetMessage() == "Move the far plane back.");
+
   REQUIRE(ValidatePrism(Lens{}, native));
   CHECK(native.violation.GetMessage().empty());
   CHECK(native.violation.GetMessageKey().empty());

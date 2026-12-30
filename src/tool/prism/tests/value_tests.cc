@@ -86,13 +86,16 @@ struct Fixture {
       }
     )")};
     REQUIRE(result.Succeeded());
+
     std::ostringstream stream{};
     REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
+
     const auto json{stream.str()};
     const Source sources[]{{"game", json}};
     const bool loaded{registry.Load(sources, error)};
     INFO(error);
     REQUIRE(loaded);
+
     codec.layouts["game.List"] = Container::Array;
     codec.layouts["game.Fixed"] = Container::FixedArray;
     codec.layouts["game.Label"] = Container::Utf8;
@@ -115,10 +118,12 @@ TEST_CASE_METHOD(
   CHECK(
       std::get<prism::PrimitiveValue>(value.data) ==
       prism::PrimitiveValue{std::int64_t{127}});
+
   REQUIRE(ParseJsonValue(codec, u8, positive, value, error));
   CHECK(
       std::get<prism::PrimitiveValue>(value.data) ==
       prism::PrimitiveValue{std::uint64_t{127}});
+
   CHECK_FALSE(codec.Parse(s8, "128", value, error));
   CHECK_FALSE(codec.Parse(u8, "-1", value, error));
 
@@ -136,12 +141,14 @@ TEST_CASE_METHOD(
     "[prism][value]") {
   const auto& type{*registry.FindType("f32")};
   Value value{};
+
   CHECK(codec.Parse(type, "-0.0", value, error));
   REQUIRE(codec.Parse(type, "1e-40", value, error));
   const auto number{
       std::get<float>(std::get<prism::PrimitiveValue>(value.data))};
   CHECK(number > 0);
   CHECK(number < std::numeric_limits<float>::min());
+
   CHECK_FALSE(codec.Parse(type, "1e-50", value, error));
   CHECK_FALSE(codec.Parse(type, "-1e-50", value, error));
 }
@@ -151,10 +158,12 @@ TEST_CASE_METHOD(
     "[prism][value]") {
   const auto& type{*registry.FindType("game.Item")};
   Value value{};
+
   // The object and its two numbers count. Property names do not.
   codec.max_values = 3;
   constexpr auto kItem{R"({"quantity":1,"weight":0.5})"};
   CHECK(codec.Parse(type, kItem, value, error));
+
   codec.max_values = 2;
   CHECK_FALSE(codec.Parse(type, kItem, value, error));
   CHECK(error == "game.Item: value limit exceeded");
@@ -170,12 +179,15 @@ TEST_CASE_METHOD(
     "[prism][value]") {
   const auto& type{*registry.FindType("game.Label")};
   Value value{};
+
   // DEL, U+0080, U+0800, U+D7FF, U+E000, U+10000 and U+10FFFF.
   value.data = std::string{
       "\x7f\xc2\x80\xe0\xa0\x80\xed\x9f\xbf\xee\x80\x80"
       "\xf0\x90\x80\x80\xf4\x8f\xbf\xbf"};
+
   Bytes bytes{};
   REQUIRE(codec.Serialize(type, value, bytes, error));
+
   Value decoded{};
   REQUIRE(codec.Deserialize(type, bytes, decoded, error));
   CHECK(decoded == value);
@@ -203,9 +215,11 @@ TEST_CASE_METHOD(
   REQUIRE(codec.Parse(type, "{}", value, error));
   REQUIRE(codec.Parse(
       type, R"({"options":{"active":false,"start":0}})", value, error));
+
   const auto saved{value};
   CHECK_FALSE(codec.Parse(type, R"({"options":{"start":0}})", value, error));
   CHECK(error.find("missing required field active") != std::string::npos);
+
   for (const auto* invalid :
        {R"({"options":{"active":true}})",
         R"({"options":{"enabled":false,"start":0}})",
@@ -225,8 +239,10 @@ TEST_CASE_METHOD(
   codec.layouts["game.Label"] = BoundedUtf8{2};
   Value value{};
   REQUIRE(codec.Parse(player, R"({"name":"\u00e9"})", value, error));
+
   Bytes bytes{};
   REQUIRE(codec.Serialize(player, value, bytes, error));
+
   Value decoded{};
   REQUIRE(codec.Deserialize(player, bytes, decoded, error));
 
@@ -244,12 +260,14 @@ TEST_CASE_METHOD(
   REQUIRE(codec.Parse(
       player, R"({"name":"\u00e9","slots":[[{},{"weight":0.5}]]})", value,
       error));
+
   Bytes bytes{};
   REQUIRE(codec.Serialize(player, value, bytes, error));
   const Bytes expected{1, 1, 0,    0,    0,    0,    0, 0,    0,   0xfe, 0xff,
                        0, 0, 0x80, 0x3f, 0xfe, 0xff, 0, 0,    0,   0x3f, 2,
                        0, 0, 0,    0,    0,    0,    0, 0xc3, 0xa9};
   CHECK(bytes == expected);
+
   Value decoded{};
   REQUIRE(codec.Deserialize(player, bytes, decoded, error));
   CHECK(decoded == value);
@@ -271,6 +289,7 @@ TEST_CASE_METHOD(
   Value value{};
   CHECK_FALSE(codec.GenerateDefault(native, value, error));
   CHECK_FALSE(codec.Parse(native, R"({"id":4,"limit":5})", value, error));
+
   codec.layouts["game.Id"] = prism::PrimitiveType::kU32;
   codec.resolve_default = [](const Property& property) -> Value {
     if (const auto* ctor{std::get_if<Constructor>(&property.default_value)}) {
@@ -282,9 +301,11 @@ TEST_CASE_METHOD(
     return {prism::PrimitiveValue{std::uint64_t{5}}};
   };
   REQUIRE(codec.GenerateDefault(native, value, error));
+
   Bytes bytes{};
   REQUIRE(codec.Serialize(native, value, bytes, error));
   CHECK(bytes == Bytes{4, 0, 0, 0, 5, 0, 0, 0});
+
   codec.resolve_default = {};
   Value decoded{};
   REQUIRE(codec.Deserialize(native, bytes, decoded, error));
@@ -297,6 +318,7 @@ TEST_CASE_METHOD(
   const auto& player{*registry.FindType("game.Player")};
   const Value original{std::string{"preserved"}};
   auto value{original};
+
   for (const auto* json :
        {R"({"other":1})", R"({"visible":1})",
         R"({"visible":false,"visible":true})", R"({"slots":[[]]})",
@@ -304,6 +326,7 @@ TEST_CASE_METHOD(
     CHECK_FALSE(codec.Parse(player, json, value, error));
     CHECK(value == original);
   }
+
   CHECK_FALSE(
       codec.Parse(player, R"({"slots":[[{},{"weight":"x"}]]})", value, error));
   CHECK(error.find("game.Player.slots[0][1].weight") != std::string::npos);
@@ -311,14 +334,18 @@ TEST_CASE_METHOD(
   Bytes bytes(17, 0);
   bytes[0] = 2;
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+
   bytes[0] = 0;
   bytes[8] = 0xff;
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+
   bytes[8] = 0;
   bytes.push_back(0xff);
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+
   bytes[9] = 1;
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
+
   bytes.pop_back();
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
   CHECK(value == original);
@@ -333,12 +360,15 @@ TEST_CASE_METHOD(
   CHECK_FALSE(codec.Serialize(item, edited, bytes, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::None);
   CHECK(bytes == before);
+
   codec.max_depth = 1;
   CHECK_FALSE(codec.Parse(player, R"({"slots":[[{},{}]]})", value, error));
+
   codec.max_values = 2;
   CHECK_FALSE(codec.GenerateDefault(player, value, error));
   CHECK_FALSE(
       codec.Parse(player, R"({"visible":true,"slots":[]})", value, error));
+
   codec.max_bytes = 1;
   CHECK_FALSE(codec.Deserialize(player, bytes, value, error));
   CHECK(value == original);
@@ -357,6 +387,7 @@ TEST_CASE_METHOD(
   CHECK(diagnostic.violation.GetMessage() == "Enter a name.");
   CHECK(diagnostic.violation.GetMessageKey().empty());
   CHECK(error.find("game.Required.name") != std::string::npos);
+
   for (const auto* json :
        {R"({"name":"A"})", R"({"name":"A","items":[]})",
         R"({"name":"A","items":[{},{}]})", R"({"name":"\u00e9a","items":[{}]})",
@@ -364,11 +395,13 @@ TEST_CASE_METHOD(
     CHECK_FALSE(codec.Parse(required, json, value, error, &diagnostic));
     CHECK(value == original);
   }
+
   CHECK(diagnostic.GetPath() == "game.Required.items[0].weight");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
   CHECK(std::get<float>(diagnostic.violation.actual) == 1.1f);
   CHECK(std::get<float>(diagnostic.violation.bound) == 1.0f);
   CHECK(error.find("game.Required.items[0].weight") != std::string::npos);
+
   REQUIRE(codec.Parse(
       required, R"({"name":"\u00e9","items":[{"weight":0}]})", value, error));
 
@@ -421,6 +454,7 @@ TEST_CASE_METHOD(
   CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 3);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 2);
   CHECK(error.find("max_length") != std::string::npos);
+
   CHECK_FALSE(codec.Parse(item, "{", value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::None);
   CHECK(diagnostic.GetPath().empty());
@@ -443,10 +477,12 @@ TEST_CASE_METHOD(
   diagnostic.Prepend(prefix);
   CHECK(diagnostic.truncated);
   CHECK(diagnostic.GetProperty() == "weight");
+
   REQUIRE(codec.Parse(player, "{}", value, error, &diagnostic));
   CHECK_FALSE(diagnostic.truncated);
   CHECK(diagnostic.GetPath().empty());
 }
+
 TEST_CASE_METHOD(
     Fixture, "Named angle bounds survive schema generation", "[prism][value]") {
   const auto& type{*registry.FindType("game.Cone")};
@@ -454,6 +490,7 @@ TEST_CASE_METHOD(
   REQUIRE(codec.Parse(type, R"({"angle":1.57})", value, error));
   CHECK(codec.Parse(type, R"({"sweep":3.141592653589793})", value, error));
   CHECK(codec.Parse(type, R"({"sweep":6.283185307179586})", value, error));
+
   CHECK_FALSE(codec.Parse(type, R"({"sweep":3.14})", value, error));
   CHECK_FALSE(codec.Parse(type, R"({"sweep":6.29})", value, error));
   CHECK_FALSE(
@@ -466,13 +503,17 @@ TEST_CASE_METHOD(
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(codec.GenerateDefault(type, value, error));
+
   CHECK_FALSE(codec.Parse(type, R"({"amount":0})", value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
+
   CHECK_FALSE(codec.Parse(type, R"({"amount":2})", value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMaximum);
+
   CHECK_FALSE(
       codec.Parse(type, R"({"id":18446744073709551614})", value, error));
 }
+
 TEST_CASE_METHOD(
     Fixture, "Component diagnostics follow authored names across wire order",
     "[prism][value]") {
@@ -482,23 +523,28 @@ TEST_CASE_METHOD(
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(codec.Parse(type, R"({"color":[0,1]})", value, error));
+
   CHECK_FALSE(
       codec.Parse(type, R"({"color":[-1,1]})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Tint.color.w");
   CHECK(diagnostic.violation.GetMessage() == "Use nonnegative channels.");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Minimum);
+
   Bytes bytes{};
   REQUIRE(codec.Serialize(type, value, bytes, error));
   REQUIRE(bytes.size() == 8);
+
   bytes[3] = 0xff;  // -inf in the first wire component, authored as x.
   bytes[2] = 0x80;
   CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Tint.color.x");
   CHECK(diagnostic.violation.GetMessage().empty());
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
+
   codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
   CHECK_FALSE(codec.GenerateDefault(type, value, error));
 }
+
 TEST_CASE_METHOD(
     Fixture, "Conditional lengths and key presence read forward references",
     "[prism][value]") {
@@ -506,21 +552,26 @@ TEST_CASE_METHOD(
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(codec.Parse(type, "{}", value, error));
+
   CHECK_FALSE(codec.Parse(type, R"({"mode":1})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Delivery.label");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+
   CHECK_FALSE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[]})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Delivery.ids");
+
   CHECK_FALSE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[0]})", value, error, &diagnostic));
   CHECK(
       error.find("expected an explicit field when mode equals 1") !=
       std::string::npos);
+
   REQUIRE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[0],"count":0})", value, error));
   Bytes bytes{};
   REQUIRE(codec.Serialize(type, value, bytes, error));
+
   auto& fields{std::get<Value::Object>(value.data)};
   std::get<Value::Array>(fields.at("ids").data).clear();
   CHECK_FALSE(codec.Serialize(type, value, bytes, error, &diagnostic));
@@ -534,6 +585,7 @@ TEST_CASE_METHOD(
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE(codec.GenerateDefault(type, value, error));
+
   // Only mode 2 requires a strictly positive amount.
   CHECK(codec.Parse(type, R"({"mode":1,"amount":-1})", value, error));
   CHECK_FALSE(codec.Parse(
@@ -545,18 +597,21 @@ TEST_CASE_METHOD(
   CHECK(diagnostic.GetPath() == "game.Window.start");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::LessThan);
   CHECK(error.find("less than end (2), got 2") != std::string::npos);
+
   REQUIRE(codec.Parse(
       type, R"({"start":18446744073709551614,"end":18446744073709551615})",
       value, error));
   Bytes bytes{};
   REQUIRE(codec.Serialize(type, value, bytes, error));
   REQUIRE(bytes.size() == 21);
+
   const auto original{value};
   bytes.back() = 2;
   CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
   CHECK(value == original);
   CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
   CHECK(error.find("when mode equals 2") != std::string::npos);
+
   auto& fields{std::get<Value::Object>(value.data)};
   fields["start"] = fields.at("end");
   const auto before{bytes};

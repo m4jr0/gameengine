@@ -169,8 +169,10 @@ wait_for_timestamp()
 file(READ "${binding}" content)
 string(REPLACE "uint32_t" "uint64_t" content "${content}")
 file(WRITE "${binding}" "${content}")
+
 build_fixture()
 require_regeneration()
+
 file(READ "${header}" content)
 
 if(NOT content MATCHES "::std::uint64_t id")
@@ -230,6 +232,7 @@ require_timestamp("${stamp}" "${stamp_time}")
 run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture)
 set(actions "${build}/generated/handlers/fixture/config-Debug/actions.generated.h")
 file(TIMESTAMP "${actions}" actions_time UTC)
+
 wait_for_timestamp()
 file(APPEND "${handlers}" "\n# No semantic change.\n")
 run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture)
@@ -239,8 +242,10 @@ wait_for_timestamp()
 file(READ "${handlers}" content)
 string(REPLACE "after = [\"Node\"]" "" content "${content}")
 file(WRITE "${handlers}" "${content}")
+
 run_command("${CMAKE_COMMAND}" --build "${build}" --target fixture_actions_generated)
 file(READ "${actions}" content)
+
 if(NOT content MATCHES "Mesh,[ \t\r\n]+Node>")
   message(FATAL_ERROR "Handler dependency change did not reorder the registry")
 endif()
@@ -248,12 +253,16 @@ endif()
 # A new unbound collection fails the build without replacing the last good header.
 file(SHA256 "${actions}" expected)
 wait_for_timestamp()
+
 file(READ "${document}" content)
 string(REPLACE "}" "property Array<u32> audio; }" content "${content}")
 file(WRITE "${document}" "${content}")
+
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target fixture_actions_generated
   RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 60)
+
 file(SHA256 "${actions}" actual)
+
 if(status STREQUAL "0" OR NOT "${output}${errors}" MATCHES "missing handler for fixture.Document.audio"
     OR NOT actual STREQUAL expected)
   message(FATAL_ERROR "Invalid handler registry was accepted or published: ${output}${errors}")

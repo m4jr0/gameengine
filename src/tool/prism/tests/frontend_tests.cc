@@ -11,6 +11,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <string_view>
 #include <vector>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +39,7 @@ TEST_CASE("Prism parser accepts structures", "[prism][parser]") {
   REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
   REQUIRE(unit.structures.size() == 1);
   CHECK(unit.structures[0].name == "Foo");
+
   REQUIRE(unit.structures[0].properties.size() == 1);
   CHECK(unit.structures[0].properties[0].name == "bar");
 }
@@ -64,11 +66,14 @@ TEST_CASE("Prism declaration index retains names only", "[prism][parser]") {
   REQUIRE(parser.ParseDeclarationIndex(index, diagnostics));
   REQUIRE(index.namespace_segments.size() == 1);
   CHECK(index.namespace_segments[0] == "game");
+
   REQUIRE(index.declarations.size() == 3);
   CHECK(index.declarations[0].name == "Foo");
   CHECK_FALSE(index.declarations[0].is_external);
+
   CHECK(index.declarations[1].name == "Id");
   CHECK(index.declarations[1].is_external);
+
   CHECK(index.declarations[2].name == "Invalid");
   CHECK(index.declarations[2].is_external);
 }
@@ -88,6 +93,7 @@ TEST_CASE("Prism parser accepts nested type expressions", "[prism][parser]") {
   CHECK(type.name == "Map");
   REQUIRE(type.arguments.size() == 2);
   CHECK(type.arguments[0].name == "u32");
+
   CHECK(type.arguments[1].name == "Array");
   REQUIRE(type.arguments[1].arguments.size() == 1);
 
@@ -138,9 +144,11 @@ TEST_CASE(
   prism::Parser parser{lexer};
   prism::CompilationUnit unit{};
   REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+
   REQUIRE(unit.external_types.size() == 2);
   CHECK(unit.external_types[0].is_sized);
   CHECK(unit.external_types[1].components.size() == 3);
+
   REQUIRE(unit.enums.size() == 1);
   REQUIRE(unit.enums[0].members.size() == 2);
   CHECK(unit.enums[0].members[0].is_reserved);
@@ -150,6 +158,7 @@ TEST_CASE(
   const auto& structure{unit.structures.front()};
   CHECK(structure.metadata.entries.at("game.type") == "A\"B");
   CHECK(structure.metadata.entries.contains("game.tag"));
+
   REQUIRE(structure.properties.size() == 2);
   CHECK(structure.properties[0].default_qualifier == "Mode");
   CHECK(structure.properties[0].default_value == "Active");
@@ -160,6 +169,7 @@ TEST_CASE(
   CHECK(constraint.enum_qualifier == "Mode");
   CHECK(constraint.message.text == "Must be > 0");
   CHECK(constraint.message.key == "value.min");
+
   CHECK(
       kSource.substr(constraint.span.start.offset, constraint.span.length) ==
       "@positive_if(mode, Mode.Active)");

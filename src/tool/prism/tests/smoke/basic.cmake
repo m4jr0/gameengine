@@ -3,6 +3,7 @@
 # license that can be found in the LICENSE file.
 
 file(MAKE_DIRECTORY "${TEST_ROOT}")
+
 set(valid "${TEST_ROOT}/valid.prism")
 set(invalid "${TEST_ROOT}/invalid.prism")
 
@@ -12,6 +13,7 @@ file(WRITE "${invalid}" "struct Invalid { property unknown value; }")
 run_prism(TRUE --help)
 run_prism(TRUE -h)
 run_prism(TRUE --input "${valid}")
+
 run_prism(FALSE)
 run_prism(FALSE -i "${valid}" --unknown)
 run_prism(FALSE -i "${valid}" --unknown value)
@@ -19,13 +21,16 @@ run_prism(FALSE -i "${valid}" --input "${valid}")
 run_prism(FALSE -i "${valid}" --help)
 run_prism(FALSE --help -i "${valid}")
 run_prism(FALSE -i "${valid}" --public-headers --public-headers)
+
 run_prism(TRUE -i "${valid}")
 run_prism(FALSE -i "${invalid}")
 run_prism(FALSE --unknown)
 run_prism(FALSE -i)
 run_prism(FALSE -i "${TEST_ROOT}/missing.prism")
+
 run_prism(TRUE -i "${valid}" -j 1)
 run_prism(TRUE -i "${valid}" --jobs 4)
+
 run_prism(FALSE -i "${valid}" -j 0)
 run_prism(FALSE -i "${valid}" -j -1)
 run_prism(FALSE -i "${valid}" -j abc)
@@ -60,29 +65,36 @@ run_prism(FALSE -i "${invalid}" --generator cpp --output "${generated}")
 
 # A later group cannot reuse a destination or inherit a missing output.
 set(first "${TEST_ROOT}/first.generated.h")
+
 run_prism(FALSE -i "${valid}" -g cpp -o "${first}" -g schema)
 run_prism(FALSE -i "${valid}" -g cpp -o "${first}" -g schema -o "${first}")
 run_prism(FALSE -i "${valid}" -g cpp -o "${first}" -g schema -o "${invalid}")
 require_diagnostic("refusing to overwrite non-generated output")
+
 if(EXISTS "${first}")
   message(FATAL_ERROR "Invalid second generator modified the first output")
 endif()
 
 # Check count before opening files and byte budget before parsing bindings.
 set(many_bindings "")
+
 foreach(i RANGE 1 257)
   list(APPEND many_bindings --bindings x)
 endforeach()
+
 run_prism(FALSE -i "${valid}" -g cpp -o "${first}" ${many_bindings})
 require_diagnostic("too many binding files")
 
 set(large "${TEST_ROOT}/large.toml")
 string(REPEAT " " 1048576 block)
 file(WRITE "${large}" "#")
+
 foreach(i RANGE 1 16)
   file(APPEND "${large}" "${block}")
 endforeach()
 unset(block)
+
 run_prism(FALSE -i "${valid}" -g cpp -o "${first}" --bindings "${large}")
 require_diagnostic("file exceeds remaining byte limit")
+
 file(REMOVE "${large}")

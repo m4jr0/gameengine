@@ -22,7 +22,6 @@ if(NOT imported_header MATCHES "::game::math::Position position" OR
   message(FATAL_ERROR "Incorrect imported declaration generation")
 endif()
 
-
 # Validate only reachable modules, during full semantic analysis.
 file(WRITE "${import_root}/unused.prism"
   "struct Unused { property unknown value; }")
@@ -55,10 +54,12 @@ file(REMOVE "${import_root}/unused.prism")
 # Reject ambiguous declarations regardless of worker count.
 file(WRITE "${import_root}/duplicate.prism"
   "namespace game.math; struct Position { property f32 x; }")
+
 foreach(jobs IN ITEMS 1 4)
   run_prism(FALSE -i "${import_root}/transform.prism" -I "${import_root}"
     -j "${jobs}")
   require_diagnostic("duplicate declaration 'game.math.Position'")
+
   run_prism(FALSE -i "${import_root}/position.prism" -I "${import_root}"
     -j "${jobs}")
   require_diagnostic("duplicate declaration 'game.math.Position'")
@@ -93,4 +94,3 @@ foreach(jobs IN ITEMS 1 4)
 endforeach()
 
 file(REMOVE_RECURSE "${import_root}")
-

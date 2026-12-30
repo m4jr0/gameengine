@@ -28,6 +28,7 @@ TEST_CASE("Prism concatenates string fragments into owned text", "[prism]") {
   const std::string_view slice{source.data(), 3};
   const auto text{prism::Concatenate(
       source, ":", slice, std::string_view{"\0!", 2}, std::to_string(42))};
+
   source.clear();
 
   REQUIRE(text.size() == 264);
@@ -82,6 +83,7 @@ TEST_CASE(
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& field{result.model.structures[0].properties[0]};
   CHECK(field.name == "count");
   CHECK(field.authoring.alias == "amount");
@@ -212,6 +214,7 @@ TEST_CASE("Prism validates primitive defaults", "[prism][compiler]") {
 
   const auto& properties{result.model.structures[0].properties};
   REQUIRE(properties.size() == 6);
+
   CHECK(std::get<bool>(properties[0].default_value));
   CHECK(std::get<std::int64_t>(properties[1].default_value) == -128);
   CHECK(std::get<std::uint64_t>(properties[2].default_value) ==
@@ -232,8 +235,10 @@ TEST_CASE("Prism resolves Boolean defaults and constructor arguments",
   )")};
 
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures.at(0).properties};
   CHECK_FALSE(std::get<bool>(fields.at(0).default_value));
+
   const auto& flags{
       std::get<prism::ConstructorDefault>(fields.at(1).default_value)};
   REQUIRE(flags.arguments.size() == 2);
@@ -496,21 +501,26 @@ TEST_CASE("Prism preserves typed inclusive property constraints",
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures.at(0).properties};
   REQUIRE(fields.size() == 5);
+
   using namespace prism;
   const auto& angle{std::get<NumericConstraints<float>>(fields[0].constraints)};
   CHECK(angle.finite);
   CHECK(angle.minimum == -180.0f);
   CHECK(angle.maximum == 180.0f);
+
   const auto& count{
       std::get<NumericConstraints<std::uint64_t>>(fields[1].constraints)};
   CHECK(count.maximum == std::numeric_limits<std::uint64_t>::max());
   CHECK_FALSE(count.minimum.has_value());
+
   const auto& delta{
       std::get<NumericConstraints<std::int64_t>>(fields[2].constraints)};
   CHECK(delta.minimum == std::numeric_limits<std::int64_t>::min());
   CHECK(delta.maximum == 0);
+
   CHECK(std::get<NumericConstraints<double>>(fields[3].constraints).minimum ==
         0.125);
   CHECK(std::holds_alternative<std::monostate>(fields[4].constraints));
@@ -523,6 +533,7 @@ TEST_CASE(
       "struct Angles { @exclusive_max(half_pi) property f32 cone;"
       " @min(half_pi) property f64 angle = 2; }")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures.at(0).properties};
   CHECK(
       std::get<prism::NumericConstraints<float>>(fields[0].constraints)
@@ -542,6 +553,7 @@ TEST_CASE("Named bounds apply to scalar ranges and vector components",
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures.at(0).properties};
   const auto& rotation{
       std::get<prism::NumericConstraints<double>>(fields.at(0).constraints)};
@@ -560,6 +572,7 @@ TEST_CASE("Bound names preserve native constant lookup in defaults",
   const auto result{prism::Compile(
       "extern const f32 pi; struct S { @max(pi) property f32 x = pi; }")};
   REQUIRE(result.Succeeded());
+
   const auto& field{result.model.structures.at(0).properties.at(0)};
   CHECK(std::get<prism::DeclaredConstant>(field.default_value).name == "pi");
   CHECK(std::get<prism::NumericConstraints<float>>(field.constraints).maximum ==
@@ -579,6 +592,7 @@ TEST_CASE("Length constraints follow imported sized declarations",
         return true;
       })};
   REQUIRE(result.Succeeded());
+
   const auto& field{result.model.structures.at(0).properties.at(0)};
   const auto& length{std::get<prism::LengthConstraints>(field.constraints)};
   CHECK(length.nonempty);
@@ -707,6 +721,7 @@ TEST_CASE(
             "struct A { ", annotations, " property s32 value; }"))};
     CHECK_FALSE(result.Succeeded());
   }
+
   std::string source{"struct A { @positive @message(\""};
   source.append(prism::kMaxMessageBytes, 'a');
   const std::string end{"\") property f32 x; }"};

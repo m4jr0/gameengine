@@ -39,13 +39,17 @@ run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}" -g cpp -o "${na
 # Only the C++ generator receives native bindings.
 set(multi_header "${native_root}/multi.generated.h")
 set(multi_schema "${native_root}/multi.schema.json")
+
 run_prism(TRUE -i "${native_root}/use.prism" -I "${native_root}"
   -g cpp --bindings "${native_root}/cpp.toml" --header-path use.generated.h -o "${multi_header}"
   -g schema -o "${multi_schema}")
+
 file(READ "${multi_schema}" schema)
 string(JSON version GET "${schema}" format_version)
+
 file(SHA256 "${native_root}/use.generated.h" expected)
 file(SHA256 "${multi_header}" actual)
+
 if(NOT actual STREQUAL expected OR NOT version EQUAL 1)
   message(FATAL_ERROR "Incorrect output when combining C++ and schema generators")
 endif()
@@ -55,10 +59,12 @@ set(padded "${native_root}/padded.toml")
 file(READ "${native_root}/cpp.toml" config)
 string(REPEAT " " 1048576 padding)
 file(WRITE "${padded}" "${config}\n#")
+
 foreach(i RANGE 1 8)
   file(APPEND "${padded}" "${padding}")
 endforeach()
 unset(padding)
+
 run_prism(FALSE -i "${native_root}/use.prism" -I "${native_root}"
   -g cpp --bindings "${padded}" -o "${native_root}/a.h"
   -g cpp --bindings "${padded}" -o "${native_root}/b.h")

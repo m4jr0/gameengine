@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -248,6 +249,7 @@ TEST_CASE(
 TEST_CASE("C++ ownership survives a license change", "[prism][generator]") {
   const auto result{prism::Compile("struct S {}")};
   REQUIRE(result.Succeeded());
+
   auto bindings{prism::CppBindings::Standard()};
   bindings.license = "Copyright Example\nSPDX-License-Identifier: MIT";
   const prism::CppGenerator generator{bindings};
@@ -258,6 +260,7 @@ TEST_CASE("C++ ownership survives a license change", "[prism][generator]") {
       output.str().find(
           "\n// Copyright Example\n// SPDX-License-Identifier: "
           "MIT\n#ifndef ") != std::string::npos);
+
   CHECK(prism::CppGenerator{}.OwnsOutput(output.str()));
   CHECK_FALSE(generator.OwnsOutput(
       prism::Concatenate("// handwritten\n", output.str())));
@@ -425,6 +428,7 @@ TEST_CASE("Prism orders typed handlers and accounts for every collection",
       "property Array<u32> transforms; property Array<u32> skins;"
       "property Array<u32> rigs; property Array<u32> sounds; }")};
   REQUIRE(result.Succeeded());
+
   const auto registry{prism::GeneratorRegistry::Builtins()};
   const std::string base{R"(
 document = "game.Document"
@@ -449,6 +453,7 @@ fields = ["rigs"]
 )"};
   std::string error{};
   std::ostringstream output{};
+
   const auto generate = [&](std::string extension) {
     const std::string bindings[]{base, std::move(extension)};
     const auto generator{
@@ -466,6 +471,7 @@ fields = ["sounds"]
 after = ["Transform"]
 )"};
     REQUIRE(generate(extension));
+
     const auto code{output.str()};
     CHECK(code.find("#include \"runtime/handlers.h\"") != std::string::npos);
     CHECK(code.find("#include \"game/audio.h\"") != std::string::npos);
@@ -475,6 +481,7 @@ after = ["Transform"]
           std::string::npos);
     CHECK(code.find("using SceneHandlers = Group<\n    Transform,\n    Rig,\n"
                     "    Skin,\n    Sound>;") != std::string::npos);
+
     output.str("");
     REQUIRE(generate(extension));
     CHECK(output.str() == code);
@@ -513,9 +520,11 @@ after = ["Transform"]
       CHECK(error.find(reason) != std::string::npos);
       CHECK(output.str().empty());
     };
+
     reject("type='Sound'\nfields=['sounds','nodes']", "handled by both");
     reject("type='Sound'\nfields=['version']", "unknown collection");
     reject("type='Sound'\nfields=['missing']", "unknown collection");
+
     reject("type='Sound'\nfields=['sounds']\nafter=['Missing']",
            "unknown handler");
     reject("type='Sound'\nfields=['sounds']\nafter=['Sound']", "cycle");
@@ -523,14 +532,17 @@ after = ["Transform"]
         "type='Sound'\nfields=['sounds']\nafter=['Effect']\n"
         "[[handlers]]\ntype='Effect'\nfields=['fx']\nafter=['Sound']",
         "cycle");
+
     reject("type='Transform'\nfields=['sounds']", "duplicate handler");
     reject("type='Sound'\nfields=[]", "invalid handler fields");
     reject("type='Sound'\nfields=['sounds','sounds']", "invalid handler fields");
     reject("type='Sound'\nfields=['sounds',42]", "invalid handler fields");
+
     reject("type='Sound'\nfields=['sounds']\nafter=['Rig','Rig']",
            "invalid handler dependencies");
     reject("type='Sound'\nfields=['sounds']\nafter='Rig'",
            "handler bindings file 2");
+
     reject("type='class'\nfields=['sounds']", "invalid handler");
     reject("type='Sound'\nfields=['sounds']\naftre=['Rig']", "invalid handler");
   }
@@ -546,6 +558,7 @@ TEST_CASE("Only inclusive integer domain limits can be omitted",
   std::string error{};
   const prism::CppGenerator generator{};
   REQUIRE(generator.Generate(result.model, "limits.h", output, error));
+
   const auto code{output.str()};
   CHECK(code.find("value.full") == std::string::npos);
   CHECK(code.find("value.interior > ") != std::string::npos);
@@ -561,6 +574,7 @@ TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
   std::string error{};
   const prism::CppGenerator generator{};
   REQUIRE(generator.Generate(result.model, "view.h", output, error));
+
   const auto code{output.str()};
   CHECK(code.find("#include <cmath>") != std::string::npos);
   CHECK(code.find("::std::isfinite(value.x)") != std::string::npos);
