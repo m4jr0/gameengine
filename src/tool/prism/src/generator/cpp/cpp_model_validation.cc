@@ -254,8 +254,6 @@ bool ValidateNativeConstants(
 }
 
 // Each line is emitted as a C++ line comment.
-// C++ joins backslash-continued lines before it recognizes comments, so
-// the last license line could swallow the next generated directive.
 bool IsValidLicense(std::string_view license) {
   char last{' '};
 
@@ -269,6 +267,25 @@ bool IsValidLicense(std::string_view license) {
       last = c;
     }
   }
+
+  /*
+   * From:
+   *
+   * ```
+   * // Copyright Example \
+   * #ifndef GENERATED_H_
+   * #define GENERATED_H_
+   * ```
+   *
+   * compilers might generate:
+   *
+   * ```
+   * // Copyright Example #ifndef GENERATED_H_
+   * #define GENERATED_H_
+   * ```
+   *
+   * Which would break the guard. Hence, we check a backslash here.
+   */
   return last != '\\';
 }
 }  // namespace
@@ -302,6 +319,5 @@ bool ValidateModel(
 
   return true;
 }
-
 }  // namespace cpp_detail
 }  // namespace prism

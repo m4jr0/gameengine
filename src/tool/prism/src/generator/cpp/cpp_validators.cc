@@ -220,6 +220,7 @@ struct FieldCheck {
     const auto rule{relation.kind->cpp_name};
 
     out << "  if (";
+
     if (relation.IsConditional()) {
       out << other << " == ";
       WriteTrigger(relation, other);
@@ -242,8 +243,6 @@ struct FieldCheck {
   void operator()(std::monostate) const {}
 };
 
-// Only the authoring reader knows whether a key was present. A cooked
-// value may have come from an explicit key or from the property's default.
 void WritePresenceHeader(const Structure& structure, std::ostream& output) {
   output
       << "\ntemplate <typename HasKey>\n"
@@ -270,15 +269,19 @@ void WriteRelations(
         opened = true;
       }
 
-      FieldCheck{field, bindings, record, output}.WriteRelation(relation);
+      FieldCheck{
+          .field = field,
+          .bindings = bindings,
+          .record = record,
+          .out = output,
+      }
+          .WriteRelation(relation);
     }
   }
 
   if (opened) output << "  return true;\n}\n";
 }
 
-// Only bindings explicitly declaring sequence semantics can be traversed.
-// A sized native type might be text or another opaque value.
 const DeclaredType* FindNestedRecord(
     const Property& field, const CppBindings& bindings, std::size_t& depth) {
   const auto* record{std::get_if<DeclaredType>(&field.type)};
@@ -322,6 +325,7 @@ void WriteNestedCheck(
     const Property& field, const CppBindings& bindings,
     const std::string& owner, std::ostream& output) {
   std::size_t depth{0};
+
   const auto* record{FindNestedRecord(field, bindings, depth)};
   if (!record) return;
 

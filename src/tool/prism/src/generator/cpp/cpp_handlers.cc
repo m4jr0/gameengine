@@ -62,9 +62,11 @@ bool ParseQualifiedName(
   while (true) {
     const auto position{name.find(separator)};
     const auto segment{name.substr(0, position)};
+
     if (!IsCppIdentifier(segment)) return false;
     if (segments) segments->emplace_back(segment);
     if (position == std::string_view::npos) return true;
+
     name.remove_prefix(position + separator.size());
   }
 }
@@ -179,6 +181,7 @@ bool ParseRegistry(
   for (const auto& node : *entries) {
     Handler handler{};
     if (!ReadHandler(node, handler, error)) return false;
+
     registry.handlers.push_back(std::move(handler));
   }
 
@@ -193,9 +196,9 @@ bool LoadRegistry(
     return false;
   }
 
-  // The first file defines the registry. Extensions can only add handlers.
   for (std::size_t i{0}; i < content.size(); ++i) {
     try {
+      // The first file defines the registry. Extensions can only add handlers.
       if (ParseRegistry(toml::parse(content[i]), registry, i != 0, error)) {
         continue;
       }
@@ -251,6 +254,7 @@ bool OrderHandlers(Registry& registry, std::string& error) {
 
   // Break ties by declaration order, including across extension files.
   std::set<std::size_t> ready{};
+
   for (std::size_t i{0}; i < graph.size(); ++i) {
     if (graph[i].remaining == 0) ready.insert(i);
   }
@@ -262,6 +266,7 @@ bool OrderHandlers(Registry& registry, std::string& error) {
     const auto index{*ready.begin()};
     ready.erase(ready.begin());
     ordered.push_back(std::move(handlers[index]));
+
     for (const auto dependent : graph[index].dependents) {
       if (--graph[dependent].remaining == 0) {
         ready.insert(dependent);
@@ -271,6 +276,7 @@ bool OrderHandlers(Registry& registry, std::string& error) {
 
   if (ordered.size() != handlers.size()) {
     error = "handler dependency cycle blocks";
+
     for (std::size_t i{0}; i < graph.size(); ++i) {
       if (graph[i].remaining != 0) {
         error += " " + handlers[i].type;
@@ -288,8 +294,10 @@ const Structure* FindDocument(
     const SemanticModel& model, std::string_view name) {
   for (const auto& segment : model.namespace_segments) {
     if (!name.starts_with(segment)) return nullptr;
+
     name.remove_prefix(segment.size());
     if (!name.starts_with('.')) return nullptr;
+
     name.remove_prefix(1);
   }
 
@@ -303,6 +311,7 @@ using CollectionOwners = std::map<std::string_view, std::string_view>;
 CollectionOwners FindCollections(
     const Structure& document, std::string_view collection) {
   CollectionOwners owners{};
+
   for (const auto& field : document.properties) {
     const auto* type{std::get_if<DeclaredType>(&field.type)};
     if (type && QualifiedName(*type) == collection) {

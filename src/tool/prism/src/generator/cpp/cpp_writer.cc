@@ -31,10 +31,9 @@ bool CppHeaderGenerator::OwnsOutput(std::string_view content) const {
 }
 
 namespace cpp_detail {
-// Keep generated source independent of the compiler's execution character set.
-// Three-digit octal escapes cannot consume a following digit.
 void WriteString(std::ostream& out, std::string_view text) {
   out << '"';
+
   for (unsigned char c : text) {
     if (c >= ' ' && c < 0x7f && c != '"' && c != '\\') {
       out << static_cast<char>(c);
@@ -42,12 +41,14 @@ void WriteString(std::ostream& out, std::string_view text) {
       out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
     }
   }
+
   out << '"';
 }
 
 std::string MakeIncludeGuard(std::string_view path) {
   std::string guard{};
   guard.reserve(path.size() + 7);
+
   for (const char c : path) {
     if (c >= 'a' && c <= 'z') {
       guard += static_cast<char>(c - 'a' + 'A');
@@ -71,12 +72,16 @@ void WriteHeader(
   output << kHeaderMarker;
   // Always keep the ownership marker first, even when the license changes.
   std::string_view license{bindings.license};
+
   while (!license.empty()) {
     const auto end{license.find('\n')};
     output << "// " << license.substr(0, end) << '\n';
+
     if (end == std::string_view::npos) break;
+
     license.remove_prefix(end + 1);
   }
+
   output << "#ifndef " << guard << '\n' << "#define " << guard << "\n\n";
 
   for (const auto& include : bindings.includes) {
@@ -120,8 +125,14 @@ void WriteFloatingDefault(T value, std::ostream& output) {
       buffer, static_cast<std::size_t>(result.ptr - buffer)};
 
   output << spelling;
-  if (spelling.find_first_of(".eE") == std::string_view::npos) output << ".0";
-  if constexpr (std::is_same_v<T, float>) output << 'f';
+
+  if (spelling.find_first_of(".eE") == std::string_view::npos) {
+    output << ".0";
+  }
+
+  if constexpr (std::is_same_v<T, float>) {
+    output << 'f';
+  }
 }
 
 void WriteSignedDefault(std::int64_t value, std::ostream& output) {
@@ -168,7 +179,6 @@ void WriteConstantDefault(
     std::ostream& output) {
   output << bindings.native_constants.at(QualifiedName(literal)).type;
 }
-
 }  // namespace
 
 void WriteDefault(
@@ -385,6 +395,7 @@ void WriteReflectionTraits(
     std::string_view name, std::ostream& output) {
   output << "template <>\nstruct ReflectionTraits<" << name
          << "> {\n  static constexpr char kPrismName[]{\"";
+
   for (const auto& segment : model.namespace_segments) {
     output << segment << '.';
   }

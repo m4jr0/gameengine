@@ -14,7 +14,6 @@
 
 namespace prism {
 namespace cpp_detail {
-// Emit validation code for the generated records.
 void WriteValidationIncludes(
     const SemanticModel& model, const CppBindings& bindings,
     std::ostream& output);

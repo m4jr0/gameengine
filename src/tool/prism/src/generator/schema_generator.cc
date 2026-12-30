@@ -27,6 +27,7 @@ using Json = nlohmann::ordered_json;
 std::string QualifiedName(
     const std::vector<std::string>& segments, std::string_view name = {}) {
   std::string result{};
+
   for (const auto& segment : segments) {
     if (!result.empty()) result += '.';
     result += segment;
@@ -67,6 +68,7 @@ Json EncodeType(const Type& type) {
             {"type", EncodeType(argument.type)},
             {"value", EncodeLiteral(*argument.value)}};
       });
+
   return {{"name", name}, {"arguments", std::move(arguments)}};
 }
 
@@ -81,32 +83,42 @@ Json EncodeDeclaration(const DeclaredType& type) {
   if (type.enumeration) {
     result["kind"] = "enum";
     result["underlying"] = PrimitiveName(type.enumeration->underlying);
+
     result["members"] =
         EncodeArray(type.enumeration->members, [](const EnumMember& member) {
           Json item{
               {"name", member.name}, {"value", EncodeLiteral(member.value)}};
+
           if (!member.alias.empty()) item["alias"] = member.alias;
           if (member.is_reserved) item["reserved"] = true;
+
           return item;
         });
+
     return result;
   }
-  if (!type.is_external) return result;
 
+  if (!type.is_external) return result;
   if (type.is_sized) result["sized"] = true;
-  if (type.components)
+
+  if (type.components) {
     result["components"] = {
         {"type", PrimitiveName(type.components->type)},
         {"names", type.components->names}};
+  }
+
   result["parameters"] = EncodeArray(
       type.type_parameters, [](const GenericParameter& parameter) -> Json {
-        if (!parameter.value_type)
+        if (!parameter.value_type) {
           return {{"name", parameter.name}, {"kind", "type"}};
+        }
+
         return {
             {"name", parameter.name},
             {"kind", "value"},
             {"type", PrimitiveName(*parameter.value_type)}};
       });
+
   result["constructors"] = EncodeArray(type.constructors, EncodeSignature);
   return result;
 }
@@ -124,6 +136,7 @@ void EncodeMessage(Json& rule, const ConstraintMessage& message) {
 
 Json EncodeRule(Json value, const ConstraintMessage& message) {
   if (message.text.empty()) return value;
+
   Json rule{{"value", value}};
   EncodeMessage(rule, message);
   return rule;
@@ -132,36 +145,57 @@ Json EncodeRule(Json value, const ConstraintMessage& message) {
 template <typename T>
 Json EncodeConstraints(const NumericConstraints<T>& bounds) {
   auto result = Json::object();
-  if (bounds.finite) result["finite"] = EncodeRule(true, bounds.finite_message);
-  if (bounds.minimum)
+
+  if (bounds.finite) {
+    result["finite"] = EncodeRule(true, bounds.finite_message);
+  }
+
+  if (bounds.minimum) {
     result[bounds.exclusive_min ? "exclusive_min" : "min"] =
         EncodeRule(*bounds.minimum, bounds.minimum_message);
-  if (bounds.maximum)
+  }
+
+  if (bounds.maximum) {
     result[bounds.exclusive_max ? "exclusive_max" : "max"] =
         EncodeRule(*bounds.maximum, bounds.maximum_message);
+  }
+
   return result;
 }
 
 Json EncodeConstraints(const LengthConstraints& length) {
   auto result = Json::object();
-  if (length.nonempty)
+  if (length.nonempty) {
     result["nonempty"] = EncodeRule(true, length.nonempty_message);
-  if (length.max_length)
+  }
+
+  if (length.max_length) {
     result["max_length"] =
         EncodeRule(*length.max_length, length.max_length_message);
+  }
+
   return result;
 }
 
 Json EncodeProperty(const Property& property) {
   Json result{{"name", property.name}, {"type", EncodeType(property.type)}};
-  if (!property.authoring.alias.empty())
+
+  if (!property.authoring.alias.empty()) {
     result["alias"] = property.authoring.alias;
-  if (!property.metadata.entries.empty())
+  }
+
+  if (!property.metadata.entries.empty()) {
     result["metadata"] = property.metadata.entries;
-  if (property.authoring.is_required) result["required"] = true;
+  }
+
+  if (property.authoring.is_required) {
+    result["required"] = true;
+  }
+
   std::visit(
       [&](const auto& value) {
         using T = std::decay_t<decltype(value)>;
+
         if constexpr (std::is_same_v<T, DeclaredConstant>) {
           result["default"] = {
               {"constant",
@@ -179,34 +213,46 @@ Json EncodeProperty(const Property& property) {
         }
       },
       property.default_value);
+
   std::visit(
       [&](const auto& rules) {
         using T = std::decay_t<decltype(rules)>;
+
         if constexpr (!std::is_same_v<T, std::monostate>) {
           result["constraints"] = EncodeConstraints(rules);
         }
       },
       property.constraints);
+
   if (!property.relations.empty()) {
     result["constraints"]["relations"] =
         EncodeArray(property.relations, [](const PropertyRelation& relation) {
           Json item{
               {"rule", relation.kind->name}, {"property", relation.other}};
-          if (relation.IsConditional())
+
+          if (relation.IsConditional()) {
             item["equals"] = EncodeLiteral(relation.trigger);
-          if (!relation.message.text.empty())
+          }
+
+          if (!relation.message.text.empty()) {
             EncodeMessage(item, relation.message);
+          }
+
           return item;
         });
   }
+
   return result;
 }
 
 Json EncodeStructures(const SemanticModel& model) {
   std::vector<const Structure*> declarations{};
   declarations.reserve(model.structures.size());
-  for (const auto& structure : model.structures)
+
+  for (const auto& structure : model.structures) {
     declarations.push_back(&structure);
+  }
+
   std::stable_sort(
       declarations.begin(), declarations.end(),
       [](const Structure* a, const Structure* b) {
@@ -214,25 +260,32 @@ Json EncodeStructures(const SemanticModel& model) {
       });
 
   auto types = EncodeArray(model.enums, EncodeDeclaration);
+
   for (const auto* structure : declarations) {
     Json type{
         {"name", QualifiedName(model.namespace_segments, structure->name)},
         {"kind", "struct"},
         {"properties", EncodeArray(structure->properties, EncodeProperty)}};
-    if (!structure->metadata.entries.empty())
+
+    if (!structure->metadata.entries.empty()) {
       type["metadata"] = structure->metadata.entries;
+    }
+
     types.push_back(std::move(type));
   }
+
   return types;
 }
 }  // namespace
 
 bool SchemaGenerator::OwnsOutput(std::string_view content) const {
-  // Match the canonical prologue independently of the schema version so
-  // prismc can regenerate outputs from earlier compiler builds.
+  // Match the canonical prologue independently of the schema version so prismc
+  // can regenerate outputs from earlier compiler builds.
   constexpr std::string_view kPrefix{"{\n  \"generated_by\": \""};
   if (!content.starts_with(kPrefix)) return false;
+
   content.remove_prefix(kPrefix.size());
+
   constexpr std::string_view kName{schema::kGenerator};
   return content.starts_with(kName) &&
          content.substr(kName.size())
@@ -242,7 +295,7 @@ bool SchemaGenerator::OwnsOutput(std::string_view content) const {
 bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
-  Json schema{
+  const Json schema{
       {"generated_by", schema::kGenerator},
       {"format_version", schema::kFormatVersion},
       {"namespace", QualifiedName(model.namespace_segments)},
@@ -256,6 +309,7 @@ bool SchemaGenerator::Generate(
 
   output << schema.dump(2) << '\n';
   if (output) return true;
+
   error = "cannot write Prism schema";
   return false;
 }
