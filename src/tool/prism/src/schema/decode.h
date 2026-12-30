@@ -27,17 +27,25 @@ struct ConstraintError final : std::runtime_error {
 [[nodiscard]] Json ParseJson(
     std::string_view text,
     std::size_t remaining = std::numeric_limits<std::size_t>::max());
+
 [[nodiscard]] PrimitiveValue DecodeLiteral(
     const Json& value, PrimitiveType type);
+
 [[nodiscard]] Json ParseDocument(std::string_view text);
+
 [[nodiscard]] const Json::array_t& Array(const Json& object, const char* key);
 [[nodiscard]] const std::string& Text(const Json& value);
+
 void ValidateIdentifier(std::string_view name, bool allow_primitive = false);
+
 [[nodiscard]] PropertyConstraints DecodeConstraints(
     const Json& rules, const Type& type);
 void DecodeRelationships(
     const Json& rules, const Type& record, Property& field);
-void CheckNumeric(const PropertyConstraints& rules, const PrimitiveValue& value);
+
+void CheckNumeric(
+    const PropertyConstraints& rules, const PrimitiveValue& value);
+
 void DecodeEnum(const Json& declaration, Type& type);
 void DecodeExternal(const Json& declaration, Type& type);
 [[nodiscard]] TypeReference DecodeReference(

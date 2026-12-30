@@ -96,19 +96,25 @@ template <typename T>
     case ValidationRule::NonemptyIf:  // Element or byte count.
     case ValidationRule::RequiredIf:  // Authored key presence.
       return value > 0;
+
     case ValidationRule::NegativeIf:
-      if constexpr (std::is_unsigned_v<T>)
+      if constexpr (std::is_unsigned_v<T>) {
         return false;
-      else
+      } else {
         return value < 0;
+      }
+
     case ValidationRule::NonzeroIf:
       // Neither signed zero nor NaN is a valid nonzero value.
-      if constexpr (std::is_floating_point_v<T>)
+      if constexpr (std::is_floating_point_v<T>) {
         return value < 0 || value > 0;
-      else
+      } else {
         return value != 0;
+      }
+
     case ValidationRule::ZeroIf:
       return value == 0;
+
     default:
       return false;
   }
@@ -134,14 +140,15 @@ struct Violation {
 
   template <typename T>
   static ValidationNumber Number(T value) noexcept {
-    if constexpr (std::is_enum_v<T>)
+    if constexpr (std::is_enum_v<T>) {
       return Number(static_cast<std::underlying_type_t<T>>(value));
-    else if constexpr (std::is_floating_point_v<T>)
+    } else if constexpr (std::is_floating_point_v<T>) {
       return value;
-    else if constexpr (std::is_signed_v<T>)
+    } else if constexpr (std::is_signed_v<T>) {
       return static_cast<std::int64_t>(value);
-    else
+    } else {
       return static_cast<std::uint64_t>(value);
+    }
   }
 
   Violation() = default;
@@ -173,6 +180,7 @@ struct Violation {
   [[nodiscard]] std::string_view GetMessage() const noexcept {
     return message_;
   }
+
   [[nodiscard]] std::string_view GetMessageKey() const noexcept {
     return message_key_;
   }
@@ -180,36 +188,49 @@ struct Violation {
   std::size_t Format(char* buffer, std::size_t capacity) const noexcept {
     if (!message_[0]) return FormatDefault(buffer, capacity);
     if (!buffer || !capacity) return 0;
+
     const auto text{GetMessage()};
     auto count{text.size() < capacity ? text.size() : capacity - 1};
+
     // Keep a truncated UTF-8 message valid.
     while (count &&
            count < text.size() &&
-           (static_cast<unsigned char>(text[count]) & 0xc0) == 0x80)
+           (static_cast<unsigned char>(text[count]) & 0xc0) == 0x80) {
       --count;
+    }
+
     if (count) std::memcpy(buffer, text.data(), count);
     buffer[count] = '\0';
+
     return count;
   }
 
   std::size_t FormatDefault(char* buffer, std::size_t capacity) const noexcept {
     if (!buffer || !capacity) return 0;
+
     std::size_t size{0};
+
     const auto append{[&](std::string_view text) {
       const auto remaining{capacity - 1 - size};
       const auto count{text.size() < remaining ? text.size() : remaining};
-      if (count) std::memcpy(buffer + size, text.data(), count);
+      if (count) {
+        std::memcpy(buffer + size, text.data(), count);
+      }
+
       size += count;
     }};
+
     const auto number{[&](const auto& value) {
       if constexpr (!std::is_same_v<
                         std::decay_t<decltype(value)>, std::monostate>) {
         char digits[64]{};
         const auto result{
             std::to_chars(digits, digits + sizeof(digits), value)};
+
         append({digits, static_cast<std::size_t>(result.ptr - digits)});
       }
     }};
+
     switch (rule) {
       case ValidationRule::None:
         break;
@@ -268,17 +289,22 @@ struct Violation {
         append("expected max_length of ");
         break;
     }
+
     if (related_property[0]) {
       append(related_property);
       if (related_property_truncated) append("...");
       append(IsConditional(rule) ? " equals " : " (");
     }
+
     std::visit(number, bound);
+
     if (related_property[0] && !IsConditional(rule)) append(")");
+
     if (rule != ValidationRule::None && !IsPresenceRule(rule)) {
       append(", got ");
       std::visit(number, actual);
     }
+
     buffer[size] = '\0';
     return size;
   }
@@ -316,14 +342,18 @@ class ValidationDiagnostic {
       truncated = true;
       prefix.remove_prefix(prefix.size() - start_);
     }
+
     start_ -= prefix.size();
-    if (!prefix.empty())
+
+    if (!prefix.empty()) {
       std::memcpy(path_ + start_, prefix.data(), prefix.size());
+    }
   }
 
   void PrependIndex(std::size_t index) noexcept {
     char digits[32]{};
     const auto result{std::to_chars(digits, digits + sizeof(digits), index)};
+
     Prepend("]");
     Prepend({digits, static_cast<std::size_t>(result.ptr - digits)});
     Prepend("[");
@@ -345,7 +375,11 @@ struct ValidationContext {
       std::string_view text, std::string_view key, const char* name,
       ValidationRule rule, Args... args) const noexcept {
     Fail(name, rule, args...);
-    if (diagnostic) diagnostic->violation.SetMessage(text, key);
+
+    if (diagnostic) {
+      diagnostic->violation.SetMessage(text, key);
+    }
+
     return false;
   }
 
@@ -353,14 +387,17 @@ struct ValidationContext {
   bool Fail(
       const char* name, ValidationRule rule, Args... args) const noexcept {
     if (property) *property = name;
+
     if (diagnostic) {
       diagnostic->violation = Violation{rule, args...};
       const std::string_view qualified{name};
       const auto separator{qualified.rfind('.')};
+
       diagnostic->Prepend(
           separator == std::string_view::npos ? qualified
                                               : qualified.substr(separator));
     }
+
     return false;
   }
 };

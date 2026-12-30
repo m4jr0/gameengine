@@ -35,6 +35,7 @@ void ValidateNamespace(std::string_view name) {
     const auto dot{name.find('.')};
     ValidateIdentifier(name.substr(0, dot), true);
     if (dot == std::string_view::npos) return;
+
     name.remove_prefix(dot + 1);
     if (name.empty()) throw std::runtime_error("invalid namespace");
   }
@@ -137,10 +138,14 @@ class Loader {
       throw std::runtime_error("cyclic schema imports");
     }
 
-    for (const auto& module : modules_) ResolveStructures(module);
+    for (const auto& module : modules_) {
+      ResolveStructures(module);
+    }
+
     if (const auto* type{dependencies_.FindCycle()}) {
       context_ = Concatenate(
           definitions_.at(type->name).module->source, ": ", type->name);
+
       throw std::runtime_error("cyclic structure dependency");
     }
   }
@@ -150,13 +155,18 @@ class Loader {
  private:
   static void DecodeMetadata(const Json& declaration, Metadata& result) {
     if (!declaration.contains(keys::kMetadata)) return;
+
     const auto& metadata{declaration.at(keys::kMetadata)};
-    if (!metadata.is_object())
+    if (!metadata.is_object()) {
       throw std::runtime_error("invalid or unsupported metadata");
+    }
+
     for (const auto& [key, value] : metadata.items()) {
       if (!Metadata::IsValidKey(key) ||
-          Text(value).find('\0') != std::string::npos)
+          Text(value).find('\0') != std::string::npos) {
         throw std::runtime_error("invalid metadata entry");
+      }
+
       result.entries.emplace(key, Text(value));
     }
   }
@@ -164,6 +174,7 @@ class Loader {
   void Index(Module& module) {
     const auto& ns{Text(module.document.at(keys::kNamespace))};
     ValidateNamespace(ns);
+
     const auto prefix{ns.empty() ? ns : Concatenate(ns, ".")};
 
     for (const auto* section :
@@ -171,11 +182,13 @@ class Loader {
       for (const auto& declaration : Array(module.document, section)) {
         const auto& name{Text(declaration.at(keys::kName))};
         context_ = Concatenate(module.source, ": ", name);
+
         module.Declare(name);
         if (!name.starts_with(prefix) ||
             prefix.size() + LocalName(name).size() != name.size()) {
           throw std::runtime_error("declaration outside module namespace");
         }
+
         if (!definitions_.emplace(name, Definition{&module, &declaration})
                  .second) {
           throw std::runtime_error("duplicate declaration");
@@ -188,21 +201,25 @@ class Loader {
 
         auto& type{registry_.types_[name]};
         type.name = name;
+
         if (declaration.at(keys::kKind) == kStructKind) {
           DecodeMetadata(declaration, type.metadata);
         } else if (declaration.contains(keys::kMetadata)) {
           throw std::runtime_error("metadata requires a structure");
         }
+
         const bool external{std::string_view{section} == keys::kExternalTypes};
         if (!external && declaration.at(keys::kKind) == kEnumKind) {
           type.kind = Kind::Enum;
           detail::DecodeEnum(declaration, type);
           continue;
         }
+
         if (declaration.at(keys::kKind) !=
             (external ? kExternalKind : kStructKind)) {
           throw std::runtime_error("incorrect declaration kind");
         }
+
         if (external) {
           type.kind = Kind::External;
           detail::DecodeExternal(declaration, type);
@@ -216,23 +233,29 @@ class Loader {
       for (const auto& imported : Array(module.document, section)) {
         const auto& name{Text(imported.at(keys::kName))};
         module.Declare(name);
+
         const auto it{definitions_.find(name)};
-        if (it == definitions_.end())
+        if (it == definitions_.end()) {
           throw std::runtime_error(Concatenate("unresolved import ", name));
+        }
 
         const auto& definition{it->second};
         const auto* type{registry_.FindType(name)};
         const bool constant{
             std::string_view{section} == keys::kImportedConstants};
+
         // Structure imports carry only their identity. External declarations
         // and constants also carry the signature seen by the compiler.
         const bool structure{type && type->kind == Kind::Structure};
+
         const bool compatible{
             structure ? imported.at(keys::kKind) == kStructKind
                       : imported == *definition.declaration};
+
         if (constant != (type == nullptr) || !compatible) {
           throw std::runtime_error(Concatenate("incompatible import ", name));
         }
+
         imports_.Add(&module, definition.module);
       }
     }
@@ -243,6 +266,7 @@ class Loader {
          Array(module.document, keys::kExternalConstants)) {
       const auto& name{Text(declaration.at(keys::kName))};
       const auto& type_name{Text(declaration.at(keys::kType))};
+
       const auto* type{registry_.FindType(type_name)};
       if (!type ||
           type->kind == Kind::Structure ||
@@ -251,7 +275,11 @@ class Loader {
         throw std::runtime_error(
             Concatenate("invalid constant type for ", name));
       }
-      if (!type->primitive) module.RequireVisible(type_name);
+
+      if (!type->primitive) {
+        module.RequireVisible(type_name);
+      }
+
       registry_.constants_.at(name).type = type;
     }
   }
@@ -260,62 +288,86 @@ class Loader {
       const Module& module, const Type& owner, const TypeReference& reference) {
     const auto* type{reference.definition};
     if (type->primitive) return;
+
     module.RequireVisible(type->name);
-    if (type->kind == Kind::Structure) dependencies_.Add(&owner, type);
-    for (const auto& argument : reference.arguments)
+
+    if (type->kind == Kind::Structure) {
+      dependencies_.Add(&owner, type);
+    }
+
+    for (const auto& argument : reference.arguments) {
       CheckReference(module, owner, argument);
+    }
   }
 
   void ResolveStructures(const Module& module) {
     for (const auto& declaration : Array(module.document, keys::kTypes)) {
       auto& type{registry_.types_.at(Text(declaration.at(keys::kName)))};
       if (type.kind == Kind::Enum) continue;
+
       context_ = Concatenate(module.source, ": ", type.name);
       std::set<std::string_view> names{};
+
       for (const auto& field : Array(declaration, keys::kProperties)) {
         const auto& name{Text(field.at(keys::kName))};
         context_ = Concatenate(module.source, ": ", type.name, ".", name);
         ValidateIdentifier(name);
-        if (!names.insert(name).second)
+
+        if (!names.insert(name).second) {
           throw std::runtime_error("duplicate property");
+        }
 
         auto& property{type.properties.emplace_back()};
         property.name = name;
+
         // The views in names refer to the schema document, which outlives
         // this pass even when the property vector grows.
         if (field.contains(keys::kAlias)) {
           const auto& alias{Text(field.at(keys::kAlias))};
           if (!PropertyAuthoring::IsValidAlias(alias) ||
-              !names.insert(alias).second)
+              !names.insert(alias).second) {
             throw std::runtime_error("invalid or conflicting property alias");
+          }
+
           property.authoring.alias = alias;
         }
+
         if (field.contains(keys::kRequired)) {
           const auto& required{field.at(keys::kRequired)};
-          if (!required.is_boolean())
+          if (!required.is_boolean()) {
             throw std::runtime_error("expected boolean required flag");
+          }
+
           property.authoring.is_required = required.get<bool>();
         }
+
         DecodeMetadata(field, property.metadata);
+
         property.type =
             detail::DecodeReference(field.at(keys::kType), registry_);
+
         CheckReference(module, type, property.type);
+
         if (field.contains(keys::kConstraints)) {
           property.constraints = detail::DecodeConstraints(
               field.at(keys::kConstraints), *property.type.definition);
         }
+
         if (!field.contains(keys::kDefault)) continue;
 
         property.default_value = detail::DecodeDefault(
             field.at(keys::kDefault), *property.type.definition, registry_);
+
         if (const auto* constant{
                 std::get_if<const Constant*>(&property.default_value)}) {
           module.RequireVisible((*constant)->name);
-        } else if (const auto* literal{
-                       std::get_if<PrimitiveValue>(&property.default_value)}) {
+        } else if (
+            const auto* literal{
+                std::get_if<PrimitiveValue>(&property.default_value)}) {
           detail::CheckNumeric(property.constraints, *literal);
         }
       }
+
       // References can point forward. Resolve them after all fields and
       // defaults.
       const auto& fields{Array(declaration, keys::kProperties)};
@@ -328,6 +380,7 @@ class Loader {
 
         context_ = Concatenate(
             module.source, ": ", type.name, ".", type.properties[i].name);
+
         detail::DecodeRelationships(
             field.at(keys::kConstraints), type, type.properties[i]);
       }
@@ -345,6 +398,7 @@ class Loader {
 bool Registry::Load(std::span<const Source> sources, std::string& error) {
   Registry next{};
   Loader loader{next};
+
   try {
     loader.Load(sources);
   } catch (const std::exception& exception) {
@@ -355,6 +409,7 @@ bool Registry::Load(std::span<const Source> sources, std::string& error) {
   types_.swap(next.types_);
   constants_.swap(next.constants_);
   error.clear();
+
   return true;
 }
 

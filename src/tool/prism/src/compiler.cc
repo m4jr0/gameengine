@@ -23,14 +23,18 @@
 
 namespace prism {
 namespace {
-bool ResolveImports(const CompilationUnit& unit, const ImportResolver& resolver,
-                    std::vector<Symbol>& imports,
-                    std::vector<Diagnostic>& diagnostics) {
+bool ResolveImports(
+    const CompilationUnit& unit, const ImportResolver& resolver,
+    std::vector<Symbol>& imports, std::vector<Diagnostic>& diagnostics) {
   SymbolTable symbols{};
+
   for (const auto& declaration : unit.imports) {
     Symbol imported{};
-    const bool valid{resolver && resolver(declaration.segments, imported) &&
-                     symbols.Register(imported)};
+
+    const bool valid{
+        resolver &&
+        resolver(declaration.segments, imported) &&
+        symbols.Register(imported)};
 
     if (!valid) {
       diagnostics.push_back({
@@ -61,8 +65,8 @@ CompileResult Compile(std::string_view source, const ImportResolver& resolver) {
   return CompileUnit(unit, resolver);
 }
 
-CompileResult CompileUnit(const CompilationUnit& unit,
-                          const ImportResolver& resolver) {
+CompileResult CompileUnit(
+    const CompilationUnit& unit, const ImportResolver& resolver) {
   CompileResult result{};
   std::vector<Symbol> imports{};
   imports.reserve(unit.imports.size());

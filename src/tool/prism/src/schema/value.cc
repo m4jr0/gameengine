@@ -31,13 +31,17 @@ struct Sequence {
 
 void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
   if (!rules) return;
-  if (rules->nonempty && !size)
+
+  if (rules->nonempty && !size) {
     throw detail::ConstraintError(
         {ValidationRule::Nonempty, size}, rules->nonempty_message);
-  if (rules->max_length && size > *rules->max_length)
+  }
+
+  if (rules->max_length && size > *rules->max_length) {
     throw detail::ConstraintError(
         {ValidationRule::MaxLength, size, *rules->max_length},
         rules->max_length_message);
+  }
 }
 
 struct Text {
@@ -46,10 +50,13 @@ struct Text {
 
   void Check(std::uint64_t size) const {
     CheckLength(length, size);
-    if (max_bytes && size > *max_bytes)
+
+    if (max_bytes && size > *max_bytes) {
       throw std::runtime_error("string exceeds native buffer capacity");
+    }
   }
 };
+
 using Layout =
     std::variant<PrimitiveType, const Type*, Text, Sequence, ScalarTuple>;
 
@@ -67,9 +74,10 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
     const auto* tuple{std::get_if<ScalarTuple>(&it->second)};
     if (!tuple ||
         tuple->component != type.components->type ||
-        tuple->count != type.components->names.size())
+        tuple->count != type.components->names.size()) {
       throw std::runtime_error(
           Concatenate("incompatible component binding for ", type.name));
+    }
   }
 
   const auto& args{reference.arguments};
@@ -95,10 +103,12 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
               return Sequence{args[0], *count};
             }
           }
+
           break;
       }
     }
   }
+
   throw std::runtime_error(Concatenate("incompatible layout for ", type.name));
 }
 
@@ -111,8 +121,10 @@ struct Budget {
   }
 
   void Enter(std::size_t depth) {
-    if (depth > codec.max_depth)
+    if (depth > codec.max_depth) {
       throw std::runtime_error("depth limit exceeded");
+    }
+
     CheckCount(1);
     --remaining;
   }
@@ -147,6 +159,7 @@ decltype(auto) Scalar(PrimitiveType type, F operation) {
     case kF64:
       return operation(double{});
   }
+
   throw std::runtime_error("unknown scalar");
 }
 
@@ -167,9 +180,11 @@ struct Reader {
 
   std::span<const std::uint8_t> Take(std::uint64_t count) {
     if (count > bytes.size()) throw std::runtime_error("truncated value");
+
     const auto size{static_cast<std::size_t>(count)};
     const auto result{bytes.first(size)};
     bytes = bytes.subspan(size);
+
     return result;
   }
 
@@ -177,14 +192,20 @@ struct Reader {
   T Read() {
     if constexpr (std::is_same_v<T, bool>) {
       const auto data{Take(1)};
-      if (data.front() > 1) throw std::runtime_error("invalid boolean");
+
+      if (data.front() > 1) {
+        throw std::runtime_error("invalid boolean");
+      }
+
       return data.front() != 0;
     } else {
       const auto data{Take(sizeof(T))};
       Bits<T> bits{};
+
       for (std::size_t i{0}; i < data.size(); ++i) {
         bits |= static_cast<Bits<T>>(data[i]) << (8 * i);
       }
+
       return std::bit_cast<T>(bits);
     }
   }
@@ -203,6 +224,7 @@ struct Writer {
   void Write(T value) {
     Require(sizeof(T));
     const auto bits{std::bit_cast<Bits<T>>(value)};
+
     for (std::size_t i{0}; i < sizeof(T); ++i) {
       bytes.push_back(static_cast<std::uint8_t>(bits >> (8 * i)));
     }
@@ -211,16 +233,21 @@ struct Writer {
   void WriteScalar(PrimitiveType type, const PrimitiveValue& literal) {
     Scalar(type, [&](auto sample) {
       using T = decltype(sample);
+
       const auto* value{std::get_if<Stored<T>>(&literal)};
-      if (!value)
+      if (!value) {
         throw std::runtime_error(Concatenate("expected ", PrimitiveName(type)));
+      }
+
       if constexpr (std::is_same_v<T, bool>) {
         Write(static_cast<std::uint8_t>(*value));
       } else {
         if constexpr (std::is_integral_v<T>) {
-          if (!std::in_range<T>(*value))
+          if (!std::in_range<T>(*value)) {
             throw std::runtime_error("integer out of range");
+          }
         }
+
         Write(static_cast<T>(*value));
       }
     });
@@ -232,10 +259,20 @@ void ValidateUtf8(std::string_view text) {
   while (!text.empty()) {
     const auto lead{static_cast<std::uint8_t>(text.front())};
     text.remove_prefix(1);
-    if (lead < 0x80) continue;
-    if (lead < 0xc2 || lead > 0xf4) throw std::runtime_error("invalid UTF-8");
+
+    if (lead < 0x80) {
+      continue;
+    }
+
+    if (lead < 0xc2 || lead > 0xf4) {
+      throw std::runtime_error("invalid UTF-8");
+    }
+
     const std::size_t count{lead < 0xe0 ? 1u : lead < 0xf0 ? 2u : 3u};
-    if (text.size() < count) throw std::runtime_error("truncated UTF-8");
+    if (text.size() < count) {
+      throw std::runtime_error("truncated UTF-8");
+    }
+
     const auto second{static_cast<std::uint8_t>(text.front())};
     if ((lead == 0xe0 && second < 0xa0) ||
         (lead == 0xed && second >= 0xa0) ||
@@ -243,10 +280,13 @@ void ValidateUtf8(std::string_view text) {
         (lead == 0xf4 && second >= 0x90)) {
       throw std::runtime_error("invalid UTF-8 code point");
     }
+
     for (const auto byte : text.substr(0, count)) {
-      if ((byte & 0xc0) != 0x80)
+      if ((byte & 0xc0) != 0x80) {
         throw std::runtime_error("invalid UTF-8 continuation");
+      }
     }
+
     text.remove_prefix(count);
   }
 }
@@ -266,17 +306,21 @@ struct Builder {
       Number(definition.underlying);
       return;
     }
+
     if (!json) {
       output.data = definition.DefaultMember()->value;
       return;
     }
+
     const auto& spelling{detail::Text(*json)};
+
     for (const auto& member : definition.members) {
       if (!member.is_reserved && member.GetAuthoredName() == spelling) {
         output.data = member.value;
         return;
       }
     }
+
     throw std::runtime_error(Concatenate("unknown enum spelling ", spelling));
   }
 
@@ -285,6 +329,7 @@ struct Builder {
       output.data = detail::DecodeLiteral(*json, type);
       return;
     }
+
     output.data = Scalar(type, [&](auto sample) -> PrimitiveValue {
       using T = decltype(sample);
       return static_cast<Stored<T>>(binary ? binary->Read<T>() : T{});
@@ -295,12 +340,15 @@ struct Builder {
     if (binary) {
       const auto size{binary->Read<std::uint64_t>()};
       layout.Check(size);
+
       const auto bytes{binary->Take(size)};
+
       auto& text{output.data.emplace<std::string>(bytes.begin(), bytes.end())};
       ValidateUtf8(text);
     } else {
-      const std::string_view text{json ? std::string_view{detail::Text(*json)}
-                                       : std::string_view{}};
+      const std::string_view text{
+          json ? std::string_view{detail::Text(*json)} : std::string_view{}};
+
       layout.Check(text.size());
       output.data.emplace<std::string>(text);
     }
@@ -315,12 +363,15 @@ struct Builder {
           throw std::runtime_error(Concatenate("unknown property ", key));
       }
     }
+
     output.data.emplace<Value::Object>();
   }
 
   std::uint64_t Count(std::optional<std::uint64_t> fixed) {
     output.data.emplace<Value::Array>();
+
     if (binary) return fixed ? *fixed : binary->Read<std::uint64_t>();
+
     return json ? json->get_ref<const Json::array_t&>().size()
                 : fixed.value_or(0);
   }
@@ -331,7 +382,11 @@ struct Builder {
 
   Builder Element(std::size_t i) {
     auto& child{std::get<Value::Array>(output.data).emplace_back()};
-    return {child, binary, json ? &json->at(i) : nullptr};
+    return {
+        .output = child,
+        .binary = binary,
+        .json = json ? &json->at(i) : nullptr,
+    };
   }
 };
 
@@ -344,7 +399,10 @@ struct Encoder {
   template <typename T>
   const T& Require() const {
     const auto* result{std::get_if<T>(&value.data)};
-    if (!result) throw std::runtime_error("incorrect value kind");
+    if (!result) {
+      throw std::runtime_error("incorrect value kind");
+    }
+
     return *result;
   }
 
@@ -355,8 +413,10 @@ struct Encoder {
   void String(Text layout) const {
     const auto& text{Require<std::string>()};
     layout.Check(text.size());
+
     writer.Write<std::uint64_t>(text.size());
     writer.Require(text.size());
+
     ValidateUtf8(text);
     writer.bytes.insert(writer.bytes.end(), text.begin(), text.end());
   }
@@ -378,7 +438,10 @@ struct Encoder {
   }
 
   Encoder Element(std::size_t i) const {
-    return {Require<Value::Array>()[i], writer};
+    return {
+        .value = Require<Value::Array>()[i],
+        .writer = writer,
+    };
   }
 };
 
@@ -391,8 +454,12 @@ class Traversal {
       const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
       const LengthConstraints* length = nullptr) {
     budget_.Enter(depth);
+
     if (const auto& definition{reference.definition->enumeration}) {
-      if constexpr (std::is_same_v<Cursor, Builder>) cursor.Enum(*definition);
+      if constexpr (std::is_same_v<Cursor, Builder>) {
+        cursor.Enum(*definition);
+      }
+
       const auto& number{std::get<PrimitiveValue>(cursor.Record().data)};
       if (!definition->FindValue(number)) {
         std::visit(
@@ -402,13 +469,21 @@ class Traversal {
             },
             number);
       }
-      if constexpr (std::is_same_v<Cursor, Encoder>)
+
+      if constexpr (std::is_same_v<Cursor, Encoder>) {
         cursor.Number(definition->underlying);
+      }
+
       return;
     }
+
     const auto layout{Resolve(budget_.codec, reference)};
+
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
-      if (length) throw std::runtime_error("scalar layout has no length");
+      if (length) {
+        throw std::runtime_error("scalar layout has no length");
+      }
+
       if constexpr (std::is_same_v<Cursor, Builder>) {
         if (!cursor.binary &&
             !cursor.json &&
@@ -421,19 +496,23 @@ class Traversal {
           }
         }
       }
+
       cursor.Number(*scalar);
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
       if (cursor.Count(tuple->count) != tuple->count) {
         throw std::runtime_error("incorrect component count");
       }
+
       CheckLength(length, tuple->count);
       budget_.CheckCount(tuple->count);
+
       for (std::size_t i{0}; i < tuple->count; ++i) {
         budget_.Enter(depth + 1);
         cursor.Component(*tuple, i).Number(tuple->component);
       }
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
       cursor.BeginObject(**record);
+
       for (const auto& property : (*record)->properties) {
         try {
           Field(property, cursor, depth + 1);
@@ -442,14 +521,17 @@ class Traversal {
           throw;
         }
       }
+
       CheckRelationships(**record, cursor.Record(), cursor.AuthoredFields());
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
       const auto count{cursor.Count(sequence->count)};
       if (sequence->count && count != *sequence->count) {
         throw std::runtime_error("incorrect fixed array length");
       }
+
       CheckLength(length, count);
       budget_.CheckCount(count);
+
       for (std::size_t i{0}; i < count; ++i) {
         try {
           Visit(sequence->element, cursor.Element(i), depth + 1);
@@ -470,6 +552,7 @@ class Traversal {
       const Type& type, std::string& error, ValidationDiagnostic* diagnostic,
       Operation operation) {
     if (diagnostic) diagnostic->Clear();
+
     try {
       operation(TypeReference{.definition = &type});
     } catch (const detail::ConstraintError& exception) {
@@ -478,37 +561,46 @@ class Traversal {
         diagnostic->Prepend(suffix_);
         diagnostic->Prepend(type.name);
       }
+
       error = Concatenate(type.name, suffix_, ": ", exception.what());
       return false;
     } catch (const std::exception& exception) {
       error = Concatenate(type.name, suffix_, ": ", exception.what());
       return false;
     }
+
     error.clear();
     return true;
   }
 
  private:
   static std::uint64_t GetLength(const Value& value) {
-    if (const auto* text{std::get_if<std::string>(&value.data)})
+    if (const auto* text{std::get_if<std::string>(&value.data)}) {
       return text->size();
+    }
+
     return std::get<Value::Array>(value.data).size();
   }
 
   void CheckRelationships(
       const Type& type, const Value& record, const Json* authored) {
     const auto& fields{std::get<Value::Object>(record.data)};
+
     for (const auto& field : type.properties) {
       if (field.relations.empty()) continue;
+
       const auto& field_value{fields.at(field.name)};
+
       for (const auto& relation : field.relations) {
         // Only the original JSON distinguishes omission from an explicit
         // default. Check after decoding so forward triggers work too.
         if (relation.ChecksPresence() && !authored) continue;
+
         const auto& reference{
             std::get<PrimitiveValue>(fields.at(relation.other).data)};
 
         PrimitiveValue value{};
+
         if (relation.ChecksPresence()) {
           value = authored->contains(field.GetAuthoredName());
         } else if (relation.ChecksLength()) {
@@ -516,7 +608,9 @@ class Traversal {
         } else {
           value = std::get<PrimitiveValue>(field_value.data);
         }
+
         if (relation.Accepts(value, reference)) continue;
+
         suffix_.insert(0, Concatenate(".", field.name));
         std::visit(
             [&](auto actual, auto bound) {
@@ -530,19 +624,26 @@ class Traversal {
   }
 
   void CheckNumber(const Property& property, const Value& value) {
-    if (std::holds_alternative<std::monostate>(property.constraints)) return;
+    if (std::holds_alternative<std::monostate>(property.constraints)) {
+      return;
+    }
+
     const auto& components{property.type.definition->components};
     if (!components) {
-      if (const auto* number{std::get_if<PrimitiveValue>(&value.data)})
+      if (const auto* number{std::get_if<PrimitiveValue>(&value.data)}) {
         detail::CheckNumeric(property.constraints, *number);
+      }
+
       return;
     }
 
     const auto tuple{
         std::get<ScalarTuple>(Resolve(budget_.codec, property.type))};
     const auto& values{std::get<Value::Array>(value.data)};
-    if (values.size() != tuple.count)
+    if (values.size() != tuple.count) {
       throw std::runtime_error("incorrect component count");
+    }
+
     for (std::size_t i{0}; i < tuple.count; ++i) {
       try {
         detail::CheckNumeric(
@@ -559,14 +660,17 @@ class Traversal {
     const auto& fields{cursor.Require<Value::Object>()};
     const auto it{fields.find(property.name)};
     if (it == fields.end()) throw std::runtime_error("missing property");
+
     CheckNumber(property, it->second);
-    Visit(property.type, Encoder{it->second, cursor.writer}, depth,
-          std::get_if<LengthConstraints>(&property.constraints));
+    Visit(
+        property.type, Encoder{it->second, cursor.writer}, depth,
+        std::get_if<LengthConstraints>(&property.constraints));
   }
 
   void Field(const Property& property, Builder cursor, std::size_t depth) {
     auto& child{std::get<Value::Object>(cursor.output.data)[property.name]};
     const Json* field{nullptr};
+
     if (cursor.json) {
       const auto& key{property.GetAuthoredName()};
       const auto it{cursor.json->find(key)};
@@ -576,8 +680,10 @@ class Traversal {
         throw std::runtime_error(Concatenate("missing required field ", key));
       }
     }
+
     const auto& initial{property.default_value};
     const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
+
     if (cursor.binary ||
         field ||
         std::holds_alternative<std::monostate>(initial)) {
@@ -586,17 +692,29 @@ class Traversal {
       budget_.Enter(depth);
       child.data = *literal;
     } else {
-      if (!budget_.codec.resolve_default)
+      if (!budget_.codec.resolve_default) {
         throw std::runtime_error("unresolved native default");
+      }
+
       child = budget_.codec.resolve_default(property);
       // Validate the consumer's result using the same rules as authored data.
-      Writer check{budget_.codec.max_bytes};
-      Visit(property.type, Encoder{child, check}, depth, length);
+      Writer check{
+          .limit = budget_.codec.max_bytes,
+      };
+
+      Visit(
+          property.type,
+          Encoder{
+              .value = child,
+              .writer = check,
+          },
+          depth, length);
     }
+
     CheckNumber(property, child);
   }
 
-  Budget budget_;
+  Budget budget_{};
   // Only populated when unwinding a failed traversal.
   std::string suffix_{};
 };
@@ -606,6 +724,7 @@ bool ValueCodec::MakeDefault(
     const Type& type, Value& output, std::string& error,
     ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
+
   return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Value next{};
     traversal.Visit(root, Builder{next});
@@ -617,6 +736,7 @@ bool ParseJsonValue(
     const ValueCodec& codec, const Type& type, const nlohmann::json& json,
     Value& output, std::string& error, ValidationDiagnostic* diagnostic) {
   Traversal traversal{codec};
+
   return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Value next{};
     traversal.Visit(root, Builder{next, nullptr, &json});
@@ -628,8 +748,10 @@ bool ValueCodec::Parse(
     const Type& type, std::string_view json, Value& output, std::string& error,
     ValidationDiagnostic* diagnostic) const {
   try {
-    if (json.size() > max_bytes)
+    if (json.size() > max_bytes) {
       throw std::runtime_error("byte limit exceeded");
+    }
+
     const auto document = detail::ParseJson(json, max_values);
     return ParseJsonValue(*this, type, document, output, error, diagnostic);
   } catch (const std::exception& exception) {
@@ -643,6 +765,7 @@ bool ValueCodec::Serialize(
     const Type& type, const Value& value, Bytes& output, std::string& error,
     ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
+
   return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
     Writer writer{max_bytes};
     traversal.Visit(root, Encoder{value, writer});
@@ -654,13 +777,20 @@ bool ValueCodec::Deserialize(
     const Type& type, std::span<const std::uint8_t> bytes, Value& output,
     std::string& error, ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};
+
   return traversal.Run(type, error, diagnostic, [&](const TypeReference& root) {
-    if (bytes.size() > max_bytes)
+    if (bytes.size() > max_bytes) {
       throw std::runtime_error("byte limit exceeded");
+    }
+
     Reader reader{bytes};
     Value next{};
     traversal.Visit(root, Builder{next, &reader});
-    if (!reader.bytes.empty()) throw std::runtime_error("trailing bytes");
+
+    if (!reader.bytes.empty()) {
+      throw std::runtime_error("trailing bytes");
+    }
+
     output = std::move(next);
   });
 }

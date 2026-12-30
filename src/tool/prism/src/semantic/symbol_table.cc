@@ -21,7 +21,10 @@ bool SymbolTable::Register(Symbol symbol) {
 
   PrimitiveType primitive{};
 
-  if (name.empty() || ResolvePrimitive(name, primitive)) return false;
+  if (name.empty() || ResolvePrimitive(name, primitive)) {
+    return false;
+  }
+
   return symbols_.emplace(name, std::move(symbol)).second;
 }
 
