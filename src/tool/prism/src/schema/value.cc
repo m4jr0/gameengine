@@ -9,12 +9,14 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <bit>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/ascii.h"
 #include "prism/concatenate.h"
 #include "prism/schema/json.h"
 
@@ -24,6 +26,8 @@ namespace {
 using Bytes = std::vector<std::uint8_t>;
 using detail::Json;
 
+constexpr auto kBitsPerByte{std::numeric_limits<std::uint8_t>::digits};
+
 struct Sequence {
   const TypeReference& element;
   std::optional<std::uint64_t> count{};
@@ -32,7 +36,7 @@ struct Sequence {
 void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
   if (!rules) return;
 
-  if (rules->nonempty && !size) {
+  if (rules->nonempty && size == 0) {
     throw detail::ConstraintError(
         {ValidationRule::Nonempty, size}, rules->nonempty_message);
   }
@@ -60,56 +64,83 @@ struct Text {
 using Layout =
     std::variant<PrimitiveType, const Type*, Text, Sequence, ScalarTuple>;
 
-Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
-  const auto& type{*reference.definition};
-  if (type.primitive) return *type.primitive;
-  if (type.kind == Kind::Structure) return &type;
+[[noreturn]] void IncompatibleLayout(const Type& type) {
+  throw std::runtime_error(Concatenate("incompatible layout for ", type.name));
+}
 
+Layout ResolveContainer(Container container, const TypeReference& reference) {
+  const auto& args{reference.arguments};
+  switch (container) {
+    case Container::Utf8:
+      if (args.empty()) return Text{};
+      break;
+    case Container::Array:
+      if (args.size() == 1 && !args[0].value) {
+        return Sequence{args[0]};
+      }
+      break;
+    case Container::FixedArray:
+      if (args.size() == 2 && !args[0].value && args[1].value) {
+        if (const auto* count{std::get_if<std::uint64_t>(&*args[1].value)}) {
+          return Sequence{args[0], *count};
+        }
+      }
+      break;
+  }
+
+  IncompatibleLayout(*reference.definition);
+}
+
+void CheckComponents(const Type& type, const ScalarTuple* tuple) {
+  if (!type.components) return;
+
+  if (!tuple ||
+      tuple->component != type.components->type ||
+      tuple->count != type.components->names.size()) {
+    throw std::runtime_error(
+        Concatenate("incompatible component binding for ", type.name));
+  }
+}
+
+Layout ResolveExternal(
+    const ValueCodec& codec, const TypeReference& reference) {
+  const auto& type{*reference.definition};
   const auto it{codec.layouts.find(type.name)};
   if (it == codec.layouts.end()) {
     throw std::runtime_error(Concatenate("missing layout for ", type.name));
   }
 
-  if (type.components) {
-    const auto* tuple{std::get_if<ScalarTuple>(&it->second)};
-    if (!tuple ||
-        tuple->component != type.components->type ||
-        tuple->count != type.components->names.size()) {
-      throw std::runtime_error(
-          Concatenate("incompatible component binding for ", type.name));
-    }
+  const auto& binding{it->second};
+  const auto* tuple{std::get_if<ScalarTuple>(&binding)};
+  CheckComponents(type, tuple);
+
+  if (reference.arguments.size() != type.parameters.size()) {
+    IncompatibleLayout(type);
   }
 
-  const auto& args{reference.arguments};
-  if (args.size() == type.parameters.size()) {
-    if (const auto* primitive{std::get_if<PrimitiveType>(&it->second)}) {
-      if (args.empty()) return *primitive;
-    } else if (const auto* tuple{std::get_if<ScalarTuple>(&it->second)}) {
-      if (args.empty() && tuple->count) return *tuple;
-    } else if (const auto* text{std::get_if<BoundedUtf8>(&it->second)}) {
-      if (args.empty()) return Text{text->max_bytes};
-    } else {
-      switch (std::get<Container>(it->second)) {
-        case Container::Utf8:
-          if (args.empty()) return Text{};
-          break;
-        case Container::Array:
-          if (args.size() == 1 && !args[0].value) return Sequence{args[0]};
-          break;
-        case Container::FixedArray:
-          if (args.size() == 2 && !args[0].value && args[1].value) {
-            if (const auto* count{
-                    std::get_if<std::uint64_t>(&*args[1].value)}) {
-              return Sequence{args[0], *count};
-            }
-          }
-
-          break;
-      }
-    }
+  // Only containers can bind generic arguments.
+  if (const auto* container{std::get_if<Container>(&binding)}) {
+    return ResolveContainer(*container, reference);
   }
 
-  throw std::runtime_error(Concatenate("incompatible layout for ", type.name));
+  if (!reference.arguments.empty()) IncompatibleLayout(type);
+  if (tuple) {
+    if (tuple->count == 0) IncompatibleLayout(type);
+    return *tuple;
+  }
+
+  if (const auto* text{std::get_if<BoundedUtf8>(&binding)}) {
+    return Text{text->max_bytes};
+  }
+
+  return std::get<PrimitiveType>(binding);
+}
+
+Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
+  const auto& type{*reference.definition};
+  if (type.primitive) return *type.primitive;
+  if (type.kind == Kind::Structure) return &type;
+  return ResolveExternal(codec, reference);
 }
 
 struct Budget {
@@ -203,7 +234,7 @@ struct Reader {
       Bits<T> bits{};
 
       for (std::size_t i{0}; i < data.size(); ++i) {
-        bits |= static_cast<Bits<T>>(data[i]) << (8 * i);
+        bits |= static_cast<Bits<T>>(data[i]) << (kBitsPerByte * i);
       }
 
       return std::bit_cast<T>(bits);
@@ -227,7 +258,7 @@ struct Writer {
     const auto bits{std::bit_cast<Bits<T>>(value)};
 
     for (std::size_t i{0}; i < sizeof(T); ++i) {
-      bytes.push_back(static_cast<std::uint8_t>(bits >> (8 * i)));
+      bytes.push_back(static_cast<std::uint8_t>(bits >> (kBitsPerByte * i)));
     }
   }
 
@@ -255,35 +286,65 @@ struct Writer {
   }
 };
 
-// Reject overlong sequences, surrogate code points and values above U+10FFFF.
+// UTF-8 byte layouts. Each x contributes one bit to the code point.
+//   0xxxxxxx
+//   110xxxxx 10xxxxxx
+//   1110xxxx 10xxxxxx 10xxxxxx
+//   11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+constexpr std::uint8_t kFirstTwoByteLead{0xc2};
+constexpr std::uint8_t kFirstThreeByteLead{0xe0};
+constexpr std::uint8_t kFirstFourByteLead{0xf0};
+constexpr std::uint8_t kLastFourByteLead{0xf4};
+constexpr std::uint8_t kSurrogateLead{0xed};
+constexpr std::uint8_t kThreeByteBoundary{0xa0};
+constexpr std::uint8_t kFourByteBoundary{0x90};
+constexpr std::uint8_t kPrefixMask{0b11000000};
+constexpr std::uint8_t kContinuation{0b10000000};
+
+std::size_t ContinuationCount(std::uint8_t lead) {
+  // C0 and C1 could only encode ASCII using two bytes. Leads above F4
+  // would exceed the Unicode limit even with the smallest continuation.
+  if (lead < kFirstTwoByteLead || lead > kLastFourByteLead) {
+    throw std::runtime_error("invalid UTF-8");
+  }
+
+  if (lead < kFirstThreeByteLead) return 1;
+  if (lead < kFirstFourByteLead) return 2;
+  return 3;
+}
+
+void CheckUtf8Prefix(std::uint8_t lead, std::uint8_t second) {
+  // These two bytes suffice to enforce the boundaries without decoding
+  // the entire code point. All other leads accept any continuation byte.
+
+  // Case: overlong encoding. U+0800 starts at E0 A0 80 and U+10000
+  // starts at F0 90 80 80. Smaller values require fewer bytes.
+  if ((lead == kFirstThreeByteLead && second < kThreeByteBoundary) ||
+      (lead == kFirstFourByteLead && second < kFourByteBoundary)) {
+    throw std::runtime_error("invalid UTF-8 code point");
+  }
+
+  // Case: UTF-16 surrogates (U+D800..U+DFFF) or above U+10FFFF.
+  if ((lead == kSurrogateLead && second >= kThreeByteBoundary) ||
+      (lead == kLastFourByteLead && second >= kFourByteBoundary)) {
+    throw std::runtime_error("invalid UTF-8 code point");
+  }
+}
+
 void ValidateUtf8(std::string_view text) {
   while (!text.empty()) {
     const auto lead{static_cast<std::uint8_t>(text.front())};
     text.remove_prefix(1);
+    if (ascii::IsAscii(lead)) continue;
 
-    if (lead < 0x80) {
-      continue;
-    }
-
-    if (lead < 0xc2 || lead > 0xf4) {
-      throw std::runtime_error("invalid UTF-8");
-    }
-
-    const std::size_t count{lead < 0xe0 ? 1u : lead < 0xf0 ? 2u : 3u};
+    const auto count{ContinuationCount(lead)};
     if (text.size() < count) {
       throw std::runtime_error("truncated UTF-8");
     }
 
-    const auto second{static_cast<std::uint8_t>(text.front())};
-    if ((lead == 0xe0 && second < 0xa0) ||
-        (lead == 0xed && second >= 0xa0) ||
-        (lead == 0xf0 && second < 0x90) ||
-        (lead == 0xf4 && second >= 0x90)) {
-      throw std::runtime_error("invalid UTF-8 code point");
-    }
-
+    CheckUtf8Prefix(lead, static_cast<std::uint8_t>(text.front()));
     for (const auto byte : text.substr(0, count)) {
-      if ((byte & 0xc0) != 0x80) {
+      if ((byte & kPrefixMask) != kContinuation) {
         throw std::runtime_error("invalid UTF-8 continuation");
       }
     }
@@ -359,10 +420,12 @@ struct Builder {
   void BeginObject(const Type& type) {
     if (json) {
       for (const auto& [key, field] : json->get_ref<const Json::object_t&>()) {
-        if (std::none_of(
-                type.properties.begin(), type.properties.end(),
-                [&](const Property& p) { return p.GetAuthoredName() == key; }))
+        if (std::ranges::none_of(
+                type.properties, [&](const Property& property) {
+                  return property.GetAuthoredName() == key;
+                })) {
           throw std::runtime_error(Concatenate("unknown property ", key));
+        }
       }
     }
 
@@ -457,91 +520,21 @@ class Traversal {
       const LengthConstraints* length = nullptr) {
     budget_.Enter(depth);
 
-    if (const auto& definition{reference.definition->enumeration}) {
-      if constexpr (std::is_same_v<Cursor, Builder>) {
-        cursor.Enum(*definition);
-      }
-
-      const auto& number{std::get<PrimitiveValue>(cursor.Record().data)};
-      if (!definition->FindValue(number)) {
-        std::visit(
-            [](auto actual) {
-              throw detail::ConstraintError(
-                  {ValidationRule::EnumMember, actual}, {});
-            },
-            number);
-      }
-
-      if constexpr (std::is_same_v<Cursor, Encoder>) {
-        cursor.Number(definition->underlying);
-      }
-
+    const auto& type{*reference.definition};
+    if (type.enumeration) {
+      VisitEnum(*type.enumeration, cursor);
       return;
     }
 
     const auto layout{Resolve(budget_.codec, reference)};
-
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
-      if (length) {
-        throw std::runtime_error("scalar layout has no length");
-      }
-
-      if constexpr (std::is_same_v<Cursor, Builder>) {
-        if (!cursor.binary &&
-            !cursor.json &&
-            reference.definition->kind == Kind::External) {
-          const auto& defaults{budget_.codec.scalar_defaults};
-          const auto it{defaults.find(reference.definition->name)};
-          if (it != defaults.end()) {
-            cursor.output.data = it->second;
-            return;
-          }
-        }
-      }
-
-      cursor.Number(*scalar);
+      VisitScalar(type, *scalar, cursor, length);
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
-      if (cursor.Count(tuple->count) != tuple->count) {
-        throw std::runtime_error("incorrect component count");
-      }
-
-      CheckLength(length, tuple->count);
-      budget_.CheckCount(tuple->count);
-
-      for (std::size_t i{0}; i < tuple->count; ++i) {
-        budget_.Enter(depth + 1);
-        cursor.Component(*tuple, i).Number(tuple->component);
-      }
+      VisitTuple(*tuple, cursor, depth, length);
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
-      cursor.BeginObject(**record);
-
-      for (const auto& property : (*record)->properties) {
-        try {
-          Field(property, cursor, depth + 1);
-        } catch (...) {
-          suffix_.insert(0, Concatenate(".", property.name));
-          throw;
-        }
-      }
-
-      CheckRelationships(**record, cursor.Record(), cursor.AuthoredFields());
+      VisitRecord(**record, cursor, depth);
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
-      const auto count{cursor.Count(sequence->count)};
-      if (sequence->count && count != *sequence->count) {
-        throw std::runtime_error("incorrect fixed array length");
-      }
-
-      CheckLength(length, count);
-      budget_.CheckCount(count);
-
-      for (std::size_t i{0}; i < count; ++i) {
-        try {
-          Visit(sequence->element, cursor.Element(i), depth + 1);
-        } catch (...) {
-          suffix_.insert(0, Concatenate("[", std::to_string(i), "]"));
-          throw;
-        }
-      }
+      VisitSequence(*sequence, cursor, depth, length);
     } else {
       auto text{std::get<Text>(layout)};
       text.length = length;
@@ -576,6 +569,102 @@ class Traversal {
   }
 
  private:
+  template <typename Cursor>
+  static void VisitEnum(const Enumeration& definition, Cursor& cursor) {
+    if constexpr (std::is_same_v<Cursor, Builder>) {
+      cursor.Enum(definition);
+    }
+
+    const auto& number{std::get<PrimitiveValue>(cursor.Record().data)};
+    if (!definition.FindValue(number)) {
+      std::visit(
+          [](auto actual) {
+            throw detail::ConstraintError(
+                {ValidationRule::EnumMember, actual}, {});
+          },
+          number);
+    }
+
+    if constexpr (std::is_same_v<Cursor, Encoder>) {
+      cursor.Number(definition.underlying);
+    }
+  }
+
+  template <typename Cursor>
+  void VisitScalar(
+      const Type& type, PrimitiveType scalar, Cursor& cursor,
+      const LengthConstraints* length) {
+    if (length) throw std::runtime_error("scalar layout has no length");
+
+    if constexpr (std::is_same_v<Cursor, Builder>) {
+      if (!cursor.binary && !cursor.json && type.kind == Kind::External) {
+        const auto& defaults{budget_.codec.scalar_defaults};
+        const auto it{defaults.find(type.name)};
+        if (it != defaults.end()) {
+          cursor.output.data = it->second;
+          return;
+        }
+      }
+    }
+
+    cursor.Number(scalar);
+  }
+
+  template <typename Cursor>
+  void VisitTuple(
+      const ScalarTuple& tuple, Cursor& cursor, std::size_t depth,
+      const LengthConstraints* length) {
+    if (cursor.Count(tuple.count) != tuple.count) {
+      throw std::runtime_error("incorrect component count");
+    }
+
+    CheckLength(length, tuple.count);
+    budget_.CheckCount(tuple.count);
+
+    for (std::size_t i{0}; i < tuple.count; ++i) {
+      budget_.Enter(depth + 1);
+      cursor.Component(tuple, i).Number(tuple.component);
+    }
+  }
+
+  template <typename Cursor>
+  void VisitRecord(const Type& record, Cursor& cursor, std::size_t depth) {
+    cursor.BeginObject(record);
+
+    for (const auto& property : record.properties) {
+      try {
+        Field(property, cursor, depth + 1);
+      } catch (...) {
+        suffix_.insert(0, Concatenate(".", property.name));
+        throw;
+      }
+    }
+
+    CheckRelationships(record, cursor.Record(), cursor.AuthoredFields());
+  }
+
+  template <typename Cursor>
+  void VisitSequence(
+      const Sequence& sequence, Cursor& cursor, std::size_t depth,
+      const LengthConstraints* length) {
+    const auto count{cursor.Count(sequence.count)};
+    if (sequence.count && count != *sequence.count) {
+      throw std::runtime_error("incorrect fixed array length");
+    }
+
+    CheckLength(length, count);
+    budget_.CheckCount(count);
+
+    for (std::size_t i{0}; i < count; ++i) {
+      try {
+        Visit(sequence.element, cursor.Element(i), depth + 1);
+      } catch (...) {
+        suffix_.insert(0, Concatenate("[", std::to_string(i), "]"));
+        throw;
+      }
+    }
+  }
+
   static std::uint64_t GetLength(const Value& value) {
     if (const auto* text{std::get_if<std::string>(&value.data)}) {
       return text->size();
@@ -722,7 +811,7 @@ class Traversal {
 };
 }  // namespace
 
-bool ValueCodec::MakeDefault(
+bool ValueCodec::GenerateDefault(
     const Type& type, Value& output, std::string& error,
     ValidationDiagnostic* diagnostic) const {
   Traversal traversal{*this};

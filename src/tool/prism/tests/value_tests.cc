@@ -126,16 +126,80 @@ TEST_CASE_METHOD(
   CHECK_FALSE(codec.Parse(f32, "16777217", value, error));
   CHECK_FALSE(codec.Parse(f32, "-16777217", value, error));
   CHECK_FALSE(codec.Parse(f64, "9007199254740993", value, error));
-  CHECK_FALSE(codec.Parse(f32, "1e-50", value, error));
   CHECK_FALSE(codec.Parse(f32, "1e40", value, error));
   CHECK_FALSE(codec.Parse(u8, "true", value, error));
+}
+
+TEST_CASE_METHOD(
+    Fixture,
+    "Narrowing to f32 preserves subnormals and rejects underflow to zero",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("f32")};
+  Value value{};
+  CHECK(codec.Parse(type, "-0.0", value, error));
+  REQUIRE(codec.Parse(type, "1e-40", value, error));
+  const auto number{
+      std::get<float>(std::get<prism::PrimitiveValue>(value.data))};
+  CHECK(number > 0);
+  CHECK(number < std::numeric_limits<float>::min());
+  CHECK_FALSE(codec.Parse(type, "1e-50", value, error));
+  CHECK_FALSE(codec.Parse(type, "-1e-50", value, error));
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Value limits apply independently to JSON and populated defaults",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Item")};
+  Value value{};
+  // The object and its two numbers count. Property names do not.
+  codec.max_values = 3;
+  constexpr auto kItem{R"({"quantity":1,"weight":0.5})"};
+  CHECK(codec.Parse(type, kItem, value, error));
+  codec.max_values = 2;
+  CHECK_FALSE(codec.Parse(type, kItem, value, error));
+  CHECK(error == "game.Item: value limit exceeded");
+
+  // Parsing an empty object fits, but supplying both defaults exceeds the
+  // limit.
+  CHECK_FALSE(codec.Parse(type, "{}", value, error));
+  CHECK(error == "game.Item.weight: value limit exceeded");
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Binary text accepts only shortest-form UTF-8 Unicode scalars",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Label")};
+  Value value{};
+  // DEL, U+0080, U+0800, U+D7FF, U+E000, U+10000 and U+10FFFF.
+  value.data = std::string{
+      "\x7f\xc2\x80\xe0\xa0\x80\xed\x9f\xbf\xee\x80\x80"
+      "\xf0\x90\x80\x80\xf4\x8f\xbf\xbf"};
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  Value decoded{};
+  REQUIRE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  for (const std::string_view invalid :
+       {"\xc0\xaf", "\xe0\x9f\xbf", "\xf0\x8f\xbf\xbf",  // Overlong.
+        "\xed\xa0\x80", "\xed\xbf\xbf",                  // Surrogates.
+        "\xf4\x90\x80\x80", "\xf5\x80\x80\x80",          // Above U+10FFFF.
+        "\x80", "\xc2\x41", "\xe2\x82"}) {  // Bad or missing bytes.
+    value.data = std::string{invalid};
+    CHECK_FALSE(codec.Serialize(type, value, bytes, error));
+
+    Bytes wire(sizeof(std::uint64_t), 0);
+    wire.front() = static_cast<std::uint8_t>(invalid.size());
+    wire.insert(wire.end(), invalid.begin(), invalid.end());
+    CHECK_FALSE(codec.Deserialize(type, wire, decoded, error));
+  }
 }
 
 TEST_CASE_METHOD(
     Fixture, "Authored keys govern JSON presence only", "[prism][value]") {
   const auto& type{*registry.FindType("game.Settings")};
   Value value{};
-  REQUIRE(codec.MakeDefault(type, value, error));
+  REQUIRE(codec.GenerateDefault(type, value, error));
   REQUIRE(codec.Parse(type, "{}", value, error));
   REQUIRE(codec.Parse(
       type, R"({"options":{"active":false,"start":0}})", value, error));
@@ -191,7 +255,7 @@ TEST_CASE_METHOD(
   CHECK(decoded == value);
 
   const auto& bounds{*registry.FindType("game.Bounds")};
-  REQUIRE(codec.MakeDefault(bounds, value, error));
+  REQUIRE(codec.GenerateDefault(bounds, value, error));
   REQUIRE(codec.Serialize(bounds, value, bytes, error));
   REQUIRE(bytes.size() == 16);
   CHECK(bytes[7] == 0x80);
@@ -205,7 +269,7 @@ TEST_CASE_METHOD(
     "[prism][value]") {
   const auto& native{*registry.FindType("game.Native")};
   Value value{};
-  CHECK_FALSE(codec.MakeDefault(native, value, error));
+  CHECK_FALSE(codec.GenerateDefault(native, value, error));
   CHECK_FALSE(codec.Parse(native, R"({"id":4,"limit":5})", value, error));
   codec.layouts["game.Id"] = prism::PrimitiveType::kU32;
   codec.resolve_default = [](const Property& property) -> Value {
@@ -217,7 +281,7 @@ TEST_CASE_METHOD(
         "game.Limit");
     return {prism::PrimitiveValue{std::uint64_t{5}}};
   };
-  REQUIRE(codec.MakeDefault(native, value, error));
+  REQUIRE(codec.GenerateDefault(native, value, error));
   Bytes bytes{};
   REQUIRE(codec.Serialize(native, value, bytes, error));
   CHECK(bytes == Bytes{4, 0, 0, 0, 5, 0, 0, 0});
@@ -261,7 +325,7 @@ TEST_CASE_METHOD(
 
   const auto& item{*registry.FindType("game.Item")};
   Value edited{};
-  REQUIRE(codec.MakeDefault(item, edited, error));
+  REQUIRE(codec.GenerateDefault(item, edited, error));
   std::get<Value::Object>(edited.data)["quantity"].data =
       prism::PrimitiveValue{std::int64_t{32768}};
   const auto before{bytes};
@@ -272,7 +336,7 @@ TEST_CASE_METHOD(
   codec.max_depth = 1;
   CHECK_FALSE(codec.Parse(player, R"({"slots":[[{},{}]]})", value, error));
   codec.max_values = 2;
-  CHECK_FALSE(codec.MakeDefault(player, value, error));
+  CHECK_FALSE(codec.GenerateDefault(player, value, error));
   CHECK_FALSE(
       codec.Parse(player, R"({"visible":true,"slots":[]})", value, error));
   codec.max_bytes = 1;
@@ -287,7 +351,7 @@ TEST_CASE_METHOD(
   const Value original{std::string{"preserved"}};
   auto value{original};
   prism::ValidationDiagnostic diagnostic{};
-  CHECK_FALSE(codec.MakeDefault(required, value, error, &diagnostic));
+  CHECK_FALSE(codec.GenerateDefault(required, value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
   CHECK(diagnostic.GetPath() == "game.Required.name");
   CHECK(diagnostic.violation.GetMessage() == "Enter a name.");
@@ -314,7 +378,7 @@ TEST_CASE_METHOD(
     return {
         prism::PrimitiveValue{std::uint64_t{property.name == "id" ? 4u : 6u}}};
   };
-  CHECK_FALSE(codec.MakeDefault(native, value, error));
+  CHECK_FALSE(codec.GenerateDefault(native, value, error));
   CHECK(error.find("game.Native.limit") != std::string::npos);
 }
 
@@ -323,14 +387,14 @@ TEST_CASE_METHOD(
     "[prism][value][constraints]") {
   const auto& bounds{*registry.FindType("game.Bounds")};
   Value value{};
-  REQUIRE(codec.MakeDefault(bounds, value, error));
+  REQUIRE(codec.GenerateDefault(bounds, value, error));
   CHECK_FALSE(
       codec.Parse(bounds, R"({"low":-9223372036854775806})", value, error));
   CHECK_FALSE(
       codec.Parse(bounds, R"({"high":18446744073709551613})", value, error));
 
   const auto& item{*registry.FindType("game.Item")};
-  REQUIRE(codec.MakeDefault(item, value, error));
+  REQUIRE(codec.GenerateDefault(item, value, error));
   auto edited{value};
   std::get<Value::Object>(edited.data)["weight"].data =
       prism::PrimitiveValue{std::numeric_limits<float>::infinity()};
@@ -401,7 +465,7 @@ TEST_CASE_METHOD(
   const auto& type{*registry.FindType("game.OpenInterval")};
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
-  REQUIRE(codec.MakeDefault(type, value, error));
+  REQUIRE(codec.GenerateDefault(type, value, error));
   CHECK_FALSE(codec.Parse(type, R"({"amount":0})", value, error, &diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
   CHECK_FALSE(codec.Parse(type, R"({"amount":2})", value, error, &diagnostic));
@@ -433,7 +497,7 @@ TEST_CASE_METHOD(
   CHECK(diagnostic.violation.GetMessage().empty());
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Finite);
   codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 3};
-  CHECK_FALSE(codec.MakeDefault(type, value, error));
+  CHECK_FALSE(codec.GenerateDefault(type, value, error));
 }
 TEST_CASE_METHOD(
     Fixture, "Conditional lengths and key presence read forward references",
@@ -469,7 +533,7 @@ TEST_CASE_METHOD(
   const auto& type{*registry.FindType("game.Window")};
   Value value{};
   prism::ValidationDiagnostic diagnostic{};
-  REQUIRE(codec.MakeDefault(type, value, error));
+  REQUIRE(codec.GenerateDefault(type, value, error));
   // Only mode 2 requires a strictly positive amount.
   CHECK(codec.Parse(type, R"({"mode":1,"amount":-1})", value, error));
   CHECK_FALSE(codec.Parse(

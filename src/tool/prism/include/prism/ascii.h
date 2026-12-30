@@ -54,6 +54,10 @@ namespace ascii {
 inline constexpr unsigned char kSpace{0x20};
 inline constexpr unsigned char kDelete{0x7f};
 
+[[nodiscard]] constexpr bool IsAscii(unsigned char c) noexcept {
+  return c <= kDelete;
+}
+
 [[nodiscard]] constexpr bool IsControl(unsigned char c) noexcept {
   return c < kSpace || c == kDelete;
 }

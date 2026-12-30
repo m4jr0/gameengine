@@ -55,7 +55,7 @@ struct ValueCodec {
   std::size_t max_values{1'000'000};
   std::size_t max_bytes{64 * 1024 * 1024};
 
-  [[nodiscard]] bool MakeDefault(
+  [[nodiscard]] bool GenerateDefault(
       const Type& type, Value& output, std::string& error,
       ValidationDiagnostic* diagnostic = nullptr) const;
 

@@ -66,7 +66,8 @@ PrimitiveValue DecodeFloatingLiteral(double number, PrimitiveType type) {
     InvalidLiteral(type);
   }
 
-  // Reject underflow to zero, while preserving representable subnormals.
+  // Keep subnormals such as 1e-40. Reject values such as 1e-50 that would
+  // silently become zero when narrowed from f64 to f32.
   const auto narrowed{static_cast<float>(number)};
   if (number != 0 && narrowed == 0) {
     InvalidLiteral(type);
@@ -160,7 +161,7 @@ Json ParseJson(std::string_view text, std::size_t remaining) {
         if (event == Json::parse_event_t::object_start ||
             event == Json::parse_event_t::array_start ||
             event == Json::parse_event_t::value) {
-          if (!remaining) {
+          if (remaining == 0) {
             throw std::runtime_error("value limit exceeded");
           }
 

@@ -1645,7 +1645,7 @@ TEST_CASE(
     CHECK(dynamic.violation.bound == native.violation.bound);
     CHECK(error.find(kText) != std::string::npos);
 
-    REQUIRE(codec.MakeDefault(*type, value, error));
+    REQUIRE(codec.GenerateDefault(*type, value, error));
     std::vector<std::uint8_t> bytes{};
     REQUIRE(codec.Serialize(*type, value, bytes, error));
     REQUIRE(bytes.size() == 12);
