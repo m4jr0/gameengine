@@ -16,6 +16,8 @@
 
 #include "cpp_binding_utils.h"
 #include "cpp_names.h"
+#include "prism/concatenate.h"
+#include "prism/generator/generator.h"
 
 namespace prism {
 namespace {
@@ -29,7 +31,6 @@ constexpr std::string_view kNative{"native"};
 constexpr std::string_view kLicense{"license"};
 constexpr std::string_view kReflection{"reflection"};
 constexpr std::string_view kBackend{"backend"};
-constexpr std::string_view kCpp{"cpp"};
 constexpr std::string_view kComet{"comet"};
 
 using cpp_detail::IsHeader;
@@ -55,12 +56,7 @@ bool ParsePrimitiveInclude(const toml::table& table, CppBindings& bindings) {
 
   if (!IsHeader(*header)) return false;
 
-  std::string quoted{};
-  quoted.reserve(header->size() + 2);
-  quoted += '"';
-  quoted += *header;
-  quoted += '"';
-  bindings.includes.push_back(std::move(quoted));
+  bindings.includes.push_back(Concatenate("\"", *header, "\""));
   return true;
 }
 
@@ -153,12 +149,7 @@ bool ParseNativeEntries(
     CppNativeBinding binding{};
     if (!ParseNativeEntry(node, inherited, binding, is_type)) return false;
 
-    std::string qualified{};
-    qualified.reserve(scope.size() + !scope.empty() + key.str().size());
-    qualified += scope;
-    if (!scope.empty()) qualified += '.';
-    qualified += key.str();
-
+    auto qualified{Concatenate(scope, scope.empty() ? "" : ".", key.str())};
     if (!bindings.emplace(std::move(qualified), std::move(binding)).second) {
       return false;
     }
@@ -203,7 +194,8 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
 bool ParseBase(const toml::table& table, CppBindings& bindings) {
   if (!ValidateKeys(
           table, {kTarget, kPrimitives, kNative, kReflection, kLicense}) ||
-      table[kTarget].value<std::string>().value_or("") != kCpp) {
+      table[kTarget].value<std::string>().value_or("") !=
+          generator_name::kCpp) {
     return false;
   }
 
@@ -220,7 +212,8 @@ bool ParseBase(const toml::table& table, CppBindings& bindings) {
 bool ValidateExtension(const toml::table& table) {
   return ValidateKeys(table, {kTarget, kNative}) &&
          (!table.contains(kTarget) ||
-          table[kTarget].value<std::string>().value_or("") == kCpp);
+          table[kTarget].value<std::string>().value_or("") ==
+              generator_name::kCpp);
 }
 
 bool ParseOptionalNative(const toml::table& table, CppBindings& bindings) {
@@ -266,13 +259,7 @@ void FormatParseError(const toml::parse_error& exception, std::string& error) {
   const auto column{std::to_string(position.column)};
   const auto description{exception.description()};
 
-  error.clear();
-  error.reserve(line.size() + column.size() + 3 + description.size());
-  error += line;
-  error += ':';
-  error += column;
-  error += ": ";
-  error += description;
+  error = Concatenate(line, ":", column, ": ", description);
 }
 
 bool LoadBindings(

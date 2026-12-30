@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/concatenate.h"
 #include "prism/schema/json.h"
 
 namespace prism {
@@ -59,7 +60,7 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
 
   const auto it{codec.layouts.find(type.name)};
   if (it == codec.layouts.end()) {
-    throw std::runtime_error("missing layout for " + type.name);
+    throw std::runtime_error(Concatenate("missing layout for ", type.name));
   }
 
   if (type.components) {
@@ -68,7 +69,7 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
         tuple->component != type.components->type ||
         tuple->count != type.components->names.size())
       throw std::runtime_error(
-          "incompatible component binding for " + type.name);
+          Concatenate("incompatible component binding for ", type.name));
   }
 
   const auto& args{reference.arguments};
@@ -98,7 +99,7 @@ Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
       }
     }
   }
-  throw std::runtime_error("incompatible layout for " + type.name);
+  throw std::runtime_error(Concatenate("incompatible layout for ", type.name));
 }
 
 struct Budget {
@@ -212,8 +213,7 @@ struct Writer {
       using T = decltype(sample);
       const auto* value{std::get_if<Stored<T>>(&literal)};
       if (!value)
-        throw std::runtime_error(
-            "expected " + std::string{PrimitiveName(type)});
+        throw std::runtime_error(Concatenate("expected ", PrimitiveName(type)));
       if constexpr (std::is_same_v<T, bool>) {
         Write(static_cast<std::uint8_t>(*value));
       } else {
@@ -277,7 +277,7 @@ struct Builder {
         return;
       }
     }
-    throw std::runtime_error("unknown enum spelling " + spelling);
+    throw std::runtime_error(Concatenate("unknown enum spelling ", spelling));
   }
 
   void Number(PrimitiveType type) {
@@ -312,7 +312,7 @@ struct Builder {
         if (std::none_of(
                 type.properties.begin(), type.properties.end(),
                 [&](const Property& p) { return p.GetAuthoredName() == key; }))
-          throw std::runtime_error("unknown property " + key);
+          throw std::runtime_error(Concatenate("unknown property ", key));
       }
     }
     output.data.emplace<Value::Object>();
@@ -438,7 +438,7 @@ class Traversal {
         try {
           Field(property, cursor, depth + 1);
         } catch (...) {
-          suffix_.insert(0, "." + property.name);
+          suffix_.insert(0, Concatenate(".", property.name));
           throw;
         }
       }
@@ -454,7 +454,7 @@ class Traversal {
         try {
           Visit(sequence->element, cursor.Element(i), depth + 1);
         } catch (...) {
-          suffix_.insert(0, "[" + std::to_string(i) + "]");
+          suffix_.insert(0, Concatenate("[", std::to_string(i), "]"));
           throw;
         }
       }
@@ -478,10 +478,10 @@ class Traversal {
         diagnostic->Prepend(suffix_);
         diagnostic->Prepend(type.name);
       }
-      error = type.name + suffix_ + ": " + exception.what();
+      error = Concatenate(type.name, suffix_, ": ", exception.what());
       return false;
     } catch (const std::exception& exception) {
-      error = type.name + suffix_ + ": " + exception.what();
+      error = Concatenate(type.name, suffix_, ": ", exception.what());
       return false;
     }
     error.clear();
@@ -517,7 +517,7 @@ class Traversal {
           value = std::get<PrimitiveValue>(field_value.data);
         }
         if (relation.Accepts(value, reference)) continue;
-        suffix_.insert(0, "." + field.name);
+        suffix_.insert(0, Concatenate(".", field.name));
         std::visit(
             [&](auto actual, auto bound) {
               throw detail::ConstraintError(
@@ -549,7 +549,7 @@ class Traversal {
             property.constraints, std::get<PrimitiveValue>(values[i].data));
       } catch (...) {
         const auto member{tuple.json_index ? tuple.json_index(i) : i};
-        suffix_.insert(0, "." + components->names.at(member));
+        suffix_.insert(0, Concatenate(".", components->names.at(member)));
         throw;
       }
     }
@@ -573,7 +573,7 @@ class Traversal {
       if (it != cursor.json->end()) {
         field = &*it;
       } else if (property.authoring.is_required) {
-        throw std::runtime_error("missing required field " + key);
+        throw std::runtime_error(Concatenate("missing required field ", key));
       }
     }
     const auto& initial{property.default_value};
@@ -634,7 +634,7 @@ bool ValueCodec::Parse(
     return ParseJsonValue(*this, type, document, output, error, diagnostic);
   } catch (const std::exception& exception) {
     if (diagnostic) diagnostic->Clear();
-    error = type.name + ": " + exception.what();
+    error = Concatenate(type.name, ": ", exception.what());
     return false;
   }
 }

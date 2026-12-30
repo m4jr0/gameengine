@@ -24,6 +24,7 @@
 #include "cpp_binding_utils.h"
 #include "cpp_names.h"
 #include "cpp_writer.h"
+#include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 
 namespace prism {
@@ -132,24 +133,25 @@ bool ReadHandler(const toml::node& node, Handler& handler, std::string& error) {
 
   handler.type = (*entry)[kType].value_or("");
   if (!ValidateKeys(*entry, {kType, kFields, kAfter})) {
-    error = "invalid handler key for '" + handler.type + "'";
+    error = Concatenate("invalid handler key for '", handler.type, "'");
     return false;
   }
 
   if (!IsCppIdentifier(handler.type)) {
-    error = "invalid handler type '" + handler.type + "'";
+    error = Concatenate("invalid handler type '", handler.type, "'");
     return false;
   }
 
   if (!ReadNames(entry->get(kFields), handler.fields) ||
       handler.fields.empty()) {
-    error = "invalid handler fields for '" + handler.type + "'";
+    error = Concatenate("invalid handler fields for '", handler.type, "'");
     return false;
   }
 
   const auto* dependencies{entry->get(kAfter)};
   if (dependencies && !ReadNames(dependencies, handler.after)) {
-    error = "invalid handler dependencies for '" + handler.type + "'";
+    error =
+        Concatenate("invalid handler dependencies for '", handler.type, "'");
     return false;
   }
 
@@ -192,7 +194,8 @@ bool LoadRegistry(
     std::span<const std::string> content, Registry& registry,
     std::string& error) {
   if (content.empty()) {
-    error = "cpp-handlers requires a binding file";
+    error =
+        Concatenate(generator_name::kCppHandlers, " requires a binding file");
     return false;
   }
 
@@ -207,7 +210,8 @@ bool LoadRegistry(
       error = exception.what();
     }
 
-    error.insert(0, "handler bindings file " + std::to_string(i + 1) + ": ");
+    error.insert(
+        0, Concatenate("handler bindings file ", std::to_string(i + 1), ": "));
     return false;
   }
 
@@ -226,7 +230,7 @@ bool ResolveDependencies(
 
   for (std::size_t i{0}; i < handlers.size(); ++i) {
     if (!indices.emplace(handlers[i].type, i).second) {
-      error = "duplicate handler: " + handlers[i].type;
+      error = Concatenate("duplicate handler: ", handlers[i].type);
       return false;
     }
   }
@@ -236,7 +240,8 @@ bool ResolveDependencies(
     for (const auto& dependency : handlers[i].after) {
       const auto it{indices.find(dependency)};
       if (it == indices.end()) {
-        error = handlers[i].type + " depends on unknown handler " + dependency;
+        error = Concatenate(
+            handlers[i].type, " depends on unknown handler ", dependency);
         return false;
       }
 
@@ -282,7 +287,8 @@ bool OrderHandlers(Registry& registry, std::string& error) {
 
     for (std::size_t i{0}; i < graph.size(); ++i) {
       if (graph[i].remaining != 0) {
-        error += " " + handlers[i].type;
+        error += ' ';
+        error += handlers[i].type;
       }
     }
 
@@ -330,17 +336,15 @@ bool ClaimCollections(
   for (const auto& field : handler.fields) {
     const auto it{owners.find(field)};
     if (it == owners.end()) {
-      error = handler.type + " references unknown collection: " + field;
+      error =
+          Concatenate(handler.type, " references unknown collection: ", field);
       return false;
     }
 
     auto& owner{it->second};
     if (!owner.empty()) {
-      error = field +
-              " is handled by both " +
-              std::string{owner} +
-              " and " +
-              handler.type;
+      error = Concatenate(
+          field, " is handled by both ", owner, " and ", handler.type);
       return false;
     }
 
@@ -354,7 +358,7 @@ bool CheckCoverage(
     const Registry& registry, const SemanticModel& model, std::string& error) {
   const auto* document{FindDocument(model, registry.document)};
   if (!document) {
-    error = "missing handler document: " + registry.document;
+    error = Concatenate("missing handler document: ", registry.document);
     return false;
   }
 
@@ -366,10 +370,8 @@ bool CheckCoverage(
   const auto missing{std::ranges::find_if(
       owners, [](const auto& entry) { return entry.second.empty(); })};
   if (missing != owners.end()) {
-    error = "missing handler for " +
-            registry.document +
-            "." +
-            std::string{missing->first};
+    error = Concatenate(
+        "missing handler for ", registry.document, ".", missing->first);
     return false;
   }
 

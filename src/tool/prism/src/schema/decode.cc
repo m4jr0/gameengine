@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/ascii.h"
+#include "prism/concatenate.h"
 #include "prism/schema/format.h"
 
 namespace prism {
@@ -24,7 +25,7 @@ namespace {
 PrimitiveType DecodePrimitive(const Json& value) {
   PrimitiveType type{};
   if (!ResolvePrimitive(Text(value), type)) {
-    throw std::runtime_error("unknown primitive " + Text(value));
+    throw std::runtime_error(Concatenate("unknown primitive ", Text(value)));
   }
 
   return type;
@@ -69,7 +70,7 @@ PrimitiveValue DecodeLiteral(const Json& value, PrimitiveType type) {
   }
 
   throw std::runtime_error(
-      "invalid literal for " + std::string{PrimitiveName(type)});
+      Concatenate("invalid literal for ", PrimitiveName(type)));
 }
 
 namespace {
@@ -112,7 +113,7 @@ Json ParseJson(std::string_view text, std::size_t remaining) {
         if (event == Json::parse_event_t::object_end) keys.pop_back();
         if (event == Json::parse_event_t::key &&
             !keys.back().insert(Text(value)).second) {
-          throw std::runtime_error("duplicate key " + Text(value));
+          throw std::runtime_error(Concatenate("duplicate key ", Text(value)));
         }
         return true;
       });
@@ -141,7 +142,7 @@ void ValidateIdentifier(std::string_view name, bool allow_primitive) {
   PrimitiveType primitive{};
   if (!ascii::IsIdentifier(name) ||
       (!allow_primitive && ResolvePrimitive(name, primitive))) {
-    throw std::runtime_error("invalid identifier '" + std::string{name} + "'");
+    throw std::runtime_error(Concatenate("invalid identifier '", name, "'"));
   }
 }
 
@@ -177,7 +178,7 @@ void DecodeExternal(const Json& declaration, Type& type) {
     const auto& name{Text(parameter.at(keys::kName))};
     ValidateIdentifier(name);
     if (!names.insert(name).second)
-      throw std::runtime_error("duplicate parameter " + name);
+      throw std::runtime_error(Concatenate("duplicate parameter ", name));
 
     GenericParameter entry{.name = name};
     const auto& kind{Text(parameter.at(keys::kKind))};
@@ -188,7 +189,7 @@ void DecodeExternal(const Json& declaration, Type& type) {
       }
       entry.value_type = primitive;
     } else if (kind != keys::kType) {
-      throw std::runtime_error("invalid parameter kind " + kind);
+      throw std::runtime_error(Concatenate("invalid parameter kind ", kind));
     }
     type.parameters.push_back(std::move(entry));
   }
@@ -227,14 +228,15 @@ void DecodeExternal(const Json& declaration, Type& type) {
 TypeReference DecodeReference(const Json& value, const Registry& registry) {
   const auto& name{Text(value.is_object() ? value.at(keys::kName) : value)};
   const auto* type{registry.FindType(name)};
-  if (!type) throw std::runtime_error("unknown type " + name);
+  if (!type) throw std::runtime_error(Concatenate("unknown type ", name));
 
   TypeReference result{.definition = type};
   if (value.is_string() && type->parameters.empty()) return result;
   if (!value.is_object() ||
       type->parameters.empty() ||
       Array(value, keys::kArguments).size() != type->parameters.size()) {
-    throw std::runtime_error("incorrect generic arguments for " + name);
+    throw std::runtime_error(
+        Concatenate("incorrect generic arguments for ", name));
   }
   const auto& arguments{Array(value, keys::kArguments)};
   for (std::size_t i{0}; i < arguments.size(); ++i) {
@@ -256,7 +258,8 @@ Default DecodeDefault(
     const auto& name{Text(value.at(keys::kConstant))};
     const auto* constant{registry.FindConstant(name)};
     if (value.size() != 1 || !constant || constant->type != &type) {
-      throw std::runtime_error("unknown or incompatible constant " + name);
+      throw std::runtime_error(
+          Concatenate("unknown or incompatible constant ", name));
     }
     return constant;
   }

@@ -254,7 +254,7 @@ bool ReportSceneValidationError(
     CTStringView path, const scene::SceneValidationFailure& failure,
     const prism::ValidationDiagnostic& diagnostic) {
   if (diagnostic.violation.rule != prism::ValidationRule::None) {
-    schar reason[192]{};
+    schar reason[prism::kValidationMessageCapacity]{};
     diagnostic.violation.Format(reason, sizeof(reason));
     COMET_LOG_ERROR(
         LoggerType::External, kReaderLabel, "scene validation failed",

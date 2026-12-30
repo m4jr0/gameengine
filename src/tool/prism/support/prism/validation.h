@@ -118,7 +118,10 @@ template <typename T>
 using ValidationNumber =
     std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;
 
+// Authored messages are limited in bytes. Reserve one more for the null
+// terminator when formatting a violation as a C string.
 inline constexpr std::size_t kMaxMessageBytes{191};
+inline constexpr std::size_t kValidationMessageCapacity{kMaxMessageBytes + 1};
 inline constexpr std::size_t kMaxMessageKeyBytes{64};
 
 struct Violation {
@@ -281,7 +284,7 @@ struct Violation {
   }
 
  private:
-  char message_[kMaxMessageBytes + 1]{};
+  char message_[kValidationMessageCapacity]{};
   char message_key_[kMaxMessageKeyBytes + 1]{};
 };
 

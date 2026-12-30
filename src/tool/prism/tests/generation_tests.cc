@@ -1585,6 +1585,24 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Prism reserves a terminator for a maximum-length diagnostic",
+    "[prism][validation]") {
+  const std::string text(prism::kMaxMessageBytes, 'x');
+  prism::Violation violation{};
+  violation.SetMessage(text, {});
+  char output[prism::kValidationMessageCapacity]{};
+  output[sizeof(output) - 1] = '!';
+  CHECK(violation.Format(output, sizeof(output)) == text.size());
+  CHECK(output[sizeof(output) - 1] == '\0');
+  CHECK(std::string_view{output, text.size()} == text);
+
+  char tiny[]{'!', '!'};
+  CHECK(violation.Format(tiny, 1) == 0);
+  CHECK(tiny[0] == '\0');
+  CHECK(tiny[1] == '!');
+}
+
+TEST_CASE(
     "Prism messages agree across native, JSON and binary validation",
     "[prism][validation]") {
   using prism::ValidationRule;
@@ -1600,7 +1618,7 @@ TEST_CASE(
   CHECK(native.GetPath() == property);
   CHECK(native.violation.GetMessage() == kText);
   CHECK(native.violation.GetMessageKey() == "lens.fov");
-  char output[192]{};
+  char output[prism::kValidationMessageCapacity]{};
   native.violation.Format(output, sizeof(output));
   CHECK(std::string_view{output} == kText);
   CHECK(native.violation.Format(output, 2) == 0);

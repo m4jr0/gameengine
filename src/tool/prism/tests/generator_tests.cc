@@ -4,6 +4,7 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "prism/compiler.h"
+#include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/generator_registry.h"
 ////////////////////////////////////////////////////////////////////////////////
@@ -258,7 +259,8 @@ TEST_CASE("C++ ownership survives a license change", "[prism][generator]") {
           "\n// Copyright Example\n// SPDX-License-Identifier: "
           "MIT\n#ifndef ") != std::string::npos);
   CHECK(prism::CppGenerator{}.OwnsOutput(output.str()));
-  CHECK_FALSE(generator.OwnsOutput("// handwritten\n" + output.str()));
+  CHECK_FALSE(generator.OwnsOutput(
+      prism::Concatenate("// handwritten\n", output.str())));
   CHECK_FALSE(generator.OwnsOutput("// Copyright Example\n"));
 
   for (const char* invalid : {"test\r#error", "splice\\\nnext", "splice\\ "}) {
@@ -309,15 +311,18 @@ backend = "comet"
   CHECK(bindings.native_types.at("game.Map").include == "map");
   CHECK(bindings.types == prism::CppBindings::Standard().types);
   CHECK_FALSE(
-      prism::CppBindings::Parse(source + "\nunknown = true\n", bindings));
-  CHECK_FALSE(prism::CppBindings::Parse(source + "\n[broken\n", bindings));
+      prism::CppBindings::Parse(
+          prism::Concatenate(source, "\nunknown = true\n"), bindings));
+  CHECK_FALSE(
+      prism::CppBindings::Parse(
+          prism::Concatenate(source, "\n[broken\n"), bindings));
   CHECK_FALSE(prism::CppBindings::Parse("target = \"cpp\"", bindings));
   CHECK(bindings.comet_reflection);
 
   const auto registry{prism::GeneratorRegistry::Builtins()};
   const std::string files[]{source, "[broken"};
   std::string error{};
-  CHECK_FALSE(registry.Create("cpp", files, error));
+  CHECK_FALSE(registry.Create(prism::generator_name::kCpp, files, error));
   CHECK(error.starts_with("invalid C++ binding extension: file 2: 1:"));
 }
 
@@ -408,7 +413,7 @@ TEST_CASE("Prism preserves binding diagnostic context", "[prism][generator]") {
   const std::string files[]{"[broken"};
   std::string error{};
 
-  CHECK_FALSE(registry.Create("cpp", files, error));
+  CHECK_FALSE(registry.Create(prism::generator_name::kCpp, files, error));
   CHECK(error.starts_with("invalid C++ bindings file 1: 1:"));
 }
 
@@ -446,7 +451,8 @@ fields = ["rigs"]
   std::ostringstream output{};
   const auto generate = [&](std::string extension) {
     const std::string bindings[]{base, std::move(extension)};
-    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    const auto generator{
+        registry.Create(prism::generator_name::kCppHandlers, bindings, error)};
     return generator && generator->Generate(result.model, "scene.generated.h",
                                             output, error);
   };
@@ -476,7 +482,8 @@ after = ["Transform"]
 
   SECTION("Unregistered fields cannot silently disappear") {
     const std::string bindings[]{base};
-    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    const auto generator{
+        registry.Create(prism::generator_name::kCppHandlers, bindings, error)};
     REQUIRE(generator);
     CHECK_FALSE(generator->Generate(result.model, "scene.h", output, error));
     CHECK(error.find("game.Document.sounds") != std::string::npos);
@@ -487,7 +494,8 @@ after = ["Transform"]
     auto other{base};
     other.replace(other.find("game.Document"), 4, "games");
     const std::string bindings[]{other};
-    const auto generator{registry.Create("cpp-handlers", bindings, error)};
+    const auto generator{
+        registry.Create(prism::generator_name::kCppHandlers, bindings, error)};
     REQUIRE(generator);
     CHECK_FALSE(generator->Generate(result.model, "scene.h", output, error));
     CHECK(error.find("missing handler document: games.Document") !=
@@ -498,7 +506,9 @@ after = ["Transform"]
   SECTION("Bad bindings fail before emitting any C++") {
     const auto reject = [&](const std::string& entry, std::string_view reason) {
       INFO(entry);
-      CHECK_FALSE(generate("include = 'game/audio.h'\n[[handlers]]\n" + entry));
+      CHECK_FALSE(generate(
+          prism::Concatenate(
+              "include = 'game/audio.h'\n[[handlers]]\n", entry)));
       INFO(error);
       CHECK(error.find(reason) != std::string::npos);
       CHECK(output.str().empty());

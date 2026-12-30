@@ -18,13 +18,14 @@
 
 #include "cpp_names.h"
 #include "prism/ascii.h"
+#include "prism/concatenate.h"
 
 namespace prism {
 namespace cpp_detail {
 namespace {
 bool ValidateIdentifier(const std::string& name, std::string& error) {
   if (IsCppIdentifier(name)) return true;
-  error = "unsupported C++ identifier: " + name;
+  error = Concatenate("unsupported C++ identifier: ", name);
   return false;
 }
 
@@ -155,7 +156,7 @@ bool ValidateTypeName(const std::string& name, std::string& error) {
   if (name == "ValidatePrism" ||
       name == "GetPrismEnumName" ||
       name == "TryParsePrismEnum") {
-    error = "type name conflicts with generated " + name;
+    error = Concatenate("type name conflicts with generated ", name);
     return false;
   }
 
@@ -201,7 +202,7 @@ bool ValidateStructure(
 
     if (property.name == structure.name ||
         !ValidateType(property.type, structure, model, bindings)) {
-      error = "invalid C++ property: " + property.name;
+      error = Concatenate("invalid C++ property: ", property.name);
       return false;
     }
   }
@@ -219,18 +220,18 @@ bool ValidateNativeTypes(
 
     const auto binding{bindings.native_types.find(name)};
     if (binding == bindings.native_types.end()) {
-      error = "missing native C++ binding: " + name;
+      error = Concatenate("missing native C++ binding: ", name);
       return false;
     }
 
     if (!IsCppIdentifier(binding->second.length_method)) {
-      error = "invalid C++ length method for " + name;
+      error = Concatenate("invalid C++ length method for ", name);
       return false;
     }
 
     if (binding->second.sequence &&
         (type.type_parameters.empty() || type.type_parameters[0].value_type)) {
-      error = "a C++ sequence requires an element type: " + name;
+      error = Concatenate("a C++ sequence requires an element type: ", name);
       return false;
     }
   }
@@ -245,7 +246,7 @@ bool ValidateNativeConstants(
     const auto name{QualifiedName(constant)};
 
     if (!bindings.native_constants.contains(name)) {
-      error = "missing native C++ constant binding: " + name;
+      error = Concatenate("missing native C++ constant binding: ", name);
       return false;
     }
   }

@@ -12,6 +12,7 @@
 #include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/concatenate.h"
 #include "prism/schema/format.h"
 
 namespace prism {
@@ -69,7 +70,7 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
         DecodeRule(value, bounds.finite_message) == true) {
       bounds.finite = true;
     } else {
-      throw std::runtime_error("invalid numeric constraint " + key);
+      throw std::runtime_error(Concatenate("invalid numeric constraint ", key));
     }
   }
 
@@ -97,7 +98,7 @@ LengthConstraints DecodeLength(const Json& rules) {
 
       length.max_length = count.get<std::uint64_t>();
     } else {
-      throw std::runtime_error("invalid length constraint " + key);
+      throw std::runtime_error(Concatenate("invalid length constraint ", key));
     }
   }
 
@@ -145,7 +146,7 @@ std::string Describe(
     const Violation& violation, const ConstraintMessage& custom) {
   if (!custom.text.empty()) return custom.text;
 
-  char message[192]{};
+  char message[kValidationMessageCapacity]{};
   const auto size{violation.Format(message, sizeof(message))};
   return {message, size};
 }
@@ -172,7 +173,8 @@ PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
 
   if (!type.components &&
       (!type.primitive || !IsNumericType(*type.primitive))) {
-    throw std::runtime_error("constraints unsupported for " + type.name);
+    throw std::runtime_error(
+        Concatenate("constraints unsupported for ", type.name));
   }
 
   const auto primitive{

@@ -154,7 +154,7 @@ constexpr OptionDescr kOptions[]{
         .short_name = "-g",
         .name = "--generator",
         .argument = "<name>",
-        .description = "Start a group (cpp, cpp-handlers, schema)",
+        .description = "Start a group",
         .parse = ParseGenerator,
     },
     {
@@ -238,7 +238,14 @@ void PrintUsage() {
     if (option.short_name) std::printf("%s, ", option.short_name);
     std::fputs(option.name, stdout);
     if (option.argument) std::printf(" %s", option.argument);
-    std::printf("  %s\n", option.description);
+    std::printf("  %s", option.description);
+    if (option.parse == ParseGenerator) {
+      std::printf(
+          " (%s, %s, %s)", generator_name::kCpp, generator_name::kCppHandlers,
+          generator_name::kSchema);
+    }
+
+    std::putchar('\n');
   }
 }
 

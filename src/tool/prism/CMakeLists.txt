@@ -86,6 +86,7 @@ add_library(prism_schema STATIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src/schema/decode.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/ascii.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/concatenate.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/semantic/property_relation.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/prism/schema/format.h")
 target_include_directories(prism_schema PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"

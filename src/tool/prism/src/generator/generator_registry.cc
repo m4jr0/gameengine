@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp/cpp_handlers.h"
+#include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/schema_generator.h"
 
@@ -32,10 +33,10 @@ std::unique_ptr<Generator> CreateCppGenerator(
 
   for (std::size_t i{1}; i < content.size(); ++i) {
     if (!CppBindings::Extend(content[i], bindings, &error)) {
-      std::string prefix{"invalid C++ binding extension: file "};
-      prefix += std::to_string(i + 1);
-      prefix += ": ";
-      error.insert(0, prefix);
+      error.insert(
+          0, Concatenate(
+                 "invalid C++ binding extension: file ", std::to_string(i + 1),
+                 ": "));
       return nullptr;
     }
   }
@@ -46,7 +47,8 @@ std::unique_ptr<Generator> CreateCppGenerator(
 std::unique_ptr<Generator> CreateSchemaGenerator(
     std::span<const std::string> content, std::string& error) {
   if (!content.empty()) {
-    error = "schema generator does not accept bindings";
+    error = Concatenate(
+        generator_name::kSchema, " generator does not accept bindings");
     return nullptr;
   }
 
@@ -78,9 +80,10 @@ std::unique_ptr<Generator> GeneratorRegistry::Create(
 
 GeneratorRegistry GeneratorRegistry::Builtins() {
   GeneratorRegistry registry{};
-  registry.Register("cpp", CreateCppGenerator);
-  registry.Register("cpp-handlers", cpp_detail::CreateHandlerGenerator);
-  registry.Register("schema", CreateSchemaGenerator);
+  registry.Register(generator_name::kCpp, CreateCppGenerator);
+  registry.Register(
+      generator_name::kCppHandlers, cpp_detail::CreateHandlerGenerator);
+  registry.Register(generator_name::kSchema, CreateSchemaGenerator);
   return registry;
 }
 }  // namespace prism

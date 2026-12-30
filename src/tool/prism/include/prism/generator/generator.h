@@ -14,6 +14,12 @@
 #include "prism/semantic/model.h"
 
 namespace prism {
+namespace generator_name {
+inline constexpr char kCpp[]{"cpp"};
+inline constexpr char kCppHandlers[]{"cpp-handlers"};
+inline constexpr char kSchema[]{"schema"};
+}  // namespace generator_name
+
 class Generator {
  public:
   virtual ~Generator() = default;

@@ -26,6 +26,7 @@
 
 #include "cpp_names.h"
 #include "cpp_writer.h"
+#include "prism/concatenate.h"
 
 namespace prism {
 namespace cpp_detail {
@@ -121,15 +122,15 @@ struct FieldCheck {
     const auto& components{*std::get<DeclaredType>(field.type).components};
 
     for (const auto& member : components.names) {
-      FieldCheck{field, bindings, record, out, "." + member}.WriteNumber(
-          bounds, components.type);
+      FieldCheck{field, bindings, record, out, Concatenate(".", member)}
+          .WriteNumber(bounds, components.type);
     }
   }
 
   template <typename T>
   void WriteNumber(
       const NumericConstraints<T>& bounds, PrimitiveType type) const {
-    const auto value{"value." + field.name + component};
+    const auto value{Concatenate("value.", field.name, component)};
 
     if (bounds.finite) {
       const auto* finite{
@@ -174,7 +175,7 @@ struct FieldCheck {
       return;
     }
 
-    const auto size{"size_" + field.name};
+    const auto size{Concatenate("size_", field.name)};
 
     out << "  const auto " << size << "{value." << field.name << '.'
         << LengthMethod() << "()};\n";
@@ -195,13 +196,15 @@ struct FieldCheck {
   std::string GenerateRelationOperand(const PropertyRelation& relation) const {
     if (relation.ChecksPresence()) {
       const auto& alias{field.authoring.alias};
-      return "has_key(\"" + (alias.empty() ? field.name : alias) + "\")";
+      return Concatenate(
+          "has_key(\"", alias.empty() ? field.name : alias, "\")");
     }
 
-    const auto value{"value." + field.name};
-    if (!relation.ChecksLength()) return value;
+    if (relation.ChecksLength()) {
+      return Concatenate("value.", field.name, ".", LengthMethod(), "()");
+    }
 
-    return value + "." + LengthMethod() + "()";
+    return Concatenate("value.", field.name);
   }
 
   void WriteTrigger(
@@ -220,7 +223,7 @@ struct FieldCheck {
 
   void WriteRelation(const PropertyRelation& relation) const {
     const auto value{GenerateRelationOperand(relation)};
-    const auto other{"value." + relation.other};
+    const auto other{Concatenate("value.", relation.other)};
     const auto rule{relation.kind->cpp_name};
 
     out << "  if (";
@@ -340,11 +343,11 @@ void WriteNestedCheck(
   const auto* record{FindNestedRecord(field, bindings, depth)};
   if (!record) return;
 
-  std::string expression{"value." + field.name};
+  auto expression{Concatenate("value.", field.name)};
   std::string indent{"  "};
 
   for (std::size_t i{0}; i < depth; ++i) {
-    const auto item{"item" + std::to_string(i)};
+    const auto item{Concatenate("item", std::to_string(i))};
 
     output << indent << "for (::std::size_t index" << i << "{0}; const auto& "
            << item << " : " << expression << ") {\n";
@@ -453,7 +456,7 @@ void WriteValidators(
   }
 
   for (const auto& structure : model.structures) {
-    const auto record{prefix + structure.name};
+    const auto record{Concatenate(prefix, structure.name)};
 
     WriteRelations(structure, bindings, record, RelationPass::Presence, output);
     WriteValueChecks(structure, bindings, record, output);

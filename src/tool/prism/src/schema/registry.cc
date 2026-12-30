@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/concatenate.h"
 #include "prism/schema/format.h"
 
 namespace prism {
@@ -48,14 +49,14 @@ struct Module {
     const auto local{LocalName(name)};
     ValidateIdentifier(local);
     if (!symbols.emplace(local, name).second) {
-      throw std::runtime_error("duplicate symbol " + name);
+      throw std::runtime_error(Concatenate("duplicate symbol ", name));
     }
   }
 
   void RequireVisible(const std::string& name) const {
     const auto it{symbols.find(LocalName(name))};
     if (it == symbols.end() || it->second != name) {
-      throw std::runtime_error("missing import for " + name);
+      throw std::runtime_error(Concatenate("missing import for ", name));
     }
   }
 };
@@ -138,9 +139,8 @@ class Loader {
 
     for (const auto& module : modules_) ResolveStructures(module);
     if (const auto* type{dependencies_.FindCycle()}) {
-      context_ = std::string{definitions_.at(type->name).module->source} +
-                 ": " +
-                 type->name;
+      context_ = Concatenate(
+          definitions_.at(type->name).module->source, ": ", type->name);
       throw std::runtime_error("cyclic structure dependency");
     }
   }
@@ -164,13 +164,13 @@ class Loader {
   void Index(Module& module) {
     const auto& ns{Text(module.document.at(keys::kNamespace))};
     ValidateNamespace(ns);
-    const auto prefix{ns.empty() ? ns : ns + "."};
+    const auto prefix{ns.empty() ? ns : Concatenate(ns, ".")};
 
     for (const auto* section :
          {keys::kExternalTypes, keys::kTypes, keys::kExternalConstants}) {
       for (const auto& declaration : Array(module.document, section)) {
         const auto& name{Text(declaration.at(keys::kName))};
-        context_ = std::string{module.source} + ": " + name;
+        context_ = Concatenate(module.source, ": ", name);
         module.Declare(name);
         if (!name.starts_with(prefix) ||
             prefix.size() + LocalName(name).size() != name.size()) {
@@ -218,7 +218,7 @@ class Loader {
         module.Declare(name);
         const auto it{definitions_.find(name)};
         if (it == definitions_.end())
-          throw std::runtime_error("unresolved import " + name);
+          throw std::runtime_error(Concatenate("unresolved import ", name));
 
         const auto& definition{it->second};
         const auto* type{registry_.FindType(name)};
@@ -231,7 +231,7 @@ class Loader {
             structure ? imported.at(keys::kKind) == kStructKind
                       : imported == *definition.declaration};
         if (constant != (type == nullptr) || !compatible) {
-          throw std::runtime_error("incompatible import " + name);
+          throw std::runtime_error(Concatenate("incompatible import ", name));
         }
         imports_.Add(&module, definition.module);
       }
@@ -248,7 +248,8 @@ class Loader {
           type->kind == Kind::Structure ||
           type->enumeration ||
           !type->parameters.empty()) {
-        throw std::runtime_error("invalid constant type for " + name);
+        throw std::runtime_error(
+            Concatenate("invalid constant type for ", name));
       }
       if (!type->primitive) module.RequireVisible(type_name);
       registry_.constants_.at(name).type = type;
@@ -269,11 +270,11 @@ class Loader {
     for (const auto& declaration : Array(module.document, keys::kTypes)) {
       auto& type{registry_.types_.at(Text(declaration.at(keys::kName)))};
       if (type.kind == Kind::Enum) continue;
-      context_ = std::string{module.source} + ": " + type.name;
+      context_ = Concatenate(module.source, ": ", type.name);
       std::set<std::string_view> names{};
       for (const auto& field : Array(declaration, keys::kProperties)) {
         const auto& name{Text(field.at(keys::kName))};
-        context_ = std::string{module.source} + ": " + type.name + "." + name;
+        context_ = Concatenate(module.source, ": ", type.name, ".", name);
         ValidateIdentifier(name);
         if (!names.insert(name).second)
           throw std::runtime_error("duplicate property");
@@ -325,11 +326,8 @@ class Loader {
           continue;
         }
 
-        context_ = std::string{module.source} +
-                   ": " +
-                   type.name +
-                   "." +
-                   type.properties[i].name;
+        context_ = Concatenate(
+            module.source, ": ", type.name, ".", type.properties[i].name);
         detail::DecodeRelationships(
             field.at(keys::kConstraints), type, type.properties[i]);
       }
@@ -350,7 +348,7 @@ bool Registry::Load(std::span<const Source> sources, std::string& error) {
   try {
     loader.Load(sources);
   } catch (const std::exception& exception) {
-    error = loader.Context() + ": " + exception.what();
+    error = Concatenate(loader.Context(), ": ", exception.what());
     return false;
   }
 

@@ -4,6 +4,7 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "prism/compiler.h"
+#include "prism/concatenate.h"
 #include "prism/semantic/symbol_table.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -13,10 +14,26 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE("Prism concatenates string fragments into owned text", "[prism]") {
+  CHECK(prism::Concatenate().empty());
+  CHECK(prism::Concatenate("", std::string_view{}, "").empty());
+
+  std::string source(256, 'x');
+  const std::string_view slice{source.data(), 3};
+  const auto text{prism::Concatenate(
+      source, ":", slice, std::string_view{"\0!", 2}, std::to_string(42))};
+  source.clear();
+
+  REQUIRE(text.size() == 264);
+  CHECK(text.substr(0, 256) == std::string(256, 'x'));
+  CHECK(text.substr(256) == std::string_view{":xxx\0!42", 8});
+}
 
 TEST_CASE(
     "Prism validates record metadata independently of consumers",
@@ -82,7 +99,7 @@ TEST_CASE(
         R"(property u32 x; @alias("x") property u32 a;)"}) {
     CAPTURE(fields);
     CHECK_FALSE(
-        prism::Compile(std::string{"struct Item {"} + fields + "}")
+        prism::Compile(prism::Concatenate("struct Item {", fields, "}"))
             .Succeeded());
   }
 }
@@ -612,8 +629,9 @@ TEST_CASE("Prism rejects malformed and incompatible constraints",
         "@finite"}) {
     CAPTURE(field);
     const auto result{prism::Compile(
-        std::string{"extern type Handle; @sized extern type Text; struct S {\n"} +
-        field + "\n}")};
+        prism::Concatenate(
+            "extern type Handle; @sized extern type Text; struct S {\n", field,
+            "\n}"))};
     REQUIRE_FALSE(result.Succeeded());
     REQUIRE_FALSE(result.diagnostics.empty());
     CHECK(result.model.structures.empty());
@@ -664,7 +682,7 @@ TEST_CASE(
         "@greater_than(limit, 2) property u8 x;"}) {
     CAPTURE(field);
     const auto result{prism::Compile(
-        std::string{"struct S { "} + field + " property u8 limit = 1; }")};
+        prism::Concatenate("struct S { ", field, " property u8 limit = 1; }"))};
     CHECK_FALSE(result.Succeeded());
   }
 }
@@ -685,12 +703,13 @@ TEST_CASE(
         R"(@positive @message("text", "key", "extra"))", R"(@min("2"))"}) {
     CAPTURE(annotations);
     const auto result{prism::Compile(
-        std::string{"struct A { "} + annotations + " property s32 value; }")};
+        prism::Concatenate(
+            "struct A { ", annotations, " property s32 value; }"))};
     CHECK_FALSE(result.Succeeded());
   }
   std::string source{"struct A { @positive @message(\""};
   source.append(prism::kMaxMessageBytes, 'a');
   const std::string end{"\") property f32 x; }"};
-  CHECK(prism::Compile(source + end).Succeeded());
-  CHECK_FALSE(prism::Compile(source + "a" + end).Succeeded());
+  CHECK(prism::Compile(prism::Concatenate(source, end)).Succeeded());
+  CHECK_FALSE(prism::Compile(prism::Concatenate(source, "a", end)).Succeeded());
 }
