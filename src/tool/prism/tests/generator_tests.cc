@@ -221,6 +221,29 @@ TEST_CASE("Prism optionally generates reflection traits",
         std::string::npos);
 }
 
+TEST_CASE(
+    "C++ escapes preserve bytes and following octal digits",
+    "[prism][generator]") {
+  auto result{prism::Compile("struct Label {}")};
+  REQUIRE(result.Succeeded());
+  result.model.structures.front().metadata.entries["label"] =
+      " ~\"\\\n7\x7f\xc3\xa9";
+
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.comet_reflection = true;
+  std::ostringstream output{};
+  std::string error{};
+  REQUIRE(
+      prism::CppGenerator{bindings}.Generate(
+          result.model, "///42--Mixed__Case.h", output, error));
+
+  const auto code{output.str()};
+  CHECK(code.find("#ifndef PRISM_42_MIXED_CASE_H_") != std::string::npos);
+  CHECK(
+      code.find(R"(return " ~\042\134\0127\177\303\251";)") !=
+      std::string::npos);
+}
+
 TEST_CASE("C++ ownership survives a license change", "[prism][generator]") {
   const auto result{prism::Compile("struct S {}")};
   REQUIRE(result.Succeeded());

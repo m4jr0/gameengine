@@ -198,7 +198,8 @@ bool LoadRegistry(
 
   for (std::size_t i{0}; i < content.size(); ++i) {
     try {
-      // The first file defines the registry. Extensions can only add handlers.
+      // File zero names the Prism document and the C++ group to generate.
+      // Later files can add an include and handlers to that same group.
       if (ParseRegistry(toml::parse(content[i]), registry, i != 0, error)) {
         continue;
       }
@@ -252,7 +253,8 @@ bool OrderHandlers(Registry& registry, std::string& error) {
   std::vector<Dependencies> graph{};
   if (!ResolveDependencies(handlers, graph, error)) return false;
 
-  // Break ties by declaration order, including across extension files.
+  // Only handlers with all dependencies resolved are ready. When several
+  // are ready, choose the earliest declaration in the combined file order.
   std::set<std::size_t> ready{};
 
   for (std::size_t i{0}; i < graph.size(); ++i) {
@@ -403,7 +405,7 @@ class HandlerGenerator final : public CppHeaderGenerator {
     error.clear();
     if (!CheckCoverage(registry_, model, error)) return false;
 
-    const auto guard{MakeIncludeGuard(header_path)};
+    const auto guard{GenerateIncludeGuard(header_path)};
     WriteHeader(guard, {}, output);
 
     WriteHandlerIncludes(registry_, output);

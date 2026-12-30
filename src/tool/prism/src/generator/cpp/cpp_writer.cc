@@ -19,6 +19,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "cpp_names.h"
+#include "prism/ascii.h"
 #include "prism/generator/cpp/cpp_generator.h"
 
 namespace prism {
@@ -31,36 +32,53 @@ bool CppHeaderGenerator::OwnsOutput(std::string_view content) const {
 }
 
 namespace cpp_detail {
+namespace {
+// An octal digit encodes three bits. Split each byte from most to least
+// significant, padding the first group with a zero.
+//
+//   byte         11 000 011    (0xC3)
+//   groups      011 000 011
+//   octal         3   0   3    (the C++ escape is \303)
+//
+// C++ consumes at most three octal digits. Always emit all three so a
+// following digit cannot become part of this escape.
+void WriteOctalEscape(unsigned char byte, std::ostream& out) {
+  constexpr unsigned kBitsPerDigit{3};
+  constexpr unsigned kDigitMask{(1u << kBitsPerDigit) - 1};
+  out << '\\' << (byte >> (2 * kBitsPerDigit))
+      << ((byte >> kBitsPerDigit) & kDigitMask) << (byte & kDigitMask);
+}
+}  // namespace
+
 void WriteString(std::ostream& out, std::string_view text) {
   out << '"';
 
   for (unsigned char c : text) {
-    if (c >= ' ' && c < 0x7f && c != '"' && c != '\\') {
+    if (ascii::IsPrintable(c) && c != '"' && c != '\\') {
       out << static_cast<char>(c);
     } else {
-      out << '\\' << (c >> 6) << ((c >> 3) & 7) << (c & 7);
+      WriteOctalEscape(c, out);
     }
   }
 
   out << '"';
 }
 
-std::string MakeIncludeGuard(std::string_view path) {
+std::string GenerateIncludeGuard(std::string_view path) {
+  constexpr std::string_view kPrefix{"PRISM_"};
   std::string guard{};
-  guard.reserve(path.size() + 7);
+  guard.reserve(path.size() + kPrefix.size() + 1);
 
   for (const char c : path) {
-    if (c >= 'a' && c <= 'z') {
-      guard += static_cast<char>(c - 'a' + 'A');
-    } else if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
-      guard += c;
+    if (ascii::IsLetter(c) || ascii::IsDigit(c)) {
+      guard += ascii::ToUpper(c);
     } else if (!guard.empty() && guard.back() != '_') {
       guard += '_';
     }
   }
 
-  if (guard.empty() || (guard.front() >= '0' && guard.front() <= '9')) {
-    guard.insert(0, "PRISM_");
+  if (guard.empty() || ascii::IsDigit(guard.front())) {
+    guard.insert(0, kPrefix);
   }
 
   if (guard.back() != '_') guard += '_';
@@ -137,6 +155,8 @@ void WriteFloatingDefault(T value, std::ostream& output) {
 
 void WriteSignedDefault(std::int64_t value, std::ostream& output) {
   if (value == std::numeric_limits<std::int64_t>::min()) {
+    // C++ parses the minus sign separately. The positive literal 2^63
+    // cannot fit in a signed 64-bit long long, so spell -2^63 as -MAX - 1.
     output << "(-9223372036854775807LL - 1LL)";
   } else {
     output << value << "LL";
@@ -367,7 +387,7 @@ void CollectPropertyHeaders(
   }
 }
 
-std::string MakeCppName(
+std::string GenerateCppName(
     const SemanticModel& model, const Structure& structure) {
   std::string name{"::"};
 
@@ -390,24 +410,16 @@ void WriteMetadata(const Metadata& metadata, std::ostream& output) {
   }
 }
 
-void WriteReflectionTraits(
-    const SemanticModel& model, const Structure& structure,
-    std::string_view name, std::ostream& output) {
-  output << "template <>\nstruct ReflectionTraits<" << name
-         << "> {\n  static constexpr char kPrismName[]{\"";
-
-  for (const auto& segment : model.namespace_segments) {
-    output << segment << '.';
-  }
-
-  output << structure.name << "\"};\n";
+void WriteRecordMetadata(const Structure& structure, std::ostream& output) {
   if (!structure.metadata.entries.empty()) {
     output << "  static constexpr const char* FindMetadata("
               "::std::string_view key) noexcept {\n";
     WriteMetadata(structure.metadata, output);
     output << "    return nullptr;\n  }\n";
   }
+}
 
+void WritePropertyMetadata(const Structure& structure, std::ostream& output) {
   bool has_metadata{false};
   for (const auto& property : structure.properties) {
     if (property.metadata.entries.empty()) continue;
@@ -425,7 +437,27 @@ void WriteReflectionTraits(
   }
 
   if (has_metadata) output << "    return nullptr;\n  }\n";
+}
 
+void WriteAuthoringOptions(
+    const PropertyAuthoring& input, std::ostream& output) {
+  if (input.alias.empty() && !input.is_required) return;
+
+  output << ", {";
+  if (!input.alias.empty()) {
+    output << ".alias = \"" << input.alias << "\"";
+  }
+
+  if (input.is_required) {
+    if (!input.alias.empty()) output << ", ";
+    output << ".is_required = true";
+  }
+
+  output << '}';
+}
+
+void WriteReflectedProperties(
+    const Structure& structure, std::string_view name, std::ostream& output) {
   output << "  static constexpr auto GetProperties() {\n"
          << "    return MakeProperties(";
 
@@ -436,26 +468,28 @@ void WriteReflectionTraits(
     output << "\n        MakeProperty(\"" << property.name << "\", &" << name
            << "::" << property.name;
 
-    const auto& input{property.authoring};
-    if (!input.alias.empty() || input.is_required) {
-      output << ", {";
-
-      if (!input.alias.empty()) {
-        output << ".alias = \"" << input.alias << "\"";
-      }
-
-      if (input.is_required) {
-        if (!input.alias.empty()) output << ", ";
-        output << ".is_required = true";
-      }
-
-      output << '}';
-    }
-
+    WriteAuthoringOptions(property.authoring, output);
     output << ')';
   }
 
-  output << ");\n  }\n};\n";
+  output << ");\n  }\n";
+}
+
+void WriteReflectionTraits(
+    const SemanticModel& model, const Structure& structure,
+    std::string_view name, std::ostream& output) {
+  output << "template <>\nstruct ReflectionTraits<" << name
+         << "> {\n  static constexpr char kPrismName[]{\"";
+
+  for (const auto& segment : model.namespace_segments) {
+    output << segment << '.';
+  }
+
+  output << structure.name << "\"};\n";
+  WriteRecordMetadata(structure, output);
+  WritePropertyMetadata(structure, output);
+  WriteReflectedProperties(structure, name, output);
+  output << "};\n";
 }
 }  // namespace
 
@@ -494,7 +528,7 @@ void WriteReflection(const SemanticModel& model, std::ostream& output) {
     if (!first) output << '\n';
 
     WriteReflectionTraits(
-        model, structure, MakeCppName(model, structure), output);
+        model, structure, GenerateCppName(model, structure), output);
     first = false;
   }
 

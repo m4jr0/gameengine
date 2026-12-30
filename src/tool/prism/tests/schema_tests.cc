@@ -27,6 +27,31 @@ std::string Generate(const prism::CompileResult& result) {
 }
 
 TEST_CASE(
+    "Schema ownership and version compatibility are independent",
+    "[prism][schema]") {
+  auto json{Generate(prism::Compile("struct Item {}"))};
+  const prism::SchemaGenerator generator{};
+  REQUIRE(generator.OwnsOutput(json));
+
+  constexpr std::string_view kVersion{"\"format_version\": "};
+  const auto position{json.find(kVersion)};
+  REQUIRE(position != std::string::npos);
+  json.insert(position + kVersion.size(), "9");
+  CHECK(generator.OwnsOutput(json));
+
+  const Source sources[]{{"obsolete", json}};
+  Registry registry{};
+  std::string error{};
+  CHECK_FALSE(registry.Load(sources, error));
+  CHECK(error.find("unsupported Prism schema format") != std::string::npos);
+
+  const auto marker{json.find("prismc/schema")};
+  REQUIRE(marker != std::string::npos);
+  json.replace(marker, 1, "X");
+  CHECK_FALSE(generator.OwnsOutput(json));
+}
+
+TEST_CASE(
     "Prism checks enum definitions and defaults on schema load",
     "[prism][schema]") {
   auto document = nlohmann::json::parse(Generate(prism::Compile(R"(

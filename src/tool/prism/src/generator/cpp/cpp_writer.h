@@ -17,7 +17,7 @@
 
 namespace prism {
 namespace cpp_detail {
-std::string MakeIncludeGuard(std::string_view path);
+std::string GenerateIncludeGuard(std::string_view path);
 
 void WriteString(std::ostream& out, std::string_view text);
 void WriteHeader(

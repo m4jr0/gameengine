@@ -1364,15 +1364,21 @@ TEST_CASE(
 
   // The key can be present even when its value is false.
   const auto present{[](std::string_view key) { return key == "explicit"; }};
-  const auto missing{[](const char*) { return false; }};
+  int lookups{0};
+  const auto missing{[&lookups](const char*) {
+    ++lookups;
+    return false;
+  }};
   diagnostic.Clear();
   CHECK_FALSE(
       ValidatePrismRequiredIf(settings, missing, {nullptr, &diagnostic}));
+  CHECK(lookups == 1);
   CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
   CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
   CHECK(ValidatePrismRequiredIf(settings, present, {}));
   settings.mode = Mode::Forward;
   CHECK(ValidatePrismRequiredIf(settings, missing, {}));
+  CHECK(lookups == 1);
 
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);

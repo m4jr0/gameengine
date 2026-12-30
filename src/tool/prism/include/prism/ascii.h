@@ -15,8 +15,24 @@ namespace ascii {
   return c >= '0' && c <= '9';
 }
 
+[[nodiscard]] constexpr bool IsLower(char c) noexcept {
+  return c >= 'a' && c <= 'z';
+}
+
+[[nodiscard]] constexpr bool IsUpper(char c) noexcept {
+  return c >= 'A' && c <= 'Z';
+}
+
+[[nodiscard]] constexpr bool IsLetter(char c) noexcept {
+  return IsLower(c) || IsUpper(c);
+}
+
+[[nodiscard]] constexpr char ToUpper(char c) noexcept {
+  return IsLower(c) ? static_cast<char>(c - 'a' + 'A') : c;
+}
+
 [[nodiscard]] constexpr bool IsIdentifierStart(char c) noexcept {
-  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+  return IsLetter(c) || c == '_';
 }
 
 [[nodiscard]] constexpr bool IsIdentifierContinue(char c) noexcept {
@@ -35,10 +51,16 @@ namespace ascii {
 
 // ASCII reserves values 0x00 through 0x1F and 0x7F for control characters,
 // including null, tab, line feed, escape and delete.
+inline constexpr unsigned char kSpace{0x20};
+inline constexpr unsigned char kDelete{0x7f};
+
 [[nodiscard]] constexpr bool IsControl(unsigned char c) noexcept {
-  constexpr unsigned char kSpace{0x20};
-  constexpr unsigned char kDelete{0x7f};
   return c < kSpace || c == kDelete;
+}
+
+// Bytes above DEL are outside ASCII, so !IsControl alone is insufficient.
+[[nodiscard]] constexpr bool IsPrintable(unsigned char c) noexcept {
+  return c >= kSpace && c < kDelete;
 }
 }  // namespace ascii
 }  // namespace prism

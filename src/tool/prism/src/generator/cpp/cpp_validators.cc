@@ -13,6 +13,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <ostream>
@@ -86,10 +87,13 @@ struct FieldCheck {
   }
 
   void Emit(
-      const std::string& condition, const char* rule, const std::string& actual,
-      const ConstraintMessage& message, const std::string& bound = {}) const {
-    out << "  if (!(" << condition << "))"
-        << (component.empty() ? "\n" : " {\n");
+      std::initializer_list<std::string_view> condition, std::string_view rule,
+      std::string_view actual, const ConstraintMessage& message,
+      std::string_view bound = {}) const {
+    // Stream the parts directly instead of allocating a temporary condition.
+    out << "  if (!(";
+    for (const auto part : condition) out << part;
+    out << "))" << (component.empty() ? "\n" : " {\n");
 
     if (!component.empty()) {
       out << "    if (context.diagnostic) context.diagnostic->Prepend(\""
@@ -131,7 +135,7 @@ struct FieldCheck {
       const auto* finite{
           bindings.comet_reflection ? "::comet::math::IsFinite("
                                     : "::std::isfinite("};
-      Emit(finite + value + ")", "Finite", value, bounds.finite_message);
+      Emit({finite, value, ")"}, "Finite", value, bounds.finite_message);
     }
 
     // Negate positive comparisons so NaN fails even a one-sided bound.
@@ -140,7 +144,7 @@ struct FieldCheck {
       const auto bound{Literal(*bounds.minimum)};
 
       Emit(
-          value + (bounds.exclusive_min ? " > " : " >= ") + bound,
+          {value, bounds.exclusive_min ? " > " : " >= ", bound},
           bounds.exclusive_min ? "ExclusiveMinimum" : "Minimum", value,
           bounds.minimum_message, bound);
     }
@@ -150,7 +154,7 @@ struct FieldCheck {
       const auto bound{Literal(*bounds.maximum)};
 
       Emit(
-          value + (bounds.exclusive_max ? " < " : " <= ") + bound,
+          {value, bounds.exclusive_max ? " < " : " <= ", bound},
           bounds.exclusive_max ? "ExclusiveMaximum" : "Maximum", value,
           bounds.maximum_message, bound);
     }
@@ -176,19 +180,19 @@ struct FieldCheck {
         << LengthMethod() << "()};\n";
 
     if (length.nonempty) {
-      Emit(size + " != 0", "Nonempty", size, length.nonempty_message);
+      Emit({size, " != 0"}, "Nonempty", size, length.nonempty_message);
     }
 
     if (limited) {
       const auto bound{Literal(*length.max_length)};
 
       Emit(
-          size + " <= " + bound, "MaxLength", size, length.max_length_message,
+          {size, " <= ", bound}, "MaxLength", size, length.max_length_message,
           bound);
     }
   }
 
-  std::string RelationOperand(const PropertyRelation& relation) const {
+  std::string GenerateRelationOperand(const PropertyRelation& relation) const {
     if (relation.ChecksPresence()) {
       const auto& alias{field.authoring.alias};
       return "has_key(\"" + (alias.empty() ? field.name : alias) + "\")";
@@ -215,7 +219,7 @@ struct FieldCheck {
   }
 
   void WriteRelation(const PropertyRelation& relation) const {
-    const auto value{RelationOperand(relation)};
+    const auto value{GenerateRelationOperand(relation)};
     const auto other{"value." + relation.other};
     const auto rule{relation.kind->cpp_name};
 
@@ -251,6 +255,10 @@ void WritePresenceHeader(const Structure& structure, std::ostream& output) {
       << "& value, HasKey&& has_key, ::prism::ValidationContext context) {\n";
 }
 
+// A record may need two different validation functions. The authoring
+// reader supplies has_key for presence checks. Value checks also run on
+// cooked records, after defaults have erased which keys were supplied.
+// Visit the same relations in each pass to keep their declaration order.
 enum class RelationPass { Presence, Value };
 
 void WriteRelations(
@@ -437,7 +445,8 @@ void WriteValidators(
   std::string prefix{};
 
   for (const auto& segment : model.namespace_segments) {
-    prefix += segment + '.';
+    prefix += segment;
+    prefix += '.';
   }
 
   for (const auto& structure : model.structures) {

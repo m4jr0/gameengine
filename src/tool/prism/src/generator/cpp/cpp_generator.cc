@@ -39,7 +39,7 @@ bool CppGenerator::Generate(
 
   if (!ValidateModel(model, bindings_, error)) return false;
 
-  const auto guard{MakeIncludeGuard(header_path)};
+  const auto guard{GenerateIncludeGuard(header_path)};
   WriteHeader(guard, bindings_, output);
   WriteValidationIncludes(model, bindings_, output);
   WriteDependencyIncludes(model, bindings_, output);

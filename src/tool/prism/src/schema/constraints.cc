@@ -12,14 +12,16 @@
 #include <type_traits>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/schema/format.h"
+
 namespace prism {
 namespace schema {
 namespace detail {
 namespace {
 ConstraintMessage DecodeMessage(const Json& rule) {
-  ConstraintMessage message{.text = Text(rule.at("message"))};
-  if (rule.contains("key")) {
-    message.key = Text(rule.at("key"));
+  ConstraintMessage message{.text = Text(rule.at(keys::kMessage))};
+  if (rule.contains(keys::kKey)) {
+    message.key = Text(rule.at(keys::kKey));
     if (message.key.empty()) throw std::runtime_error("empty message key");
   }
   if (!message.IsValid())
@@ -32,7 +34,7 @@ const Json& DecodeRule(const Json& rule, ConstraintMessage& message) {
   message = DecodeMessage(rule);
   if (rule.size() != (message.key.empty() ? 2u : 3u))
     throw std::runtime_error("unexpected validation message field");
-  return rule.at("value");
+  return rule.at(keys::kValue);
 }
 
 template <typename T>
@@ -40,17 +42,18 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
   NumericConstraints<T> bounds{};
   for (const auto& [key, value] : rules.items()) {
     // The registry resolves these after all sibling types are known.
-    if (key == "relations") continue;
-    if ((key == "min" || key == "exclusive_min") && !bounds.minimum) {
-      bounds.exclusive_min = key == "exclusive_min";
+    if (key == keys::kRelations) continue;
+    if ((key == keys::kMin || key == keys::kExclusiveMin) && !bounds.minimum) {
+      bounds.exclusive_min = key == keys::kExclusiveMin;
       bounds.minimum = std::get<T>(
           DecodeLiteral(DecodeRule(value, bounds.minimum_message), type));
-    } else if ((key == "max" || key == "exclusive_max") && !bounds.maximum) {
-      bounds.exclusive_max = key == "exclusive_max";
+    } else if (
+        (key == keys::kMax || key == keys::kExclusiveMax) && !bounds.maximum) {
+      bounds.exclusive_max = key == keys::kExclusiveMax;
       bounds.maximum = std::get<T>(
           DecodeLiteral(DecodeRule(value, bounds.maximum_message), type));
     } else if (
-        key == "finite" &&
+        key == keys::kFinite &&
         IsFloatingPoint(type) &&
         DecodeRule(value, bounds.finite_message) == true) {
       bounds.finite = true;
@@ -67,11 +70,11 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
 LengthConstraints DecodeLength(const Json& rules) {
   LengthConstraints length{};
   for (const auto& [key, value] : rules.items()) {
-    if (key == "relations") continue;
-    if (key == "nonempty" &&
+    if (key == keys::kRelations) continue;
+    if (key == keys::kNonempty &&
         DecodeRule(value, length.nonempty_message) == true) {
       length.nonempty = true;
-    } else if (key == "max_length") {
+    } else if (key == keys::kMaxLength) {
       const auto& count{DecodeRule(value, length.max_length_message)};
       if (!count.is_number_unsigned())
         throw std::runtime_error("invalid max_length");
@@ -130,7 +133,7 @@ ConstraintError::ConstraintError(
 PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty())
     throw std::runtime_error("expected a nonempty constraints object");
-  if (rules.size() == 1 && rules.contains("relations")) return {};
+  if (rules.size() == 1 && rules.contains(keys::kRelations)) return {};
   if (type.is_sized) return DecodeLength(rules);
   if (!type.components && (!type.primitive || !IsNumericType(*type.primitive)))
     throw std::runtime_error("constraints unsupported for " + type.name);
@@ -148,12 +151,12 @@ PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
 
 void DecodeRelationships(
     const Json& rules, const Type& record, Property& field) {
-  const auto& relations{Array(rules, "relations")};
+  const auto& relations{Array(rules, keys::kRelations)};
   if (relations.empty()) throw std::runtime_error("empty relationship list");
   for (const auto& item : relations) {
     PropertyRelation relation{
-        .kind = FindRelation(Text(item.at("rule"))),
-        .other = Text(item.at("property"))};
+        .kind = FindRelation(Text(item.at(keys::kRule))),
+        .other = Text(item.at(keys::kProperty))};
     const auto* other{record.FindProperty(relation.other)};
     if (!relation.kind || !other || other == &field)
       throw std::runtime_error("invalid property comparison");
@@ -167,14 +170,14 @@ void DecodeRelationships(
                        source.is_sized, *target))
       throw std::runtime_error("incompatible property comparison types");
     auto expected_size{relation.IsConditional() ? 3u : 2u};
-    if (item.contains("message")) {
+    if (item.contains(keys::kMessage)) {
       relation.message = DecodeMessage(item);
       expected_size += relation.message.key.empty() ? 1u : 2u;
     }
     if (item.size() != expected_size)
       throw std::runtime_error("invalid comparison arguments");
     if (relation.IsConditional()) {
-      relation.trigger = DecodeLiteral(item.at("equals"), *target);
+      relation.trigger = DecodeLiteral(item.at(keys::kEquals), *target);
       if (enumeration && !enumeration->FindValue(relation.trigger))
         throw std::runtime_error("invalid enum condition");
     }

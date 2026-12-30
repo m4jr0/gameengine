@@ -23,6 +23,7 @@
 namespace prism {
 namespace {
 using Json = nlohmann::ordered_json;
+namespace keys = schema::keys;
 
 std::string QualifiedName(
     const std::vector<std::string>& segments, std::string_view name = {}) {
@@ -65,11 +66,11 @@ Json EncodeType(const Type& type) {
       declared.type_arguments, [](const TypeArgument& argument) -> Json {
         if (!argument.value) return EncodeType(argument.type);
         return {
-            {"type", EncodeType(argument.type)},
-            {"value", EncodeLiteral(*argument.value)}};
+            {keys::kType, EncodeType(argument.type)},
+            {keys::kValue, EncodeLiteral(*argument.value)}};
       });
 
-  return {{"name", name}, {"arguments", std::move(arguments)}};
+  return {{keys::kName, name}, {keys::kArguments, std::move(arguments)}};
 }
 
 Json EncodeSignature(const std::vector<PrimitiveType>& parameters) {
@@ -78,19 +79,21 @@ Json EncodeSignature(const std::vector<PrimitiveType>& parameters) {
 
 Json EncodeDeclaration(const DeclaredType& type) {
   Json result{
-      {"name", QualifiedName(type.namespace_segments, type.name)},
-      {"kind", type.is_external ? "external" : "struct"}};
+      {keys::kName, QualifiedName(type.namespace_segments, type.name)},
+      {keys::kKind,
+       type.is_external ? schema::kExternalKind : schema::kStructKind}};
   if (type.enumeration) {
-    result["kind"] = "enum";
-    result["underlying"] = PrimitiveName(type.enumeration->underlying);
+    result[keys::kKind] = schema::kEnumKind;
+    result[keys::kUnderlying] = PrimitiveName(type.enumeration->underlying);
 
-    result["members"] =
+    result[keys::kMembers] =
         EncodeArray(type.enumeration->members, [](const EnumMember& member) {
           Json item{
-              {"name", member.name}, {"value", EncodeLiteral(member.value)}};
+              {keys::kName, member.name},
+              {keys::kValue, EncodeLiteral(member.value)}};
 
-          if (!member.alias.empty()) item["alias"] = member.alias;
-          if (member.is_reserved) item["reserved"] = true;
+          if (!member.alias.empty()) item[keys::kAlias] = member.alias;
+          if (member.is_reserved) item[keys::kReserved] = true;
 
           return item;
         });
@@ -99,45 +102,45 @@ Json EncodeDeclaration(const DeclaredType& type) {
   }
 
   if (!type.is_external) return result;
-  if (type.is_sized) result["sized"] = true;
+  if (type.is_sized) result[keys::kSized] = true;
 
   if (type.components) {
-    result["components"] = {
-        {"type", PrimitiveName(type.components->type)},
-        {"names", type.components->names}};
+    result[keys::kComponents] = {
+        {keys::kType, PrimitiveName(type.components->type)},
+        {keys::kNames, type.components->names}};
   }
 
-  result["parameters"] = EncodeArray(
+  result[keys::kParameters] = EncodeArray(
       type.type_parameters, [](const GenericParameter& parameter) -> Json {
         if (!parameter.value_type) {
-          return {{"name", parameter.name}, {"kind", "type"}};
+          return {{keys::kName, parameter.name}, {keys::kKind, keys::kType}};
         }
 
         return {
-            {"name", parameter.name},
-            {"kind", "value"},
-            {"type", PrimitiveName(*parameter.value_type)}};
+            {keys::kName, parameter.name},
+            {keys::kKind, keys::kValue},
+            {keys::kType, PrimitiveName(*parameter.value_type)}};
       });
 
-  result["constructors"] = EncodeArray(type.constructors, EncodeSignature);
+  result[keys::kConstructors] = EncodeArray(type.constructors, EncodeSignature);
   return result;
 }
 
 Json EncodeConstant(const DeclaredConstant& constant) {
   return {
-      {"name", QualifiedName(constant.namespace_segments, constant.name)},
-      {"type", EncodeType(constant.type)}};
+      {keys::kName, QualifiedName(constant.namespace_segments, constant.name)},
+      {keys::kType, EncodeType(constant.type)}};
 }
 
 void EncodeMessage(Json& rule, const ConstraintMessage& message) {
-  rule["message"] = message.text;
-  if (!message.key.empty()) rule["key"] = message.key;
+  rule[keys::kMessage] = message.text;
+  if (!message.key.empty()) rule[keys::kKey] = message.key;
 }
 
 Json EncodeRule(Json value, const ConstraintMessage& message) {
   if (message.text.empty()) return value;
 
-  Json rule{{"value", value}};
+  Json rule{{keys::kValue, value}};
   EncodeMessage(rule, message);
   return rule;
 }
@@ -147,16 +150,16 @@ Json EncodeConstraints(const NumericConstraints<T>& bounds) {
   auto result = Json::object();
 
   if (bounds.finite) {
-    result["finite"] = EncodeRule(true, bounds.finite_message);
+    result[keys::kFinite] = EncodeRule(true, bounds.finite_message);
   }
 
   if (bounds.minimum) {
-    result[bounds.exclusive_min ? "exclusive_min" : "min"] =
+    result[bounds.exclusive_min ? keys::kExclusiveMin : keys::kMin] =
         EncodeRule(*bounds.minimum, bounds.minimum_message);
   }
 
   if (bounds.maximum) {
-    result[bounds.exclusive_max ? "exclusive_max" : "max"] =
+    result[bounds.exclusive_max ? keys::kExclusiveMax : keys::kMax] =
         EncodeRule(*bounds.maximum, bounds.maximum_message);
   }
 
@@ -166,82 +169,91 @@ Json EncodeConstraints(const NumericConstraints<T>& bounds) {
 Json EncodeConstraints(const LengthConstraints& length) {
   auto result = Json::object();
   if (length.nonempty) {
-    result["nonempty"] = EncodeRule(true, length.nonempty_message);
+    result[keys::kNonempty] = EncodeRule(true, length.nonempty_message);
   }
 
   if (length.max_length) {
-    result["max_length"] =
+    result[keys::kMaxLength] =
         EncodeRule(*length.max_length, length.max_length_message);
   }
 
   return result;
 }
 
-Json EncodeProperty(const Property& property) {
-  Json result{{"name", property.name}, {"type", EncodeType(property.type)}};
-
-  if (!property.authoring.alias.empty()) {
-    result["alias"] = property.authoring.alias;
-  }
-
-  if (!property.metadata.entries.empty()) {
-    result["metadata"] = property.metadata.entries;
-  }
-
-  if (property.authoring.is_required) {
-    result["required"] = true;
-  }
-
+void EncodeDefault(const DefaultValue& default_value, Json& result) {
   std::visit(
       [&](const auto& value) {
         using T = std::decay_t<decltype(value)>;
 
         if constexpr (std::is_same_v<T, DeclaredConstant>) {
-          result["default"] = {
-              {"constant",
+          result[keys::kDefault] = {
+              {keys::kConstant,
                QualifiedName(value.namespace_segments, value.name)}};
         } else if constexpr (std::is_same_v<T, ConstructorDefault>) {
-          result["default"] = {
-              {"constructor",
+          result[keys::kDefault] = {
+              {keys::kConstructor,
                QualifiedName(value.type.namespace_segments, value.type.name)},
-              {"parameter_types", EncodeSignature(value.parameter_types)},
-              {"arguments",
+              {keys::kParameterTypes, EncodeSignature(value.parameter_types)},
+              {keys::kArguments,
                EncodeArray(
                    value.arguments, EncodeLiteral<ConstructorArgument>)}};
         } else if constexpr (!std::is_same_v<T, std::monostate>) {
-          result["default"] = value;
+          result[keys::kDefault] = value;
         }
       },
-      property.default_value);
+      default_value);
+}
 
+Json EncodeRelation(const PropertyRelation& relation) {
+  Json item{
+      {keys::kRule, relation.kind->name}, {keys::kProperty, relation.other}};
+
+  if (relation.IsConditional()) {
+    item[keys::kEquals] = EncodeLiteral(relation.trigger);
+  }
+
+  if (!relation.message.text.empty()) {
+    EncodeMessage(item, relation.message);
+  }
+
+  return item;
+}
+
+void EncodePropertyConstraints(const Property& property, Json& result) {
   std::visit(
       [&](const auto& rules) {
         using T = std::decay_t<decltype(rules)>;
 
         if constexpr (!std::is_same_v<T, std::monostate>) {
-          result["constraints"] = EncodeConstraints(rules);
+          result[keys::kConstraints] = EncodeConstraints(rules);
         }
       },
       property.constraints);
 
   if (!property.relations.empty()) {
-    result["constraints"]["relations"] =
-        EncodeArray(property.relations, [](const PropertyRelation& relation) {
-          Json item{
-              {"rule", relation.kind->name}, {"property", relation.other}};
+    result[keys::kConstraints][keys::kRelations] =
+        EncodeArray(property.relations, EncodeRelation);
+  }
+}
 
-          if (relation.IsConditional()) {
-            item["equals"] = EncodeLiteral(relation.trigger);
-          }
+Json EncodeProperty(const Property& property) {
+  Json result{
+      {keys::kName, property.name}, {keys::kType, EncodeType(property.type)}};
 
-          if (!relation.message.text.empty()) {
-            EncodeMessage(item, relation.message);
-          }
-
-          return item;
-        });
+  if (!property.authoring.alias.empty()) {
+    result[keys::kAlias] = property.authoring.alias;
   }
 
+  if (!property.metadata.entries.empty()) {
+    result[keys::kMetadata] = property.metadata.entries;
+  }
+
+  if (property.authoring.is_required) {
+    result[keys::kRequired] = true;
+  }
+
+  EncodeDefault(property.default_value, result);
+  EncodePropertyConstraints(property, result);
   return result;
 }
 
@@ -253,22 +265,21 @@ Json EncodeStructures(const SemanticModel& model) {
     declarations.push_back(&structure);
   }
 
-  std::stable_sort(
-      declarations.begin(), declarations.end(),
-      [](const Structure* a, const Structure* b) {
-        return a->declaration_index < b->declaration_index;
-      });
+  // The C++ backend needs dependencies first. The schema preserves the
+  // authored order, including ties in synthetic models.
+  std::ranges::stable_sort(declarations, {}, &Structure::declaration_index);
 
   auto types = EncodeArray(model.enums, EncodeDeclaration);
 
   for (const auto* structure : declarations) {
     Json type{
-        {"name", QualifiedName(model.namespace_segments, structure->name)},
-        {"kind", "struct"},
-        {"properties", EncodeArray(structure->properties, EncodeProperty)}};
+        {keys::kName, QualifiedName(model.namespace_segments, structure->name)},
+        {keys::kKind, schema::kStructKind},
+        {keys::kProperties,
+         EncodeArray(structure->properties, EncodeProperty)}};
 
     if (!structure->metadata.entries.empty()) {
-      type["metadata"] = structure->metadata.entries;
+      type[keys::kMetadata] = structure->metadata.entries;
     }
 
     types.push_back(std::move(type));
@@ -279,33 +290,36 @@ Json EncodeStructures(const SemanticModel& model) {
 }  // namespace
 
 bool SchemaGenerator::OwnsOutput(std::string_view content) const {
-  // Match the canonical prologue independently of the schema version so prismc
-  // can regenerate outputs from earlier compiler builds.
-  constexpr std::string_view kPrefix{"{\n  \"generated_by\": \""};
-  if (!content.starts_with(kPrefix)) return false;
+  // Recognize our exact opening lines before replacing an existing file.
+  // Stop before the version number so even an obsolete schema can be
+  // regenerated. ParseDocument checks the version when reading a schema.
+  constexpr std::string_view kPrologue[]{
+      "{\n  \"",   keys::kGeneratedBy,   "\": \"", schema::kGenerator,
+      "\",\n  \"", keys::kFormatVersion, "\": "};
 
-  content.remove_prefix(kPrefix.size());
+  for (const auto part : kPrologue) {
+    if (!content.starts_with(part)) return false;
+    content.remove_prefix(part.size());
+  }
 
-  constexpr std::string_view kName{schema::kGenerator};
-  return content.starts_with(kName) &&
-         content.substr(kName.size())
-             .starts_with("\",\n  \"format_version\": ");
+  return true;
 }
 
 bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
   const Json schema{
-      {"generated_by", schema::kGenerator},
-      {"format_version", schema::kFormatVersion},
-      {"namespace", QualifiedName(model.namespace_segments)},
-      {"imports", EncodeArray(model.imports, EncodeDeclaration)},
-      {"imported_constants",
+      {keys::kGeneratedBy, schema::kGenerator},
+      {keys::kFormatVersion, schema::kFormatVersion},
+      {keys::kNamespace, QualifiedName(model.namespace_segments)},
+      {keys::kImports, EncodeArray(model.imports, EncodeDeclaration)},
+      {keys::kImportedConstants,
        EncodeArray(model.imported_constants, EncodeConstant)},
-      {"external_types", EncodeArray(model.external_types, EncodeDeclaration)},
-      {"external_constants",
+      {keys::kExternalTypes,
+       EncodeArray(model.external_types, EncodeDeclaration)},
+      {keys::kExternalConstants,
        EncodeArray(model.external_constants, EncodeConstant)},
-      {"types", EncodeStructures(model)}};
+      {keys::kTypes, EncodeStructures(model)}};
 
   output << schema.dump(2) << '\n';
   if (output) return true;

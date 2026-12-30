@@ -14,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "decode.h"
+#include "prism/schema/format.h"
 
 namespace prism {
 namespace schema {
@@ -148,8 +149,8 @@ class Loader {
 
  private:
   static void DecodeMetadata(const Json& declaration, Metadata& result) {
-    if (!declaration.contains("metadata")) return;
-    const auto& metadata{declaration.at("metadata")};
+    if (!declaration.contains(keys::kMetadata)) return;
+    const auto& metadata{declaration.at(keys::kMetadata)};
     if (!metadata.is_object())
       throw std::runtime_error("invalid or unsupported metadata");
     for (const auto& [key, value] : metadata.items()) {
@@ -161,14 +162,14 @@ class Loader {
   }
 
   void Index(Module& module) {
-    const auto& ns{Text(module.document.at("namespace"))};
+    const auto& ns{Text(module.document.at(keys::kNamespace))};
     ValidateNamespace(ns);
     const auto prefix{ns.empty() ? ns : ns + "."};
 
     for (const auto* section :
-         {"external_types", "types", "external_constants"}) {
+         {keys::kExternalTypes, keys::kTypes, keys::kExternalConstants}) {
       for (const auto& declaration : Array(module.document, section)) {
-        const auto& name{Text(declaration.at("name"))};
+        const auto& name{Text(declaration.at(keys::kName))};
         context_ = std::string{module.source} + ": " + name;
         module.Declare(name);
         if (!name.starts_with(prefix) ||
@@ -180,25 +181,26 @@ class Loader {
           throw std::runtime_error("duplicate declaration");
         }
 
-        if (std::string_view{section} == "external_constants") {
+        if (std::string_view{section} == keys::kExternalConstants) {
           registry_.constants_[name].name = name;
           continue;
         }
 
         auto& type{registry_.types_[name]};
         type.name = name;
-        if (declaration.at("kind") == "struct") {
+        if (declaration.at(keys::kKind) == kStructKind) {
           DecodeMetadata(declaration, type.metadata);
-        } else if (declaration.contains("metadata")) {
+        } else if (declaration.contains(keys::kMetadata)) {
           throw std::runtime_error("metadata requires a structure");
         }
-        const bool external{std::string_view{section} == "external_types"};
-        if (!external && declaration.at("kind") == "enum") {
+        const bool external{std::string_view{section} == keys::kExternalTypes};
+        if (!external && declaration.at(keys::kKind) == kEnumKind) {
           type.kind = Kind::Enum;
           detail::DecodeEnum(declaration, type);
           continue;
         }
-        if (declaration.at("kind") != (external ? "external" : "struct")) {
+        if (declaration.at(keys::kKind) !=
+            (external ? kExternalKind : kStructKind)) {
           throw std::runtime_error("incorrect declaration kind");
         }
         if (external) {
@@ -210,9 +212,9 @@ class Loader {
   }
 
   void ResolveImports(Module& module) {
-    for (const auto* section : {"imports", "imported_constants"}) {
+    for (const auto* section : {keys::kImports, keys::kImportedConstants}) {
       for (const auto& imported : Array(module.document, section)) {
-        const auto& name{Text(imported.at("name"))};
+        const auto& name{Text(imported.at(keys::kName))};
         module.Declare(name);
         const auto it{definitions_.find(name)};
         if (it == definitions_.end())
@@ -220,12 +222,13 @@ class Loader {
 
         const auto& definition{it->second};
         const auto* type{registry_.FindType(name)};
-        const bool constant{std::string_view{section} == "imported_constants"};
+        const bool constant{
+            std::string_view{section} == keys::kImportedConstants};
         // Structure imports carry only their identity. External declarations
         // and constants also carry the signature seen by the compiler.
         const bool structure{type && type->kind == Kind::Structure};
         const bool compatible{
-            structure ? imported.at("kind") == "struct"
+            structure ? imported.at(keys::kKind) == kStructKind
                       : imported == *definition.declaration};
         if (constant != (type == nullptr) || !compatible) {
           throw std::runtime_error("incompatible import " + name);
@@ -237,9 +240,9 @@ class Loader {
 
   void ResolveConstants(const Module& module) {
     for (const auto& declaration :
-         Array(module.document, "external_constants")) {
-      const auto& name{Text(declaration.at("name"))};
-      const auto& type_name{Text(declaration.at("type"))};
+         Array(module.document, keys::kExternalConstants)) {
+      const auto& name{Text(declaration.at(keys::kName))};
+      const auto& type_name{Text(declaration.at(keys::kType))};
       const auto* type{registry_.FindType(type_name)};
       if (!type ||
           type->kind == Kind::Structure ||
@@ -263,13 +266,13 @@ class Loader {
   }
 
   void ResolveStructures(const Module& module) {
-    for (const auto& declaration : Array(module.document, "types")) {
-      auto& type{registry_.types_.at(Text(declaration.at("name")))};
+    for (const auto& declaration : Array(module.document, keys::kTypes)) {
+      auto& type{registry_.types_.at(Text(declaration.at(keys::kName)))};
       if (type.kind == Kind::Enum) continue;
       context_ = std::string{module.source} + ": " + type.name;
       std::set<std::string_view> names{};
-      for (const auto& field : Array(declaration, "properties")) {
-        const auto& name{Text(field.at("name"))};
+      for (const auto& field : Array(declaration, keys::kProperties)) {
+        const auto& name{Text(field.at(keys::kName))};
         context_ = std::string{module.source} + ": " + type.name + "." + name;
         ValidateIdentifier(name);
         if (!names.insert(name).second)
@@ -279,30 +282,31 @@ class Loader {
         property.name = name;
         // The views in names refer to the schema document, which outlives
         // this pass even when the property vector grows.
-        if (field.contains("alias")) {
-          const auto& alias{Text(field.at("alias"))};
+        if (field.contains(keys::kAlias)) {
+          const auto& alias{Text(field.at(keys::kAlias))};
           if (!PropertyAuthoring::IsValidAlias(alias) ||
               !names.insert(alias).second)
             throw std::runtime_error("invalid or conflicting property alias");
           property.authoring.alias = alias;
         }
-        if (field.contains("required")) {
-          const auto& required{field.at("required")};
+        if (field.contains(keys::kRequired)) {
+          const auto& required{field.at(keys::kRequired)};
           if (!required.is_boolean())
             throw std::runtime_error("expected boolean required flag");
           property.authoring.is_required = required.get<bool>();
         }
         DecodeMetadata(field, property.metadata);
-        property.type = detail::DecodeReference(field.at("type"), registry_);
+        property.type =
+            detail::DecodeReference(field.at(keys::kType), registry_);
         CheckReference(module, type, property.type);
-        if (field.contains("constraints")) {
+        if (field.contains(keys::kConstraints)) {
           property.constraints = detail::DecodeConstraints(
-              field.at("constraints"), *property.type.definition);
+              field.at(keys::kConstraints), *property.type.definition);
         }
-        if (!field.contains("default")) continue;
+        if (!field.contains(keys::kDefault)) continue;
 
         property.default_value = detail::DecodeDefault(
-            field.at("default"), *property.type.definition, registry_);
+            field.at(keys::kDefault), *property.type.definition, registry_);
         if (const auto* constant{
                 std::get_if<const Constant*>(&property.default_value)}) {
           module.RequireVisible((*constant)->name);
@@ -313,19 +317,21 @@ class Loader {
       }
       // References can point forward. Resolve them after all fields and
       // defaults.
-      const auto& fields{Array(declaration, "properties")};
+      const auto& fields{Array(declaration, keys::kProperties)};
       for (std::size_t i{0}; i < fields.size(); ++i) {
         const auto& field{fields[i]};
-        if (!field.contains("constraints") ||
-            !field.at("constraints").contains("relations"))
+        if (!field.contains(keys::kConstraints) ||
+            !field.at(keys::kConstraints).contains(keys::kRelations)) {
           continue;
+        }
+
         context_ = std::string{module.source} +
                    ": " +
                    type.name +
                    "." +
                    type.properties[i].name;
         detail::DecodeRelationships(
-            field.at("constraints"), type, type.properties[i]);
+            field.at(keys::kConstraints), type, type.properties[i]);
       }
     }
   }
@@ -365,9 +371,7 @@ const Constant* Registry::FindConstant(std::string_view name) const {
 }
 
 const Property* Type::FindProperty(std::string_view name) const {
-  const auto it{std::find_if(
-      properties.begin(), properties.end(),
-      [&](const Property& property) { return property.name == name; })};
+  const auto it{std::ranges::find(properties, name, &Property::name)};
   return it == properties.end() ? nullptr : &*it;
 }
 }  // namespace schema
