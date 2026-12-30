@@ -19,8 +19,9 @@
 namespace prism {
 namespace cpp_detail {
 namespace {
-std::string QualifiedName(std::string_view type_name,
-                          const std::vector<std::string>& namespace_segments) {
+std::string QualifiedName(
+    std::string_view type_name,
+    const std::vector<std::string>& namespace_segments) {
   std::size_t size{type_name.size() + namespace_segments.size()};
   for (const auto& segment : namespace_segments) size += segment.size();
 
@@ -101,7 +102,9 @@ bool ParsePrimitives(const toml::table& table, CppBindings& bindings) {
     PrimitiveType type{};
     auto value{node.value<std::string>()};
 
-    if (!ResolvePrimitive(key.str(), type) || !value || !IsText(*value) ||
+    if (!ResolvePrimitive(key.str(), type) ||
+        !value ||
+        !IsText(*value) ||
         !bindings.types.emplace(type, std::move(*value)).second) {
       return false;
     }
@@ -120,8 +123,9 @@ bool ReadOptionalNativeHeader(const toml::table& table, std::string& header) {
   return true;
 }
 
-bool ParseNativeEntry(const toml::node& node, std::string_view inherited,
-                      CppNativeBinding& binding, bool is_type) {
+bool ParseNativeEntry(
+    const toml::node& node, std::string_view inherited,
+    CppNativeBinding& binding, bool is_type) {
   std::string header{inherited};
   auto name{node.value<std::string>()};
 
@@ -156,9 +160,10 @@ bool ParseNativeEntry(const toml::node& node, std::string_view inherited,
 }
 
 // Parse native entries, e.g. Vec3 = "::comet::math::Vec3".
-bool ParseNativeEntries(const toml::table& table, std::string_view scope,
-                        std::string_view inherited, bool is_type,
-                        std::map<std::string, CppNativeBinding>& bindings) {
+bool ParseNativeEntries(
+    const toml::table& table, std::string_view scope,
+    std::string_view inherited, bool is_type,
+    std::map<std::string, CppNativeBinding>& bindings) {
   for (const auto& [key, node] : table) {
     if (key.str().empty() || key.str().find('.') != std::string_view::npos) {
       return false;
@@ -188,7 +193,8 @@ bool ParseOptionalNativeEntries(
   if (!group.contains(key)) return true;
 
   const auto* entries{group[key].as_table()};
-  return entries && ParseNativeEntries(*entries, scope, header, key == kTypes, bindings);
+  return entries &&
+         ParseNativeEntries(*entries, scope, header, key == kTypes, bindings);
 }
 
 // Parse namespace groups such as [native."comet.math"].
@@ -201,10 +207,11 @@ bool ParseNative(const toml::table& table, CppBindings& bindings) {
 
     std::string header{};
     if (!ReadOptionalNativeHeader(*group, header) ||
-        !ParseOptionalNativeEntries(*group, kTypes, scope.str(), header,
-                                    bindings.native_types) ||
-        !ParseOptionalNativeEntries(*group, kConstants, scope.str(), header,
-                                    bindings.native_constants)) {
+        !ParseOptionalNativeEntries(
+            *group, kTypes, scope.str(), header, bindings.native_types) ||
+        !ParseOptionalNativeEntries(
+            *group, kConstants, scope.str(), header,
+            bindings.native_constants)) {
       return false;
     }
   }
@@ -246,7 +253,8 @@ bool ParseOptionalReflection(const toml::table& table, CppBindings& bindings) {
   if (!table.contains(kReflection)) return true;
 
   const auto* reflection{table[kReflection].as_table()};
-  if (!reflection || !ValidateKeys(*reflection, {kBackend}) ||
+  if (!reflection ||
+      !ValidateKeys(*reflection, {kBackend}) ||
       (*reflection)[kBackend].value<std::string>().value_or("") != kComet) {
     return false;
   }
@@ -256,8 +264,8 @@ bool ParseOptionalReflection(const toml::table& table, CppBindings& bindings) {
 }
 
 // Parse a base configuration or an additive native-only extension.
-bool ParseTable(const toml::table& table, CppBindings& bindings,
-                bool extension = false) {
+bool ParseTable(
+    const toml::table& table, CppBindings& bindings, bool extension = false) {
   if (!(extension ? ValidateExtension(table) : ParseBase(table, bindings)) ||
       !ParseOptionalNative(table, bindings) ||
       !ParseOptionalReflection(table, bindings)) {
@@ -286,8 +294,9 @@ void FormatParseError(const toml::parse_error& exception, std::string& error) {
   error += description;
 }
 
-bool LoadBindings(std::string_view content, CppBindings& bindings,
-                  std::string* error, bool extension) {
+bool LoadBindings(
+    std::string_view content, CppBindings& bindings, std::string* error,
+    bool extension) {
   CppBindings parsed{extension ? bindings : CppBindings{}};
 
   try {
@@ -317,29 +326,30 @@ CppBindings CppBindings::Standard() {
   using T = PrimitiveType;
 
   return {
-      .types = {{T::kBool, "bool"},
-                {T::kS8, "::std::int8_t"},
-                {T::kS16, "::std::int16_t"},
-                {T::kS32, "::std::int32_t"},
-                {T::kS64, "::std::int64_t"},
-                {T::kU8, "::std::uint8_t"},
-                {T::kU16, "::std::uint16_t"},
-                {T::kU32, "::std::uint32_t"},
-                {T::kU64, "::std::uint64_t"},
-                {T::kF32, "float"},
-                {T::kF64, "double"}},
+      .types =
+          {{T::kBool, "bool"},
+           {T::kS8, "::std::int8_t"},
+           {T::kS16, "::std::int16_t"},
+           {T::kS32, "::std::int32_t"},
+           {T::kS64, "::std::int64_t"},
+           {T::kU8, "::std::uint8_t"},
+           {T::kU16, "::std::uint16_t"},
+           {T::kU32, "::std::uint32_t"},
+           {T::kU64, "::std::uint64_t"},
+           {T::kF32, "float"},
+           {T::kF64, "double"}},
 
       .includes = {"<cstdint>"},
   };
 }
 
-bool CppBindings::Extend(std::string_view content, CppBindings& bindings,
-                         std::string* error) {
+bool CppBindings::Extend(
+    std::string_view content, CppBindings& bindings, std::string* error) {
   return LoadBindings(content, bindings, error, true);
 }
 
-bool CppBindings::Parse(std::string_view content, CppBindings& bindings,
-                        std::string* error) {
+bool CppBindings::Parse(
+    std::string_view content, CppBindings& bindings, std::string* error) {
   return LoadBindings(content, bindings, error, false);
 }
 }  // namespace prism

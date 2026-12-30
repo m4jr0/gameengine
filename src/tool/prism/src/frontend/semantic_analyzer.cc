@@ -52,6 +52,7 @@ bool ResolveType(
     if (!declared->type_parameters.empty()) {
       return false;
     }
+
     type = *declared;
     return true;
   }
@@ -328,6 +329,7 @@ bool AnalyzeEnumDefault(
     DefaultValue& value, std::vector<Diagnostic>& diagnostics) {
   const auto& definition{*type.enumeration};
   const auto* member{definition.DefaultMember()};
+
   if (!field.default_value.empty()) {
     member = definition.FindMember(field.default_value);
     if (!member || field.default_qualifier != type.name) {
@@ -451,10 +453,11 @@ bool DeclareStructures(
       return ReportError(diagnostics, declaration.span, "duplicate structure");
     }
 
-    model.structures.push_back(
-        {.metadata = declaration.metadata,
-         .name = std::string{declaration.name},
-         .declaration_index = model.structures.size()});
+    model.structures.push_back({
+        .metadata = declaration.metadata,
+        .name = std::string{declaration.name},
+        .declaration_index = model.structures.size(),
+    });
   }
 
   return true;
@@ -642,6 +645,7 @@ bool AnalyzeComponents(
   // The scalar type precedes the component names in @components(f32, x, y).
   auto& names{components.names};
   names.reserve(declaration.components.size() - 1);
+
   for (std::size_t i{1}; i < declaration.components.size(); ++i) {
     const auto name{declaration.components[i]};
     if (std::ranges::find(names, name) != names.end()) {

@@ -72,11 +72,12 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
   return false;
 }
 
-bool ValidateType(const Type& type, const Structure& structure,
-                  const SemanticModel& model, const CppBindings& bindings);
+bool ValidateType(
+    const Type& type, const Structure& structure, const SemanticModel& model,
+    const CppBindings& bindings);
 
-bool ValidateIntegerArgument(const TypeArgument& argument,
-                             PrimitiveType expected) {
+bool ValidateIntegerArgument(
+    const TypeArgument& argument, PrimitiveType expected) {
   const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
   if (!argument.value || !primitive || *primitive != expected) return false;
 
@@ -93,14 +94,14 @@ bool ValidateIntegerArgument(const TypeArgument& argument,
   }
 
   return IsUnsignedInteger(expected) &&
-         CanRepresentInteger(expected, std::get<std::uint64_t>(*argument.value));
+         CanRepresentInteger(
+             expected, std::get<std::uint64_t>(*argument.value));
 }
 
-bool ValidateTypeArgument(const TypeArgument& argument,
-                          const GenericParameter& parameter,
-                          const Structure& structure,
-                          const SemanticModel& model,
-                          const CppBindings& bindings) {
+bool ValidateTypeArgument(
+    const TypeArgument& argument, const GenericParameter& parameter,
+    const Structure& structure, const SemanticModel& model,
+    const CppBindings& bindings) {
   if (parameter.value_type) {
     return ValidateIntegerArgument(argument, *parameter.value_type);
   }
@@ -109,18 +110,17 @@ bool ValidateTypeArgument(const TypeArgument& argument,
          ValidateType(argument.type, structure, model, bindings);
 }
 
-bool ValidateTypeArguments(const DeclaredType& declared,
-                           const Structure& structure,
-                           const SemanticModel& model,
-                           const CppBindings& bindings) {
+bool ValidateTypeArguments(
+    const DeclaredType& declared, const Structure& structure,
+    const SemanticModel& model, const CppBindings& bindings) {
   if (declared.type_arguments.size() != declared.type_parameters.size()) {
     return false;
   }
 
   for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
-    if (!ValidateTypeArgument(declared.type_arguments[i],
-                              declared.type_parameters[i], structure, model,
-                              bindings)) {
+    if (!ValidateTypeArgument(
+            declared.type_arguments[i], declared.type_parameters[i], structure,
+            model, bindings)) {
       return false;
     }
   }
@@ -142,16 +142,19 @@ bool IsImportedType(const DeclaredType& declared, const SemanticModel& model) {
   return false;
 }
 
-bool IsPriorLocalType(const DeclaredType& declared, const Structure& structure,
-                      const SemanticModel& model) {
+bool IsPriorLocalType(
+    const DeclaredType& declared, const Structure& structure,
+    const SemanticModel& model) {
   if (!declared.header_path.empty() ||
       declared.namespace_segments != model.namespace_segments) {
     return false;
   }
 
   if (declared.enumeration) {
-    for (const auto& type : model.enums)
+    for (const auto& type : model.enums) {
       if (type.name == declared.name) return true;
+    }
+
     return false;
   }
 
@@ -164,20 +167,24 @@ bool IsPriorLocalType(const DeclaredType& declared, const Structure& structure,
   return false;
 }
 
-bool ValidateType(const Type& type, const Structure& structure,
-                  const SemanticModel& model, const CppBindings& bindings) {
+bool ValidateType(
+    const Type& type, const Structure& structure, const SemanticModel& model,
+    const CppBindings& bindings) {
   if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
     return bindings.types.contains(*primitive);
   }
 
   const auto& declared{std::get<DeclaredType>(type)};
-  if (!ValidateTypeArguments(declared, structure, model, bindings)) return false;
+  if (!ValidateTypeArguments(declared, structure, model, bindings))
+    return false;
 
   if (declared.is_external) {
     if (declared.components) {
-      for (const auto& member : declared.components->names)
+      for (const auto& member : declared.components->names) {
         if (!IsCppIdentifier(member)) return false;
+      }
     }
+
     return bindings.native_types.contains(QualifiedName(declared));
   }
 
@@ -188,12 +195,14 @@ bool ValidateType(const Type& type, const Structure& structure,
 
 bool ValidateTypeName(const std::string& name, std::string& error) {
   if (!ValidateIdentifier(name, error)) return false;
+
   if (name == "ValidatePrism" ||
       name == "GetPrismEnumName" ||
       name == "TryParsePrismEnum") {
     error = "type name conflicts with generated " + name;
     return false;
   }
+
   return true;
 }
 
@@ -208,6 +217,7 @@ bool ValidateStructure(
       error = "invalid property alias";
       return false;
     }
+
     if (!ValidateIdentifier(property.name, error)) return false;
 
     if (property.name == structure.name ||
@@ -219,10 +229,13 @@ bool ValidateStructure(
 
   return true;
 }
-bool ValidateNativeTypes(const std::vector<DeclaredType>& types,
-                         const CppBindings& bindings, std::string& error) {
+
+bool ValidateNativeTypes(
+    const std::vector<DeclaredType>& types, const CppBindings& bindings,
+    std::string& error) {
   for (const auto& type : types) {
     if (!type.is_external) continue;
+
     const auto name{QualifiedName(type)};
 
     const auto binding{bindings.native_types.find(name)};
@@ -230,10 +243,12 @@ bool ValidateNativeTypes(const std::vector<DeclaredType>& types,
       error = "missing native C++ binding: " + name;
       return false;
     }
+
     if (!IsCppIdentifier(binding->second.length_method)) {
       error = "invalid C++ length method for " + name;
       return false;
     }
+
     if (binding->second.sequence &&
         (type.type_parameters.empty() || type.type_parameters[0].value_type)) {
       error = "a C++ sequence requires an element type: " + name;
@@ -244,8 +259,9 @@ bool ValidateNativeTypes(const std::vector<DeclaredType>& types,
   return true;
 }
 
-bool ValidateNativeConstants(const std::vector<DeclaredConstant>& constants,
-                             const CppBindings& bindings, std::string& error) {
+bool ValidateNativeConstants(
+    const std::vector<DeclaredConstant>& constants, const CppBindings& bindings,
+    std::string& error) {
   for (const auto& constant : constants) {
     const auto name{QualifiedName(constant)};
 
@@ -258,10 +274,12 @@ bool ValidateNativeConstants(const std::vector<DeclaredConstant>& constants,
   return true;
 }
 
-// Each line is emitted as a C++ line comment. A trailing backslash would
-// splice the next line into the comment before the compiler sees it.
+// Each line is emitted as a C++ line comment.
+// A trailing backslash would splice the next line into the comment before the
+// compiler sees it.
 bool IsValidLicense(std::string_view license) {
   char last{' '};
+
   for (const char c : license) {
     if (c == '\n') {
       if (last == '\\') return false;
@@ -276,8 +294,9 @@ bool IsValidLicense(std::string_view license) {
 }
 }  // namespace
 
-bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
-                   std::string& error) {
+bool ValidateModel(
+    const SemanticModel& model, const CppBindings& bindings,
+    std::string& error) {
   if (!IsValidLicense(bindings.license)) {
     error = "invalid character in C++ license header";
     return false;
@@ -296,13 +315,16 @@ bool ValidateModel(const SemanticModel& model, const CppBindings& bindings,
 
   for (const auto& type : model.enums) {
     if (!ValidateTypeName(type.name, error)) return false;
+
     if (!type.enumeration ||
         !bindings.types.contains(type.enumeration->underlying)) {
       error = "missing enum storage binding";
       return false;
     }
+
     for (const auto& member : type.enumeration->members) {
       if (!ValidateIdentifier(member.name, error)) return false;
+
       if (!member.alias.empty() &&
           !PropertyAuthoring::IsValidAlias(member.alias)) {
         error = "invalid enum alias";

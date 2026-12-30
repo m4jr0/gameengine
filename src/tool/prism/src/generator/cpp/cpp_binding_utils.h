@@ -9,13 +9,14 @@
 #include <algorithm>
 #include <initializer_list>
 #include <string_view>
+
 #include "toml++/toml.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 namespace prism {
 namespace cpp_detail {
-inline bool ValidateKeys(const toml::table& table,
-                         std::initializer_list<std::string_view> keys) {
+inline bool ValidateKeys(
+    const toml::table& table, std::initializer_list<std::string_view> keys) {
   for (const auto& [key, node] : table) {
     if (std::find(keys.begin(), keys.end(), key.str()) == keys.end()) {
       return false;

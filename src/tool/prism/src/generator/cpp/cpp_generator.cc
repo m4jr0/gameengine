@@ -28,9 +28,9 @@ bool CheckOutput(std::ostream& output, std::string& error) {
 CppGenerator::CppGenerator(CppBindings bindings)
     : bindings_{std::move(bindings)} {}
 
-bool CppGenerator::Generate(const SemanticModel& model,
-                            std::string_view header_path, std::ostream& output,
-                            std::string& error) const {
+bool CppGenerator::Generate(
+    const SemanticModel& model, std::string_view header_path,
+    std::ostream& output, std::string& error) const {
   error.clear();
 
   if (!ValidateModel(model, bindings_, error)) return false;

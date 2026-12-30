@@ -62,8 +62,8 @@ std::string MakeIncludeGuard(std::string_view path) {
   return guard;
 }
 
-void WriteHeader(std::string_view guard, const CppBindings& bindings,
-                 std::ostream& output) {
+void WriteHeader(
+    std::string_view guard, const CppBindings& bindings, std::ostream& output) {
   output << kHeaderMarker;
   // Always keep the ownership marker first, even when the license changes.
   std::string_view license{bindings.license};
@@ -86,17 +86,16 @@ void WriteHeader(std::string_view guard, const CppBindings& bindings,
   if (!bindings.includes.empty() || bindings.comet_reflection) output << '\n';
 }
 
-void WriteNamespaceOpening(std::span<const std::string> segments,
-                           std::ostream& output) {
+void WriteNamespaceOpening(
+    std::span<const std::string> segments, std::ostream& output) {
   for (const auto& segment : segments) {
     output << "namespace " << segment << " {\n";
   }
 }
 
-void WriteNamespaceClosing(std::span<const std::string> segments,
-                           std::ostream& output) {
-  for (auto it = segments.rbegin();
-       it != segments.rend(); ++it) {
+void WriteNamespaceClosing(
+    std::span<const std::string> segments, std::ostream& output) {
+  for (auto it = segments.rbegin(); it != segments.rend(); ++it) {
     output << "}  // namespace " << *it << '\n';
   }
 }
@@ -137,9 +136,9 @@ void WriteBoolDefault(bool value, std::ostream& output) {
   output << (value ? "true" : "false");
 }
 
-void WriteConstructorDefault(const ConstructorDefault& literal,
-                             const CppBindings& bindings,
-                             std::ostream& output) {
+void WriteConstructorDefault(
+    const ConstructorDefault& literal, const CppBindings& bindings,
+    std::ostream& output) {
   output << bindings.native_types.at(QualifiedName(literal.type)).type << '(';
 
   for (std::size_t i{0}; i < literal.arguments.size(); ++i) {
@@ -160,15 +159,17 @@ void WriteConstructorDefault(const ConstructorDefault& literal,
   output << ')';
 }
 
-void WriteConstantDefault(const DeclaredConstant& literal,
-                          const CppBindings& bindings, std::ostream& output) {
+void WriteConstantDefault(
+    const DeclaredConstant& literal, const CppBindings& bindings,
+    std::ostream& output) {
   output << bindings.native_constants.at(QualifiedName(literal)).type;
 }
 
 }  // namespace
 
-void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
-                  std::ostream& output) {
+void WriteDefault(
+    const DefaultValue& value, const CppBindings& bindings,
+    std::ostream& output) {
   std::visit(
       [&output, &bindings](const auto& literal) {
         using T = std::remove_cvref_t<decltype(literal)>;
@@ -191,8 +192,8 @@ void WriteDefault(const DefaultValue& value, const CppBindings& bindings,
 }
 
 namespace {
-void WriteType(const Type& type, const CppBindings& bindings,
-               std::ostream& output) {
+void WriteType(
+    const Type& type, const CppBindings& bindings, std::ostream& output) {
   if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
     output << bindings.types.at(*primitive);
     return;
@@ -238,8 +239,10 @@ void WriteEnum(
     std::ostream& output) {
   const auto& definition{*type.enumeration};
   const auto& name{type.name};
+
   output << "enum class " << name << " : "
          << bindings.types.at(definition.underlying) << " {\n";
+
   for (const auto& member : definition.members) {
     output << "  " << member.name << " = ";
     std::visit(
@@ -249,15 +252,19 @@ void WriteEnum(
         member.value);
     output << ",\n";
   }
+
   output << "};\n\n"
          << "[[nodiscard]] constexpr const char* GetPrismEnumName(" << name
          << " value) noexcept {\n"
          << "  switch (value) {\n";
+
   for (const auto& member : definition.members) {
-    if (!member.is_reserved)
+    if (!member.is_reserved) {
       output << "    case " << name << "::" << member.name << ": return \""
              << member.GetAuthoredName() << "\";\n";
+    }
   }
+
   output << "    default: return nullptr;\n  }\n}\n\n"
          << "[[nodiscard]] constexpr bool ValidatePrism(" << name
          << " value) noexcept {\n"
@@ -265,17 +272,21 @@ void WriteEnum(
          << "[[nodiscard]] constexpr bool TryParsePrismEnum(::std::string_view "
             "text, "
          << name << "& value) noexcept {\n";
+
   for (const auto& member : definition.members) {
-    if (!member.is_reserved)
+    if (!member.is_reserved) {
       output << "  if (text == \"" << member.GetAuthoredName()
              << "\") { value = " << name << "::" << member.name
              << "; return true; }\n";
+    }
   }
+
   output << "  return false;\n}\n\n";
 }
 
-void WriteProperty(const Property& property, const CppBindings& bindings,
-                   std::ostream& output) {
+void WriteProperty(
+    const Property& property, const CppBindings& bindings,
+    std::ostream& output) {
   output << "  ";
   WriteType(property.type, bindings, output);
   output << ' ' << property.name << '{';
@@ -283,8 +294,9 @@ void WriteProperty(const Property& property, const CppBindings& bindings,
   output << "};\n";
 }
 
-void WriteStructure(const Structure& structure, const CppBindings& bindings,
-                    std::ostream& output) {
+void WriteStructure(
+    const Structure& structure, const CppBindings& bindings,
+    std::ostream& output) {
   output << "struct " << structure.name << " {\n";
 
   for (const auto& property : structure.properties) {
@@ -295,9 +307,13 @@ void WriteStructure(const Structure& structure, const CppBindings& bindings,
 }
 }  // namespace
 
-void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
-                     std::ostream& output) {
-  for (const auto& type : model.enums) WriteEnum(type, bindings, output);
+void WriteStructures(
+    const SemanticModel& model, const CppBindings& bindings,
+    std::ostream& output) {
+  for (const auto& type : model.enums) {
+    WriteEnum(type, bindings, output);
+  }
+
   bool first{true};
 
   for (const auto& structure : model.structures) {
@@ -308,8 +324,9 @@ void WriteStructures(const SemanticModel& model, const CppBindings& bindings,
 }
 
 namespace {
-void CollectTypeHeaders(const Type& type, const CppBindings& bindings,
-                        std::set<std::string>& headers) {
+void CollectTypeHeaders(
+    const Type& type, const CppBindings& bindings,
+    std::set<std::string>& headers) {
   const auto* declared{std::get_if<DeclaredType>(&type)};
   if (!declared) return;
 
@@ -324,9 +341,9 @@ void CollectTypeHeaders(const Type& type, const CppBindings& bindings,
   }
 }
 
-void CollectPropertyHeaders(const Property& property,
-                            const CppBindings& bindings,
-                            std::set<std::string>& headers) {
+void CollectPropertyHeaders(
+    const Property& property, const CppBindings& bindings,
+    std::set<std::string>& headers) {
   CollectTypeHeaders(property.type, bindings, headers);
 
   if (const auto* constant{
@@ -336,8 +353,8 @@ void CollectPropertyHeaders(const Property& property,
   }
 }
 
-std::string MakeCppName(const SemanticModel& model,
-                        const Structure& structure) {
+std::string MakeCppName(
+    const SemanticModel& model, const Structure& structure) {
   std::string name{"::"};
 
   for (const auto& segment : model.namespace_segments) {
@@ -359,11 +376,15 @@ void WriteMetadata(const Metadata& metadata, std::ostream& output) {
   }
 }
 
-void WriteReflectionTraits(const SemanticModel& model, const Structure& structure, std::string_view name,
-                           std::ostream& output) {
+void WriteReflectionTraits(
+    const SemanticModel& model, const Structure& structure,
+    std::string_view name, std::ostream& output) {
   output << "template <>\nstruct ReflectionTraits<" << name
          << "> {\n  static constexpr char kPrismName[]{\"";
-  for (const auto& segment : model.namespace_segments) output << segment << '.';
+  for (const auto& segment : model.namespace_segments) {
+    output << segment << '.';
+  }
+
   output << structure.name << "\"};\n";
   if (!structure.metadata.entries.empty()) {
     output << "  static constexpr const char* FindMetadata("
@@ -375,16 +396,21 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
   bool has_metadata{false};
   for (const auto& property : structure.properties) {
     if (property.metadata.entries.empty()) continue;
-    if (!has_metadata)
+
+    if (!has_metadata) {
       output << "  static constexpr const char* FindPropertyMetadata("
                 "::std::string_view property, ::std::string_view key) noexcept "
                 "{\n";
+    }
+
     has_metadata = true;
     output << "    if (property == \"" << property.name << "\") {\n";
     WriteMetadata(property.metadata, output);
     output << "    }\n";
   }
+
   if (has_metadata) output << "    return nullptr;\n  }\n";
+
   output << "  static constexpr auto GetProperties() {\n"
          << "    return MakeProperties(";
 
@@ -394,16 +420,23 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
 
     output << "\n        MakeProperty(\"" << property.name << "\", &" << name
            << "::" << property.name;
+
     const auto& input{property.authoring};
     if (!input.alias.empty() || input.is_required) {
       output << ", {";
-      if (!input.alias.empty()) output << ".alias = \"" << input.alias << "\"";
+
+      if (!input.alias.empty()) {
+        output << ".alias = \"" << input.alias << "\"";
+      }
+
       if (input.is_required) {
         if (!input.alias.empty()) output << ", ";
         output << ".is_required = true";
       }
+
       output << '}';
     }
+
     output << ')';
   }
 
@@ -411,14 +444,15 @@ void WriteReflectionTraits(const SemanticModel& model, const Structure& structur
 }
 }  // namespace
 
-void WriteDependencyIncludes(const SemanticModel& model,
-                             const CppBindings& bindings,
-                             std::ostream& output) {
+void WriteDependencyIncludes(
+    const SemanticModel& model, const CppBindings& bindings,
+    std::ostream& output) {
   bool needs_string_view{!model.enums.empty()};
   std::set<std::string> headers{};
 
   for (const auto& structure : model.structures) {
     if (!structure.metadata.entries.empty()) needs_string_view = true;
+
     for (const auto& property : structure.properties) {
       if (!property.metadata.entries.empty()) needs_string_view = true;
       CollectPropertyHeaders(property, bindings, headers);
@@ -426,6 +460,7 @@ void WriteDependencyIncludes(const SemanticModel& model,
   }
 
   if (needs_string_view) output << "#include <string_view>\n\n";
+
   for (const auto& header : headers) {
     output << "#include \"" << header << "\"\n";
   }
@@ -443,7 +478,8 @@ void WriteReflection(const SemanticModel& model, std::ostream& output) {
   for (const auto& structure : model.structures) {
     if (!first) output << '\n';
 
-    WriteReflectionTraits(model, structure, MakeCppName(model, structure), output);
+    WriteReflectionTraits(
+        model, structure, MakeCppName(model, structure), output);
     first = false;
   }
 
