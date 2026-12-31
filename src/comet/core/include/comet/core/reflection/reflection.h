@@ -19,7 +19,8 @@ constexpr void ForEachProperty(Callback&& callback) {
   });
 }
 
-// Stop at the first failed predicate. An empty collection passes.
+// Stop at the first failed predicate.
+// An empty collection passes.
 template <Reflected T, typename Predicate>
 [[nodiscard]] constexpr bool CheckAllProperties(Predicate&& predicate) {
   constexpr auto properties{ReflectionTraits<T>::GetProperties()};

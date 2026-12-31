@@ -19,6 +19,7 @@ namespace comet {
 namespace resource {
 inline constexpr schar kPrismResourcePrefix[]{"prism:"};
 
+// A record is a reflected C++ type possessing a Prism name.
 template <typename T>
 concept PrismRecord = reflection::Reflected<T> &&
                       requires { reflection::ReflectionTraits<T>::kPrismName; };

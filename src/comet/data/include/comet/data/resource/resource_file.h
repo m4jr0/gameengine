@@ -44,9 +44,11 @@ struct ResourceFile {
     ResourceFile& file, const u8* descr, usize descr_size,
     const Array<u8>& data);
 
-// Uncompressed data borrows file storage.
-// Compressed data lives in scratch.
-// In either case the returned view is valid only for this decode operation.
+// A payload is essentially a format read by a binary reader.
+// For uncompressed data, it simply borrows file storage.
+// For compressed data, it allocates memory on scratch and store the
+// decompressed data to be read. This eases out the process since a binary
+// reader only understands one class instance.
 class ResourcePayload {
  public:
   explicit ResourcePayload(memory::Allocator* scratch) : storage_{scratch} {}
@@ -69,9 +71,10 @@ class ResourcePayload {
     CTStringView path, const ResourceFile& file);
 [[nodiscard]] bool ReadResourceFile(CTStringView path, ResourceFile& file);
 
-// On success the stream remains open at the payload. Resize descr and data to
-// their packed sizes before reading. The runtime does this on the calling fiber
-// because its allocators cannot run on the I/O worker that fills the buffers.
+// On success the stream remains open at the payload.
+// Resize descr and data to their packed sizes before reading.
+// The runtime does this on the calling fiber, because its allocators cannot run
+// on the I/O worker that fills the buffers.
 [[nodiscard]] bool ReadResourceFileHeader(
     CTStringView path, std::ifstream& in_file, ResourceFile& file);
 [[nodiscard]] bool ReadResourceFilePayload(

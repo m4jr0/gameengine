@@ -20,9 +20,11 @@ namespace internal {
 [[nodiscard]] const tchar* CharToStrInPlace(tchar c) noexcept;
 }  // namespace internal
 
-// Override the default allocator on this thread. Detaching does not rebind
-// existing strings. Their backing storage must outlive the strings using it.
+// Override the default allocator on this thread.
 void AttachTStringAllocator(memory::Allocator* allocator);
+
+// Detaching does not rebind existing strings.
+// Their backing storage must outlive the strings using it.
 void DetachTStringAllocator();
 
 const auto kSSOCapacityThreshold{15};
