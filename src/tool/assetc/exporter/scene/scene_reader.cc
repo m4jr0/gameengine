@@ -210,25 +210,34 @@ bool ReadSceneDocument(
     memory::Allocator* allocator, AssetReferences* inputs,
     SceneComponents& custom) {
   // The expander has already checked the envelope and bounded the rows.
-  if (value.contains(scene_key::kName) &&
-      !ReadJsonField(value[scene_key::kName], document.name, allocator))
+  if (value.contains(scene_key::kDocumentName) &&
+      !ReadJsonField(
+          value[scene_key::kDocumentName], document.name, allocator)) {
     return false;
+  }
+
   document.entities.Reserve(value[scene_key::kEntities].size());
   for (auto& raw : value[scene_key::kEntities]) {
     if (!HasOnlyJsonKeys(
-            raw, {scene_key::kId, scene_key::kParent, scene_key::kName,
+            raw, {scene_key::kId, scene_key::kParent, scene_key::kEntityName,
                   scene_key::kComponents}) ||
-        !raw.contains(scene_key::kId))
+        !raw.contains(scene_key::kId)) {
       return false;
+    }
+
     scene::SceneEntity entity{};
     if (!ReadSceneEntityId(raw[scene_key::kId], entity.id)) return false;
     if (raw.contains(scene_key::kParent) &&
         !raw[scene_key::kParent].is_null() &&
-        !ReadSceneEntityId(raw[scene_key::kParent], entity.parent_id))
+        !ReadSceneEntityId(raw[scene_key::kParent], entity.parent_id)) {
       return false;
-    if (raw.contains(scene_key::kName) &&
-        !ReadJsonField(raw[scene_key::kName], entity.name, allocator))
+    }
+
+    if (raw.contains(scene_key::kEntityName) &&
+        !ReadJsonField(raw[scene_key::kEntityName], entity.name, allocator)) {
       return false;
+    }
+
     if (raw.contains(scene_key::kComponents)) {
       auto& components{raw[scene_key::kComponents]};
       if (!components.is_object()) return false;

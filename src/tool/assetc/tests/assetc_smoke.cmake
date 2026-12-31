@@ -257,7 +257,7 @@ run_assetc(TRUE ${asset_args})
 # Asset spellings stay stable even if display labels change.
 set(light_scene "${assets}/scenes/lights.cscene")
 file(WRITE "${light_scene}" [=[{"version":1,"entities":[
-  {"id":"00000000-0000-0000-0000-000000000001",
+  {"id":"00000000-0000-0000-0000-000000000001","parent":null,
    "components":{"comet.scene.Light":{"type":"directional"}}},
   {"id":"00000000-0000-0000-0000-000000000002",
    "components":{"comet.scene.Light":{"type":"point"}}},
@@ -268,6 +268,17 @@ run_assetc(TRUE ${asset_args})
 file(REMOVE "${light_scene}")
 
 set(bad_scene "${assets}/scenes/bad.cscene")
+# Root parents may be omitted or null. Explicit IDs must always be valid.
+foreach(invalid IN ITEMS
+    [=[{"entities":[]}]=]
+    [=[{"version":1}]=]
+    [=[{"version":1,"entities":[{}]}]=]
+    [=[{"version":1,"entities":[{"id":"00000000-0000-0000-0000-000000000000"}]}]=]
+    [=[{"version":1,"entities":[{"id":"00000000-0000-0000-0000-000000000001","parent":"00000000-0000-0000-0000-000000000000"}]}]=])
+  file(WRITE "${bad_scene}" "${invalid}")
+  run_assetc(FALSE ${asset_args})
+endforeach()
+
 file(WRITE "${bad_scene}" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001",
    "parent":"00000000-0000-0000-0000-000000000001"}]}]=])

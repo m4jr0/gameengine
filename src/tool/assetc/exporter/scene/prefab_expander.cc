@@ -119,8 +119,9 @@ class PrefabExpander {
 
     result = Json::object();
     result[scene_key::kVersion] = input[scene_key::kVersion];
-    if (input.contains(scene_key::kName))
-      result[scene_key::kName] = input[scene_key::kName];
+    if (input.contains(scene_key::kDocumentName)) {
+      result[scene_key::kDocumentName] = input[scene_key::kDocumentName];
+    }
     auto& entities{result[scene_key::kEntities]};
     entities = Json::array();
     std::set<EntityKey> ids{};
@@ -143,15 +144,16 @@ class PrefabExpander {
 
   static bool ReadHeader(const Json& input, SchemaPaths& schemas) {
     if (!HasOnlyJsonKeys(
-            input, {scene_key::kVersion, scene_key::kName, scene_key::kEntities,
-                    scene_key::kSchemas}) ||
+            input, {scene_key::kVersion, scene_key::kDocumentName,
+                    scene_key::kEntities, scene_key::kSchemas}) ||
         !input.contains(scene_key::kVersion) ||
         !input[scene_key::kVersion].is_number_unsigned() ||
         input[scene_key::kVersion] != scene::kSceneDocumentVersion ||
         !input.contains(scene_key::kEntities) ||
         !input[scene_key::kEntities].is_array() ||
-        input[scene_key::kEntities].size() > resource::kMaxSceneEntityCount)
+        input[scene_key::kEntities].size() > resource::kMaxSceneEntityCount) {
       return false;
+    }
     if (input.contains(scene_key::kSchemas)) {
       if (!input[scene_key::kSchemas].is_array()) return false;
       for (const auto& schema : input[scene_key::kSchemas])
@@ -205,11 +207,12 @@ class PrefabExpander {
 
   bool ExpandInstance(const Json& entry, Json& entities, SchemaPaths& schemas) {
     if (!HasOnlyJsonKeys(
-            entry,
-            {scene_key::kId, scene_key::kPrefab, scene_key::kParent,
-             scene_key::kName, scene_key::kOverrides, scene_key::kEntityIds}) ||
-        !entry[scene_key::kPrefab].is_string())
+            entry, {scene_key::kId, scene_key::kPrefab, scene_key::kParent,
+                    scene_key::kEntityName, scene_key::kOverrides,
+                    scene_key::kEntityIds}) ||
+        !entry[scene_key::kPrefab].is_string()) {
       return false;
+    }
     EntityKey instance{};
     if (!ReadEntityKey(entry[scene_key::kId], instance)) return false;
     const auto& asset{entry[scene_key::kPrefab].get_ref<const EntityKey&>()};
@@ -319,10 +322,12 @@ class PrefabExpander {
       const auto local{entity[scene_key::kId].get<EntityKey>()};
       entity[scene_key::kId] = remap.at(local);
       if (local == root_id) {
-        if (entry.contains(scene_key::kParent))
+        if (entry.contains(scene_key::kParent)) {
           entity[scene_key::kParent] = entry[scene_key::kParent];
-        if (entry.contains(scene_key::kName))
-          entity[scene_key::kName] = entry[scene_key::kName];
+        }
+        if (entry.contains(scene_key::kEntityName)) {
+          entity[scene_key::kEntityName] = entry[scene_key::kEntityName];
+        }
       } else if (!remap_reference(entity[scene_key::kParent])) {
         return false;
       }

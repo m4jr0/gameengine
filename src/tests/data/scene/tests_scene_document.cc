@@ -160,6 +160,33 @@ SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
 }
 }  // namespace
 
+TEST_CASE(
+    "Scene authoring distinguishes required keys from root defaults",
+    "[comet][scene]") {
+  using namespace scene;
+
+  constexpr auto document{
+      reflection::ReflectionTraits<SceneDocument>::GetProperties()};
+  static_assert(document.Get<0>().member == &SceneDocument::version);
+  static_assert(document.Get<0>().authoring.is_required);
+  static_assert(document.Get<2>().member == &SceneDocument::entities);
+  static_assert(document.Get<2>().authoring.is_required);
+
+  constexpr auto entity{
+      reflection::ReflectionTraits<SceneEntity>::GetProperties()};
+  static_assert(entity.Get<0>().member == &SceneEntity::id);
+  static_assert(entity.Get<0>().authoring.is_required);
+  static_assert(entity.Get<1>().member == &SceneEntity::parent_id);
+  static_assert(!entity.Get<1>().authoring.is_required);
+  CHECK(AreStringsEqual(entity.Get<1>().GetAuthoredName(), "parent"));
+
+  const SceneEntity root{};
+  CHECK(root.id == kInvalidSceneEntityId);
+  CHECK(root.parent_id == kInvalidSceneEntityId);
+  static_assert(IsValid(SceneEntityId{0, 1}));
+  static_assert(IsValid(SceneEntityId{1, 0}));
+}
+
 TEST_CASE("Scene authoring declarations are reflected independently of ECS",
           "[comet][scene]") {
   using namespace scene;

@@ -6,17 +6,28 @@
 #define COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_KEYS_H_
 
 #include "comet/core/primitive.h"
+#include "comet/core/reflection/reflection.h"
+#include "comet/data/scene/scene_document.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
 namespace scene_key {
-inline constexpr schar kVersion[]{"version"};
-inline constexpr schar kName[]{"name"};
-inline constexpr schar kEntities[]{"entities"};
+inline constexpr auto* kVersion{
+    reflection::FindAuthoredName(&scene::SceneDocument::version)};
+inline constexpr auto* kDocumentName{
+    reflection::FindAuthoredName(&scene::SceneDocument::name)};
+inline constexpr auto* kEntities{
+    reflection::FindAuthoredName(&scene::SceneDocument::entities)};
+inline constexpr auto* kEntityName{
+    reflection::FindAuthoredName(&scene::SceneEntity::name)};
+inline constexpr auto* kId{
+    reflection::FindAuthoredName(&scene::SceneEntity::id)};
+inline constexpr auto* kParent{
+    reflection::FindAuthoredName(&scene::SceneEntity::parent_id)};
+
+// The source format groups components by entity and supports prefab expansion.
 inline constexpr schar kSchemas[]{"schemas"};
-inline constexpr schar kId[]{"id"};
-inline constexpr schar kParent[]{"parent"};
 inline constexpr schar kComponents[]{"components"};
 inline constexpr schar kPrefab[]{"prefab"};
 inline constexpr schar kOverrides[]{"overrides"};

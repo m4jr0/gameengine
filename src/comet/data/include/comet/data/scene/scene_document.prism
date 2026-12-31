@@ -17,9 +17,9 @@ import comet.scene.SceneStaticModelEntry;
 import comet.scene.SceneTransformEntry;
 
 struct SceneDocument {
-  property u32 version = 1;
+  @required property u32 version = 1;
   property TString name;
-  property Array<SceneEntity> entities;
+  @required property Array<SceneEntity> entities;
   property Array<SceneTransformEntry> transforms;
   property Array<SceneStaticModelEntry> static_models;
   property Array<SceneMeshEntry> meshes;

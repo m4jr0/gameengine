@@ -5,6 +5,7 @@
 namespace comet.scene;
 
 struct SceneEntityId {
-  property u64 high;
-  property u64 low;
+  // Only the pair (0, 0) is kInvalidSceneEntityId. Either half may be zero.
+  property u64 high = 0;
+  property u64 low = 0;
 }
