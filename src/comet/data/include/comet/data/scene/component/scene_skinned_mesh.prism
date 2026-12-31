@@ -7,8 +7,6 @@ namespace comet.scene;
 import comet.TString;
 import comet.scene.SceneEntityId;
 
-// Mesh ID is the one-based source subasset ID. The skeleton entity reference
-// is independent of the transform parent and may point forward in the scene.
 @meta("scene.component", "comet.scene.SkinnedMesh")
 struct SceneSkinnedMesh {
   @alias("asset")

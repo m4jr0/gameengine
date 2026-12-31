@@ -16,7 +16,6 @@ import comet.scene.SceneSkinnedMeshEntry;
 import comet.scene.SceneStaticModelEntry;
 import comet.scene.SceneTransformEntry;
 
-// Store authoring data, not ECS state. An absent transform means identity.
 struct SceneDocument {
   property u32 version = 1;
   property TString name;

@@ -19,15 +19,16 @@ inline constexpr SceneEntityId kInvalidSceneEntityId{};
   };
 }
 
-constexpr bool operator==(SceneEntityId lhs, SceneEntityId rhs) noexcept {
+[[nodiscard]] constexpr bool operator==(
+    SceneEntityId lhs, SceneEntityId rhs) noexcept {
   return ToId128(lhs) == ToId128(rhs);
 }
 
-constexpr bool IsValid(SceneEntityId id) noexcept {
+[[nodiscard]] constexpr bool IsValid(SceneEntityId id) noexcept {
   return id != kInvalidSceneEntityId;
 }
 
-constexpr HashValue GenerateHash(SceneEntityId id) noexcept {
+[[nodiscard]] constexpr HashValue GenerateHash(SceneEntityId id) noexcept {
   return comet::GenerateHash(ToId128(id));
 }
 

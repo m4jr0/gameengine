@@ -12,6 +12,7 @@ struct TextureResourceDescr {
   @positive property u64 size;
   property TextureFormat format;
   property StaticArray<u32, 3> resolution;
+
   @positive
   @equal_if(format, TextureFormat.Rgb8, 3)
   @equal_if(format, TextureFormat.Rgba8, 4)

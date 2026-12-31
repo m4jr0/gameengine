@@ -4,7 +4,6 @@
 
 namespace comet.scene;
 
-// The all-zero value is reserved for an invalid ID / absent parent.
 struct SceneEntityId {
   property u64 high;
   property u64 low;

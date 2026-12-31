@@ -70,7 +70,6 @@ using SceneValidationResult = Result<void, SceneValidationFailure>;
 [[nodiscard]] bool IsValidSceneCamera(const SceneCamera& data);
 [[nodiscard]] bool IsValidSceneTransform(const SceneTransform& data);
 
-// Validate an authoring document without instantiating or mutating it.
 [[nodiscard]] SceneValidationResult ValidateSceneDocument(
     const SceneDocument& document, memory::Allocator* scratch_allocator,
     prism::ValidationDiagnostic* diagnostic = nullptr);
