@@ -23,57 +23,12 @@
 #include "comet/runtime/resource/resource_manager.h"
 #include "comet/runtime/scene/scene_manager.h"
 #include "comet/runtime/transform/component/transform_component.h"
-#include "sandbox.h"
+#include "tests/sandbox_fixture.h"
 
 namespace comet {
 namespace sandbox {
 namespace {
 using scene::SceneInstanceState;
-
-struct SandboxFixture {
-  Sandbox game{};
-  scene::SceneManager& scenes{scene::SceneManager::Get()};
-  entity::EntityManager& entities{entity::EntityManager::Get()};
-  environment::EnvironmentManager& environment{
-      environment::EnvironmentManager::Get()};
-  const scene::SceneInstance& instance{scenes.GetSceneInstance()};
-
-  SandboxFixture() {
-    conf::ConfManager::Get().SetTStr(
-        conf::kResourceRootPath, COMET_TCHAR("resources"));
-    resource::ResourceManager::Get().Initialize();
-    geometry::GeometryManager::Get().Initialize();
-    ContinuationManager::Get().Initialize();
-    frame::FrameManager::Get().Initialize();
-    camera::CameraManager::Get().Initialize();
-    light::LightManager::Get().Initialize();
-    scenes.Initialize();
-    environment.Initialize();
-    game.OnInitialize();
-  }
-
-  void Advance() {
-    entities.Flush();
-    ContinuationManager::Get().Poll(ContinuationPhase::AfterEndFrame);
-    scenes.Update();
-  }
-
-  ~SandboxFixture() {
-    game.OnShutdown();
-    if (instance.GetState() == SceneInstanceState::Loading) Advance();
-    if (instance.GetState() == SceneInstanceState::Loaded)
-      (void)scenes.UnloadSceneResource();
-    if (instance.GetState() == SceneInstanceState::Unloading) Advance();
-    environment.Shutdown();
-    scenes.Shutdown();
-    light::LightManager::Get().Shutdown();
-    camera::CameraManager::Get().Shutdown();
-    frame::FrameManager::Get().Shutdown();
-    ContinuationManager::Get().Shutdown();
-    geometry::GeometryManager::Get().Shutdown();
-    resource::ResourceManager::Get().Shutdown();
-  }
-};
 
 TEST_CASE_METHOD(
     SandboxFixture, "Sandbox applies authored settings only after scene commit",

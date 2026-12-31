@@ -48,3 +48,9 @@ if(COMET_BUILD_TESTS)
     set_tests_properties(comet_sandbox_${scenario} PROPERTIES TIMEOUT 120)
   endforeach()
 endif()
+
+# The disposable preview is opt-in and never linked into the game.
+option(COMET_SCENE_PREVIEW "Build the experimental Rust editor's play client" OFF)
+if(COMET_SCENE_PREVIEW)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/experiments/scene" scene_preview)
+endif()

@@ -139,6 +139,83 @@ fn inspect(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+fn live_controls(ui: &mut egui::Ui, player: &mut Preview) -> io::Result<()> {
+    ui.heading("Play  /  Comet camera");
+    ui.label(
+        "The separate Sandbox window renders the main camera. Its normal controls still work.",
+    );
+    ui.horizontal_wrapped(|ui| -> io::Result<()> {
+        for (label, delta) in [
+            ("Left", [-0.5, 0., 0.]),
+            ("Right", [0.5, 0., 0.]),
+            ("Up", [0., 0.5, 0.]),
+            ("Down", [0., -0.5, 0.]),
+            ("Forward", [0., 0., 0.5]),
+            ("Back", [0., 0., -0.5]),
+        ] {
+            if ui.button(label).clicked() {
+                player.send("move", 0, delta)?;
+            }
+        }
+        if ui.button("Reset pose").clicked() {
+            player.send("reset", 0, [0.; 3])?;
+        }
+        Ok(())
+    })
+    .inner?;
+    let pad = ui.add_sized(
+        [300., 86.],
+        egui::Label::new("Drag to look around").sense(egui::Sense::drag()),
+    );
+    ui.painter()
+        .rect_stroke(pad.rect, 5., (1., Color32::GRAY), egui::StrokeKind::Inside);
+    if pad.dragged() {
+        let d = pad.drag_delta();
+        player.send("look", 0, [-d.x * 0.005, -d.y * 0.005, 0.])?;
+    }
+    ui.horizontal(|ui| -> io::Result<()> {
+        ui.label("Field of view");
+        for degrees in [30., 45., 60., 90.] {
+            if ui.button(format!("{degrees}°")).clicked() {
+                player.send("fov", 0, [degrees, 0., 0.])?;
+            }
+        }
+        Ok(())
+    })
+    .inner?;
+    ui.separator();
+    ui.heading("Runtime copies");
+    let Some(mut spawn) = player.eve else {
+        ui.label("Load a scene with a top-level Eve prefab to duplicate her.");
+        return Ok(());
+    };
+    let count = player.copies.len();
+    if ui
+        .add_enabled(count < 16, egui::Button::new("Duplicate Eve"))
+        .clicked()
+    {
+        spawn[2] += (count + 1) as f32 * 1.5;
+        player.send("spawn", count, spawn)?;
+        player.copies.push(spawn);
+    }
+    if !player.copies.is_empty() && ui.button("Remove last copy").clicked() {
+        player.send("remove", player.copies.len() - 1, [0.; 3])?;
+        player.copies.pop();
+    }
+    egui::ScrollArea::vertical()
+        .show(ui, |ui| -> io::Result<()> {
+            for index in 0..player.copies.len() {
+                let mut p = player.copies[index];
+                if vector(ui, &format!("Eve {} · position", index + 1), &mut p) {
+                    player.send("position", index, p)?;
+                    player.copies[index] = p;
+                }
+            }
+            Ok(())
+        })
+        .inner
+}
+
 impl App {
     fn new(path: PathBuf) -> io::Result<Self> {
         Ok(Self {
@@ -179,10 +256,10 @@ impl App {
                     .button(RichText::new("▶  Play").color(Color32::LIGHT_GREEN))
                     .clicked()
                 {
-                    match Preview::prepare(&self.editor.document) {
+                    match Preview::prepare(&self.editor) {
                         Ok(player) => {
                             self.play = Some(player);
-                            self.status = "Playing a snapshot. Restart to apply edits.".into();
+                            self.status = "Play changes are discarded on Stop.".into();
                         }
                         Err(e) => self.status = e.to_string(),
                     }
@@ -192,6 +269,9 @@ impl App {
                 }
             }
             ui.separator();
+            if self.play.is_some() {
+                return;
+            }
             if ui.button("+ Point light").clicked() {
                 self.editor.add_light();
             }
@@ -201,6 +281,9 @@ impl App {
                 self.editor.append(node);
             }
         });
+        if self.play.is_some() {
+            return;
+        }
         ui.horizontal(|ui| {
             if ui
                 .button("Load / reset")
@@ -330,7 +413,7 @@ impl App {
     fn draw(&mut self, ctx: &egui::Context) {
         if let Some(preview) = &mut self.play {
             ctx.request_repaint_after(Duration::from_millis(100));
-            match preview.poll("comet_sandbox", &[]) {
+            match preview.poll("comet_scene_preview", &[]) {
                 Ok(true) => {}
                 Ok(false) => {
                     self.status = "Sandbox closed".into();
@@ -346,6 +429,17 @@ impl App {
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.label(&self.status);
         });
+        if let Some(player) = &mut self.play {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                if !player.ready() {
+                    ui.spinner();
+                    ui.label("Waiting for the Comet viewport…");
+                } else if let Err(e) = live_controls(ui, player) {
+                    self.status = e.to_string();
+                }
+            });
+            return;
+        }
         egui::SidePanel::left("entities")
             .default_width(195.)
             .show(ctx, |ui| {
