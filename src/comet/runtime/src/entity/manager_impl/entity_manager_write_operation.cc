@@ -39,15 +39,38 @@ bool EntityManager::QueueDestruction(EntityId id) {
 }
 
 void EntityManager::Destroy(EntityId entity_id) {
-  {
+  ReadSnapshot("EntityManager::Destroy", [&] {
     fiber::FiberLockGuard pending{pending_mutex_};
     fiber::FiberSharedLockGuard lock{entity_id_mutex_,
                                      fiber::FiberSharedLockType::Exclusive};
     if (!FindMembership(entity_id) || !QueueDestruction(entity_id)) return;
-  }
 
-  ForEachChildId<>([&](auto child_entity_id) { Destroy(child_entity_id); },
-                   entity_id);
+    // Walk both published and newly attached descendants. Mark on enqueue
+    // so duplicate edges cannot retire the same component twice.
+    Array<EntityId> stack{GetWritePendingAllocator()};
+    auto& changes{GetWritePendingEntities()};
+    auto parent{entity_id};
+    for (;;) {
+      const auto enqueue{[&](EntityId child) {
+        if (QueueDestruction(child)) stack.PushLast(child);
+      }};
+      const auto tag{Tag(EntityIdTag::Child, parent)};
+      ForEachChildIdUnlocked<>([&](EntityId child) {
+        if (!HasPendingComponentRemoval(changes.TryGet(child), tag)) {
+          enqueue(child);
+        }
+      }, parent);
+
+      // A pending edge may have been cancelled before the parent died.
+      for (auto* link{changes.Get(parent).children}; link; link = link->next) {
+        if (HasPendingComponentAdd(changes.TryGet(link->id), tag)) {
+          enqueue(link->id);
+        }
+      }
+      if (stack.IsEmpty()) break;
+      parent = stack.TakeLast();
+    }
+  });
 }
 
 void EntityManager::RemoveComponents(EntityId entity_id,

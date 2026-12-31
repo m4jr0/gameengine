@@ -33,6 +33,10 @@ class SceneInstance {
   [[nodiscard]] bool Instantiate(
       resource::SceneResourceId id,
       const SceneComponentRegistry* registry = nullptr);
+  // Spawn reserves an empty ECS entity immediately. Add components through
+  // EntityManager as usual. Runtime spawns never enter the authored ID map.
+  [[nodiscard]] entity::EntityId Spawn();
+  [[nodiscard]] bool Despawn(entity::EntityId id);
   [[nodiscard]] bool Unload();
   void Update();
   void ResetForShutdown();

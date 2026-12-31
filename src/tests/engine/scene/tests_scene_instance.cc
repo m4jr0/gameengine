@@ -396,6 +396,7 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
   for (usize iteration{0}; iteration < 2; ++iteration) {
     REQUIRE(fixture.instance.Instantiate(fixture.scene_id));
     CHECK(fixture.instance.GetState() == SceneInstanceState::Loading);
+    CHECK(fixture.instance.Spawn() == entity::kInvalidEntityId);
     CHECK_FALSE(fixture.instance.CanInstantiate());
     CHECK_FALSE(fixture.instance.Instantiate(fixture.scene_id));
     CHECK_FALSE(fixture.instance.Unload());
@@ -502,7 +503,25 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
       CHECK(manager.IsEntity(independent_id));
       CHECK(geometry_manager.Get(shared_handle)->ref_count.load() == 1);
     }
+    // A projectile need not be parented to share the scene lifetime.
+    const auto projectile{fixture.instance.Spawn()};
+    const auto parent{fixture.instance.Spawn()};
+    const auto child{fixture.instance.Spawn()};
+    REQUIRE(fixture.instance.Owns(projectile));
+    REQUIRE(manager.AddParent(child, parent));
+    CHECK_FALSE(fixture.instance.Despawn(external_entity));
+    REQUIRE(fixture.instance.Despawn(parent));
+    CHECK_FALSE(fixture.instance.Despawn(parent));
+    CHECK_FALSE(fixture.instance.Owns(child));
+    fixture.Advance();
+    CHECK_FALSE(manager.IsEntity(parent));
+    CHECK_FALSE(manager.IsEntity(child));
+    CHECK(manager.IsEntity(projectile));
+
+    const auto pending{fixture.instance.Spawn()};
+    REQUIRE(manager.AddParent(pending, root_id));
     REQUIRE(fixture.instance.Unload());
+    CHECK(fixture.instance.Spawn() == entity::kInvalidEntityId);
     CHECK(fixture.instance.GetState() == SceneInstanceState::Unloading);
     CHECK_FALSE(fixture.instance.CanInstantiate());
     CHECK_FALSE(fixture.instance.Unload());
@@ -518,6 +537,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
 
     CHECK(fixture.instance.GetState() == SceneInstanceState::Empty);
     CHECK(fixture.instance.CanInstantiate());
+    CHECK_FALSE(manager.IsEntity(projectile));
+    CHECK_FALSE(manager.IsEntity(pending));
     CHECK_FALSE(manager.IsEntity(root_id));
     CHECK_FALSE(manager.IsEntity(child_id));
     CHECK_FALSE(manager.IsEntity(grandchild_id));
@@ -651,6 +672,9 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
       CHECK(geometry.transform == expected);
     }
 
+    const auto spawned{manager.Spawn()};
+    REQUIRE(manager.GetSceneInstance().Owns(spawned));
+    CHECK(manager.Despawn(spawned));
     REQUIRE(manager.UnloadSceneResource());
     fixture.Advance();
     REQUIRE(packet->removed_geometries->GetSize() == 2);

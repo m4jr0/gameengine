@@ -104,6 +104,19 @@ void SceneInstance::ReserveEntities(const resource::SceneResource& scene,
   }
 }
 
+entity::EntityId SceneInstance::Spawn() {
+  if (state_ != SceneInstanceState::Loaded || !CanMutateScene()) {
+    return entity::kInvalidEntityId;
+  }
+  return entity::EntityManager::Get().Generate(scope_);
+}
+
+bool SceneInstance::Despawn(entity::EntityId id) {
+  if (!CanMutateScene() || !Owns(id)) return false;
+  entity::EntityManager::Get().Destroy(id);
+  return true;
+}
+
 bool SceneInstance::Unload() {
   if (state_ != SceneInstanceState::Loaded || !CanMutateScene()) return false;
   DestroyEntities();

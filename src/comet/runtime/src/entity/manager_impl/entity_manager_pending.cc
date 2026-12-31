@@ -162,6 +162,12 @@ void EntityManager::DeferAddingParent(internal::PendingEntity* entity,
 
   entity->added_cmps.EmplaceLast(internal::ComponentKind::Parent,
                                  ComponentDescr{type_descr, nullptr});
+
+  // Inserting the parent can relocate the pending map. Save the child ID first.
+  const auto child{entity->id};
+  auto& parent{GetOrCreatePendingEntity(parent_id)};
+  parent.children = GetWritePendingAllocator()->AllocateOneAndPopulate<
+      internal::PendingChild>(child, parent.children);
 }
 }  // namespace entity
 }  // namespace comet

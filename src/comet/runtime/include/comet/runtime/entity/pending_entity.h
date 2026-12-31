@@ -29,7 +29,15 @@ struct DiscardedComponent {
   DiscardedComponent* next{nullptr};
 };
 
+// Parent tags are invisible to archetype iteration until publication.
+// These links live in the same pending arena as the added components.
+struct PendingChild {
+  EntityId id{kInvalidEntityId};
+  PendingChild* next{nullptr};
+};
+
 struct PendingEntity {
+  PendingChild* children{nullptr};
   DiscardedComponent* discarded{nullptr};
   EntityId id{kInvalidEntityId};
   bool is_destroyed{false};

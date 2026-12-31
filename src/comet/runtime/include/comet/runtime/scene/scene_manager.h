@@ -46,7 +46,13 @@ class SceneManager : public Manager {
   }
 
   // Cooked scene lifecycle. Call from the serialized logic update.
-  // Unloading releases all authored scene entities and owned handles.
+  // Unload retires authored and spawned entities together. Generate directly
+  // through EntityManager for world entities that outlive the scene.
+  [[nodiscard]] entity::EntityId Spawn() { return instance_.Spawn(); }
+  [[nodiscard]] bool Despawn(entity::EntityId id) {
+    return instance_.Despawn(id);
+  }
+
   [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);
   [[nodiscard]] bool LoadSceneResource(resource::SceneResourceId id);
   [[nodiscard]] bool UnloadSceneResource();
