@@ -7,6 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <string_view>
+
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,7 +35,6 @@ static constexpr auto kCometEditorAssetMetadataKeyCreationTime{
 static constexpr auto kCometEditorAssetMetadataKeyUpdateTime{"update_time"sv};
 static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
-// Track the file header separately from changes to the serialized records.
 inline constexpr auto kResourceFileVersionKey{"resource_file_version"};
 inline constexpr u32 kResourceLayoutRevision{2};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
@@ -42,7 +42,6 @@ static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
 inline constexpr auto kAssetInputsKey{"asset_inputs"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
-// Source compiler version is independent of the cooked binary layout.
 inline constexpr u32 kSceneSourceCompilerVersion{4};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};

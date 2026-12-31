@@ -77,8 +77,9 @@ template <typename Write>
       id == kInvalidRawResourceId ||
       type == kInvalidResourceTypeId ||
       name.empty() ||
-      size > kUSizeMax - header_size)
+      size > kUSizeMax - header_size) {
     return {};
+  }
 
   ResourceFile file{
       .resource_id = id,
@@ -105,8 +106,8 @@ template <typename Write>
 }
 }  // namespace internal
 
-// Encode the selected Prism payload and resource identity. The caller owns
-// any domain-specific validation required before packing.
+// Encode the selected Prism payload and resource identity.
+// Caller owns any domain-specific validation required before packing.
 template <typename R, PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismValue(
     const R& resource, const T& value, CompressionMode mode,

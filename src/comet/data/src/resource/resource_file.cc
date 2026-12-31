@@ -25,15 +25,22 @@
 namespace comet {
 namespace resource {
 namespace {
-// Version 1 stores the signature, version, type, compression mode and four
-// byte counts. Serialize each field in little-endian order without padding.
+// Serialize each field in little-endian order without padding.
 static_assert(is_same_v<ResourceTypeId, u32>);
 static_assert(is_same_v<underlying_type_t<CompressionMode>, u8>);
 constexpr usize kHeaderSize{
-    sizeof(kResourceFileMagic) +
-    sizeof(kResourceFileVersion) +
-    sizeof(u32) +
-    sizeof(u8) +
+    sizeof(kResourceFileMagic) +    // Signature.
+    sizeof(kResourceFileVersion) +  // Version.
+    sizeof(u32) +                   // Type.
+    sizeof(u8) +                    // Compression mode.
+
+    /*
+     * Four byte counts:
+     *   * packed_descr_size: descriptor size on disk.
+     *   * packed_data_size: data size on disk.
+     *   * descr_size: descriptor size after decompression.
+     *   * data_size: data size after decompression.
+     */
     4 * sizeof(u64)};
 
 bool EncodeHeader(const ResourceFile& file, u8 (&bytes)[kHeaderSize]) {
@@ -187,7 +194,9 @@ bool SaveResourceFile(CTStringView path, const ResourceFile& file) {
       "packed_data_size", file.packed_data_size);
 
   u8 header[kHeaderSize]{};
-  if (!ValidateResourceFile(file) || !EncodeHeader(file, header)) return false;
+  if (!ValidateResourceFile(file) || !EncodeHeader(file, header)) {
+    return false;
+  }
 
   std::ofstream out_file;
 

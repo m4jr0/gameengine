@@ -20,7 +20,8 @@
 
 namespace comet {
 namespace resource {
-// Shared by all cooked resources. Only the file layout is versioned here.
+// Shared by all cooked resources.
+// Only the file layout is versioned here.
 // The signature has exactly four bytes, with no trailing null.
 inline constexpr u8 kResourceFileMagic[]{'C', 'M', 'T', 'R'};
 inline constexpr u16 kResourceFileVersion{1};
@@ -50,8 +51,8 @@ struct ResourceFile {
     const Array<u8>& data);
 
 // Give the binary reader a contiguous view of the uncompressed bytes.
-// The view borrows file storage or, for compressed data, scratch storage
-// owned by this payload. It is valid only for the current decode operation.
+// The view borrows file storage or, for compressed data, scratch storage owned
+// by this payload. It is valid only for the current decode operation.
 class ResourcePayload {
  public:
   explicit ResourcePayload(memory::Allocator* scratch) : storage_{scratch} {}
