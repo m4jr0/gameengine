@@ -194,6 +194,7 @@ bool ValidateFlagNames(const SemanticModel& model, std::string& error) {
     error = Concatenate("type conflicts with generated flag name: ", type.name);
     return true;
   }};
+
   return std::ranges::none_of(model.enums, conflicts) &&
          std::ranges::none_of(model.structures, conflicts);
 }

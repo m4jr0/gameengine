@@ -31,6 +31,7 @@ enum class ValidationRule : std::uint8_t {
   GreaterEqual,
 
   EnumMember,
+  Flags,  // Only declared, non-reserved flags may be set.
 
   PositiveIf,  // Value > 0.
   NegativeIf,  // Value < 0.
@@ -39,7 +40,6 @@ enum class ValidationRule : std::uint8_t {
   NonemptyIf,  // Collection or text must contain something.
   RequiredIf,  // Property must be explicitly authored.
   EqualIf,     // Value must match the specified literal.
-  Flags,       // Only declared, non-reserved flags may be set.
   NotEqualIf   // Value must differ from the specified literal.
 };
 
@@ -141,10 +141,11 @@ inline constexpr std::size_t kMaxMessageKeyBytes{64};
 
 struct Violation {
   ValidationRule rule{ValidationRule::None};
+
   ValidationNumber actual{};
   ValidationNumber bound{};
-  ValidationNumber
-      expected{};  // Required or forbidden value for conditional equality.
+  ValidationNumber expected{};
+
   // Owned so diagnostics can outlive a dynamically loaded schema.
   char related_property[65]{};
   bool related_property_truncated{false};

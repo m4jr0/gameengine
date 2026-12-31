@@ -51,6 +51,7 @@ struct BuiltInReader {
       const Json& field, Data& data,
       const reflection::Property<Data, T, FlagBits>& property) const {
     auto& out{data.*property.member};
+
     if constexpr (is_same_v<T, TString>) {
       using Traits = reflection::ReflectionTraits<Data>;
       if constexpr (requires {

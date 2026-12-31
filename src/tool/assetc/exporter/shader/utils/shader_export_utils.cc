@@ -101,6 +101,7 @@ struct ShaderReader {
       const Json& value, Data& data,
       const reflection::Property<Data, T, FlagBits>& property) const {
     auto& out{data.*property.member};
+
     if constexpr (PrismFlags<FlagBits>) {
       return ReadJsonFlags<FlagBits>(value, out);
     } else {

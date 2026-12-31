@@ -80,21 +80,27 @@ struct Enumeration {
   // Check after all declarations so numeric masks can precede their bits.
   [[nodiscard]] bool HasValidCombinations() const {
     if (!is_flags) return true;
+
     const auto allowed{AllowedBits()};
+
     for (const auto& member : members) {
       if (member.is_reserved) continue;
+
       if ((std::get<std::uint64_t>(member.value) & ~allowed) != 0) {
         return false;
       }
     }
+
     return true;
   }
 
   [[nodiscard]] bool AcceptsValue(const PrimitiveValue& value) const {
     if (!is_flags) return FindValue(value) != nullptr;
+
     const auto* bits{std::get_if<std::uint64_t>(&value)};
     if (!bits) return false;
     if (*bits == 0) return FindValue(value) != nullptr;
+
     return (*bits & ~AllowedBits()) == 0;
   }
 

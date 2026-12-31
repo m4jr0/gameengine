@@ -275,8 +275,10 @@ void WriteEnum(
     std::ostream& output) {
   const auto& definition{*type.enumeration};
   const auto& storage{bindings.types.at(definition.underlying)};
+
   const auto name{
       definition.is_flags ? GenerateFlagBitsName(type.name) : type.name};
+
   const auto prefix{definition.is_flags ? "k" + name : name + "::"};
 
   if (definition.is_flags) {
@@ -292,6 +294,7 @@ void WriteEnum(
              << std::get<std::uint64_t>(member.value) << std::dec;
     } else {
       output << "  " << member.name << " = ";
+
       std::visit(
           [&](auto number) {
             WriteDefault(DefaultValue{number}, bindings, output);
@@ -494,12 +497,14 @@ void WriteReflectedProperties(
 
     output << "\n        ";
     const auto* declared{std::get_if<DeclaredType>(&property.type)};
+
     if (declared && declared->enumeration && declared->enumeration->is_flags) {
       output << "GenerateFlagProperty<"
              << GenerateQualifiedFlagBitsName(*declared) << ">";
     } else {
       output << "GenerateProperty";
     }
+
     output << "(\"" << property.name << "\", &" << name
            << "::" << property.name;
 

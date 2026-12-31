@@ -110,6 +110,7 @@ struct PropertyRelation {
                 if (kind->rule == ValidationRule::NotEqualIf) {
                   return bounds->minimum == value && bounds->maximum == value;
                 }
+
                 return !bounds->AcceptsMinimum(value) ||
                        !bounds->AcceptsMaximum(value);
               }
@@ -127,10 +128,12 @@ struct PropertyRelation {
 
   [[nodiscard]] bool ConflictsWith(const PropertyRelation& prior) const {
     if (other != prior.other || trigger != prior.trigger) return false;
+
     // A trigger may exclude several distinct values.
     if (kind->rule == ValidationRule::NotEqualIf && kind == prior.kind) {
       return expected == prior.expected;
     }
+
     if (kind == prior.kind) return true;
 
     // Case: two conditional constraints share the same trigger.
@@ -167,6 +170,7 @@ struct PropertyRelation {
     if (IsConditional()) {
       // A conditional constraint only applies when the other field matches.
       if (reference != trigger) return true;
+
       if (ChecksEquality()) {
         return kind->rule == ValidationRule::EqualIf ? value == expected
                                                      : value != expected;

@@ -56,9 +56,11 @@ std::string GenerateFlagBitsName(std::string_view name) {
 
 std::string GenerateQualifiedFlagBitsName(const DeclaredType& type) {
   std::string name{"::"};
+
   for (const auto& segment : type.namespace_segments) {
     name.append(segment).append("::");
   }
+
   return name.append(GenerateFlagBitsName(type.name));
 }
 

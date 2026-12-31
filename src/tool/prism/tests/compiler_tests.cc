@@ -749,6 +749,7 @@ TEST_CASE("Named masks may combine independently declared bits", "[prism]") {
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& flags{*result.model.enums.front().enumeration};
   CHECK(flags.AllowedBits() == 0xb);
   CHECK(std::get<std::uint64_t>(flags.members.back().value) == 0xb);
@@ -759,11 +760,14 @@ TEST_CASE("Prism primitive limits follow numeric_limits", "[prism]") {
   for (const auto& entry : prism::kPrimitiveTypes) {
     const std::string_view type{entry.spelling};
     CAPTURE(type);
+
     const auto source{prism::Concatenate(
         "struct S { property ", type, " lo = ", type, "_min; property ", type,
         " hi = ", type, "_max; }")};
+
     const auto result{prism::Compile(source)};
     REQUIRE(result.Succeeded());
+
     const auto& fields{result.model.structures[0].properties};
     CHECK(fields[0].default_value.index() == fields[1].default_value.index());
   }
@@ -776,6 +780,7 @@ TEST_CASE("Prism primitive limits follow numeric_limits", "[prism]") {
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures[0].properties};
   CHECK(
       std::get<std::int64_t>(fields[0].default_value) ==

@@ -44,8 +44,10 @@ bool ResolveEnumTrigger(
   }
 
   relation.trigger = member->value;
+
   // A flag mask is stored as its underlying integer in generated records.
   if (!type.enumeration->is_flags) relation.enum_member = member->name;
+
   return true;
 }
 

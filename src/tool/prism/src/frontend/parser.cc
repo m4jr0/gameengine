@@ -444,7 +444,9 @@ bool Parser::ParseEnumMember(
       if (!Check(TokenType::kIdentifier)) {
         return Error("expected a flag name", diagnostics);
       }
+
       if (mode_ == Mode::kFull) member.flags.push_back(current_.lexeme);
+
       Advance();
     } while (Match(TokenType::kPipe));
   } else {

@@ -226,11 +226,14 @@ bool ResolveFlagCombination(
     const EnumMemberDeclaration& item, const Enumeration& definition,
     DefaultValue& number) {
   std::uint64_t mask{0};
+
   for (const auto name : item.flags) {
     const auto* member{definition.FindMember(name)};
     if (!member) return false;
+
     const auto bits{std::get<std::uint64_t>(member->value)};
     if (bits == 0 || (mask & bits) != 0) return false;
+
     mask |= bits;
   }
 
