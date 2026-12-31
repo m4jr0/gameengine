@@ -160,6 +160,17 @@ Token Lexer::ScanString(SourceLocation start) {
 Token Lexer::ScanNumber(SourceLocation start) {
   if (Peek() == '-') Advance();
 
+  if (spelling::HasHexPrefix(source_.substr(position_))) {
+    Advance();
+    Advance();
+    if (!ascii::IsHexDigit(Peek())) {
+      return MakeToken(TokenType::kInvalid, start);
+    }
+
+    while (ascii::IsHexDigit(Peek())) Advance();
+    return MakeToken(TokenType::kNumber, start);
+  }
+
   bool has_digits{false};
   while (IsDigit(Peek())) {
     has_digits = true;

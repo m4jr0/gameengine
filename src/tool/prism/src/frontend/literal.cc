@@ -35,6 +35,10 @@ enum class LiteralKind {
 LiteralKind GetLiteralKind(std::string_view text) {
   if (spelling::IsBooleanLiteral(text)) return LiteralKind::kBool;
 
+  // In hexadecimal, e and E are digits rather than exponent markers.
+  if (text.starts_with('-')) text.remove_prefix(1);
+  if (spelling::HasHexPrefix(text)) return LiteralKind::kInteger;
+
   if (text.find_first_of(".eE") != std::string_view::npos) {
     return LiteralKind::kFloatingPoint;
   }
@@ -46,13 +50,6 @@ bool ParseBool(std::string_view text, PrimitiveType type, DefaultValue& value) {
   if (type != PrimitiveType::kBool) return false;
   value = text == spelling::kTrue;
   return true;
-}
-
-template <typename T>
-bool ParseNumber(std::string_view spelling, T& value) {
-  const auto end{spelling.data() + spelling.size()};
-  const auto result{std::from_chars(spelling.data(), end, value)};
-  return result.ec == std::errc{} && result.ptr == end;
 }
 
 bool ConvertInteger(
@@ -90,7 +87,10 @@ bool ConvertInteger(
 template <typename T>
 bool ParseFloatingValue(std::string_view spelling, DefaultValue& value) {
   T number{};
-  if (!ParseNumber(spelling, number)) return false;
+  const auto end{spelling.data() + spelling.size()};
+  const auto result{std::from_chars(spelling.data(), end, number)};
+  if (result.ec != std::errc{} || result.ptr != end) return false;
+
   value = number;
   return true;
 }
@@ -117,8 +117,15 @@ bool ParseInteger(
   const bool negative{spelling.front() == '-'};
   if (negative) spelling.remove_prefix(1);
 
+  // Integer from_chars expects the digits alone, even for base 16.
+  const bool hexadecimal{spelling::HasHexPrefix(spelling)};
+  if (hexadecimal) spelling.remove_prefix(2);
+
   std::uint64_t magnitude{0};
-  if (!ParseNumber(spelling, magnitude)) return false;
+  const auto end{spelling.data() + spelling.size()};
+  const auto result{
+      std::from_chars(spelling.data(), end, magnitude, hexadecimal ? 16 : 10)};
+  if (result.ec != std::errc{} || result.ptr != end) return false;
 
   return ConvertInteger(magnitude, negative, type, value);
 }

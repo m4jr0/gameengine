@@ -51,6 +51,35 @@ TEST_CASE(
   }
 }
 
+TEST_CASE(
+    "Prism parses hexadecimal integers with the declared range",
+    "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    struct S {
+      @range(0x0, 0xFF) property u8 byte = 0XFe;
+      property s8 low = -0x80;
+      property u64 high = 0xffffffffffffffff;
+      property f32 decimal = 1e2;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures[0].properties};
+  CHECK(std::get<std::uint64_t>(fields[0].default_value) == 254);
+  CHECK(std::get<std::int64_t>(fields[1].default_value) == -128);
+  CHECK(
+      std::get<std::uint64_t>(fields[2].default_value) ==
+      std::numeric_limits<std::uint64_t>::max());
+  CHECK(std::get<float>(fields[3].default_value) == 100.0f);
+
+  for (const auto* literal :
+       {"0x", "0Xg", "0x1g", "0x1.2", "0x100", "-0x1", "0x10000000000000000"}) {
+    CAPTURE(literal);
+    CHECK_FALSE(
+        prism::Compile(prism::Concatenate("enum E : u8 { A = ", literal, "; }"))
+            .Succeeded());
+  }
+}
+
 TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
   for (const auto* source :
        {"enum E : f32 { A = 1; }", "enum E : u8 {}",

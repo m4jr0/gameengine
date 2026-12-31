@@ -54,10 +54,10 @@ struct ConditionalSettings {
 
 @flags
 enum Access : u8 {
-  @reserved None = 0;
-  @alias("read") Read = 1;
-  @reserved Retired = 2;
-  @alias("write") Write = 4;
+  @reserved None = 0x0;
+  @alias("read") Read = 0x1;
+  @reserved Retired = 0x2;
+  @alias("write") Write = 0x4;
 }
 
 struct Transfer {

@@ -19,6 +19,10 @@ inline constexpr std::string_view kFalse{"false"};
   return text == kTrue || text == kFalse;
 }
 
+[[nodiscard]] constexpr bool HasHexPrefix(std::string_view magnitude) {
+  return magnitude.starts_with("0x") || magnitude.starts_with("0X");
+}
+
 // These names have special meaning only in specific grammar positions.
 // They remain legal identifiers elsewhere.
 inline constexpr std::string_view kAlias{"alias"};

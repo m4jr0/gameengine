@@ -15,6 +15,10 @@ namespace ascii {
   return c >= '0' && c <= '9';
 }
 
+[[nodiscard]] constexpr bool IsHexDigit(char c) noexcept {
+  return IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
 [[nodiscard]] constexpr bool IsLower(char c) noexcept {
   return c >= 'a' && c <= 'z';
 }
