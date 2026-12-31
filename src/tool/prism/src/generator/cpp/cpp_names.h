@@ -14,6 +14,10 @@
 
 namespace prism {
 namespace cpp_detail {
+[[nodiscard]] std::string GenerateFlagBitsName(std::string_view name);
+[[nodiscard]] std::string GenerateQualifiedFlagBitsName(
+    const DeclaredType& type);
+
 bool IsCppIdentifier(std::string_view name);
 
 std::string QualifiedName(const DeclaredType& type);

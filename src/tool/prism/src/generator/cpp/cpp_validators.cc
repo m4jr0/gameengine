@@ -237,7 +237,9 @@ struct FieldCheck {
             [this](auto number) { return Literal(number); },
             relation.expected)};
 
-        out << " && " << value << " != " << expected << ")\n";
+        const auto* comparison{
+            relation.kind->rule == ValidationRule::EqualIf ? " != " : " == "};
+        out << " && " << value << comparison << expected << ")\n";
 
         WriteFailure(
             relation.message, rule, value, other, relation.other, expected);
@@ -376,8 +378,14 @@ void WriteNestedCheck(
     output << segment << "::";
   }
 
-  output << "ValidatePrism(" << expression
-         << (record->enumeration ? "" : ", context") << ")) {\n";
+  output << "ValidatePrism(";
+  if (record->enumeration && record->enumeration->is_flags) {
+    output << "static_cast<" << GenerateQualifiedFlagBitsName(*record) << ">("
+           << expression << ")";
+  } else {
+    output << expression;
+  }
+  output << (record->enumeration ? "" : ", context") << ")) {\n";
 
   WriteNestedPath(field, *record, depth, indent, output);
 

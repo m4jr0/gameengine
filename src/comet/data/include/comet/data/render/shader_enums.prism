@@ -17,6 +17,7 @@ enum ShaderStageFlags : u8 {
   @alias("compute") Compute = 0x1;
   @alias("vertex") Vertex = 0x2;
   @alias("fragment") Fragment = 0x4;
+  @alias("all") All = Compute | Vertex | Fragment;
 }
 
 enum ShaderVariableType : u8 {

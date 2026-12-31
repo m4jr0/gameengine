@@ -410,7 +410,7 @@ bool Parser::ParseEnum(
 
   while (!Match(TokenType::kRightBrace)) {
     EnumMemberDeclaration member{};
-    if (!ParseEnumMember(member, diagnostics)) return false;
+    if (!ParseEnumMember(is_flags, member, diagnostics)) return false;
     if (mode_ == Mode::kFull) declaration.members.push_back(std::move(member));
   }
 
@@ -419,7 +419,8 @@ bool Parser::ParseEnum(
 }
 
 bool Parser::ParseEnumMember(
-    EnumMemberDeclaration& member, std::vector<Diagnostic>& diagnostics) {
+    bool is_flags, EnumMemberDeclaration& member,
+    std::vector<Diagnostic>& diagnostics) {
   if (Match(TokenType::kAt)) {
     if (current_.lexeme == spelling::kAlias) {
       if (!ParseAlias(member.alias, diagnostics)) return false;
@@ -438,12 +439,24 @@ bool Parser::ParseEnumMember(
     return false;
   }
 
-  member.value = current_.lexeme;
+  if (is_flags && Check(TokenType::kIdentifier)) {
+    do {
+      if (!Check(TokenType::kIdentifier)) {
+        return Error("expected a flag name", diagnostics);
+      }
+      if (mode_ == Mode::kFull) member.flags.push_back(current_.lexeme);
+      Advance();
+    } while (Match(TokenType::kPipe));
+  } else {
+    member.value = current_.lexeme;
+    if (!Expect(
+            TokenType::kNumber, "expected integer enum value", diagnostics)) {
+      return false;
+    }
+  }
+
   return Expect(
-             TokenType::kNumber, "expected integer enum value", diagnostics) &&
-         Expect(
-             TokenType::kSemicolon, "expected ';' after enum member",
-             diagnostics);
+      TokenType::kSemicolon, "expected ';' after enum member", diagnostics);
 }
 
 bool Parser::ParseMetadata(

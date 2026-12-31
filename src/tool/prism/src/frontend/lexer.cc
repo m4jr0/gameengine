@@ -79,6 +79,10 @@ Token Lexer::NextToken() {
       Advance();
       return MakeToken(TokenType::kAt, start);
 
+    case '|':
+      Advance();
+      return MakeToken(TokenType::kPipe, start);
+
     case '=':
       Advance();
       return MakeToken(TokenType::kEqual, start);

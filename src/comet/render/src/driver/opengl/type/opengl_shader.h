@@ -87,7 +87,7 @@ struct ShaderBinding {
   ShaderBindingType type{ShaderBindingType::Unknown};
   ShaderBindingScope scope{ShaderBindingScope::Unknown};
   ShaderMemoryLayout layout{ShaderMemoryLayout::Unknown};
-  ShaderStageFlags stages{ShaderStageFlags::None};
+  ShaderStageFlags stages{kShaderStageFlagBitsNone};
 
   ShaderBindingIndex index{kInvalidShaderBindingIndex};
   u32 set{0};          // Logical set.
@@ -107,7 +107,7 @@ struct ShaderBinding {
 
 struct ShaderPushConstantBlock {
   ShaderPushConstantIndex index{kInvalidShaderPushConstantIndex};
-  ShaderStageFlags stages{ShaderStageFlags::None};
+  ShaderStageFlags stages{kShaderStageFlagBitsNone};
   ShaderOffset offset{0};
   ShaderOffset size{0};
   Array<ShaderField> fields{};
@@ -142,7 +142,7 @@ struct ShaderBindingRuntimeData {
 };
 
 struct ShaderUniformBufferObjectData {
-  ShaderStageFlags stages{ShaderStageFlags::None};
+  ShaderStageFlags stages{kShaderStageFlagBitsNone};
   ShaderOffset size{0};
   ShaderOffset stride{0};
   ShaderOffset offset{0};

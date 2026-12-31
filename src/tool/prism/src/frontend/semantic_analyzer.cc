@@ -22,7 +22,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "literal.h"
-#include "numeric_constants.h"
 #include "prism/semantic/symbol_table.h"
 #include "property_constraints.h"
 #include "property_relationships.h"
@@ -223,11 +222,33 @@ bool AnalyzeConstructor(
   return matched;
 }
 
+bool ResolveFlagCombination(
+    const EnumMemberDeclaration& item, const Enumeration& definition,
+    DefaultValue& number) {
+  std::uint64_t mask{0};
+  for (const auto name : item.flags) {
+    const auto* member{definition.FindMember(name)};
+    if (!member) return false;
+    const auto bits{std::get<std::uint64_t>(member->value)};
+    if (bits == 0 || (mask & bits) != 0) return false;
+    mask |= bits;
+  }
+
+  number = mask;
+  return true;
+}
+
 bool AnalyzeEnumMember(
     const EnumMemberDeclaration& item, Enumeration& definition,
     std::vector<Diagnostic>& diagnostics) {
   DefaultValue number{};
-  if (!ParseInteger(item.value, definition.underlying, number)) {
+  if (!item.flags.empty()) {
+    if (!ResolveFlagCombination(item, definition, number)) {
+      return ReportError(
+          diagnostics, item.span,
+          "expected distinct, previously declared flag bits");
+    }
+  } else if (!ParseInteger(item.value, definition.underlying, number)) {
     return ReportError(
         diagnostics, item.span, "invalid or out-of-range enum value");
   }
@@ -247,9 +268,7 @@ bool AnalyzeEnumMember(
   if (!definition.CanAdd(member)) {
     return ReportError(
         diagnostics, item.span,
-        definition.is_flags ? "flags require unique names and unsigned, "
-                              "single-bit or zero values"
-                            : "conflicting enum name, alias or value");
+        "invalid or conflicting enum name, alias or value");
   }
 
   definition.members.push_back(std::move(member));
@@ -271,11 +290,23 @@ bool AnalyzeEnum(
         diagnostics, declaration.span, "expected integer enum storage type");
   }
 
+  if (definition.is_flags && !IsUnsignedInteger(definition.underlying)) {
+    return ReportError(
+        diagnostics, declaration.span,
+        "flags require an unsigned storage type");
+  }
+
   definition.members.reserve(declaration.members.size());
   for (const auto& item : declaration.members) {
     if (!AnalyzeEnumMember(item, definition, diagnostics)) {
       return false;
     }
+  }
+
+  if (!definition.HasValidCombinations()) {
+    return ReportError(
+        diagnostics, declaration.span,
+        "flag combination uses reserved or undeclared bits");
   }
 
   if (!definition.DefaultMember()) {
@@ -368,14 +399,10 @@ bool AnalyzeConstantDefault(
   const auto* constant{symbols.FindConstant(field.default_value)};
   const auto* type{std::get_if<PrimitiveType>(&property.type)};
 
-  if (!constant && type && IsUnsignedInteger(*type)) {
-    const auto value{
-        semantic_detail::FindBoundConstant<std::uint64_t>(field.default_value)};
-
-    if (value && *value <= GetIntegerRange<std::uint64_t>(*type).highest) {
-      property.default_value = *value;
-      return true;
-    }
+  if (!constant &&
+      type &&
+      AnalyzeDefault(field.default_value, *type, property.default_value)) {
+    return true;
   }
 
   if (!constant || !SameType(property.type, constant->type)) {

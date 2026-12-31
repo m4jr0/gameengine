@@ -46,10 +46,10 @@ struct BuiltInReader {
   AssetReferences* inputs;
   std::string& error;
 
-  template <typename Data, typename T>
+  template <typename Data, typename T, typename FlagBits>
   bool Decode(
       const Json& field, Data& data,
-      const reflection::Property<Data, T>& property) const {
+      const reflection::Property<Data, T, FlagBits>& property) const {
     auto& out{data.*property.member};
     if constexpr (is_same_v<T, TString>) {
       using Traits = reflection::ReflectionTraits<Data>;
@@ -69,8 +69,8 @@ struct BuiltInReader {
       if (!ReadJsonField(field, loop)) return false;
       out = loop ? T::Loop : T::Once;
       return true;
-    } else if constexpr (PrismFlags<T>) {
-      return ReadJsonFlags(field, out);
+    } else if constexpr (PrismFlags<FlagBits>) {
+      return ReadJsonFlags<FlagBits>(field, out);
     } else if constexpr (is_enum_v<T>) {
       return field.is_string() &&
              TryParsePrismEnum(field.get_ref<const Json::string_t&>(), out);

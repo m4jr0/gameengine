@@ -21,7 +21,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "literal.h"
-#include "numeric_constants.h"
 #include "semantic_diagnostic.h"
 #include "spelling.h"
 
@@ -46,20 +45,6 @@ bool ReadBound(
   }
 
   const auto argument{annotation.arguments[index]};
-  bound = FindBoundConstant<T>(argument);
-  if (bound) {
-    // The storage type may be wider than the declared type (e.g. u64 for u8).
-    if constexpr (std::is_integral_v<T>) {
-      const auto range{GetIntegerRange<T>(type)};
-      if (*bound < range.lowest || *bound > range.highest) {
-        return ReportError(
-            diagnostics, annotation.span, "out-of-range validation constant");
-      }
-    }
-
-    return true;
-  }
-
   bound = ParseBoundLiteral<T>(argument, type);
   if (!bound) {
     return ReportError(

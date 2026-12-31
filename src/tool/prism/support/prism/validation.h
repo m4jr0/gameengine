@@ -39,11 +39,13 @@ enum class ValidationRule : std::uint8_t {
   NonemptyIf,  // Collection or text must contain something.
   RequiredIf,  // Property must be explicitly authored.
   EqualIf,     // Value must match the specified literal.
-  Flags        // Only declared, non-reserved flags may be set.
+  Flags,       // Only declared, non-reserved flags may be set.
+  NotEqualIf   // Value must differ from the specified literal.
 };
 
 [[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
   switch (rule) {
+    case ValidationRule::NotEqualIf:
     case ValidationRule::EqualIf:
     case ValidationRule::PositiveIf:
     case ValidationRule::NegativeIf:
@@ -58,7 +60,7 @@ enum class ValidationRule : std::uint8_t {
 }
 
 [[nodiscard]] constexpr bool IsEqualityRule(ValidationRule rule) noexcept {
-  return rule == ValidationRule::EqualIf;
+  return rule == ValidationRule::EqualIf || rule == ValidationRule::NotEqualIf;
 }
 
 [[nodiscard]] constexpr bool IsPresenceRule(ValidationRule rule) noexcept {
@@ -141,7 +143,8 @@ struct Violation {
   ValidationRule rule{ValidationRule::None};
   ValidationNumber actual{};
   ValidationNumber bound{};
-  ValidationNumber expected{};  // Required value for @equal_if.
+  ValidationNumber
+      expected{};  // Required or forbidden value for conditional equality.
   // Owned so diagnostics can outlive a dynamically loaded schema.
   char related_property[65]{};
   bool related_property_truncated{false};
@@ -283,8 +286,11 @@ struct Violation {
       case ValidationRule::EnumMember:
         append("expected a declared enum member");
         break;
+      case ValidationRule::NotEqualIf:
       case ValidationRule::EqualIf:
-        append("expected ");
+        append(
+            rule == ValidationRule::EqualIf ? "expected "
+                                            : "expected a value other than ");
         std::visit(number, expected);
         append(" when ");
         break;

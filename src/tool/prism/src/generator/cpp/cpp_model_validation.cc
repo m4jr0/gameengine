@@ -13,6 +13,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <algorithm>
 #include <cstdint>
+#include <unordered_set>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -155,12 +156,46 @@ bool ValidateTypeName(const std::string& name, std::string& error) {
 
   if (name == "ValidatePrism" ||
       name == "GetPrismEnumName" ||
-      name == "TryParsePrismEnum") {
+      name == "TryParsePrismEnum" ||
+      name == "TryParsePrismFlag") {
     error = Concatenate("type name conflicts with generated ", name);
     return false;
   }
 
   return true;
+}
+
+// Unscoped enumerators and their bit type share the enclosing namespace.
+// Check names introduced by the C++ backend before writing any output.
+bool ValidateFlagNames(const SemanticModel& model, std::string& error) {
+  std::unordered_set<std::string> names{};
+  for (const auto& type : model.enums) {
+    if (!type.enumeration || !type.enumeration->is_flags) continue;
+
+    const auto bits{GenerateFlagBitsName(type.name)};
+    if (!names.insert(bits).second) {
+      error = Concatenate("duplicate generated flag type: ", bits);
+      return false;
+    }
+
+    for (const auto& member : type.enumeration->members) {
+      const auto name{Concatenate("k", bits, member.name)};
+      if (!names.insert(name).second) {
+        error = Concatenate("duplicate generated flag name: ", name);
+        return false;
+      }
+    }
+  }
+
+  if (names.empty()) return true;
+
+  const auto conflicts{[&](const auto& type) {
+    if (!names.contains(type.name)) return false;
+    error = Concatenate("type conflicts with generated flag name: ", type.name);
+    return true;
+  }};
+  return std::ranges::none_of(model.enums, conflicts) &&
+         std::ranges::none_of(model.structures, conflicts);
 }
 
 bool ValidateEnum(
@@ -309,6 +344,8 @@ bool ValidateModel(
       !ValidateNativeConstants(model.imported_constants, bindings, error)) {
     return false;
   }
+
+  if (!ValidateFlagNames(model, error)) return false;
 
   for (const auto& type : model.enums) {
     if (!ValidateEnum(type, bindings, error)) return false;

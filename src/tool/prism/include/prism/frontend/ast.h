@@ -58,6 +58,7 @@ struct PropertyDeclaration {
 };
 
 struct EnumMemberDeclaration {
+  std::vector<std::string_view> flags{};
   std::string_view name{};
   std::string_view value{};
   std::string alias{};

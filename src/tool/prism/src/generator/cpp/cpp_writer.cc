@@ -270,50 +270,45 @@ void WriteType(
   }
 }
 
-void WriteFlagOperators(
-    const std::string& name, const std::string& storage, std::ostream& output) {
-  for (const char op : {'|', '&'}) {
-    output << "[[nodiscard]] constexpr " << name << " operator" << op << "("
-           << name << " a, " << name << " b) noexcept {\n"
-           << "  return static_cast<" << name << ">(static_cast<" << storage
-           << ">(a) " << op << " static_cast<" << storage << ">(b));\n}\n\n"
-           << "constexpr " << name << "& operator" << op << "=(" << name
-           << "& a, " << name << " b) noexcept {\n"
-           << "  return a = a " << op << " b;\n}\n\n";
-  }
-}
-
 void WriteEnum(
     const DeclaredType& type, const CppBindings& bindings,
     std::ostream& output) {
   const auto& definition{*type.enumeration};
-  const auto& name{type.name};
+  const auto& storage{bindings.types.at(definition.underlying)};
+  const auto name{
+      definition.is_flags ? GenerateFlagBitsName(type.name) : type.name};
+  const auto prefix{definition.is_flags ? "k" + name : name + "::"};
 
-  output << "enum class " << name << " : "
-         << bindings.types.at(definition.underlying) << " {\n";
+  if (definition.is_flags) {
+    output << "using " << type.name << " = " << storage << ";\n\n"
+           << "enum " << name << " : " << type.name << " {\n";
+  } else {
+    output << "enum class " << name << " : " << storage << " {\n";
+  }
 
   for (const auto& member : definition.members) {
-    output << "  " << member.name << " = ";
-    std::visit(
-        [&](auto number) {
-          WriteDefault(DefaultValue{number}, bindings, output);
-        },
-        member.value);
+    if (definition.is_flags) {
+      output << "  " << prefix << member.name << " = 0x" << std::hex
+             << std::get<std::uint64_t>(member.value) << std::dec;
+    } else {
+      output << "  " << member.name << " = ";
+      std::visit(
+          [&](auto number) {
+            WriteDefault(DefaultValue{number}, bindings, output);
+          },
+          member.value);
+    }
     output << ",\n";
   }
 
   output << "};\n\n";
-  if (definition.is_flags) {
-    WriteFlagOperators(name, bindings.types.at(definition.underlying), output);
-  }
-
   output << "[[nodiscard]] constexpr const char* GetPrismEnumName(" << name
          << " value) noexcept {\n"
          << "  switch (value) {\n";
 
   for (const auto& member : definition.members) {
     if (!member.is_reserved) {
-      output << "    case " << name << "::" << member.name << ": return \""
+      output << "    case " << prefix << member.name << ": return \""
              << member.GetAuthoredName() << "\";\n";
     }
   }
@@ -342,7 +337,7 @@ void WriteEnum(
   for (const auto& member : definition.members) {
     if (!member.is_reserved) {
       output << "  if (text == \"" << member.GetAuthoredName()
-             << "\") { value = " << name << "::" << member.name
+             << "\") { value = " << prefix << member.name
              << "; return true; }\n";
     }
   }
@@ -497,8 +492,16 @@ void WriteReflectedProperties(
     const auto& property{structure.properties[i]};
     if (i != 0) output << ',';
 
-    output << "\n        GenerateProperty(\"" << property.name << "\", &"
-           << name << "::" << property.name;
+    output << "\n        ";
+    const auto* declared{std::get_if<DeclaredType>(&property.type)};
+    if (declared && declared->enumeration && declared->enumeration->is_flags) {
+      output << "GenerateFlagProperty<"
+             << GenerateQualifiedFlagBitsName(*declared) << ">";
+    } else {
+      output << "GenerateProperty";
+    }
+    output << "(\"" << property.name << "\", &" << name
+           << "::" << property.name;
 
     WriteAuthoringOptions(property.authoring, output);
     output << ')';

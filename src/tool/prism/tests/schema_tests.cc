@@ -66,7 +66,7 @@ TEST_CASE(
 
   auto& members{document["types"][0]["members"]};
 
-  SECTION("combined flag declared as one bit") {
+  SECTION("composite flag uses an undeclared bit") {
     document["types"][0]["flags"] = true;
     members[2]["value"] = 3;
     document["types"][1]["properties"][0]["default"] = 3;
@@ -100,6 +100,7 @@ TEST_CASE(
   auto& relations = field["constraints"]["relations"];
 
   SECTION("missing expected value") { relations[0]["rule"] = "equal_if"; }
+  SECTION("missing excluded value") { relations[0]["rule"] = "not_equal_if"; }
   SECTION("unexpected expected value") { relations[0]["expected"] = 3; }
   SECTION("expected value overflows property") {
     relations[0]["rule"] = "equal_if";

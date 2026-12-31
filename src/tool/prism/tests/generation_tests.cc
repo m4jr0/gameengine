@@ -1239,25 +1239,60 @@ TEST_CASE("Empty text requires only terminator storage",
 }
 
 TEST_CASE(
+    "Reflected masks preserve their distinct bit enums", "[prism][generated]") {
+  using namespace prism_test::values;
+  static_assert(std::is_same_v<Access, comet::u8>);
+  static_assert(std::is_same_v<SwitchFlags, comet::u8>);
+  static_assert(comet::reflection::Reflected<MaskPair>);
+
+  constexpr auto properties{
+      comet::reflection::ReflectionTraits<MaskPair>::GetProperties()};
+  using First = std::remove_cvref_t<decltype(properties.Get<0>())>;
+  using Second = std::remove_cvref_t<decltype(properties.Get<1>())>;
+  static_assert(std::is_same_v<First::FlagBits, AccessFlagBits>);
+  static_assert(std::is_same_v<Second::FlagBits, SwitchFlagBits>);
+
+  MaskPair pair{};
+  CHECK(pair.access == kAccessFlagBitsAll);
+  CHECK(pair.options == kSwitchFlagBitsNone);
+  pair.count = 255;
+  REQUIRE(ValidatePrism(pair));
+
+  pair.options = kSwitchFlagBitsActive;
+  CHECK_FALSE(ValidatePrism(pair));
+  pair.count = 1;
+  CHECK(ValidatePrism(pair));
+  pair.access = pair.options;
+  CHECK_FALSE(ValidatePrism(pair));
+}
+
+TEST_CASE(
     "Prism validates sparse flag masks and conditional equality identically",
     "[prism][generated][value]") {
   using namespace prism_test::values;
   static_assert(sizeof(Access) == 1);
-  static_assert(ValidatePrism(Access::Read | Access::Write));
-  static_assert(!ValidatePrism(Access::Read | Access::Retired));
-  static_assert(!ValidatePrism(Access::None));
+  static_assert(
+      kAccessFlagBitsAll == (kAccessFlagBitsRead | kAccessFlagBitsWrite));
+  static_assert(ValidatePrism(kAccessFlagBitsAll));
+  static_assert(!ValidatePrism(kAccessFlagBitsRetired));
+  static_assert(!ValidatePrism(kAccessFlagBitsNone));
 
   Transfer transfer{};
-  CHECK(transfer.access == Access::None);
+  CHECK(transfer.access == kAccessFlagBitsNone);
   CHECK_FALSE(ValidatePrism(transfer));
-  transfer.access = Access::Read;
-  transfer.access |= Access::Write;
-  CHECK((transfer.access & Access::Read) == Access::Read);
+  transfer.access = kAccessFlagBitsRead;
+  transfer.access |= kAccessFlagBitsWrite;
+  CHECK((transfer.access & kAccessFlagBitsRead) == kAccessFlagBitsRead);
   CHECK(transfer.count == 255);
   REQUIRE(ValidatePrism(transfer));
 
-  transfer.mode = Mode::Reverse;
   prism::ValidationDiagnostic diagnostic{};
+  transfer.count = 0;
+  REQUIRE_FALSE(ValidatePrism(transfer, diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqualIf);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 0);
+
+  transfer.mode = Mode::Reverse;
   REQUIRE_FALSE(ValidatePrism(transfer, diagnostic));
   CHECK(diagnostic.violation.rule == prism::ValidationRule::EqualIf);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 3);
@@ -1283,10 +1318,20 @@ TEST_CASE(
   REQUIRE(codec.Serialize(*type, value, bytes, error));
   CHECK(bytes == std::vector<std::uint8_t>{5, 7, 255});
 
+  REQUIRE(codec.Parse(*type, R"({"access":["all"]})", value, error));
+  std::vector<std::uint8_t> combined{};
+  REQUIRE(codec.Serialize(*type, value, combined, error));
+  CHECK(combined == bytes);
+
+  REQUIRE_FALSE(codec.Parse(
+      *type, R"({"access":["all"],"count":0})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqualIf);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 0);
+
   for (const auto* invalid :
        {R"({"access":[]})", R"({"access":["read","read"]})",
-        R"({"access":["Retired"]})", R"({"access":"read"})",
-        R"({"access":["read"],"mode":"reverse"})"}) {
+        R"({"access":["all","read"]})", R"({"access":["Retired"]})",
+        R"({"access":"read"})", R"({"access":["read"],"mode":"reverse"})"}) {
     CAPTURE(invalid);
     CHECK_FALSE(codec.Parse(*type, invalid, value, error));
   }

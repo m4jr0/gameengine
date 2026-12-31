@@ -83,11 +83,21 @@ TEST_CASE(
 
 TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
   for (const auto* source :
-       {"enum E : f32 { A = 1; }", "enum E : u8 {}",
-        "enum E : u8 { @reserved A = 0; }", "enum E : u8 { A = -1; }",
-        "@flags enum E : s8 { A = 1; }", "@flags enum E : u8 { A = 3; }",
-        "@flags struct S {}", "enum E : s8 { A = 128; }",
-        "enum E : u8 { A = 1; B = 1; }", "enum E : u8 { A = 1; A = 2; }",
+       {"enum E : f32 { A = 1; }",
+        "enum E : u8 {}",
+        "enum E : u8 { @reserved A = 0; }",
+        "enum E : u8 { A = -1; }",
+        "@flags enum E : s8 { A = 1; }",
+        "@flags enum E : u8 { A = 3; }",
+        "@flags enum E : u8 { A = 1; B = A | Missing; }",
+        "@flags enum E : u8 { A = 1; B = A | A; }",
+        "@flags enum E : u8 { A = 1; @reserved B = 2; C = 3; }",
+        "@flags enum E : u8 { A = 1; @reserved B = 2; C = A | B; }",
+        "enum E : u8 { A = 1; B = 2; C = A | B; }",
+        "@flags struct S {}",
+        "enum E : s8 { A = 128; }",
+        "enum E : u8 { A = 1; B = 1; }",
+        "enum E : u8 { A = 1; A = 2; }",
         R"(enum E : u8 { @alias("x") A = 1; @alias("x") B = 2; })",
         R"(enum E : u8 { @alias("A") A = 1; })",
         R"(enum E : u8 { A = 1; @alias("A") B = 2; })",
@@ -728,6 +738,58 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Named masks may combine independently declared bits", "[prism]") {
+  const auto result{prism::Compile(R"(
+    @flags enum ModeFlags : u8 {
+      Both = 0x3;
+      First = 0x1;
+      Second = 0x2;
+      Third = 0x8;
+      All = Both | Third;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& flags{*result.model.enums.front().enumeration};
+  CHECK(flags.AllowedBits() == 0xb);
+  CHECK(std::get<std::uint64_t>(flags.members.back().value) == 0xb);
+  CHECK_FALSE(flags.AcceptsValue(std::uint64_t{0x4}));
+}
+
+TEST_CASE("Prism primitive limits follow numeric_limits", "[prism]") {
+  for (const auto& entry : prism::kPrimitiveTypes) {
+    const std::string_view type{entry.spelling};
+    CAPTURE(type);
+    const auto source{prism::Concatenate(
+        "struct S { property ", type, " lo = ", type, "_min; property ", type,
+        " hi = ", type, "_max; }")};
+    const auto result{prism::Compile(source)};
+    REQUIRE(result.Succeeded());
+    const auto& fields{result.model.structures[0].properties};
+    CHECK(fields[0].default_value.index() == fields[1].default_value.index());
+  }
+
+  const auto result{prism::Compile(R"(
+    struct S {
+      @range(s64_min, s64_max) property s64 low = s64_min;
+      @range(f32_lowest, f32_max) property f32 small = f32_min;
+      property f64 negative = f64_lowest;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures[0].properties};
+  CHECK(
+      std::get<std::int64_t>(fields[0].default_value) ==
+      std::numeric_limits<std::int64_t>::min());
+  CHECK(
+      std::get<float>(fields[1].default_value) ==
+      std::numeric_limits<float>::min());
+  CHECK(
+      std::get<double>(fields[2].default_value) ==
+      std::numeric_limits<double>::lowest());
+  CHECK_FALSE(
+      prism::Compile("struct S { property s8 x = s16_min; }").Succeeded());
+}
+
 TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
   const auto result{prism::Compile(R"(
     @sized extern type List<T>;
@@ -770,6 +832,10 @@ TEST_CASE(
         "@nonempty_if(limit, 1) property u8 x;",
         "@required @required_if(limit, 1) property bool x;",
         "@required_if(unknown, 1) property bool x;",
+        "@not_equal_if(limit, 1) property u8 x;",
+        "@not_equal_if(limit, 1, 256) property u8 x;",
+        "@not_equal_if(limit, 1, u8_max) property u8 x = 255;",
+        "@equal_if(limit, 1, 4) @not_equal_if(limit, 1, 4) property u8 x;",
         "@equal_if(limit, 1) property u8 x;",
         "@equal_if(limit, 1, 256) property u8 x;",
         "@equal_if(limit, 1, 4) property u8 x = 3;",

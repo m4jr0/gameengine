@@ -69,7 +69,7 @@ TEST_CASE(
   descr.bindings = Array<render::ShaderBindingDescr>{&allocator};
   auto& binding{descr.bindings.EmplaceLast()};
   render::SetName(binding, "camera", 6);
-  binding.stages = render::ShaderStageFlags::Vertex;
+  binding.stages = render::kShaderStageFlagBitsVertex;
   binding.set = 3;
   binding.fields = Array<render::ShaderFieldDescr>{&allocator};
   auto& field{binding.fields.EmplaceLast()};
@@ -79,7 +79,7 @@ TEST_CASE(
   descr.push_constants = Array<render::ShaderPushConstantDescr>{&allocator};
   auto& push{descr.push_constants.EmplaceLast()};
   render::SetName(push, "draw", 4);
-  push.stages = render::ShaderStageFlags::Vertex;
+  push.stages = render::kShaderStageFlagBitsVertex;
   push.fields = Array<render::ShaderFieldDescr>{&allocator};
   auto& push_field{push.fields.EmplaceLast()};
   render::SetName(push_field, "index", 5);
@@ -94,7 +94,8 @@ TEST_CASE(
     CHECK(decoded.descr.defines[0].value.data[0] == '1');
     CHECK(decoded.descr.rasterizer.cull_mode == render::CullMode::Front);
     CHECK(decoded.descr.topology == render::PrimitiveTopology::Triangles);
-    CHECK(decoded.descr.bindings[0].stages == render::ShaderStageFlags::Vertex);
+    CHECK(
+        decoded.descr.bindings[0].stages == render::kShaderStageFlagBitsVertex);
     CHECK(decoded.descr.bindings[0].set == 3);
     CHECK(decoded.descr.bindings[0].name.length == 6);
     CHECK(decoded.descr.bindings[0].name.data[6] == '\0');
@@ -118,14 +119,14 @@ TEST_CASE(
     binding.descriptor_count = 0;
     CHECK_FALSE(ValidatePrism(descr));
     binding.descriptor_count = 1;
-    push.stages =
-        render::ShaderStageFlags::Vertex | render::ShaderStageFlags::Fragment;
+    push.stages = render::kShaderStageFlagBitsVertex |
+                  render::kShaderStageFlagBitsFragment;
     CHECK(ValidatePrism(descr));
-    push.stages = render::ShaderStageFlags::None;
+    push.stages = render::kShaderStageFlagBitsNone;
     CHECK_FALSE(ValidatePrism(descr));
-    push.stages = static_cast<render::ShaderStageFlags>(8);
+    push.stages = 8;
     CHECK_FALSE(ValidatePrism(descr));
-    push.stages = render::ShaderStageFlags::Vertex;
+    push.stages = render::kShaderStageFlagBitsVertex;
     push_field.array_count = 0;
     CHECK_FALSE(ValidatePrism(descr));
     push_field.array_count = 9;

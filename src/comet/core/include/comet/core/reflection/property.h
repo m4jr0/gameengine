@@ -15,8 +15,12 @@ struct PropertyAuthoring {
   bool is_required{false};
 };
 
-template <typename ObjectType, typename PropertyType>
+// Flag masks share primitive storage. Preserve the bit enum for readers
+// without adding a field to the record or its descriptor.
+template <
+    typename ObjectType, typename PropertyType, typename FlagBitsType = void>
 struct Property {
+  using FlagBits = FlagBitsType;
   using Object = ObjectType;
   using Value = PropertyType;
 
@@ -32,8 +36,8 @@ struct Property {
 template <typename T>
 struct IsProperty : false_type {};
 
-template <typename ObjectType, typename PropertyType>
-struct IsProperty<Property<ObjectType, PropertyType>> : true_type {};
+template <typename ObjectType, typename PropertyType, typename FlagBits>
+struct IsProperty<Property<ObjectType, PropertyType, FlagBits>> : true_type {};
 
 template <typename T>
 concept PropertyDescriptor = IsProperty<remove_cvref_t<T>>::value;
@@ -43,6 +47,14 @@ template <typename ObjectType, typename PropertyType>
     const schar* name, PropertyType ObjectType::* member,
     PropertyAuthoring authoring = {}) {
   return Property<ObjectType, PropertyType>{name, member, authoring};
+}
+
+template <typename FlagBits, typename ObjectType, typename PropertyType>
+[[nodiscard]] constexpr auto GenerateFlagProperty(
+    const schar* name, PropertyType ObjectType::* member,
+    PropertyAuthoring authoring = {}) {
+  static_assert(is_same_v<underlying_type_t<FlagBits>, PropertyType>);
+  return Property<ObjectType, PropertyType, FlagBits>{name, member, authoring};
 }
 }  // namespace reflection
 }  // namespace comet

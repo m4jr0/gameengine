@@ -59,7 +59,7 @@ struct ShaderReader {
   }
 
   template <typename T>
-    requires(is_enum_v<T> && !PrismFlags<T>)
+    requires(is_enum_v<T>)
   bool Read(const Json& value, T& out) const {
     if (!value.is_string()) return false;
 
@@ -70,11 +70,6 @@ struct ShaderReader {
     }
 
     return TryParsePrismEnum(name, out);
-  }
-
-  template <PrismFlags T>
-  bool Read(const Json& value, T& out) const {
-    return ReadJsonFlags(value, out);
   }
 
   bool Read(const Json& value, resource::ShaderModuleResourceId& out) const {
@@ -101,6 +96,18 @@ struct ShaderReader {
     return true;
   }
 
+  template <typename Data, typename T, typename FlagBits>
+  bool ReadProperty(
+      const Json& value, Data& data,
+      const reflection::Property<Data, T, FlagBits>& property) const {
+    auto& out{data.*property.member};
+    if constexpr (PrismFlags<FlagBits>) {
+      return ReadJsonFlags<FlagBits>(value, out);
+    } else {
+      return Read(value, out);
+    }
+  }
+
   template <reflection::Reflected T>
   bool Read(const Json& value, T& out) const {
     if (!value.is_object()) return false;
@@ -118,7 +125,7 @@ struct ShaderReader {
             return false;
           }
 
-          if (!Read(*it, out.*property.member)) {
+          if (!ReadProperty(*it, out, property)) {
             COMET_LOG_ERROR(
                 LoggerType::External, "ShaderReader::Read",
                 "invalid shader field", "field", key);

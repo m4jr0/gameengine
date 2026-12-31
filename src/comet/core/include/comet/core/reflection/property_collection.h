@@ -15,9 +15,9 @@ namespace reflection {
 template <typename CollectionType, typename ObjectType>
 struct IsPropertyCollection : false_type {};
 
-template <typename ObjectType, typename... ValueTypes>
-struct IsPropertyCollection<
-    Tuple<Property<ObjectType, ValueTypes>...>, ObjectType> : true_type {};
+template <typename ObjectType, PropertyDescriptor... Properties>
+  requires((is_same_v<typename Properties::Object, ObjectType>) && ...)
+struct IsPropertyCollection<Tuple<Properties...>, ObjectType> : true_type {};
 
 template <typename CollectionType, typename ObjectType>
 concept PropertyCollection =

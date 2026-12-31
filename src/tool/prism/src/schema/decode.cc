@@ -315,12 +315,15 @@ void DecodeEnum(const Json& declaration, Type& type) {
     auto member{DecodeEnumMember(item, definition.underlying)};
     if (!definition.CanAdd(member)) {
       throw std::runtime_error(
-          definition.is_flags ? "flags require unique names and unsigned, "
-                                "single-bit or zero values"
-                              : "conflicting enum name, alias or value");
+          "invalid or conflicting enum name, alias or value");
     }
 
     definition.members.push_back(std::move(member));
+  }
+
+  if (!definition.HasValidCombinations()) {
+    throw std::runtime_error(
+        "flag combination uses reserved or undeclared bits");
   }
 
   if (!definition.DefaultMember()) {

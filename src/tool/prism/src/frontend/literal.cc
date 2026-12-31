@@ -21,11 +21,49 @@
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "numeric_constants.h"
+#include "prism/ascii.h"
 #include "spelling.h"
 
 namespace prism {
 namespace semantic_detail {
 namespace {
+template <typename T>
+bool ResolveConstant(
+    std::string_view name, PrimitiveType type, DefaultValue& value) {
+  const auto number{FindNumericConstant<T>(name)};
+  if (!number) return false;
+
+  if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+    const auto range{GetIntegerRange<T>(type)};
+    if (*number < range.lowest || *number > range.highest) return false;
+  }
+
+  value = *number;
+  return true;
+}
+
+bool ResolvePrimitiveConstant(
+    std::string_view name, PrimitiveType type, DefaultValue& value) {
+  if (IsSignedInteger(type)) {
+    return ResolveConstant<std::int64_t>(name, type, value);
+  }
+
+  if (IsUnsignedInteger(type)) {
+    return ResolveConstant<std::uint64_t>(name, type, value);
+  }
+
+  if (type == PrimitiveType::kF32) {
+    return ResolveConstant<float>(name, type, value);
+  }
+
+  if (type == PrimitiveType::kF64) {
+    return ResolveConstant<double>(name, type, value);
+  }
+
+  return ResolveConstant<bool>(name, type, value);
+}
+
 enum class LiteralKind {
   kBool,
   kInteger,
@@ -133,6 +171,11 @@ bool ParseInteger(
 bool AnalyzeDefault(
     std::string_view spelling, PrimitiveType type, DefaultValue& value) {
   if (spelling.empty()) return true;
+
+  if (ascii::IsIdentifierStart(spelling.front()) &&
+      !spelling::IsBooleanLiteral(spelling)) {
+    return ResolvePrimitiveConstant(spelling, type, value);
+  }
 
   switch (GetLiteralKind(spelling)) {
     case LiteralKind::kBool:

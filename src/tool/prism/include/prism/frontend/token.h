@@ -19,6 +19,7 @@ enum class TokenType {
   kTrue,
   kFalse,
   kAt,
+  kPipe,
   kEqual,
   kNamespace,
   kImport,

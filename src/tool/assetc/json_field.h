@@ -26,10 +26,11 @@ concept PrismFlags =
     requires(const schar* name, T& flag) { TryParsePrismFlag(name, flag); };
 
 template <PrismFlags T>
-[[nodiscard]] bool ReadJsonFlags(const nlohmann::json& value, T& out) {
+[[nodiscard]] bool ReadJsonFlags(
+    const nlohmann::json& value, underlying_type_t<T>& out) {
   if (!value.is_array()) return false;
 
-  T mask{};
+  underlying_type_t<T> mask{0};
 
   for (const auto& item : value) {
     if (!item.is_string()) return false;
@@ -37,7 +38,7 @@ template <PrismFlags T>
     T bit{};
     const auto& name{item.get_ref<const nlohmann::json::string_t&>()};
     if (!TryParsePrismFlag(name, bit) ||
-        (mask & bit) != T{} ||
+        (mask & bit) != 0 ||
         (bit == T{} && value.size() != 1)) {
       return false;
     }
@@ -45,7 +46,7 @@ template <PrismFlags T>
     mask |= bit;
   }
 
-  if (!ValidatePrism(mask)) return false;
+  if (!ValidatePrism(static_cast<T>(mask))) return false;
   out = mask;
   return true;
 }

@@ -73,7 +73,8 @@ class Parser {
       CompilationUnit& unit, std::vector<Diagnostic>& diagnostics,
       bool is_flags = false);
   bool ParseEnumMember(
-      EnumMemberDeclaration& member, std::vector<Diagnostic>& diagnostics);
+      bool is_flags, EnumMemberDeclaration& member,
+      std::vector<Diagnostic>& diagnostics);
   bool ParseMetadata(Metadata& metadata, std::vector<Diagnostic>& diagnostics);
   bool ParseStructure(
       Metadata metadata, CompilationUnit& unit,

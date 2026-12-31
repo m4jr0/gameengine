@@ -64,14 +64,30 @@ struct Enumeration {
   std::vector<EnumMember> members{};
   bool is_flags{false};
 
-  // Each flag owns one bit. Reserved bits and gaps must stay clear.
+  // Only individual bits grant permission. A named combination such as
+  // ReadWrite = 0x3 requires Read = 0x1 and Write = 0x2 to exist.
   [[nodiscard]] std::uint64_t AllowedBits() const {
     std::uint64_t mask{0};
     for (const auto& member : members) {
-      if (!member.is_reserved) mask |= std::get<std::uint64_t>(member.value);
+      if (member.is_reserved) continue;
+      const auto bits{std::get<std::uint64_t>(member.value)};
+      if (std::has_single_bit(bits)) mask |= bits;
     }
 
     return mask;
+  }
+
+  // Check after all declarations so numeric masks can precede their bits.
+  [[nodiscard]] bool HasValidCombinations() const {
+    if (!is_flags) return true;
+    const auto allowed{AllowedBits()};
+    for (const auto& member : members) {
+      if (member.is_reserved) continue;
+      if ((std::get<std::uint64_t>(member.value) & ~allowed) != 0) {
+        return false;
+      }
+    }
+    return true;
   }
 
   [[nodiscard]] bool AcceptsValue(const PrimitiveValue& value) const {
@@ -87,7 +103,10 @@ struct Enumeration {
   [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
     if (is_flags) {
       const auto* bits{std::get_if<std::uint64_t>(&candidate.value)};
-      if (!bits || (*bits != 0 && !std::has_single_bit(*bits))) return false;
+      if (!bits) return false;
+      if (candidate.is_reserved && *bits != 0 && !std::has_single_bit(*bits)) {
+        return false;
+      }
     }
 
     if (!candidate.HasValidAlias()) return false;

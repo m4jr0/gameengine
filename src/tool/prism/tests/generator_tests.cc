@@ -79,6 +79,24 @@ TEST_CASE("Prism reports output stream failure", "[prism][generator]") {
   CHECK_FALSE(error.empty());
 }
 
+TEST_CASE(
+    "Generated flag names cannot shadow other declarations",
+    "[prism][generator]") {
+  for (const auto* other :
+       {"struct ModeFlagBits {}", "struct kModeFlagBitsA {}",
+        "@flags enum Mode : u8 { B = 2; }"}) {
+    const auto result{prism::Compile(
+        prism::Concatenate("@flags enum ModeFlags : u8 { A = 1; } ", other))};
+    REQUIRE(result.Succeeded());
+    std::ostringstream output{};
+    std::string error{};
+    CHECK_FALSE(
+        prism::CppGenerator{}.Generate(result.model, "flags.h", output, error));
+    CHECK(output.str().empty());
+    CHECK(error.find("flag") != std::string::npos);
+  }
+}
+
 TEST_CASE("Prism rejects unsupported C++ identifiers", "[prism][generator]") {
   const auto invalid{prism::Compile("struct class {}")};
   REQUIRE(invalid.Succeeded());

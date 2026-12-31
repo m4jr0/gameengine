@@ -48,6 +48,20 @@ std::string QualifiedName(const DeclaredConstant& constant) {
   return QualifiedName(constant.name, constant.namespace_segments);
 }
 
+std::string GenerateFlagBitsName(std::string_view name) {
+  constexpr std::string_view suffix{"Flags"};
+  if (name.ends_with(suffix)) name.remove_suffix(suffix.size());
+  return std::string{name}.append("FlagBits");
+}
+
+std::string GenerateQualifiedFlagBitsName(const DeclaredType& type) {
+  std::string name{"::"};
+  for (const auto& segment : type.namespace_segments) {
+    name.append(segment).append("::");
+  }
+  return name.append(GenerateFlagBitsName(type.name));
+}
+
 bool IsCppIdentifier(std::string_view name) {
   if (!ascii::IsIdentifier(name) ||
       name.front() == '_' ||

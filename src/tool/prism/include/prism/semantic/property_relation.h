@@ -31,6 +31,7 @@ inline constexpr RelationKind kRelationKinds[]{
     {"less_equal", ValidationRule::LessEqual, "LessEqual"},
     {"greater_than", ValidationRule::GreaterThan, "GreaterThan"},
     {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual"},
+    {"not_equal_if", ValidationRule::NotEqualIf, "NotEqualIf"},
     {"equal_if", ValidationRule::EqualIf, "EqualIf"},
     {"positive_if", ValidationRule::PositiveIf, "PositiveIf"},
     {"negative_if", ValidationRule::NegativeIf, "NegativeIf"},
@@ -100,11 +101,15 @@ struct PropertyRelation {
 
     if (ChecksEquality()) {
       return std::visit(
-          [&constraints](auto value) {
+          [this, &constraints](auto value) {
             if constexpr (!std::is_same_v<decltype(value), bool>) {
               using Bounds = NumericConstraints<decltype(value)>;
 
               if (const auto* bounds{std::get_if<Bounds>(&constraints)}) {
+                // Excluding the only permitted value makes the rule impossible.
+                if (kind->rule == ValidationRule::NotEqualIf) {
+                  return bounds->minimum == value && bounds->maximum == value;
+                }
                 return !bounds->AcceptsMinimum(value) ||
                        !bounds->AcceptsMaximum(value);
               }
@@ -122,6 +127,10 @@ struct PropertyRelation {
 
   [[nodiscard]] bool ConflictsWith(const PropertyRelation& prior) const {
     if (other != prior.other || trigger != prior.trigger) return false;
+    // A trigger may exclude several distinct values.
+    if (kind->rule == ValidationRule::NotEqualIf && kind == prior.kind) {
+      return expected == prior.expected;
+    }
     if (kind == prior.kind) return true;
 
     // Case: two conditional constraints share the same trigger.
@@ -158,7 +167,10 @@ struct PropertyRelation {
     if (IsConditional()) {
       // A conditional constraint only applies when the other field matches.
       if (reference != trigger) return true;
-      if (ChecksEquality()) return value == expected;
+      if (ChecksEquality()) {
+        return kind->rule == ValidationRule::EqualIf ? value == expected
+                                                     : value != expected;
+      }
 
       return std::visit(
           [this](auto number) {
