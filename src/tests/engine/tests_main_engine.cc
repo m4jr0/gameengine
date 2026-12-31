@@ -15,6 +15,7 @@
 #include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/memory/allocator/default_allocator.h"
+#include "comet/core/memory/allocator/scratch_allocator.h"
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/core/thread/thread.h"
 #include "comet/runtime/conf/conf_manager.h"
@@ -22,6 +23,10 @@
 #include "comet/runtime/entity/entity_manager.h"
 #include "comet/runtime/event/event_manager.h"
 #include "comet/runtime/frame/frame_allocator.h"
+#ifdef COMET_TEST_GAME_FRAMES
+#include "comet/runtime/frame/frame_manager.h"
+#include "engine/test_allocator.h"
+#endif  // COMET_TEST_GAME_FRAMES
 #include "comet/runtime/memory/allocation_tracking.h"
 #include "comet/runtime/memory/tagged_heap.h"
 
@@ -40,7 +45,11 @@ int main(int argc, char** argv) {
   }
 
   using namespace comet;
-  memory::SystemAllocator allocator;
+#ifdef COMET_TEST_GAME_FRAMES
+  comettests::TestAllocator allocator{};
+#else
+  memory::SystemAllocator allocator{};
+#endif  // COMET_TEST_GAME_FRAMES
   thread::Thread::AttachMainThread();
   COMET_INITIALIZE_ALLOCATION_TRACKING();
   COMET_LOG_INITIALIZE();
@@ -56,12 +65,23 @@ int main(int argc, char** argv) {
       .worker_lifecycle = {
           .attach =
               [] {
+#ifdef COMET_TEST_GAME_FRAMES
+                // Match the engine's frame lifetime for repeated game loads.
+                auto& frames{frame::FrameManager::Get()};
+                frame::AttachFrameAllocator(frames.GetFrameAllocator());
+                memory::AttachScratchAllocator(frames.GetFrameAllocator());
+                frame::AttachDoubleFrameAllocator(frames.GetDoubleFrameAllocator());
+#else
                 auto* scratch{&memory::GetDefaultAllocator()};
                 frame::AttachFrameAllocator(scratch);
                 frame::AttachDoubleFrameAllocator(scratch);
+#endif  // COMET_TEST_GAME_FRAMES
               },
           .detach =
               [] {
+#ifdef COMET_TEST_GAME_FRAMES
+                memory::DetachScratchAllocator();
+#endif  // COMET_TEST_GAME_FRAMES
                 frame::DetachDoubleFrameAllocator();
                 frame::DetachFrameAllocator();
               },

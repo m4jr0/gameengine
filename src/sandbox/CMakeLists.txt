@@ -31,11 +31,13 @@ if(COMET_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)
   add_executable(comet_sandbox_scene_tests
     "${PROJECT_SOURCE_DIR}/src/tests/engine/tests_main_engine.cc"
-    tests/tests_sandbox_scene.cc)
+    tests/tests_sandbox_scene.cc
+    tests/tests_scene_stress.cc)
+  target_compile_definitions(comet_sandbox_scene_tests PRIVATE COMET_TEST_GAME_FRAMES)
   target_include_directories(comet_sandbox_scene_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/tests")
   target_link_libraries(comet_sandbox_scene_tests PRIVATE Catch2::Catch2 comet_sandbox_game)
   # Each case owns one complete game/manager lifetime.
-  foreach(scenario IN ITEMS scene content)
+  foreach(scenario IN ITEMS scene content stress)
     add_test(NAME comet_sandbox_${scenario}
       COMMAND "${CMAKE_COMMAND}"
         "-DASSETC=$<TARGET_FILE:${COMET_ASSETC_TARGET}>"

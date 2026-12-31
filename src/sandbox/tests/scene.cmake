@@ -15,7 +15,7 @@ execute_process(COMMAND "${PRISMC}" -g schema
 execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol
   "${schema}" "${ASSETS}/schemas/sandbox.schema.json" COMMAND_ERROR_IS_FATAL ANY)
 
-if(SCENARIO STREQUAL "content")
+if(SCENARIO STREQUAL "content" OR SCENARIO STREQUAL "stress")
   # Exercise the actual scene and rigs without cooking unrelated GPU assets.
   file(COPY "${ASSETS}/scenes/sandbox.cscene" DESTINATION "${assets}/scenes")
   file(COPY "${ASSETS}/prefabs" DESTINATION "${assets}")
