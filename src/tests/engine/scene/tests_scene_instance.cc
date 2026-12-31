@@ -406,6 +406,11 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     const auto child_id{fixture.instance.GetEntity(kChild)};
     const auto grandchild_id{fixture.instance.GetEntity(kGrandchild)};
     const auto independent_id{fixture.instance.GetEntity(kIndependent)};
+    CHECK(fixture.instance.Owns(root_id));
+    CHECK(fixture.instance.Owns(child_id));
+    CHECK_FALSE(fixture.instance.Owns(external_entity));
+    CHECK_FALSE(manager.AddParent(external_entity, root_id));
+    CHECK_FALSE(manager.AddChildComponents(independent_id, external_entity));
     REQUIRE(manager.IsEntity(root_id));
     REQUIRE(manager.IsEntity(child_id));
     REQUIRE(manager.IsEntity(grandchild_id));

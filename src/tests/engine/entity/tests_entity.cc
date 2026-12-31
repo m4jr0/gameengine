@@ -131,6 +131,39 @@ TEST_CASE("Entity pending structural changes", "[comet::entity]") {
   EntityScope scope{};
   const auto baseline_count{em.GetEntityCount()};
 
+  SECTION("Scopes close pending and published members independently") {
+    const auto first{em.OpenScope()};
+    const auto second{em.OpenScope()};
+    const auto a{em.Generate(first)};
+    const auto b{em.GenerateInScopeOf(a)};
+    const auto c{em.Generate(second)};
+    REQUIRE(em.Owns(first, b));
+    CHECK_FALSE(em.AddParent(b, c));
+    FlushAndRequireNoPending();
+
+    em.Destroy(a);
+    FlushAndRequireNoPending();
+    CHECK(em.Owns(first, b));
+    const auto pending{em.Generate(first)};
+    REQUIRE(em.CloseScope(first));
+    CHECK_FALSE(em.CloseScope(first));
+    CHECK(em.Generate(first) == entity::kInvalidEntityId);
+    CHECK(em.GenerateInScopeOf(b) == entity::kInvalidEntityId);
+    FlushAndRequireNoPending();
+    CHECK_FALSE(em.IsEntity(b));
+    CHECK_FALSE(em.IsEntity(pending));
+    CHECK(em.Owns(second, c));
+
+    const auto reused{em.OpenScope()};
+    CHECK(reused.index == first.index);
+    CHECK(reused != first);
+    CHECK_FALSE(em.CloseScope(first));
+    REQUIRE(em.CloseScope(reused));
+    REQUIRE(em.CloseScope(second));
+    FlushAndRequireNoPending();
+    CHECK(em.GetEntityCount() == baseline_count);
+  }
+
   SECTION("Generate without components commits an entity") {
     const auto e{scope.Generate()};
 

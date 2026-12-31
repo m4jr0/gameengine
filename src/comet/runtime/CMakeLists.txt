@@ -145,6 +145,7 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/label/entity_changes_fence_label.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_flush.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_lifecycle.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_ownership.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_pending.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_read_operation.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/entity/manager_impl/entity_manager_reads_during_flush.cc"

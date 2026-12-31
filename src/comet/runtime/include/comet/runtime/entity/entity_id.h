@@ -17,6 +17,14 @@ constexpr auto kMaxEntityComponentCount{10};
 
 constexpr auto kMaxComponentId{static_cast<u8>(-1) + 1};
 
+// A lifetime shared by entities, independent of their transform hierarchy.
+// Reopening a slot gives it a new generation.
+struct EntityScopeId {
+  u32 index{kU32Max};
+  u32 generation{0};
+  bool operator==(const EntityScopeId&) const = default;
+};
+
 enum EntityIdTag : u32 {
   None = 0,
   Component = static_cast<u32>(1) << 31,

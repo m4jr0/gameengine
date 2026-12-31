@@ -750,7 +750,8 @@ void EntityManager::DestroyDeadEntities(const internal::FlushPlan& plan) {
     // Remove record first.
     records_.Remove(entity_id);
 
-    // Then invalidate entity ID.
+    // Retire the reverse index before the ID slot becomes reusable.
+    RetireMembership(entity_id);
     entity_id_handler_.Destroy(GetGid(entity_id));
   }
 

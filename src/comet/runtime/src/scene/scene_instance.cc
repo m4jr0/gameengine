@@ -47,7 +47,7 @@ struct SceneLease {
 SceneInstance::SceneInstance() : SceneInstance{memory::GetDefaultAllocator()} {}
 
 SceneInstance::SceneInstance(memory::Allocator& persistent)
-    : entities_{&persistent}, entity_ids_{&persistent} {}
+    : entity_ids_{&persistent} {}
 
 bool SceneInstance::CanInstantiate() const noexcept {
   return state_ == SceneInstanceState::Empty && CanMutateScene();
@@ -69,9 +69,10 @@ bool SceneInstance::Instantiate(
   // transferred component values may survive this synchronous load.
   auto& scratch{memory::GetScratchAllocator()};
   const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+  Array<entity::EntityId> entities{&scratch};
   internal::InstantiationContext context{
       *scene,
-      entities_,
+      entities,
       Array<entity::EntityId>{&scratch},
       Array<math::Mat4>{&scratch},
       main_camera_,
@@ -79,7 +80,7 @@ bool SceneInstance::Instantiate(
   internal::SceneComponentHandlers handlers{scratch};
   if (!handlers.Prepare(context, registry)) return false;
 
-  ReserveEntities(*scene);
+  ReserveEntities(*scene, entities);
   // Even a partial attachment must pass the fence before rollback.
   rollback_ = !handlers.Attach(context);
   fence_.Begin();
@@ -87,16 +88,18 @@ bool SceneInstance::Instantiate(
   return !rollback_;
 }
 
-void SceneInstance::ReserveEntities(const resource::SceneResource& scene) {
+void SceneInstance::ReserveEntities(const resource::SceneResource& scene,
+                                    Array<entity::EntityId>& entities) {
   auto& manager{entity::EntityManager::Get()};
   const auto count{scene.entities.GetSize()};
-  entities_.Reserve(count);
+  scope_ = manager.OpenScope(count);
+  entities.Reserve(count);
   if (count) entity_ids_.Reserve(count);
 
   // Every ID participates in rollback, including forward references.
   for (const auto& entry : scene.entities) {
-    const auto id{manager.Generate()};
-    entities_.PushLast(id);
+    const auto id{manager.Generate(scope_)};
+    entities.PushLast(id);
     entity_ids_.Set(entry.id, id);
   }
 }
@@ -119,21 +122,23 @@ void SceneInstance::Update() {
   }
 }
 
+bool SceneInstance::Owns(entity::EntityId id) const {
+  return state_ == SceneInstanceState::Loaded &&
+         entity::EntityManager::Get().Owns(scope_, id);
+}
+
 entity::EntityId SceneInstance::GetEntity(SceneEntityId id) const {
   if (state_ != SceneInstanceState::Loaded) return entity::kInvalidEntityId;
   const auto* runtime_id{entity_ids_.TryGet(id)};
-  if (!runtime_id || !entity::EntityManager::Get().IsEntity(*runtime_id))
+  if (!runtime_id || !Owns(*runtime_id))
     return entity::kInvalidEntityId;
   return *runtime_id;
 }
 
 void SceneInstance::DestroyEntities() {
-  auto& manager{entity::EntityManager::Get()};
-  // The ECS retires owned components at the same flush as their entities.
-  for (usize i{entities_.GetSize()}; i > 0; --i) {
-    const auto id{entities_[i - 1]};
-    if (manager.IsEntity(id)) manager.Destroy(id);
-  }
+  [[maybe_unused]] const bool closed{
+      entity::EntityManager::Get().CloseScope(scope_)};
+  COMET_ASSERT(closed, "SceneInstance::DestroyEntities", "invalid scene scope");
   fence_.Begin();
   state_ = SceneInstanceState::Unloading;
 }
@@ -141,7 +146,7 @@ void SceneInstance::DestroyEntities() {
 void SceneInstance::Clear() {
   main_camera_.Invalidate();
   // Drop all capacity before the owning arena can be rewound.
-  entities_ = Array<entity::EntityId>{entities_.GetAllocator()};
+  scope_ = {};
   entity_ids_ =
       Map<SceneEntityId, entity::EntityId>{entity_ids_.GetAllocator()};
   fence_.Reset();

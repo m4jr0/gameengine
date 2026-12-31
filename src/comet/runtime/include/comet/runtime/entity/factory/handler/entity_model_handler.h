@@ -134,7 +134,7 @@ class ModelHandler : public Handler {
       const auto& node{model.nodes[i]};
       const auto parent{node.parent_index == resource::kInvalidModelNodeIndex
                             ? root_entity_id : node_ids[node.parent_index]};
-      const auto id{entity_manager.Generate()};
+      const auto id{entity_manager.GenerateInScopeOf(root_entity_id)};
       node_ids.PushLast(id);
       transform::TransformComponent transform_cmp{};
       transform_cmp.root_entity_id = hierarchy_root;
@@ -190,7 +190,7 @@ class ModelHandler : public Handler {
       auto* params{params_allocator.template AllocateOneAndPopulate<Params>()};
 
       params->life_span = life_span;
-      params->id = entity_manager.Generate();
+      params->id = entity_manager.GenerateInScopeOf(root_entity_id);
       params->root_entity_id = root_entity_id;
       params->parent_id = node_ids[reference.node_index];
       params->mesh = &mesh;

@@ -38,16 +38,18 @@ class SceneInstance {
   void ResetForShutdown();
 
   [[nodiscard]] SceneInstanceState GetState() const noexcept { return state_; }
+  [[nodiscard]] bool Owns(entity::EntityId id) const;
   [[nodiscard]] entity::EntityId GetEntity(SceneEntityId id) const;
   [[nodiscard]] camera::CameraHandle GetCamera(SceneEntityId id) const;
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
-  void ReserveEntities(const resource::SceneResource& scene);
+  void ReserveEntities(const resource::SceneResource& scene,
+                       Array<entity::EntityId>& entities);
   void DestroyEntities();
   void Clear();
 
-  Array<entity::EntityId> entities_;
+  entity::EntityScopeId scope_{};
   Map<SceneEntityId, entity::EntityId> entity_ids_;
   entity::EntityChangesFence fence_{};
   camera::CameraHandle main_camera_{};

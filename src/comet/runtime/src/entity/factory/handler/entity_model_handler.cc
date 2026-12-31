@@ -80,7 +80,10 @@ EntityId ModelHandler::GenerateStatic(
   COMET_PROFILE("ModelHandler::GenerateStatic");
 
   auto& entity_manager{EntityManager::Get()};
-  const auto id{entity_manager.Generate()};
+  const auto id{parent_id == kInvalidEntityId
+                    ? entity_manager.Generate()
+                    : entity_manager.GenerateInScopeOf(parent_id)};
+  if (id == kInvalidEntityId) return id;
   if (parent_id == kInvalidEntityId) hierarchy_root = id;
   AttachTransform(id, parent_id, hierarchy_root, local, global);
   if (!AttachStatic(id, hierarchy_root, model_id, life_span)) {
@@ -348,10 +351,12 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
   transform_cmp.root_entity_id = params->root_entity_id;
   transform_cmp.parent_entity_id = params->parent_id;
 
-  EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
-      transform_cmp,
-      geometry::ModelMeshReferenceComponent{params->reference_index});
+  if (!EntityManager::Get().AddChildComponents(
+          params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
+          transform_cmp,
+          geometry::ModelMeshReferenceComponent{params->reference_index})) {
+    geometry::GeometryManager::Get().DestroyStaticMeshComponent(&mesh_cmp);
+  }
 }
 
 void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
@@ -382,10 +387,12 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
   transform_cmp.parent_entity_id = params->parent_id;
   transform_cmp.local = params->local;
 
-  EntityManager::Get().AddChildComponents(
-      params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
-      transform_cmp,
-      geometry::ModelMeshReferenceComponent{params->reference_index});
+  if (!EntityManager::Get().AddChildComponents(
+          params->id, transform_cmp.parent_entity_id, TransferComponent(mesh_cmp),
+          transform_cmp,
+          geometry::ModelMeshReferenceComponent{params->reference_index})) {
+    geometry::GeometryManager::Get().DestroySkinnedMeshComponent(&mesh_cmp);
+  }
 }
 }  // namespace entity
 }  // namespace comet

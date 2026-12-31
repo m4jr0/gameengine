@@ -34,6 +34,9 @@ void EntityManager::OnInitialize() {
   memory_context.Initialize();
   entity_id_handler_.Initialize(&memory::GetDefaultAllocator());
 
+  auto* ids{&memory_context.GetEntityIdAllocator()};
+  memberships_ = Array<Membership>{ids};
+  scopes_ = Array<Scope>{ids};
   records_ = Records{&memory_context.GetRecordAllocator()};
 
   known_component_types_ = RegisteredComponentTypeMap{
@@ -79,6 +82,8 @@ void EntityManager::OnShutdown() {
   archetypes_.Release();
   root_archetype_ = nullptr;
   entity_id_handler_.Shutdown();
+  scopes_.Release();
+  memberships_.Release();
   records_.Release();
   known_component_types_.Release();
 

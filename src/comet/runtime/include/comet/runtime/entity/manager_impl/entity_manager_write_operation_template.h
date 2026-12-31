@@ -26,7 +26,7 @@ void EntityManager::AddComponents(EntityId entity_id,
 }
 
 template <typename... ComponentTypes>
-void EntityManager::AddChildComponents(EntityId entity_id, EntityId parent_id,
+bool EntityManager::AddChildComponents(EntityId entity_id, EntityId parent_id,
                                        const ComponentTypes&... components) {
   COMET_ASSERT(entity_id != kInvalidEntityId,
                "EntityManager::AddChildComponents", "invalid entity id");
@@ -34,6 +34,8 @@ void EntityManager::AddChildComponents(EntityId entity_id, EntityId parent_id,
                "EntityManager::AddChildComponents", "invalid parent entity id");
 
   fiber::FiberLockGuard lock{pending_mutex_};
+  // Reject the whole write before consuming any component transfers.
+  if (!CanParent(entity_id, parent_id)) return false;
   auto& entity{GetOrCreatePendingEntity(entity_id)};
 
   COMET_ASSERT(!entity.is_destroyed, "EntityManager::AddChildComponents",
@@ -41,6 +43,7 @@ void EntityManager::AddChildComponents(EntityId entity_id, EntityId parent_id,
 
   (DeferAddingComponent(&entity, components), ...);
   DeferAddingParent(&entity, parent_id);
+  return true;
 }
 
 template <typename... ComponentIds>

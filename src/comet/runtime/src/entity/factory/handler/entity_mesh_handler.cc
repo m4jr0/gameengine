@@ -56,7 +56,10 @@ EntityId MeshHandler::GenerateStatic(
   if (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)
     return kInvalidEntityId;
   auto& manager{EntityManager::Get()};
-  const auto id{manager.Generate()};
+  const auto id{parent_id == kInvalidEntityId
+                    ? manager.Generate()
+                    : manager.GenerateInScopeOf(parent_id)};
+  if (id == kInvalidEntityId) return id;
   AttachTransform(id, parent_id, hierarchy_root, local, global);
   if (!AttachStatic(id, mesh, material_id)) {
     manager.Destroy(id);
@@ -92,7 +95,10 @@ EntityId MeshHandler::GenerateSkinned(
   if (parent_id != kInvalidEntityId && hierarchy_root == kInvalidEntityId)
     return kInvalidEntityId;
   auto& manager{EntityManager::Get()};
-  const auto id{manager.Generate()};
+  const auto id{parent_id == kInvalidEntityId
+                    ? manager.Generate()
+                    : manager.GenerateInScopeOf(parent_id)};
+  if (id == kInvalidEntityId) return id;
   AttachTransform(id, parent_id, hierarchy_root, local, global);
   if (!AttachSkinned(id, mesh, material_id, skeleton_id)) {
     manager.Destroy(id);

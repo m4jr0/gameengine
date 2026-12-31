@@ -196,7 +196,14 @@ class EntityManager : public Manager {
 
   // Write operations. | entity_manager_write_operations.cc
  public:
+  // Generate() creates a world entity. Scoped creation rejects stale or
+  // closing scopes, including during the deferred destruction window.
   EntityId Generate();
+  [[nodiscard]] EntityScopeId OpenScope(usize capacity = 0);
+  [[nodiscard]] bool CloseScope(EntityScopeId scope);
+  [[nodiscard]] bool Owns(EntityScopeId scope, EntityId id) const;
+  [[nodiscard]] EntityId Generate(EntityScopeId scope);
+  [[nodiscard]] EntityId GenerateInScopeOf(EntityId owner);
   void Destroy(EntityId entity_id);
 
   // Ordinary writes preserve ownership for an unchanged handle. Wrap
@@ -206,7 +213,7 @@ class EntityManager : public Manager {
   void AddComponents(EntityId entity_id, const ComponentTypes&... components);
 
   template <typename... ComponentTypes>
-  void AddChildComponents(EntityId entity_id, EntityId parent_id,
+  bool AddChildComponents(EntityId entity_id, EntityId parent_id,
                           const ComponentTypes&... components);
 
   void RemoveComponents(EntityId entity_id,
@@ -218,9 +225,35 @@ class EntityManager : public Manager {
   template <typename... ComponentTypes>
   void RemoveComponents(EntityId entity_id);
 
-  void AddParent(EntityId entity_id, EntityId parent_id);
+  bool AddParent(EntityId entity_id, EntityId parent_id);
 
  private:
+  // The entity ID lock protects both sides of the membership index.
+  // Never store scene pointers here. ECS shutdown can outlive a scene arena.
+  struct Scope {
+    Array<EntityId> members{};
+    u32 generation{0};
+    bool open{false};
+  };
+
+  struct Membership {
+    u32 scope{kU32Max};
+    u32 index : 30 {0};
+    u32 live : 1 {0};
+    u32 retiring : 1 {0};
+  };
+
+  Array<Scope> scopes_{};
+  Array<Membership> memberships_{};
+  u32 scope_generation_{0};
+
+  bool IsOpen(EntityScopeId scope) const;
+  bool CanParent(EntityId child, EntityId parent) const;
+  const Membership* FindMembership(EntityId id) const;
+  EntityId GenerateUnlocked(u32 scope);
+  void RetireMembership(EntityId id);
+  bool QueueDestruction(EntityId id);
+
   template <typename EntityType>
   Archetype* GetOrGenerateArchetype(EntityType&& entity_type);
 

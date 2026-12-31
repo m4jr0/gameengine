@@ -9,8 +9,8 @@
 
 namespace comet {
 namespace scene {
-// SceneManager owns one arena. Only the authored ID lookup and entity list
-// live here. Their lifetime ends together at the unload fence.
+// SceneManager owns one arena. The authored ID lookup lives here
+// until the unload fence. The ECS owns dynamic membership storage.
 class SceneMemoryContext {
  public:
   void Initialize() {
