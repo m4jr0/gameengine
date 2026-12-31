@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <fstream>
 #include <optional>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -10,13 +11,30 @@
 #include "live.h"
 #include "sandbox.h"
 
+#ifdef __linux__
+#include "comet/platform/window/glfw/glfw_window.h"
+#include "comet/render/render_manager.h"
+
+// GLFW may be built with only Wayland support. Export a native ID only
+// when both the linked library and the current session support X11.
+extern "C" unsigned long glfwGetX11Window(GLFWwindow*) __attribute__((weak));
+#endif  // __linux__
+
 namespace comet {
 namespace preview {
 class Client final : public sandbox::Sandbox {
  public:
   void OnInitialize() override {
+    std::ofstream{"live.phase"} << "Initializing Sandbox";
+#ifdef __linux__
+    if (glfwGetPlatform() == GLFW_PLATFORM_X11 && glfwGetX11Window) {
+      auto* window{render::RenderManager::Get().GetWindowHandle()};
+      std::ofstream{"live.x11"} << glfwGetX11Window(window);
+    }
+#endif  // __linux__
     Sandbox::OnInitialize();
     live_.emplace();
+    std::ofstream{"live.phase"} << "Loading the Sandbox scene";
   }
 
   void OnLogicUpdate(f64 delta_time) override {
@@ -46,6 +64,7 @@ class Client final : public sandbox::Sandbox {
 }  // namespace comet
 
 int main() {
+  std::ofstream{"live.phase"} << "Starting the engine and graphics driver";
   comet::preview::Client client{};
   comet::Engine engine{client};
   client.engine = &engine;

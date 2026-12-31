@@ -4,11 +4,55 @@
 
 use crate::scene::Editor;
 use std::{
-    env, fs, io,
+    env, fs,
+    io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    time::{Duration, Instant},
 };
 use tempfile::TempDir;
+
+pub const CLIENT: &str = "comet_scene_preview";
+const COOKER: &str = "comet_assetc";
+const COOK_TIMEOUT: Duration = Duration::from_secs(300);
+const START_TIMEOUT: Duration = Duration::from_secs(90);
+
+fn executable(dir: &Path, name: &str) -> io::Result<PathBuf> {
+    let path = dir.join(format!("{name}{}", env::consts::EXE_SUFFIX));
+    if !path.is_file() {
+        return Err(io::Error::other(format!(
+            "Missing {}. Configure with -DCOMET_SCENE_PREVIEW=ON and build target {name}. Check COMET_BUILD_DIR.",
+            path.display()
+        )));
+    }
+    path.canonicalize()
+}
+
+fn tail(path: &Path) -> io::Result<String> {
+    const LIMIT: u64 = 8192;
+    let mut file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(LIMIT)))?;
+    let mut bytes = Vec::new();
+    file.take(LIMIT).read_to_end(&mut bytes)?;
+    // Remove the logger's ANSI colour sequences for the egui panel.
+    let mut escape = false;
+    Ok(String::from_utf8_lossy(&bytes)
+        .chars()
+        .filter(|&ch| {
+            if ch == '\x1b' {
+                escape = true;
+            }
+            if escape {
+                if ch == 'm' {
+                    escape = false;
+                }
+                return false;
+            }
+            true
+        })
+        .collect())
+}
 
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -50,13 +94,25 @@ pub struct Preview {
     directory: TempDir,
     child: Option<Child>,
     pub cooking: bool,
+    started: Instant,
+    last_read: Option<Instant>,
+    pub log: String,
+    pub phase: String,
+    pub session: PathBuf,
+    pub binary: PathBuf,
     sequence: u64,
     pub eve: Option<[f32; 3]>,
     pub copies: Vec<[f32; 3]>,
 }
 
 impl Preview {
+    pub fn start(editor: &Editor) -> io::Result<Self> {
+        executable(&build(), CLIENT)?;
+        Self::prepare(editor)
+    }
+
     pub fn prepare(editor: &Editor) -> io::Result<Self> {
+        executable(&build(), COOKER)?;
         let document = &editor.document;
         let directory = tempfile::Builder::new()
             .prefix("comet-preview-")
@@ -100,6 +156,12 @@ impl Preview {
             fs::write(work.join("comet_config.cfg"), lines.join("\n") + "\n")?;
         }
         let mut preview = Self {
+            session: work.to_owned(),
+            started: Instant::now(),
+            last_read: None,
+            log: String::new(),
+            phase: String::new(),
+            binary: PathBuf::new(),
             directory,
             child: None,
             cooking: true,
@@ -108,7 +170,7 @@ impl Preview {
             copies: Vec::new(),
         };
         preview.launch(
-            "comet_assetc",
+            COOKER,
             &["-a", "assets", "-r", "resources", "-m", "metadata"],
         )?;
         Ok(preview)
@@ -132,19 +194,79 @@ impl Preview {
         Ok(())
     }
 
-    fn launch(&mut self, name: &str, args: &[&str]) -> io::Result<()> {
-        let binary = build()
-            .join(format!("{name}{}", env::consts::EXE_SUFFIX))
-            .canonicalize()?;
-        let log = fs::File::create(self.directory.path().join("preview.log"))?;
-        self.child = Some(
-            Command::new(binary)
-                .current_dir(self.directory.path())
-                .args(args)
-                .stdout(Stdio::from(log.try_clone()?))
-                .stderr(Stdio::from(log))
-                .spawn()?,
+    #[cfg(target_os = "linux")]
+    pub fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    fn log_path(&self) -> PathBuf {
+        self.session.join(if self.cooking {
+            "assetc.log"
+        } else {
+            "preview.log"
+        })
+    }
+
+    fn refresh(&mut self) {
+        self.last_read = Some(Instant::now());
+        self.log = tail(&self.log_path()).unwrap_or_default();
+        if !self.cooking {
+            if let Ok(phase) = fs::read_to_string(self.session.join("live.phase")) {
+                if !phase.is_empty() {
+                    self.phase = phase;
+                }
+            }
+        }
+    }
+
+    fn failure(&mut self, reason: &str) -> io::Error {
+        self.refresh();
+        let message = format!(
+            "{} {reason} after {}s — {}",
+            self.binary.display(),
+            self.elapsed().as_secs(),
+            self.phase
         );
+        eprintln!("{message}\n{}", self.log);
+        io::Error::other(format!("{message}\n{}", self.log))
+    }
+
+    fn launch(&mut self, name: &str, args: &[&str]) -> io::Result<()> {
+        self.binary = executable(&build(), name)?;
+        self.phase = if self.cooking {
+            "Cooking assets"
+        } else {
+            "Starting Comet"
+        }
+        .into();
+        self.started = Instant::now();
+        self.log.clear();
+        self.last_read = None;
+        let path = self.log_path();
+        let log = fs::File::create(&path)?;
+        let child = Command::new(&self.binary)
+            .current_dir(&self.session)
+            .args(args)
+            .stdout(Stdio::from(log.try_clone()?))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .map_err(|e| {
+                io::Error::new(
+                    e.kind(),
+                    format!("Cannot launch {} — {e}", self.binary.display()),
+                )
+            })?;
+        eprintln!(
+            "{} (pid {}) — {}",
+            self.binary.display(),
+            child.id(),
+            path.display()
+        );
+        self.child = Some(child);
         Ok(())
     }
 
@@ -153,26 +275,31 @@ impl Preview {
             return Ok(false);
         };
         let Some(status) = child.try_wait()? else {
+            if self.ready() {
+                return Ok(true);
+            }
+            if self
+                .last_read
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(400))
+            {
+                self.refresh();
+            }
+            let limit = if self.cooking {
+                COOK_TIMEOUT
+            } else {
+                START_TIMEOUT
+            };
+            if self.elapsed() >= limit {
+                return Err(self.failure("timed out"));
+            }
             return Ok(true);
         };
         self.child = None;
         if !status.success() {
-            let log =
-                fs::read_to_string(self.directory.path().join("preview.log")).unwrap_or_default();
-            eprintln!("{log}");
-            let tail = log
-                .lines()
-                .rev()
-                .take(6)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect::<Vec<_>>()
-                .join("\n");
-            let tool = if self.cooking { "assetc" } else { "Sandbox" };
-            return Err(io::Error::other(format!(
-                "{tool} exited with {status}\n{tail}"
-            )));
+            return Err(self.failure(&format!("exited with {status}")));
+        }
+        if !self.cooking && client == CLIENT && !self.ready() {
+            return Err(self.failure("closed before the scene was ready"));
         }
         if self.cooking {
             self.cooking = false;
@@ -205,6 +332,20 @@ impl Drop for Preview {
 mod tests {
     use super::*;
     use crate::scene::{Components, Editor, Node, SceneTransform};
+
+    #[test]
+    fn report_missing_client_and_bound_log_tail() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let error = executable(dir.path(), CLIENT).unwrap_err().to_string();
+        assert!(error.contains("comet_scene_preview"));
+        assert!(error.contains("COMET_SCENE_PREVIEW=ON"));
+        let path = dir.path().join("test.log");
+        fs::write(&path, format!("{}\x1b[31mfailed\x1b[0m", "x".repeat(9000)))?;
+        let output = tail(&path)?;
+        assert!(output.len() <= 8192);
+        assert!(output.ends_with("failed"));
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires comet_assetc and comet_scene_preview_tests"]
@@ -272,7 +413,7 @@ mod tests {
         assert!(
             preview.child.take().unwrap().wait()?.success(),
             "{}",
-            fs::read_to_string(preview.directory.path().join("preview.log"))?
+            fs::read_to_string(preview.log_path())?
         );
         Ok(())
     }
@@ -282,8 +423,14 @@ mod tests {
     fn stop_during_cooking() -> io::Result<()> {
         let assets = root().join("assets");
         let editor = Editor::load(&assets.join("scenes/sandbox.cscene"), &assets)?;
-        let preview = Preview::prepare(&editor)?;
+        let mut preview = Preview::prepare(&editor)?;
         let path = preview.directory.path().to_owned();
+        preview.started = Instant::now() - COOK_TIMEOUT;
+        assert!(preview
+            .poll(CLIENT, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("timed out"));
         drop(preview);
         assert!(!path.exists());
         Ok(())

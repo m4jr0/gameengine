@@ -2,6 +2,8 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
+#[cfg(target_os = "linux")]
+mod dock;
 mod play;
 mod scene;
 
@@ -15,6 +17,13 @@ struct App {
     path: String,
     status: String,
     play: Option<Preview>,
+    error: Option<String>,
+    #[cfg(target_os = "linux")]
+    parent: Option<u32>,
+    #[cfg(target_os = "linux")]
+    dock_requested: bool,
+    #[cfg(target_os = "linux")]
+    dock: Option<dock::Dock>,
     zoom: f32,
     pan: Vec2,
 }
@@ -140,10 +149,7 @@ fn inspect(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 fn live_controls(ui: &mut egui::Ui, player: &mut Preview) -> io::Result<()> {
-    ui.heading("Play  /  Comet camera");
-    ui.label(
-        "The separate Sandbox window renders the main camera. Its normal controls still work.",
-    );
+    ui.heading("Comet camera");
     ui.horizontal_wrapped(|ui| -> io::Result<()> {
         for (label, delta) in [
             ("Left", [-0.5, 0., 0.]),
@@ -223,6 +229,13 @@ impl App {
             path: path.display().to_string(),
             status: "Ready".into(),
             play: None,
+            error: None,
+            #[cfg(target_os = "linux")]
+            parent: None,
+            #[cfg(target_os = "linux")]
+            dock_requested: false,
+            #[cfg(target_os = "linux")]
+            dock: None,
             zoom: 1.,
             pan: Vec2::ZERO,
         })
@@ -242,10 +255,10 @@ impl App {
             ui.label("Scene preview");
             ui.separator();
             if let Some(player) = &self.play {
-                ui.label(if player.cooking {
-                    "Cooking…"
+                ui.label(if player.ready() {
+                    "Playing"
                 } else {
-                    "Playing in Sandbox"
+                    &player.phase
                 });
                 if ui.button("Stop").clicked() {
                     self.play = None;
@@ -256,13 +269,20 @@ impl App {
                     .button(RichText::new("▶  Play").color(Color32::LIGHT_GREEN))
                     .clicked()
                 {
-                    match Preview::prepare(&self.editor) {
+                    self.error = None;
+                    match Preview::start(&self.editor) {
                         Ok(player) => {
                             self.play = Some(player);
+                            ui.ctx().request_repaint();
                             self.status = "Play changes are discarded on Stop.".into();
                         }
-                        Err(e) => self.status = e.to_string(),
+                        Err(e) => self.report_failure(e),
                     }
+                }
+                #[cfg(target_os = "linux")]
+                if self.parent.is_some() {
+                    ui.checkbox(&mut self.dock_requested, "Dock Game (X11)")
+                        .on_hover_text("Experimental. Leave off for a separate game window.");
                 }
                 if ui.button("Save copy").clicked() {
                     self.status = self.save_copy().unwrap_or_else(|e| e.to_string());
@@ -301,8 +321,12 @@ impl App {
 
     fn map(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.strong("XZ   /   Root placements");
-            ui.label("Drag markers to move • Drag grid to pan");
+            ui.strong("Scene · XZ");
+            ui.label(if self.play.is_some() {
+                "Drag Eve copies"
+            } else {
+                "Drag markers to move • Drag grid to pan"
+            });
             ui.add(
                 egui::Slider::new(&mut self.zoom, 0.25..=5.)
                     .show_value(false)
@@ -321,6 +345,11 @@ impl App {
         for node in &scene.document.entities {
             let [x, _, z] = node.position(&scene.roots);
             extent = extent.max(vec2(x.abs() + 2., z.abs() + 2.));
+        }
+        if let Some(player) = &self.play {
+            for &[x, _, z] in &player.copies {
+                extent = extent.max(vec2(x.abs() + 2., z.abs() + 2.));
+            }
         }
         // Keep the scale fixed during drags even as a point crosses the edge.
         let dragging = ui.input(|i| i.pointer.any_down());
@@ -379,7 +408,7 @@ impl App {
             if target.clicked() || target.dragged() {
                 scene.selected = i;
             }
-            if target.dragged() {
+            if target.dragged() && self.play.is_none() {
                 let delta = target.drag_delta() / scale;
                 position[0] += delta.x;
                 position[2] += delta.y;
@@ -401,6 +430,34 @@ impl App {
                 tint,
             );
         }
+        if let Some(player) = &mut self.play {
+            for index in 0..player.copies.len() {
+                let mut p = player.copies[index];
+                let xy = center + vec2(p[0], p[2]) * scale;
+                let marker = ui.interact(
+                    egui::Rect::from_center_size(xy, Vec2::splat(18.)),
+                    r.id.with(("live", index)),
+                    egui::Sense::drag(),
+                );
+                if marker.dragged() {
+                    let delta = marker.drag_delta() / scale;
+                    p[0] += delta.x;
+                    p[2] += delta.y;
+                    match player.send("position", index, p) {
+                        Ok(()) => player.copies[index] = p,
+                        Err(e) => self.status = e.to_string(),
+                    }
+                }
+                painter.circle_filled(xy, 7., Color32::LIGHT_RED);
+                painter.text(
+                    xy + vec2(0., -12.),
+                    egui::Align2::CENTER_BOTTOM,
+                    format!("Eve {}", index + 1),
+                    egui::FontId::proportional(13.),
+                    Color32::LIGHT_RED,
+                );
+            }
+        }
         painter.text(
             pos2(rect.left() + 12., rect.bottom() - 12.),
             egui::Align2::LEFT_BOTTOM,
@@ -410,31 +467,103 @@ impl App {
         );
     }
 
+    fn report_failure(&mut self, error: io::Error) {
+        self.status = "Play failed".into();
+        self.error = Some(error.to_string());
+        self.play = None;
+    }
+
     fn draw(&mut self, ctx: &egui::Context) {
         if let Some(preview) = &mut self.play {
             ctx.request_repaint_after(Duration::from_millis(100));
-            match preview.poll("comet_scene_preview", &[]) {
+            match preview.poll(play::CLIENT, &[]) {
                 Ok(true) => {}
                 Ok(false) => {
                     self.status = "Sandbox closed".into();
                     self.play = None;
                 }
-                Err(e) => {
-                    self.status = e.to_string();
-                    self.play = None;
-                }
+                Err(e) => self.report_failure(e),
             }
         }
         egui::TopBottomPanel::top("actions").show(ctx, |ui| self.toolbar(ui));
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.label(&self.status);
         });
-        if let Some(player) = &mut self.play {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                if !player.ready() {
+        #[cfg(target_os = "linux")]
+        if self.play.is_none() {
+            self.dock = None;
+        }
+        if let Some(error) = &self.error {
+            let mut open = true;
+            egui::Window::new("Play failed")
+                .open(&mut open)
+                .default_width(650.)
+                .show(ctx, |ui| {
+                    if ui.button("Copy details").clicked() {
+                        ctx.copy_text(error.clone());
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(380.)
+                        .show(ui, |ui| {
+                            ui.monospace(error);
+                        });
+                });
+            if !open {
+                self.error = None;
+            }
+        }
+        if self.play.is_some() {
+            egui::SidePanel::left("scene")
+                .default_width(420.)
+                .resizable(true)
+                .show(ctx, |ui| self.map(ui));
+            let player = self.play.as_mut().unwrap();
+            if !player.ready() {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.heading(format!("{} · {} s", player.phase, player.elapsed().as_secs()));
                     ui.spinner();
-                    ui.label("Waiting for the Comet viewport…");
-                } else if let Err(e) = live_controls(ui, player) {
+                    if player.cooking {
+                        ui.label("A private copy of the assets is being cooked. The game launches when this finishes.");
+                    }
+                    ui.monospace(player.binary.display().to_string());
+                    ui.monospace(player.session.display().to_string());
+                    egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
+                        ui.monospace(&player.log);
+                    });
+                });
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            if self.dock_requested && self.dock.is_none() {
+                if let Some(parent) = self.parent {
+                    match dock::Dock::attach(parent, player) {
+                        Ok(view) => self.dock = Some(view),
+                        Err(error) => {
+                            self.dock_requested = false;
+                            self.status = format!("Using the separate Comet window — {error}");
+                        }
+                    }
+                }
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(view) = &mut self.dock {
+                egui::SidePanel::right("play-controls")
+                    .default_width(305.)
+                    .show(ctx, |ui| {
+                        if let Err(e) = live_controls(ui, player) {
+                            self.status = e.to_string();
+                        }
+                    });
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if let Err(e) = view.draw(ui) {
+                        self.status = e.to_string();
+                    }
+                });
+                return;
+            }
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.label("Game · separate Comet window");
+                if let Err(e) = live_controls(ui, player) {
                     self.status = e.to_string();
                 }
             });
@@ -465,7 +594,11 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(target_os = "linux")]
+        {
+            self.parent = dock::parent(_frame);
+        }
         self.draw(ctx);
     }
 }
