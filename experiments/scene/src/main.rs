@@ -1,0 +1,464 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+mod play;
+mod scene;
+
+use eframe::egui::{self, pos2, vec2, Color32, RichText, Vec2};
+use play::{root, Preview};
+use scene::{Editor, LightType, Node};
+use std::{env, fs, io, path::PathBuf, time::Duration};
+
+struct App {
+    editor: Editor,
+    path: String,
+    status: String,
+    play: Option<Preview>,
+    zoom: f32,
+    pan: Vec2,
+}
+
+fn number(
+    ui: &mut egui::Ui,
+    label: &str,
+    field: &mut Option<f32>,
+    default: f32,
+    min: f32,
+    max: f32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        let mut v = field.unwrap_or(default);
+        if ui
+            .add(egui::DragValue::new(&mut v).speed(0.01).range(min..=max))
+            .changed()
+        {
+            *field = Some(v);
+        }
+    });
+}
+
+fn vector(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3]) -> bool {
+    ui.label(label);
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        for (x, axis) in v.iter_mut().zip(["X", "Y", "Z"]) {
+            changed |= ui
+                .add(
+                    egui::DragValue::new(x)
+                        .prefix(format!("{axis} "))
+                        .speed(0.05),
+                )
+                .changed();
+        }
+    });
+    changed
+}
+
+fn inspect(ui: &mut egui::Ui, editor: &mut Editor) {
+    let Some(node) = editor.document.entities.get_mut(editor.selected) else {
+        return;
+    };
+    ui.heading(node.label());
+    ui.small(&node.entity.id);
+    ui.separator();
+    if let Some(name) = &mut node.entity.name {
+        ui.text_edit_singleline(name);
+    }
+    if node.prefab.is_some() {
+        ui.label("Prefab root override");
+    }
+    if node.entity.parent_id.is_some() {
+        ui.label("Local coordinates relative to parent");
+    }
+    let mut position = node.position(&editor.roots);
+    if vector(ui, "Position", &mut position) {
+        node.move_to(&editor.roots, position);
+    }
+    let fields = if let Some(prefab) = &node.prefab {
+        node.overrides.get_mut(&editor.roots[prefab])
+    } else {
+        node.components.as_mut()
+    };
+    if let Some(c) = fields {
+        if let Some(t) = &mut c.scene_transform {
+            let mut scale = t.scale.unwrap_or([1.; 3]);
+            if vector(ui, "Scale", &mut scale) {
+                t.scale = Some(scale);
+            }
+        }
+        if let Some(light) = &mut c.scene_light {
+            ui.separator();
+            ui.strong(format!(
+                "{:?} light",
+                light.r#type.unwrap_or(LightType::Directional)
+            ));
+            let mut color = light.color.unwrap_or([1.; 3]);
+            if ui.color_edit_button_rgb(&mut color).changed() {
+                light.color = Some(color);
+            }
+            number(ui, "Intensity", &mut light.intensity, 1., 0., 10000.);
+            number(ui, "Range", &mut light.range, 10., 0.01, 10000.);
+        }
+        if let Some(camera) = &mut c.scene_camera {
+            ui.separator();
+            ui.strong("Camera");
+            number(ui, "Field of view", &mut camera.fov, 45., 1., 179.);
+            number(ui, "Near", &mut camera.near_plane, 0.1, 0.001, 1000.);
+            number(ui, "Far", &mut camera.far_plane, 1000., 0.01, 100000.);
+        }
+        if let Some(controls) = &mut c.camera_controls {
+            ui.separator();
+            ui.strong("Sandbox / Camera controls");
+            number(
+                ui,
+                "Keyboard movement",
+                &mut controls.keyboard_movement,
+                0.05,
+                0.,
+                10.,
+            );
+            number(ui, "Mouse scroll", &mut controls.mouse_scroll, 1., 0., 100.);
+        }
+        if let Some(sun) = &mut c.sun_orientation {
+            ui.separator();
+            ui.strong("Sandbox / Sun");
+            number(
+                ui,
+                "Azimuth",
+                &mut sun.azimuth_offset_degrees,
+                0.,
+                -180.,
+                180.,
+            );
+        }
+    }
+    if node.prefab.is_some() && ui.button("Duplicate prefab").clicked() {
+        editor.duplicate_prefab();
+    }
+}
+
+impl App {
+    fn new(path: PathBuf) -> io::Result<Self> {
+        Ok(Self {
+            editor: Editor::load(&path, &root().join("assets"))?,
+            path: path.display().to_string(),
+            status: "Ready".into(),
+            play: None,
+            zoom: 1.,
+            pan: Vec2::ZERO,
+        })
+    }
+
+    fn save_copy(&self) -> io::Result<String> {
+        let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("preview-{}.cscene", uuid::Uuid::new_v4()));
+        let target = fs::File::create_new(&file)?;
+        serde_json::to_writer_pretty(target, &self.editor.document)?;
+        Ok(format!("Saved {}", file.display()))
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("Comet");
+            ui.label("Scene preview");
+            ui.separator();
+            if let Some(player) = &self.play {
+                ui.label(if player.cooking {
+                    "Cooking…"
+                } else {
+                    "Playing in Sandbox"
+                });
+                if ui.button("Stop").clicked() {
+                    self.play = None;
+                    self.status = "Stopped".into();
+                }
+            } else {
+                if ui
+                    .button(RichText::new("▶  Play").color(Color32::LIGHT_GREEN))
+                    .clicked()
+                {
+                    match Preview::prepare(&self.editor.document) {
+                        Ok(player) => {
+                            self.play = Some(player);
+                            self.status = "Playing a snapshot. Restart to apply edits.".into();
+                        }
+                        Err(e) => self.status = e.to_string(),
+                    }
+                }
+                if ui.button("Save copy").clicked() {
+                    self.status = self.save_copy().unwrap_or_else(|e| e.to_string());
+                }
+            }
+            ui.separator();
+            if ui.button("+ Point light").clicked() {
+                self.editor.add_light();
+            }
+            if ui.button("+ Entity").clicked() {
+                let mut node = Node::new("Empty");
+                node.move_to(&self.editor.roots, [0.; 3]);
+                self.editor.append(node);
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .button("Load / reset")
+                .on_hover_text("Replaces unsaved edits")
+                .clicked()
+            {
+                match Self::new(PathBuf::from(&self.path)) {
+                    Ok(app) => *self = app,
+                    Err(e) => self.status = e.to_string(),
+                }
+            }
+            ui.add(egui::TextEdit::singleline(&mut self.path).desired_width(f32::INFINITY));
+        });
+    }
+
+    fn map(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.strong("XZ   /   Root placements");
+            ui.label("Drag markers to move • Drag grid to pan");
+            ui.add(
+                egui::Slider::new(&mut self.zoom, 0.25..=5.)
+                    .show_value(false)
+                    .logarithmic(true),
+            );
+            if ui.button("Fit").clicked() {
+                self.zoom = 1.;
+                self.pan = Vec2::ZERO;
+            }
+        });
+        let (r, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::drag());
+        let rect = r.rect;
+        painter.rect_filled(rect, 4., Color32::from_rgb(20, 25, 33));
+        let scene = &mut self.editor;
+        let mut extent = vec2(10., 6.);
+        for node in &scene.document.entities {
+            let [x, _, z] = node.position(&scene.roots);
+            extent = extent.max(vec2(x.abs() + 2., z.abs() + 2.));
+        }
+        // Keep the scale fixed during drags even as a point crosses the edge.
+        let dragging = ui.input(|i| i.pointer.any_down());
+        let extent = ui.ctx().data_mut(|d| {
+            if !dragging {
+                d.insert_temp(r.id, extent);
+            }
+            d.get_temp::<Vec2>(r.id).unwrap_or(extent)
+        });
+        let scale = (rect.width() / extent.x)
+            .min(rect.height() / extent.y)
+            .max(0.01)
+            * 0.5
+            * self.zoom;
+        self.pan += r.drag_delta();
+        let center = rect.center() + self.pan;
+        let step = scale * (30. / scale).ceil().max(1.);
+        for i in -50..=50 {
+            let delta = i as f32 * step;
+            let stroke = (1., Color32::from_gray(if i == 0 { 80 } else { 43 }));
+            painter.vline(center.x + delta, rect.y_range(), stroke);
+            painter.hline(rect.x_range(), center.y + delta, stroke);
+        }
+        for (i, node) in scene.document.entities.iter_mut().enumerate() {
+            // Child transforms are local. Do not plot them as world positions.
+            if node.entity.parent_id.is_some() {
+                continue;
+            }
+            let fields = node.components.as_ref();
+            if node.prefab.is_none()
+                && fields.is_none_or(|v| {
+                    v.scene_transform.is_none()
+                        && v.scene_light.is_none()
+                        && v.scene_camera.is_none()
+                })
+            {
+                continue;
+            }
+            let mut position = node.position(&scene.roots);
+            let xy = center + vec2(position[0], position[2]) * scale;
+            if !rect.expand(12.).contains(xy) {
+                continue;
+            }
+            let tint = if fields.is_some_and(|v| v.scene_light.is_some()) {
+                Color32::from_rgb(255, 195, 91)
+            } else if fields.is_some_and(|v| v.scene_camera.is_some()) {
+                Color32::LIGHT_GREEN
+            } else {
+                Color32::from_rgb(122, 190, 255)
+            };
+            let target = ui.interact(
+                egui::Rect::from_center_size(xy, Vec2::splat(22.)),
+                r.id.with(i),
+                egui::Sense::click_and_drag(),
+            );
+            if target.clicked() || target.dragged() {
+                scene.selected = i;
+            }
+            if target.dragged() {
+                let delta = target.drag_delta() / scale;
+                position[0] += delta.x;
+                position[2] += delta.y;
+                node.move_to(&scene.roots, position);
+            }
+            painter.circle_filled(xy, 6., tint);
+            if i == scene.selected || target.hovered() {
+                painter.circle_stroke(xy, 10., (2., Color32::WHITE));
+            }
+            painter.text(
+                xy + vec2(0., 14.),
+                egui::Align2::CENTER_TOP,
+                node.label()
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .trim_end_matches(".cprefab"),
+                egui::FontId::proportional(13.),
+                tint,
+            );
+        }
+        painter.text(
+            pos2(rect.left() + 12., rect.bottom() - 12.),
+            egui::Align2::LEFT_BOTTOM,
+            format!("+X right   +Z down    Grid {:.0} m", step / scale),
+            egui::FontId::monospace(12.),
+            Color32::GRAY,
+        );
+    }
+
+    fn draw(&mut self, ctx: &egui::Context) {
+        if let Some(preview) = &mut self.play {
+            ctx.request_repaint_after(Duration::from_millis(100));
+            match preview.poll("comet_sandbox", &[]) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.status = "Sandbox closed".into();
+                    self.play = None;
+                }
+                Err(e) => {
+                    self.status = e.to_string();
+                    self.play = None;
+                }
+            }
+        }
+        egui::TopBottomPanel::top("actions").show(ctx, |ui| self.toolbar(ui));
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.label(&self.status);
+        });
+        egui::SidePanel::left("entities")
+            .default_width(195.)
+            .show(ctx, |ui| {
+                ui.heading("Entities");
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for (i, node) in self.editor.document.entities.iter().enumerate() {
+                        if ui
+                            .selectable_label(self.editor.selected == i, node.label())
+                            .clicked()
+                        {
+                            self.editor.selected = i;
+                        }
+                    }
+                });
+            });
+        egui::SidePanel::right("inspect")
+            .default_width(260.)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| inspect(ui, &mut self.editor));
+            });
+        egui::CentralPanel::default().show(ctx, |ui| self.map(ui));
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.draw(ctx);
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let path = env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root().join("assets/scenes/sandbox.cscene"));
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1250., 760.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Comet · Scene preview",
+        options,
+        Box::new(move |_| Ok(Box::new(App::new(path)?))),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn inspect_edit_and_reload() -> io::Result<()> {
+        let path = root().join("assets/scenes/sandbox.cscene");
+        let mut app = App::new(path.clone())?;
+        let original = serde_json::to_value(&app.editor.document)?;
+        let ctx = egui::Context::default();
+        for i in 0..app.editor.document.entities.len() {
+            app.editor.selected = i;
+            let frame = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(1250., 760.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| app.draw(ctx),
+            );
+            assert!(!frame.shapes.is_empty());
+        }
+        let editor = &mut app.editor;
+        assert_eq!(serde_json::to_value(&editor.document)?, original);
+        let mut components = editor
+            .document
+            .entities
+            .iter()
+            .filter_map(|n| n.components.as_ref());
+        assert!(components.any(|c| c.camera_controls.is_some() && c.scene_camera.is_some()));
+
+        let eve = editor
+            .document
+            .entities
+            .iter()
+            .position(|n| n.prefab.as_deref() == Some("prefabs/eve.cprefab"))
+            .unwrap();
+        editor.selected = eve;
+        editor.duplicate_prefab();
+        let copy = editor.selected;
+        editor.document.entities[copy].move_to(&editor.roots, [5., 0., 1.]);
+        editor.add_light();
+
+        let dir = tempfile::tempdir()?;
+        let edited = dir.path().join("edited.cscene");
+        fs::write(&edited, serde_json::to_vec(&editor.document)?)?;
+        let saved = App::new(edited)?.editor;
+        let nodes = &saved.document.entities;
+        assert_ne!(nodes[eve].entity.id, nodes[copy].entity.id);
+        assert!(nodes[eve].extra.contains_key("entity_ids"));
+        assert!(!nodes[copy].extra.contains_key("entity_ids"));
+        assert_eq!(nodes[copy].position(&saved.roots), [5., 0., 1.]);
+        assert_eq!(nodes[eve].position(&saved.roots), [1.53, 0., 0.]);
+        assert_eq!(
+            nodes
+                .last()
+                .unwrap()
+                .components
+                .as_ref()
+                .unwrap()
+                .scene_light
+                .as_ref()
+                .unwrap()
+                .r#type,
+            Some(LightType::Point)
+        );
+        Ok(())
+    }
+}
