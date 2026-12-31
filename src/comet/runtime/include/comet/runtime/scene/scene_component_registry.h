@@ -11,6 +11,7 @@
 
 #include "comet/runtime/entity/entity_id.h"
 #include "comet/runtime/scene/scene_component_context.h"
+#include "comet/runtime/scene/scene_dependencies.h"
 
 namespace comet {
 namespace scene {
@@ -31,7 +32,12 @@ class GameComponentHandler;
 
 struct PreparedTable {
   const resource::SceneComponentTable* source{nullptr};
-  void* values{nullptr};
+  void* state{nullptr};
+  const void* values{nullptr};
+  bool scheduled{false};
+  bool (*ready)(const Array<PreparedTable>&){nullptr};
+  void (*collect)(void*, SceneLoadBatch&){nullptr};
+  bool (*prepare)(void*){nullptr};
   const void* type{nullptr};
   bool (*validate)(
       const PreparedTable&, const resource::SceneResource&,
@@ -43,6 +49,21 @@ struct PreparedTable {
 };
 }  // namespace internal
 
+// Order participating game tables without requiring their presence.
+// Use RequireComponent for a same-entity requirement.
+template <resource::PrismRecord... Types>
+struct After {
+  static bool Ready(const Array<internal::PreparedTable>& tables) {
+    const auto ready{[&](const void* type) {
+      for (const auto& table : tables) {
+        if (table.type == type) return table.scheduled;
+      }
+      return true;
+    }};
+    return (ready(&internal::kComponentType<Types>) && ...);
+  }
+};
+
 // Registrations belong to one game. No global type initialization or
 // callbacks in the frame update.
 class SceneComponentRegistry {
@@ -53,9 +74,12 @@ class SceneComponentRegistry {
   SceneComponentRegistry& operator=(const SceneComponentRegistry&) = delete;
 
   // Decode and check all properties before inspecting relationships.
-  // Supply Relationships, Validate, or both. Rules run first.
-  // Handler::Attach(context, entity, value) runs after the built-in handlers.
-  // Failed attachments use the regular scene rollback.
+  // Optional Relationships and Validate run before resource collection.
+  // One handler per table per load. It may take memory::Allocator& and
+  // implement Collect(values, batch), Prepare(values) and a destructor.
+  // Attach(context, entity, value) runs after built-ins. Declare
+  // using After = scene::After<...> to order collection, preparation and
+  // attachment.
   template <resource::PrismRecord T, typename Handler>
   [[nodiscard]] bool Register() {
     constexpr resource::ResourceTypeName name{
@@ -90,26 +114,61 @@ class SceneComponentRegistry {
   }
 
   template <typename T, typename Handler>
+  struct State {
+    explicit State(memory::Allocator* allocator)
+        requires requires { Handler{*allocator}; }
+        : values{allocator}, handler{*allocator} {}
+    explicit State(memory::Allocator* allocator) : values{allocator}, handler{} {}
+
+    Array<T> values;
+    Handler handler;
+  };
+
+  template <typename T, typename Handler>
+  static void Bind(Table& table, memory::Allocator& allocator) {
+    using Storage = State<T, Handler>;
+    auto* state{allocator.AllocateOneAndPopulate<Storage>(&allocator)};
+    table.state = state;
+    table.values = &state->values;
+    table.type = &internal::kComponentType<T>;
+    table.validate = &Validate<T, Handler>;
+    table.attach = &Attach<T, Handler>;
+    table.release = [](void* ptr, memory::Allocator& scratch) {
+      static_cast<Storage*>(ptr)->~Storage();
+      scratch.Deallocate(ptr);
+    };
+    if constexpr (requires { typename Handler::After; }) {
+      table.ready = &Handler::After::Ready;
+    }
+    if constexpr (requires { &Handler::Collect; }) {
+      table.collect = [](void* ptr, SceneLoadBatch& batch) {
+        auto& data{*static_cast<Storage*>(ptr)};
+        const auto& values{data.values};
+        data.handler.Collect(values, batch);
+      };
+    }
+    if constexpr (requires { &Handler::Prepare; }) {
+      table.prepare = [](void* ptr) -> bool {
+        auto& data{*static_cast<Storage*>(ptr)};
+        const auto& values{data.values};
+        return data.handler.Prepare(values);
+      };
+    }
+  }
+
+  template <typename T, typename Handler>
   static bool Decode(Table& table, const resource::SceneResource& scene,
                      serialization::BinaryReader& reader) {
     const auto& indices{table.source->entity_indices};
     if (!reader.ClaimCollection(indices.GetSize(), sizeof(T)))
       return internal::ReportComponentError(
           *table.source, "component storage limit exceeded");
-    auto* allocator{reader.GetAllocator()};
-    auto* values{allocator->AllocateOneAndPopulate<Array<T>>(allocator)};
-    table.values = values;
-    table.type = &internal::kComponentType<T>;
-    table.validate = &Validate<T, Handler>;
-    table.release = [](void* ptr, memory::Allocator& scratch) {
-      static_cast<Array<T>*>(ptr)->~Array();
-      scratch.Deallocate(ptr);
-    };
-    table.attach = &Attach<T, Handler>;
-    values->Reserve(indices.GetSize());
+    Bind<T, Handler>(table, *reader.GetAllocator());
+    auto& values{static_cast<State<T, Handler>*>(table.state)->values};
+    values.Reserve(indices.GetSize());
     prism::ValidationDiagnostic diagnostic{};
     for (const auto index : indices) {
-      auto& value{values->EmplaceLast()};
+      auto& value{values.EmplaceLast()};
       if (!serialization::Deserialize(reader, value))
         return internal::ReportComponentError(
             *table.source, scene, index, {"invalid component data"});
@@ -149,8 +208,8 @@ class SceneComponentRegistry {
       return internal::ToValidationResult(
           Handler::Validate(context, value), "component validation failed");
     } else {
-      static_assert(has_rules && !requires { &Handler::Validate; },
-                    "provide Relationships or Validate(context, value)");
+      static_assert(!requires { &Handler::Validate; },
+                    "expected static Validate(context, value)");
       return {};
     }
   }
@@ -174,11 +233,12 @@ class SceneComponentRegistry {
   static bool Attach(
       const Table& table, const resource::SceneResource& scene,
       const Array<Table>& tables, const Array<entity::EntityId>& entities) {
+    auto& handler{static_cast<State<T, Handler>*>(table.state)->handler};
     const auto& values{*static_cast<const Array<T>*>(table.values)};
     for (usize i{0}; i < values.GetSize(); ++i) {
       const auto index{table.source->entity_indices[i]};
       const SceneComponentContext context{scene, index, values.GetSize(), tables};
-      if (!Handler::Attach(context, entities[index], values[i]))
+      if (!handler.Attach(context, entities[index], values[i]))
         return internal::ReportComponentError(
             *table.source, scene, index, {"attachment failed"});
     }

@@ -282,6 +282,99 @@ TEST_CASE_METHOD(
   CHECK(entities.GetEntityCount() == baseline);
 }
 
+// Exercise an actual game resource through the shared scene load batch.
+// Player sorts first on disk but must run after Stats.
+struct OrderedStats {
+  static inline usize attached{0};
+  static inline bool prepared{false};
+
+  bool Prepare(const Array<game::Stats>& values) {
+    prepared = !values.IsEmpty();
+    return prepared;
+  }
+
+  bool Attach(const scene::SceneComponentContext&, entity::EntityId,
+              const game::Stats&) {
+    ++attached;
+    return prepared;
+  }
+};
+
+struct OrderedPlayer {
+  using After = scene::After<game::Stats>;
+  using Handler = PrismResourceHandler<game::Player>;
+  static inline usize active{0};
+  static inline bool allow{false};
+
+  explicit OrderedPlayer(memory::Allocator& allocator) : players{allocator} {
+    ++active;
+  }
+  ~OrderedPlayer() { --active; }
+
+  void Collect(const Array<game::Player>& values, scene::SceneLoadBatch& batch) {
+    for ([[maybe_unused]] const auto& value : values) players.Add(id);
+    players.Queue(batch, *ResourceManager::Get().GetPrism<game::Player>());
+  }
+
+  bool Prepare(const Array<game::Player>& values) {
+    count = values.GetSize();
+    return OrderedStats::prepared && players.Get(id).value.stats.health == 100 &&
+           allow;
+  }
+
+  bool Attach(const scene::SceneComponentContext&, entity::EntityId,
+              const game::Player&) {
+    return count != 0 && OrderedStats::attached == count;
+  }
+
+  scene::SceneDependencies<Handler> players;
+  Handler::Id id{GenerateResourceIdFromPath<PrismResource<game::Player>>(
+      COMET_CTSTRING_VIEW("hero.cdata"))};
+  usize count{0};
+};
+
+struct CyclicStats : OrderedStats {
+  using After = scene::After<game::Player>;
+};
+
+void CheckHandlerOrder(PartyFixture& fixture) {
+  const auto id{GenerateResourceIdFromPath<SceneResource>(
+      COMET_CTSTRING_VIEW("party.cscene"))};
+  REQUIRE(fixture.manager.RegisterPrism<game::Player>());
+  memory::SystemAllocator allocator{};
+  scene::SceneComponentRegistry registry{allocator};
+  scene::SceneInstance instance{allocator};
+
+  // Cycles fail before collection or publication.
+  REQUIRE((registry.Register<game::Player, OrderedPlayer>()));
+  REQUIRE((registry.Register<game::Stats, CyclicStats>()));
+  CHECK_FALSE(instance.Instantiate(id, &registry));
+  CHECK_FALSE(OrderedStats::prepared);
+  CHECK(OrderedPlayer::active == 0);
+  CHECK_FALSE(fixture.entities.HasPendingStructuralChanges());
+
+  // Failure releases the per-load handler and permits a retry.
+  registry.Clear();
+  REQUIRE((registry.Register<game::Player, OrderedPlayer>()));
+  REQUIRE((registry.Register<game::Stats, OrderedStats>()));
+  CHECK_FALSE(instance.Instantiate(id, &registry));
+  CHECK(OrderedStats::prepared);
+  CHECK(OrderedStats::attached == 0);
+  CHECK(OrderedPlayer::active == 0);
+  CHECK_FALSE(fixture.entities.HasPendingStructuralChanges());
+
+  OrderedStats::prepared = false;
+  OrderedPlayer::allow = true;
+  REQUIRE(instance.Instantiate(id, &registry));
+  CHECK(OrderedStats::attached == 2);
+  CHECK(OrderedPlayer::active == 0);
+  fixture.Advance();
+  instance.Update();
+  REQUIRE(instance.Unload());
+  fixture.Advance();
+  instance.Update();
+}
+
 struct PlayerTag {};
 struct PlayerHandler {
   using Relationships = scene::ComponentRelationships<
@@ -337,6 +430,8 @@ TEST_CASE_METHOD(
   const auto path{COMET_CTSTRING_VIEW("party.cscene")};
   const auto baseline{entities.GetEntityCount()};
   const auto& instance{scenes.GetSceneInstance()};
+  CheckHandlerOrder(*this);
+  REQUIRE(entities.GetEntityCount() == baseline);
   REQUIRE((scenes.RegisterComponent<game::Player, PlayerHandler>()));
   CHECK_FALSE((scenes.RegisterComponent<game::Player, PlayerHandler>()));
   CHECK_FALSE(scenes.LoadSceneResource(path));

@@ -115,6 +115,7 @@ set(COMET_RUNTIME_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/resource/texture/texture_resource_handler.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_event.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_component_registry.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_dependencies.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_instance.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_memory_context.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/runtime/scene/scene_manager.h"

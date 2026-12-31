@@ -18,6 +18,14 @@
 
 namespace comet {
 namespace scene {
+bool SceneLoadBatch::Run() const {
+  return internal::RunSceneJobs(
+      requests_.GetSize(), 1, "scene_load", [&](usize i) {
+        const auto& request{requests_[i]};
+        return request.load(request.handler, request.entry);
+      });
+}
+
 const void* SceneComponentContext::FindGameValues(
     resource::ResourceTypeName name, const void* type, u32 index,
     usize& row) const {
@@ -83,12 +91,16 @@ bool ReportPrismError(
 }
 
 GameComponentHandler::~GameComponentHandler() {
-  for (auto& table : tables_)
-    if (table.values) table.release(table.values, *tables_.GetAllocator());
+  // A decode or ordering failure can leave an incomplete execution plan.
+  const bool ordered{order_.GetSize() == tables_.GetSize()};
+  for (usize i{tables_.GetSize()}; i > 0; --i) {
+    auto& table{ordered ? *order_[i - 1] : tables_[i - 1]};
+    if (table.state) table.release(table.state, *tables_.GetAllocator());
+  }
 }
 
-bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
-                                   const SceneComponentRegistry* registry) {
+bool GameComponentHandler::Decode(const resource::SceneResource& scene,
+                                  const SceneComponentRegistry* registry) {
   if (scene.components.IsEmpty()) return true;
   tables_.Reserve(scene.components.GetSize());
   // Charge all game tables against one load budget, including nested values.
@@ -116,12 +128,51 @@ bool GameComponentHandler::Prepare(const resource::SceneResource& scene,
   for (const auto& table : tables_) {
     if (!table.validate(table, scene, tables_)) return false;
   }
+  return OrderTables();
+}
+
+bool GameComponentHandler::OrderTables() {
+  order_.Reserve(tables_.GetSize());
+  while (order_.GetSize() < tables_.GetSize()) {
+    const auto before{order_.GetSize()};
+    const PreparedTable* blocked{nullptr};
+    for (auto& table : tables_) {
+      if (table.scheduled) continue;
+      if (table.ready && !table.ready(tables_)) {
+        blocked = &table;
+        continue;
+      }
+      order_.PushLast(&table);
+      table.scheduled = true;
+    }
+    if (order_.GetSize() == before) {
+      return ReportComponentError(*blocked->source, "cyclic handler order");
+    }
+  }
+  return true;
+}
+
+void GameComponentHandler::Collect(SceneLoadBatch& batch) {
+  for (auto* table : order_) {
+    if (table->collect) table->collect(table->state, batch);
+  }
+}
+
+bool GameComponentHandler::Prepare() {
+  for (auto* table : order_) {
+    if (table->prepare && !table->prepare(table->state)) {
+      return ReportComponentError(*table->source, "preparation failed");
+    }
+  }
   return true;
 }
 
 bool GameComponentHandler::Attach(const InstantiationContext& context) const {
-  for (const auto& table : tables_)
-    if (!table.attach(table, context.scene, tables_, context.entities)) return false;
+  for (const auto* table : order_) {
+    if (!table->attach(*table, context.scene, tables_, context.entities)) {
+      return false;
+    }
+  }
   return true;
 }
 

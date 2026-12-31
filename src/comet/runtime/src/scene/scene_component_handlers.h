@@ -102,17 +102,23 @@ struct CameraHandler {
 // the built-ins. Decoded values live only until the synchronous load ends.
 class GameComponentHandler {
  public:
-  explicit GameComponentHandler(memory::Allocator& scratch) : tables_{&scratch} {}
+  explicit GameComponentHandler(memory::Allocator& scratch)
+      : tables_{&scratch}, order_{&scratch} {}
   GameComponentHandler(const GameComponentHandler&) = delete;
   GameComponentHandler& operator=(const GameComponentHandler&) = delete;
   ~GameComponentHandler();
 
-  [[nodiscard]] bool Prepare(const resource::SceneResource& scene,
-                             const SceneComponentRegistry* registry);
+  [[nodiscard]] bool Decode(const resource::SceneResource& scene,
+                            const SceneComponentRegistry* registry);
+  void Collect(SceneLoadBatch& batch);
+  [[nodiscard]] bool Prepare();
   [[nodiscard]] bool Attach(const InstantiationContext& context) const;
 
  private:
+  [[nodiscard]] bool OrderTables();
+  // Keep the lookup sorted by name and execute in dependency order.
   Array<PreparedTable> tables_{};
+  Array<PreparedTable*> order_{};
 };
 
 // One instance of each handler per load. Short-circuit on failure and
@@ -127,10 +133,12 @@ class ComponentHandlers : private Handlers... {
 
   [[nodiscard]] bool Prepare(const InstantiationContext& context,
                              const SceneComponentRegistry* registry) {
-    if (!game_.Prepare(context.scene, registry)) return false;
+    if (!game_.Decode(context.scene, registry)) return false;
     // Only independent resource reads may run ahead of the generated order.
     (CollectDependencies<Handlers>(context.scene), ...);
-    return batch_.Run() && (Handlers::Prepare(context) && ...);
+    game_.Collect(batch_);
+    return batch_.Run() && (Handlers::Prepare(context) && ...) &&
+           game_.Prepare();
   }
 
   [[nodiscard]] bool Attach(InstantiationContext& context) {
