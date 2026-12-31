@@ -16,6 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
+#include "comet/data/resource/resource_file.h"
 #include "exporter/model/model_exporter.h"
 #include "exporter/prism/prism_exporter.h"
 #include "exporter/scene/scene_exporter.h"
@@ -30,6 +31,11 @@ namespace {
 bool InputsMatch(
     CTStringView source, CTStringView asset_root,
     const nlohmann::json& metadata) {
+  const auto format{metadata.find(kResourceFileVersionKey)};
+  if (format == metadata.end() || *format != resource::kResourceFileVersion) {
+    return false;
+  }
+
   const auto layout{metadata.find(kCometEditorAssetMetadataKeyResourceLayout)};
   if (layout == metadata.end() || *layout != kResourceLayoutRevision)
     return false;

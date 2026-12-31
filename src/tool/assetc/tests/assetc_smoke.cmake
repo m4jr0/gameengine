@@ -81,6 +81,20 @@ if (NOT original_metadata STREQUAL refreshed_metadata)
   message(FATAL_ERROR "unchanged asset was exported again")
 endif ()
 
+# An unchanged source still needs a fresh resource after a file format change.
+string(JSON legacy_metadata REMOVE "${original_metadata}" resource_file_version)
+file(WRITE "${shader_meta}" "${legacy_metadata}")
+file(WRITE "${compiled}" "legacy resource")
+run_assetc(TRUE ${asset_args})
+
+file(READ "${shader_meta}" migrated_metadata)
+string(JSON format_version GET "${migrated_metadata}" resource_file_version)
+file(READ "${compiled}" prefix LIMIT 6 HEX)
+if (NOT format_version EQUAL 1 OR NOT prefix STREQUAL "434d54520100")
+  message(FATAL_ERROR "assetc did not replace an unversioned resource with CMTR v1")
+endif ()
+
+file(READ "${library_meta}" original_library)
 file(REMOVE "${compiled}")
 
 run_assetc(TRUE ${asset_args})

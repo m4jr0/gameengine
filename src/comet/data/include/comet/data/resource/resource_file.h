@@ -20,6 +20,11 @@
 
 namespace comet {
 namespace resource {
+// Shared by all cooked resources. Only the file layout is versioned here.
+// The signature has exactly four bytes, with no trailing null.
+inline constexpr u8 kResourceFileMagic[]{'C', 'M', 'T', 'R'};
+inline constexpr u16 kResourceFileVersion{1};
+
 struct ResourceFile {
   RawResourceId resource_id{kInvalidRawResourceId};
   ResourceTypeId resource_type_id{kInvalidResourceTypeId};
@@ -44,11 +49,9 @@ struct ResourceFile {
     ResourceFile& file, const u8* descr, usize descr_size,
     const Array<u8>& data);
 
-// A payload is essentially a format read by a binary reader.
-// For uncompressed data, it simply borrows file storage.
-// For compressed data, it allocates memory on scratch and store the
-// decompressed data to be read. This eases out the process since a binary
-// reader only understands one class instance.
+// Give the binary reader a contiguous view of the uncompressed bytes.
+// The view borrows file storage or, for compressed data, scratch storage
+// owned by this payload. It is valid only for the current decode operation.
 class ResourcePayload {
  public:
   explicit ResourcePayload(memory::Allocator* scratch) : storage_{scratch} {}

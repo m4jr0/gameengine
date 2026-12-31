@@ -34,7 +34,8 @@ static constexpr auto kCometEditorAssetMetadataKeyCreationTime{
 static constexpr auto kCometEditorAssetMetadataKeyUpdateTime{"update_time"sv};
 static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
-// Invalidate cached outputs together when the shared cooked layout changes.
+// Track the file header separately from changes to the serialized records.
+inline constexpr auto kResourceFileVersionKey{"resource_file_version"};
 inline constexpr u32 kResourceLayoutRevision{2};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};

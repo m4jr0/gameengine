@@ -8,6 +8,7 @@
 
 // Tested. /////////////////////////////////////////////////////////////////////
 #include "comet/data/animation/animation_id.h"
+#include "comet/data/resource/resource_file.h"
 #include "comet/runtime/resource/resource_file_loader.h"
 #include "comet/runtime/resource/resource_handler_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
@@ -88,6 +89,84 @@ TEST_CASE("Resource I/O leaves fiber-only allocation on the caller",
 
   REQUIRE_FALSE(
       LoadResourceFile(TString{path.GetCTStr(), path.GetLength()}, loaded));
+}
+
+TEST_CASE("Resource files have a versioned little-endian header",
+          "[comet::resource]") {
+  using namespace comet;
+  using namespace comet::resource;
+
+  struct Fixture {
+    TString path{COMET_TCHAR("comettests_resource_header.bin")};
+    ~Fixture() { Remove(path); }
+  } fixture;
+
+  // Pin the disk format independently of the reader and writer.
+  constexpr u8 kExpected[]{
+      'C', 'M', 'T', 'R', 1, 0,  // Signature and version.
+      4, 3, 2, 1, 0,             // Resource type and no compression.
+      1, 0, 0, 0, 0, 0, 0, 0,   // Packed descriptor size.
+      2, 0, 0, 0, 0, 0, 0, 0,   // Packed data size.
+      1, 0, 0, 0, 0, 0, 0, 0,   // Descriptor size.
+      2, 0, 0, 0, 0, 0, 0, 0,   // Data size.
+      17, 42, 87};               // Descriptor and data.
+
+  const CTStringView path{fixture.path};
+  auto* allocator{&memory::GetDefaultAllocator()};
+  ResourceFile written{};
+  written.resource_type_id = 0x01020304u;
+  written.descr = Array<u8>{allocator};
+  written.data = Array<u8>{allocator};
+  written.descr.PushLast(17);
+  written.data.PushLast(42);
+  written.data.PushLast(87);
+  written.packed_descr_size = written.descr_size = written.descr.GetSize();
+  written.packed_data_size = written.data_size = written.data.GetSize();
+  REQUIRE(SaveResourceFile(path, written));
+
+  Array<u8> bytes{allocator};
+  REQUIRE(ReadBinaryFromFile(path, bytes));
+  REQUIRE(bytes.GetSize() == sizeof(kExpected));
+  for (usize i{0}; i < sizeof(kExpected); ++i) {
+    REQUIRE(bytes[i] == kExpected[i]);
+  }
+
+  ResourceFile loaded{};
+  loaded.descr = Array<u8>{allocator};
+  loaded.data = Array<u8>{allocator};
+  REQUIRE(ReadResourceFile(path, loaded));
+  REQUIRE(loaded.resource_type_id == written.resource_type_id);
+  REQUIRE(loaded.descr.GetSize() == 1);
+  REQUIRE(loaded.descr[0] == 17);
+  REQUIRE(loaded.data.GetSize() == 2);
+  REQUIRE(loaded.data[1] == 87);
+
+  const auto reject{[&](const u8* data, usize size) {
+    REQUIRE(WriteBinaryToFile(path, data, size));
+    std::ifstream stream{};
+    ResourceFile invalid{};
+    REQUIRE_FALSE(ReadResourceFileHeader(path, stream, invalid));
+    REQUIRE_FALSE(stream.is_open());
+    REQUIRE(invalid.descr.IsEmpty());
+    REQUIRE(invalid.data.IsEmpty());
+  }};
+
+  // The old layout started directly with the resource type.
+  constexpr usize kPrefixSize{sizeof(kResourceFileMagic) +
+                              sizeof(kResourceFileVersion)};
+  reject(kExpected + kPrefixSize, sizeof(kExpected) - kPrefixSize);
+  reject(kExpected, kPrefixSize - 1);
+
+  bytes[0] = 'X';
+  reject(bytes.GetData(), bytes.GetSize());
+  bytes[0] = kExpected[0];
+
+  bytes[sizeof(kResourceFileMagic)] = 2;
+  reject(bytes.GetData(), bytes.GetSize());
+  bytes[sizeof(kResourceFileMagic)] = 1;
+
+  bytes.PushLast(0);
+  reject(bytes.GetData(), bytes.GetSize());
 }
 
 TEST_CASE("Qualified animation IDs preserve the inline and scratch boundary",

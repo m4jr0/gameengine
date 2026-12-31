@@ -17,6 +17,7 @@
 #include "comet/core/string/c_string.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/resource/label/common_label.h"
+#include "comet/data/resource/resource_file.h"
 
 #ifdef COMET_FIBER_DEBUG_LABEL
 #include "comet/core/fiber/fiber.h"
@@ -51,6 +52,7 @@ bool AssetExporter::Process(const AssetExportDescr& export_descr) {
   if (!stamp) return false;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
   descr.metadata[kSourceStampKey] = *stamp;
+  descr.metadata[kResourceFileVersionKey] = resource::kResourceFileVersion;
   descr.metadata[kCometEditorAssetMetadataKeyResourceLayout] =
       kResourceLayoutRevision;
   descr.metadata[kCometEditorAssetMetadataKeyCompressionMode] =
