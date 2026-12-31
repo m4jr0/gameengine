@@ -112,8 +112,8 @@ class TString {
   }
 
   TString& Append(const TString& str);
-  TString& Append(const TString& str, usize offset,
-                  usize length = kInvalidIndex);
+  TString& Append(
+      const TString& str, usize offset, usize length = kInvalidIndex);
 
   template <typename TChar>
   TString& Append(const TChar* str, usize length) {
@@ -139,41 +139,41 @@ class TString {
     return Append(cs.begin(), cs.size());
   }
 
-  TString GenerateSubString(usize offset = 0,
-                            usize count = kInvalidIndex) const;
-  bool IsContained(tchar c) const;
-  bool IsContained(const tchar* str) const;
-  bool IsContained(const tchar* str, usize len) const;
-  bool IsContained(const TString& str) const;
+  [[nodiscard]] TString GenerateSubString(
+      usize offset = 0, usize count = kInvalidIndex) const;
+  [[nodiscard]] bool IsContained(tchar c) const;
+  [[nodiscard]] bool IsContained(const tchar* str) const;
+  [[nodiscard]] bool IsContained(const tchar* str, usize len) const;
+  [[nodiscard]] bool IsContained(const TString& str) const;
 
-  bool IsContainedInsensitive(tchar c) const;
-  bool IsContainedInsensitive(const tchar* str) const;
-  bool IsContainedInsensitive(const tchar* str, usize len) const;
-  bool IsContainedInsensitive(const TString& str) const;
+  [[nodiscard]] bool IsContainedInsensitive(tchar c) const;
+  [[nodiscard]] bool IsContainedInsensitive(const tchar* str) const;
+  [[nodiscard]] bool IsContainedInsensitive(const tchar* str, usize len) const;
+  [[nodiscard]] bool IsContainedInsensitive(const TString& str) const;
 
-  usize GetIndex(tchar c) const;
-  usize GetLastIndexOf(tchar c, usize offset = kInvalidIndex) const noexcept;
-  usize GetNthToLastIndexOf(tchar c, usize count = 0,
-                            usize offset = kInvalidIndex) const noexcept;
+  [[nodiscard]] usize GetIndex(tchar c) const;
+  [[nodiscard]] usize GetLastIndexOf(
+      tchar c, usize offset = kInvalidIndex) const noexcept;
+  [[nodiscard]] usize GetNthToLastIndexOf(
+      tchar c, usize count = 0, usize offset = kInvalidIndex) const noexcept;
 
   friend void Swap(TString& str1, TString& str2);
 
-  tchar& operator[](usize index);
-  const tchar& operator[](usize index) const;
+  [[nodiscard]] tchar& operator[](usize index);
+  [[nodiscard]] const tchar& operator[](usize index) const;
 
-  const tchar* GetCTStr() const noexcept;
-  tchar* GetTStr() noexcept;
+  [[nodiscard]] const tchar* GetCTStr() const noexcept;
+  [[nodiscard]] tchar* GetTStr() noexcept;
 
-  usize GetLength() const noexcept;
-  usize GetLengthWithNullTerminator() const noexcept;
-  // Excludes the terminator. Invalid wide input returns kInvalidSize.
-  [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
-  usize GetCapacity() const noexcept;
+  [[nodiscard]] usize GetLength() const noexcept;
+  [[nodiscard]] usize GetLengthWithNullTerminator() const noexcept;
+  [[nodiscard]] [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
+  [[nodiscard]] usize GetCapacity() const noexcept;
 
-  bool IsEmpty() const noexcept;
+  [[nodiscard]] bool IsEmpty() const noexcept;
 
-  const tchar& GetFirst() const noexcept;
-  const tchar& GetLast() const noexcept;
+  [[nodiscard]] const tchar& GetFirst() const noexcept;
+  [[nodiscard]] const tchar& GetLast() const noexcept;
 
   operator const tchar*() const noexcept;
 
@@ -228,14 +228,14 @@ class CTStringView {
 
   constexpr const tchar& operator[](usize index) const { return str_[index]; }
 
-  TString GenerateSubString(usize offset = 0,
-                            usize count = kInvalidIndex) const;
+  [[nodiscard]] TString GenerateSubString(
+      usize offset = 0, usize count = kInvalidIndex) const;
 
-  bool IsContained(tchar c) const {
+  [[nodiscard]] bool IsContained(tchar c) const {
     return comet::IsContained(str_, length_, c);
   }
 
-  bool IsContained(const tchar* str) const {
+  [[nodiscard]] bool IsContained(const tchar* str) const {
     if (str == nullptr) {
       return false;
     }
@@ -243,7 +243,7 @@ class CTStringView {
     return IsContained(str, comet::GetLength(str));
   }
 
-  bool IsContained(const tchar* str, usize len) const {
+  [[nodiscard]] bool IsContained(const tchar* str, usize len) const {
     if (str == nullptr || len == 0 || len > length_) {
       return false;
     }
@@ -252,15 +252,15 @@ class CTStringView {
     return comet::IsContained(str_, str);
   }
 
-  bool IsContained(const TString& str) const {
+  [[nodiscard]] bool IsContained(const TString& str) const {
     return IsContained(str.GetCTStr(), str.GetLength());
   }
 
-  bool IsContainedInsensitive(tchar c) const {
+  [[nodiscard]] bool IsContainedInsensitive(tchar c) const {
     return comet::IsContainedInsensitive(str_, internal::CharToStrInPlace(c));
   }
 
-  bool IsContainedInsensitive(const tchar* str) const {
+  [[nodiscard]] bool IsContainedInsensitive(const tchar* str) const {
     if (str == nullptr) {
       return false;
     }
@@ -268,7 +268,7 @@ class CTStringView {
     return IsContainedInsensitive(str, comet::GetLength(str));
   }
 
-  bool IsContainedInsensitive(const tchar* str, usize len) const {
+  [[nodiscard]] bool IsContainedInsensitive(const tchar* str, usize len) const {
     if (str == nullptr || len == 0 || len > length_) {
       return false;
     }
@@ -277,33 +277,40 @@ class CTStringView {
     return comet::IsContainedInsensitive(str_, str);
   }
 
-  bool IsContainedInsensitive(const TString& str) const {
+  [[nodiscard]] bool IsContainedInsensitive(const TString& str) const {
     return IsContainedInsensitive(str.GetCTStr(), str.GetLength());
   }
 
-  usize GetIndex(tchar c) const { return comet::GetIndex(str_, length_, c); }
+  [[nodiscard]] usize GetIndex(tchar c) const {
+    return comet::GetIndex(str_, length_, c);
+  }
 
-  usize GetLastIndexOf(tchar c, usize offset) const noexcept {
+  [[nodiscard]] usize GetLastIndexOf(tchar c, usize offset) const noexcept {
     return comet::GetLastIndexOf(GetCTStr(), length_, c, offset);
   }
 
-  usize GetNthToLastIndexOf(tchar c, usize count, usize offset) const noexcept {
+  [[nodiscard]] usize GetNthToLastIndexOf(
+      tchar c, usize count, usize offset) const noexcept {
     return comet::GetNthToLastIndexOf(GetCTStr(), length_, c, count, offset);
   }
 
-  constexpr usize GetLength() const noexcept { return length_; }
+  [[nodiscard]] constexpr usize GetLength() const noexcept { return length_; }
 
-  constexpr usize GetLengthWithNullTerminator() const noexcept {
+  [[nodiscard]] constexpr usize GetLengthWithNullTerminator() const noexcept {
     return length_ + 1;
   }
 
-  constexpr bool IsEmpty() const noexcept { return length_ == 0; }
+  [[nodiscard]] constexpr bool IsEmpty() const noexcept { return length_ == 0; }
 
-  constexpr const tchar* GetCTStr() const noexcept { return str_; }
+  [[nodiscard]] constexpr const tchar* GetCTStr() const noexcept {
+    return str_;
+  }
 
-  const tchar& GetFirst() const noexcept { return str_[0]; }
+  [[nodiscard]] const tchar& GetFirst() const noexcept { return str_[0]; }
 
-  const tchar& GetLast() const noexcept { return str_[length_ - 1]; }
+  [[nodiscard]] const tchar& GetLast() const noexcept {
+    return str_[length_ - 1];
+  }
 
   constexpr operator const tchar*() const noexcept { return GetCTStr(); }
 
@@ -415,8 +422,8 @@ TString& operator/=(TString& str1, const CTStringView& str2);
 TString& operator/=(TString& str1, const tchar* str2);
 TString& operator/=(TString& str, tchar c);
 
-HashValue GenerateHash(const TString& value);
-HashValue GenerateHash(const CTStringView& value);
+[[nodiscard]] HashValue GenerateHash(const TString& value);
+[[nodiscard]] HashValue GenerateHash(const CTStringView& value);
 
 #define COMET_CTSTRING_VIEW(str) (CTStringView{COMET_TCHAR(str)})
 }  // namespace comet

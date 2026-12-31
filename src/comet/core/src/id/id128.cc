@@ -25,6 +25,7 @@ bool TryParseId128(const schar* text, usize length, Id128& id) noexcept {
 
   Id128 decoded{};
   usize digit{0};
+
   for (usize offset{0}; offset < length; ++offset) {
     const auto c{text[offset]};
     if (IsSeparator(offset)) {
@@ -49,6 +50,7 @@ usize FormatId128(Id128 id, schar* buffer, usize capacity) noexcept {
 
   const auto length{math::Min(capacity - 1, kId128StringLength)};
   usize digit{0};
+
   for (usize offset{0}; offset < length; ++offset) {
     if (IsSeparator(offset)) {
       buffer[offset] = '-';

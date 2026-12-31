@@ -51,6 +51,7 @@ class Archive {
 
   bool Advance(usize size, usize capacity) noexcept {
     if (!IsValid()) return false;
+
     COMET_ASSERT(
         offset_ <= capacity, "Archive::Advance", "offset exceeds capacity");
     if (offset_ > capacity || size > capacity - offset_) {

@@ -35,6 +35,7 @@ template <Reflected T, typename Value>
       if (property.member == member) name = property.GetAuthoredName();
     }
   });
+
   return name;
 }
 

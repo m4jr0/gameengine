@@ -61,32 +61,38 @@ constexpr auto kB32MaxCharCountDigits10{kBoolMaxCharCountDigits10};
 [[nodiscard]] s32 Compare(
     const wchar* str1, usize str1_length, const wchar* str2, usize str2_length);
 
-bool AreStringsEqual(const schar* str1, const schar* str2);
-bool AreStringsEqual(const wchar* str1, const wchar* str2);
-bool AreStringsEqual(
+[[nodiscard]] bool AreStringsEqual(const schar* str1, const schar* str2);
+[[nodiscard]] bool AreStringsEqual(const wchar* str1, const wchar* str2);
+[[nodiscard]] bool AreStringsEqual(
     const schar* str1, usize str1_len, const schar* str2, usize str2_len);
-bool AreStringsEqual(
+[[nodiscard]] bool AreStringsEqual(
     const wchar* str1, usize str1_len, const wchar* str2, usize str2_len);
-s32 CompareInsensitive(const schar* str1, const schar* str2);
-s32 CompareInsensitive(const wchar* str1, const wchar* str2);
-s32 CompareInsensitive(const schar* str1, const schar* str2, usize length);
-s32 CompareInsensitive(const wchar* str1, const wchar* str2, usize length);
-bool AreStringsEqualInsensitive(const schar* str1, const schar* str2);
-bool AreStringsEqualInsensitive(const wchar* str1, const wchar* str2);
-bool AreStringsEqualInsensitive(
+[[nodiscard]] s32 CompareInsensitive(const schar* str1, const schar* str2);
+[[nodiscard]] s32 CompareInsensitive(const wchar* str1, const wchar* str2);
+[[nodiscard]] s32 CompareInsensitive(
+    const schar* str1, const schar* str2, usize length);
+[[nodiscard]] s32 CompareInsensitive(
+    const wchar* str1, const wchar* str2, usize length);
+[[nodiscard]] bool AreStringsEqualInsensitive(
+    const schar* str1, const schar* str2);
+[[nodiscard]] bool AreStringsEqualInsensitive(
+    const wchar* str1, const wchar* str2);
+[[nodiscard]] bool AreStringsEqualInsensitive(
     const schar* str1, usize str1_len, const schar* str2, usize str2_len);
-bool AreStringsEqualInsensitive(
+[[nodiscard]] bool AreStringsEqualInsensitive(
     const wchar* str1, usize str1_len, const wchar* str2, usize str2_len);
-bool IsContained(const schar* str, const schar* to_find);
-bool IsContained(const wchar* str, const wchar* to_find);
-bool IsContainedInsensitive(const schar* str, const schar* to_find);
-bool IsContainedInsensitive(const wchar* str, const wchar* to_find);
-bool IsSpace(schar c);
-bool IsSpace(wchar c);
-bool IsAlpha(schar c);
-bool IsAlpha(wchar c);
-bool IsEmpty(const schar* str, usize str_len);
-bool IsEmpty(const wchar* str, usize str_len);
+[[nodiscard]] bool IsContained(const schar* str, const schar* to_find);
+[[nodiscard]] bool IsContained(const wchar* str, const wchar* to_find);
+[[nodiscard]] bool IsContainedInsensitive(
+    const schar* str, const schar* to_find);
+[[nodiscard]] bool IsContainedInsensitive(
+    const wchar* str, const wchar* to_find);
+[[nodiscard]] bool IsSpace(schar c);
+[[nodiscard]] bool IsSpace(wchar c);
+[[nodiscard]] bool IsAlpha(schar c);
+[[nodiscard]] bool IsAlpha(wchar c);
+[[nodiscard]] bool IsEmpty(const schar* str, usize str_len);
+[[nodiscard]] bool IsEmpty(const wchar* str, usize str_len);
 schar* Copy(
     schar* dst, const schar* src, usize length, usize dst_offset = 0,
     usize src_offset = 0);
@@ -112,27 +118,29 @@ void GetSubString(
     wchar* dst, const wchar* src, usize src_length, usize offset,
     usize length = kInvalidIndex);
 
-constexpr usize GetLength(const schar* str) noexcept {
+[[nodiscard]] constexpr usize GetLength(const schar* str) noexcept {
   return std::char_traits<schar>::length(str);
 }
 
-constexpr usize IsEmpty(const schar* str) noexcept {
+[[nodiscard]] constexpr usize IsEmpty(const schar* str) noexcept {
   return GetLength(str) == 0;
 }
 
-constexpr usize GetLengthWithNullTerminator(const schar* str) noexcept {
+[[nodiscard]] constexpr usize GetLengthWithNullTerminator(
+    const schar* str) noexcept {
   return GetLength(str) + 1;
 }
 
-constexpr usize GetLength(const wchar* str) noexcept {
+[[nodiscard]] constexpr usize GetLength(const wchar* str) noexcept {
   return std::char_traits<wchar>::length(str);
 }
 
-constexpr usize IsEmpty(const wchar* str) noexcept {
+[[nodiscard]] constexpr usize IsEmpty(const wchar* str) noexcept {
   return GetLength(str) == 0;
 }
 
-constexpr usize GetLengthWithNullTerminator(const wchar* str) noexcept {
+[[nodiscard]] constexpr usize GetLengthWithNullTerminator(
+    const wchar* str) noexcept {
   return GetLength(str) + 1;
 }
 
@@ -142,64 +150,68 @@ void FillWith(
 void FillWith(
     wchar* str, usize str_length, wchar c, usize offset = 0,
     usize length = kInvalidIndex);
-schar ToUpper(schar c);
-wchar ToUpper(wchar c);
-schar ToLower(schar c);
-wchar ToLower(wchar c);
+[[nodiscard]] schar ToUpper(schar c);
+[[nodiscard]] wchar ToUpper(wchar c);
+[[nodiscard]] schar ToLower(schar c);
+[[nodiscard]] wchar ToLower(wchar c);
 void Clear(schar* str, usize str_len);
 void Clear(wchar* str, usize str_len);
-usize GetIndexOf(
+[[nodiscard]] usize GetIndexOf(
     const schar* str, char c, usize length, usize offset = kInvalidIndex);
-usize GetIndexOf(
+[[nodiscard]] usize GetIndexOf(
     const wchar* str, char c, usize length, usize offset = kInvalidIndex);
-usize GetLastIndexOf(
+[[nodiscard]] usize GetLastIndexOf(
     const schar* str, usize length, schar c, usize offset = kInvalidIndex);
-usize GetLastIndexOf(
+[[nodiscard]] usize GetLastIndexOf(
     const wchar* str, usize length, wchar c, usize offset = kInvalidIndex);
-usize GetNthToLastIndexOf(
+[[nodiscard]] usize GetNthToLastIndexOf(
     const schar* str, usize str_length, schar to_search, usize count,
     usize offset = kInvalidIndex);
-usize GetNthToLastIndexOf(
+[[nodiscard]] usize GetNthToLastIndexOf(
     const wchar* str, usize str_length, wchar to_search, usize count,
     usize offset = kInvalidIndex);
-usize GetFirstNonWhiteSpaceIndex(const schar* str, usize str_len);
-usize GetFirstNonWhiteSpaceIndex(const wchar* str, usize str_len);
-usize GetFirstDifferentCharacterIndex(const schar* str, usize str_len, schar c);
-usize GetFirstDifferentCharacterIndex(const wchar* str, usize str_len, wchar c);
-usize GetLastNonWhiteSpaceIndex(const schar* str, usize str_len);
-usize GetLastNonWhiteSpaceIndex(const wchar* str, usize str_len);
-usize GetLastNonCharacterIndex(const schar* str, usize str_len, schar c);
-usize GetLastNonCharacterIndex(const wchar* str, usize str_len, wchar c);
-u8 ParseU8(const schar* str);
-u8 ParseU8(const wchar* str);
-u16 ParseU16(const schar* str);
-u16 ParseU16(const wchar* str);
-u32 ParseU32(const schar* str);
-u32 ParseU32(const wchar* str);
-u64 ParseU64(const schar* str);
-u64 ParseU64(const wchar* str);
-s8 ParseS8(const schar* str);
-s8 ParseS8(const wchar* str);
-s16 ParseS16(const schar* str);
-s16 ParseS16(const wchar* str);
-s32 ParseS32(const schar* str);
-s32 ParseS32(const wchar* str);
-s64 ParseS64(const schar* str);
-s64 ParseS64(const wchar* str);
-f32 ParseF32(const schar* str);
-f32 ParseF32(const wchar* str);
-f64 ParseF64(const schar* str);
-f64 ParseF64(const wchar* str);
-usize ParseIndex(const schar* str);
-usize ParseIndex(const wchar* str);
-ux ParseUx(const schar* str);
-ux ParseUx(const wchar* str);
-sx ParseSx(const schar* str);
-sx ParseSx(const wchar* str);
-fx ParseFx(const schar* str);
-fx ParseFx(const wchar* str);
-bool ParseBool(const schar* str);
-bool ParseBool(const wchar* str);
+[[nodiscard]] usize GetFirstNonWhiteSpaceIndex(const schar* str, usize str_len);
+[[nodiscard]] usize GetFirstNonWhiteSpaceIndex(const wchar* str, usize str_len);
+[[nodiscard]] usize GetFirstDifferentCharacterIndex(
+    const schar* str, usize str_len, schar c);
+[[nodiscard]] usize GetFirstDifferentCharacterIndex(
+    const wchar* str, usize str_len, wchar c);
+[[nodiscard]] usize GetLastNonWhiteSpaceIndex(const schar* str, usize str_len);
+[[nodiscard]] usize GetLastNonWhiteSpaceIndex(const wchar* str, usize str_len);
+[[nodiscard]] usize GetLastNonCharacterIndex(
+    const schar* str, usize str_len, schar c);
+[[nodiscard]] usize GetLastNonCharacterIndex(
+    const wchar* str, usize str_len, wchar c);
+[[nodiscard]] u8 ParseU8(const schar* str);
+[[nodiscard]] u8 ParseU8(const wchar* str);
+[[nodiscard]] u16 ParseU16(const schar* str);
+[[nodiscard]] u16 ParseU16(const wchar* str);
+[[nodiscard]] u32 ParseU32(const schar* str);
+[[nodiscard]] u32 ParseU32(const wchar* str);
+[[nodiscard]] u64 ParseU64(const schar* str);
+[[nodiscard]] u64 ParseU64(const wchar* str);
+[[nodiscard]] s8 ParseS8(const schar* str);
+[[nodiscard]] s8 ParseS8(const wchar* str);
+[[nodiscard]] s16 ParseS16(const schar* str);
+[[nodiscard]] s16 ParseS16(const wchar* str);
+[[nodiscard]] s32 ParseS32(const schar* str);
+[[nodiscard]] s32 ParseS32(const wchar* str);
+[[nodiscard]] s64 ParseS64(const schar* str);
+[[nodiscard]] s64 ParseS64(const wchar* str);
+[[nodiscard]] f32 ParseF32(const schar* str);
+[[nodiscard]] f32 ParseF32(const wchar* str);
+[[nodiscard]] f64 ParseF64(const schar* str);
+[[nodiscard]] f64 ParseF64(const wchar* str);
+[[nodiscard]] usize ParseIndex(const schar* str);
+[[nodiscard]] usize ParseIndex(const wchar* str);
+[[nodiscard]] ux ParseUx(const schar* str);
+[[nodiscard]] ux ParseUx(const wchar* str);
+[[nodiscard]] sx ParseSx(const schar* str);
+[[nodiscard]] sx ParseSx(const wchar* str);
+[[nodiscard]] fx ParseFx(const schar* str);
+[[nodiscard]] fx ParseFx(const wchar* str);
+[[nodiscard]] bool ParseBool(const schar* str);
+[[nodiscard]] bool ParseBool(const wchar* str);
 void ConvertToStr(
     u8 number, schar* buffer, usize buffer_len, usize* out_len = nullptr);
 void ConvertToStr(
@@ -236,66 +248,67 @@ void ConvertToStr(
     bool boolean, schar* buffer, usize buffer_len, usize* out_len = nullptr);
 void ConvertToStr(
     bool boolean, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
+
 template <typename T>
 constexpr usize GetCharCount() = delete;
 
 template <>
-constexpr usize GetCharCount<u8>() {
+[[nodiscard]] constexpr usize GetCharCount<u8>() {
   return kU8MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<u16>() {
+[[nodiscard]] constexpr usize GetCharCount<u16>() {
   return kU16MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<u32>() {
+[[nodiscard]] constexpr usize GetCharCount<u32>() {
   return kU32MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<u64>() {
+[[nodiscard]] constexpr usize GetCharCount<u64>() {
   return kU64MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<s8>() {
+[[nodiscard]] constexpr usize GetCharCount<s8>() {
   return kS8MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<s16>() {
+[[nodiscard]] constexpr usize GetCharCount<s16>() {
   return kS16MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<s32>() {
+[[nodiscard]] constexpr usize GetCharCount<s32>() {
   return kS32MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<s64>() {
+[[nodiscard]] constexpr usize GetCharCount<s64>() {
   return kS64MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<f32>() {
+[[nodiscard]] constexpr usize GetCharCount<f32>() {
   return kF32MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<f64>() {
+[[nodiscard]] constexpr usize GetCharCount<f64>() {
   return kF64MaxCharCountDigits10;
 }
 
 template <>
-constexpr usize GetCharCount<bool>() {
+[[nodiscard]] constexpr usize GetCharCount<bool>() {
   return kBoolMaxCharCountDigits10;
 }
 
 template <typename T>
-constexpr usize GetCharCount(const T&) {
+[[nodiscard]] constexpr usize GetCharCount(const T&) {
   return GetCharCount<T>();
 }
 
@@ -494,7 +507,8 @@ void FillWith(Char* str, usize str_length, Char c, usize offset, usize length) {
 }
 
 template <typename Char>
-usize GetIndexOf(const Char* str, char c, usize length, usize offset) {
+[[nodiscard]] usize GetIndexOf(
+    const Char* str, char c, usize length, usize offset) {
   if (length == 0 || (offset != kInvalidIndex && offset >= length)) {
     return kInvalidIndex;
   }
@@ -513,7 +527,7 @@ usize GetIndexOf(const Char* str, char c, usize length, usize offset) {
 }
 
 template <typename Char>
-usize GetLastIndexOf(
+[[nodiscard]] usize GetLastIndexOf(
     const Char* str, usize length, Char c, usize offset = kInvalidIndex) {
   if (offset == kInvalidIndex) {
     offset = 0;
@@ -533,7 +547,7 @@ usize GetLastIndexOf(
 }
 
 template <typename Char>
-usize GetNthToLastIndexOf(
+[[nodiscard]] usize GetNthToLastIndexOf(
     const Char* str, usize str_length, Char to_search, usize count,
     usize offset = kInvalidIndex) {
   if (offset == kInvalidIndex) {
@@ -560,7 +574,7 @@ usize GetNthToLastIndexOf(
 }
 
 template <typename Char>
-usize GetFirstNonWhiteSpaceIndex(const Char* str, usize str_len) {
+[[nodiscard]] usize GetFirstNonWhiteSpaceIndex(const Char* str, usize str_len) {
   if (str_len == 0) {
     return kInvalidIndex;
   }
@@ -575,7 +589,8 @@ usize GetFirstNonWhiteSpaceIndex(const Char* str, usize str_len) {
 }
 
 template <typename Char>
-usize GetFirstDifferentCharacterIndex(const Char* str, usize str_len, Char c) {
+[[nodiscard]] usize GetFirstDifferentCharacterIndex(
+    const Char* str, usize str_len, Char c) {
   if (str_len == 0) {
     return kInvalidIndex;
   }
@@ -590,7 +605,7 @@ usize GetFirstDifferentCharacterIndex(const Char* str, usize str_len, Char c) {
 }
 
 template <typename Char>
-usize GetLastNonWhiteSpaceIndex(const Char* str, usize str_len) {
+[[nodiscard]] usize GetLastNonWhiteSpaceIndex(const Char* str, usize str_len) {
   auto index{str_len};
 
   if (index == 0) {
@@ -607,7 +622,8 @@ usize GetLastNonWhiteSpaceIndex(const Char* str, usize str_len) {
 }
 
 template <typename Char>
-usize GetLastNonCharacterIndex(const Char* str, usize str_len, Char c) {
+[[nodiscard]] usize GetLastNonCharacterIndex(
+    const Char* str, usize str_len, Char c) {
   auto index{str_len};
 
   if (index == 0) {
@@ -624,7 +640,7 @@ usize GetLastNonCharacterIndex(const Char* str, usize str_len, Char c) {
 }
 
 template <typename Char>
-bool ParseBool(const Char* str) {
+[[nodiscard]] bool ParseBool(const Char* str) {
   if (str == nullptr) {
     return false;
   }

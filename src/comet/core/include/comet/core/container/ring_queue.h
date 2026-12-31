@@ -62,13 +62,13 @@ class RingQueue {
 };
 
 template <class T>
-inline RingQueue<T>::RingQueue(memory::Allocator* allocator, usize capacity)
+RingQueue<T>::RingQueue(memory::Allocator* allocator, usize capacity)
     : capacity_{capacity}, allocator_{allocator}, elements_{allocator_} {
   elements_.Resize(capacity);
 }
 
 template <class T>
-inline RingQueue<T>::RingQueue(const RingQueue<T>& other)
+RingQueue<T>::RingQueue(const RingQueue<T>& other)
     : capacity_{other.capacity_},
       head_{other.head_},
       size_{other.size_},
@@ -76,7 +76,7 @@ inline RingQueue<T>::RingQueue(const RingQueue<T>& other)
       elements_{other.elements_} {}
 
 template <class T>
-inline RingQueue<T>::RingQueue(RingQueue<T>&& other) noexcept
+RingQueue<T>::RingQueue(RingQueue<T>&& other) noexcept
     : capacity_{other.capacity_},
       head_{other.head_},
       size_{other.size_},
@@ -89,7 +89,7 @@ inline RingQueue<T>::RingQueue(RingQueue<T>&& other) noexcept
 }
 
 template <class T>
-inline RingQueue<T>& RingQueue<T>::operator=(const RingQueue<T>& other) {
+RingQueue<T>& RingQueue<T>::operator=(const RingQueue<T>& other) {
   if (this == &other) {
     return *this;
   }
@@ -103,7 +103,7 @@ inline RingQueue<T>& RingQueue<T>::operator=(const RingQueue<T>& other) {
 }
 
 template <class T>
-inline RingQueue<T>& RingQueue<T>::operator=(RingQueue<T>&& other) noexcept {
+RingQueue<T>& RingQueue<T>::operator=(RingQueue<T>&& other) noexcept {
   if (this == &other) {
     return *this;
   }
@@ -122,7 +122,7 @@ inline RingQueue<T>& RingQueue<T>::operator=(RingQueue<T>&& other) noexcept {
 }
 
 template <class T>
-inline void RingQueue<T>::Destroy() {
+void RingQueue<T>::Destroy() {
   elements_.Destroy();
   capacity_ = 0;
   head_ = 0;
@@ -131,13 +131,14 @@ inline void RingQueue<T>::Destroy() {
 }
 
 template <class T>
-inline bool RingQueue<T>::TryPush(T&& element) {
+bool RingQueue<T>::TryPush(T&& element) {
   if (size_ == capacity_) {
     return false;
   }
 
-  COMET_ASSERT(capacity_ > 0, "RingQueue::TryPush",
-               "capacity is zero while queue is not full");
+  COMET_ASSERT(
+      capacity_ > 0, "RingQueue::TryPush",
+      "capacity is zero while queue is not full");
 
   elements_[(head_ + size_) % capacity_] = std::move(element);
   ++size_;
@@ -145,13 +146,14 @@ inline bool RingQueue<T>::TryPush(T&& element) {
 }
 
 template <class T>
-inline bool RingQueue<T>::TryPush(const T& element) {
+bool RingQueue<T>::TryPush(const T& element) {
   if (size_ == capacity_) {
     return false;
   }
 
-  COMET_ASSERT(capacity_ > 0, "RingQueue::TryPush",
-               "capacity is zero while queue is not full");
+  COMET_ASSERT(
+      capacity_ > 0, "RingQueue::TryPush",
+      "capacity is zero while queue is not full");
 
   elements_[(head_ + size_) % capacity_] = element;
   ++size_;
@@ -159,19 +161,21 @@ inline bool RingQueue<T>::TryPush(const T& element) {
 }
 
 template <class T>
-inline void RingQueue<T>::Push(T&& element) {
-  COMET_FASSERT(TryPush(std::move(element)), true, "RingQueue::Push",
-                "queue is full", "capacity", capacity_);
+void RingQueue<T>::Push(T&& element) {
+  COMET_FASSERT(
+      TryPush(std::move(element)), true, "RingQueue::Push", "queue is full",
+      "capacity", capacity_);
 }
 
 template <class T>
-inline void RingQueue<T>::Push(const T& element) {
-  COMET_FASSERT(TryPush(element), true, "RingQueue::Push", "queue is full",
-                "capacity", capacity_);
+void RingQueue<T>::Push(const T& element) {
+  COMET_FASSERT(
+      TryPush(element), true, "RingQueue::Push", "queue is full", "capacity",
+      capacity_);
 }
 
 template <class T>
-inline T* RingQueue<T>::TryGet() noexcept {
+T* RingQueue<T>::TryGet() noexcept {
   if (size_ == 0) {
     return nullptr;
   }
@@ -180,7 +184,7 @@ inline T* RingQueue<T>::TryGet() noexcept {
 }
 
 template <class T>
-inline const T* RingQueue<T>::TryGet() const noexcept {
+const T* RingQueue<T>::TryGet() const noexcept {
   if (size_ == 0) {
     return nullptr;
   }
@@ -189,21 +193,21 @@ inline const T* RingQueue<T>::TryGet() const noexcept {
 }
 
 template <class T>
-inline T& RingQueue<T>::Get() {
+T& RingQueue<T>::Get() {
   auto* element{TryGet()};
   COMET_ASSERT(element != nullptr, "RingQueue::Get", "queue is empty");
   return *element;
 }
 
 template <class T>
-inline const T& RingQueue<T>::Get() const {
+const T& RingQueue<T>::Get() const {
   const auto* element{TryGet()};
   COMET_ASSERT(element != nullptr, "RingQueue::Get", "queue is empty");
   return *element;
 }
 
 template <class T>
-inline void RingQueue<T>::TryPop() noexcept {
+void RingQueue<T>::TryPop() noexcept {
   if (size_ == 0) {
     return;
   }
@@ -213,30 +217,31 @@ inline void RingQueue<T>::TryPop() noexcept {
 }
 
 template <class T>
-inline void RingQueue<T>::Clear() noexcept {
+void RingQueue<T>::Clear() noexcept {
   head_ = 0;
   size_ = 0;
 }
 
 template <class T>
-inline bool RingQueue<T>::IsEmpty() const noexcept {
+bool RingQueue<T>::IsEmpty() const noexcept {
   return size_ == 0;
 }
 
 template <class T>
-inline usize RingQueue<T>::GetCapacity() const noexcept {
+usize RingQueue<T>::GetCapacity() const noexcept {
   return capacity_;
 }
 
 template <class T>
-inline usize RingQueue<T>::GetSize() const noexcept {
+usize RingQueue<T>::GetSize() const noexcept {
   return size_;
 }
 
 template <class T>
 class LockFreeMPSCRingQueue {
-  static_assert(std::atomic<usize>::is_always_lock_free,
-                "std::atomic<usize> must be always lock-free");
+  static_assert(
+      std::atomic<usize>::is_always_lock_free,
+      "std::atomic<usize> must be always lock-free");
 
  public:
   LockFreeMPSCRingQueue() = default;
@@ -288,11 +293,12 @@ class LockFreeMPSCRingQueue {
 };
 
 template <class T>
-inline LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
+LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
     memory::Allocator* allocator, usize capacity)
     : capacity_{capacity}, allocator_{allocator} {
-  COMET_ASSERT(capacity_ >= 2, "LockFreeMPSCRingQueue::LockFreeMPSCRingQueue",
-               "capacity must be at least 2", "capacity", capacity_);
+  COMET_ASSERT(
+      capacity_ >= 2, "LockFreeMPSCRingQueue::LockFreeMPSCRingQueue",
+      "capacity must be at least 2", "capacity", capacity_);
 
   elements_ = static_cast<Slot*>(
       allocator_->AllocateAligned(capacity_ * sizeof(Slot), alignof(Slot)));
@@ -304,7 +310,7 @@ inline LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
 }
 
 template <class T>
-inline LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
+LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
     LockFreeMPSCRingQueue<T>&& other) noexcept
     : capacity_{other.capacity_},
       allocator_{other.allocator_},
@@ -324,7 +330,7 @@ inline LockFreeMPSCRingQueue<T>::LockFreeMPSCRingQueue(
 }
 
 template <class T>
-inline LockFreeMPSCRingQueue<T>& LockFreeMPSCRingQueue<T>::operator=(
+LockFreeMPSCRingQueue<T>& LockFreeMPSCRingQueue<T>::operator=(
     LockFreeMPSCRingQueue<T>&& other) noexcept {
   if (this == &other) {
     return *this;
@@ -352,12 +358,12 @@ inline LockFreeMPSCRingQueue<T>& LockFreeMPSCRingQueue<T>::operator=(
 }
 
 template <class T>
-inline LockFreeMPSCRingQueue<T>::~LockFreeMPSCRingQueue() {
+LockFreeMPSCRingQueue<T>::~LockFreeMPSCRingQueue() {
   Destroy();
 }
 
 template <class T>
-inline void LockFreeMPSCRingQueue<T>::DestroyElements() noexcept {
+void LockFreeMPSCRingQueue<T>::DestroyElements() noexcept {
   if (elements_ == nullptr) {
     return;
   }
@@ -368,7 +374,7 @@ inline void LockFreeMPSCRingQueue<T>::DestroyElements() noexcept {
 }
 
 template <class T>
-inline void LockFreeMPSCRingQueue<T>::Destroy() {
+void LockFreeMPSCRingQueue<T>::Destroy() {
   if (elements_ != nullptr) {
     DestroyElements();
     allocator_->Deallocate(elements_);
@@ -382,7 +388,7 @@ inline void LockFreeMPSCRingQueue<T>::Destroy() {
 }
 
 template <class T>
-inline bool LockFreeMPSCRingQueue<T>::TryPush(const T& element) {
+bool LockFreeMPSCRingQueue<T>::TryPush(const T& element) {
   auto pos{producer_reserve_.value.load(std::memory_order_relaxed)};
 
   for (;;) {
@@ -411,7 +417,7 @@ inline bool LockFreeMPSCRingQueue<T>::TryPush(const T& element) {
 }
 
 template <class T>
-inline bool LockFreeMPSCRingQueue<T>::TryPush(T&& element) {
+bool LockFreeMPSCRingQueue<T>::TryPush(T&& element) {
   auto pos{producer_reserve_.value.load(std::memory_order_relaxed)};
 
   for (;;) {
@@ -440,20 +446,21 @@ inline bool LockFreeMPSCRingQueue<T>::TryPush(T&& element) {
 }
 
 template <class T>
-inline void LockFreeMPSCRingQueue<T>::Push(const T& element) {
-  COMET_FASSERT(TryPush(element), true, "LockFreeMPSCRingQueue::Push",
-                "queue is full", "capacity", capacity_);
+void LockFreeMPSCRingQueue<T>::Push(const T& element) {
+  COMET_FASSERT(
+      TryPush(element), true, "LockFreeMPSCRingQueue::Push", "queue is full",
+      "capacity", capacity_);
 }
 
 template <class T>
-inline void LockFreeMPSCRingQueue<T>::Push(T&& element) {
-  COMET_FASSERT(TryPush(std::move(element)), true,
-                "LockFreeMPSCRingQueue::Push", "queue is full", "capacity",
-                capacity_);
+void LockFreeMPSCRingQueue<T>::Push(T&& element) {
+  COMET_FASSERT(
+      TryPush(std::move(element)), true, "LockFreeMPSCRingQueue::Push",
+      "queue is full", "capacity", capacity_);
 }
 
 template <class T>
-inline bool LockFreeMPSCRingQueue<T>::TryPop(T& element) {
+bool LockFreeMPSCRingQueue<T>::TryPop(T& element) {
   const auto pos{consumer_head_.value.load(std::memory_order_relaxed)};
   auto& slot{elements_[pos % capacity_]};
 
@@ -471,21 +478,22 @@ inline bool LockFreeMPSCRingQueue<T>::TryPop(T& element) {
 }
 
 template <class T>
-inline void LockFreeMPSCRingQueue<T>::Clear() {
+void LockFreeMPSCRingQueue<T>::Clear() {
   T element{};
   while (TryPop(element)) {
   }
 }
 
 template <class T>
-inline usize LockFreeMPSCRingQueue<T>::GetCapacity() const noexcept {
+usize LockFreeMPSCRingQueue<T>::GetCapacity() const noexcept {
   return capacity_;
 }
 
 template <class T>
 class LockFreeMPMCRingQueue {
-  static_assert(std::atomic<usize>::is_always_lock_free,
-                "std::atomic<usize> must be always lock-free");
+  static_assert(
+      std::atomic<usize>::is_always_lock_free,
+      "std::atomic<usize> must be always lock-free");
 
  public:
   LockFreeMPMCRingQueue() = default;
@@ -538,14 +546,16 @@ class LockFreeMPMCRingQueue {
 };
 
 template <class T>
-inline LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
+LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
     memory::Allocator* allocator, usize capacity)
     : mask_{capacity - 1}, capacity_{capacity}, allocator_{allocator} {
-  COMET_ASSERT(capacity_ >= 2, "LockFreeMPMCRingQueue::LockFreeMPMCRingQueue",
-               "capacity must be at least 2", "capacity", capacity_);
-  COMET_ASSERT((capacity_ & (capacity_ - 1)) == 0,
-               "LockFreeMPMCRingQueue::LockFreeMPMCRingQueue",
-               "capacity must be a power of 2", "capacity", capacity_);
+  COMET_ASSERT(
+      capacity_ >= 2, "LockFreeMPMCRingQueue::LockFreeMPMCRingQueue",
+      "capacity must be at least 2", "capacity", capacity_);
+  COMET_ASSERT(
+      (capacity_ & (capacity_ - 1)) == 0,
+      "LockFreeMPMCRingQueue::LockFreeMPMCRingQueue",
+      "capacity must be a power of 2", "capacity", capacity_);
 
   elements_ = static_cast<Node*>(
       allocator_->AllocateAligned(capacity_ * sizeof(Node), alignof(Node)));
@@ -557,7 +567,7 @@ inline LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
 }
 
 template <class T>
-inline LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
+LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
     LockFreeMPMCRingQueue<T>&& other) noexcept
     : mask_{other.mask_},
       elements_{other.elements_},
@@ -579,7 +589,7 @@ inline LockFreeMPMCRingQueue<T>::LockFreeMPMCRingQueue(
 }
 
 template <class T>
-inline LockFreeMPMCRingQueue<T>& LockFreeMPMCRingQueue<T>::operator=(
+LockFreeMPMCRingQueue<T>& LockFreeMPMCRingQueue<T>::operator=(
     LockFreeMPMCRingQueue<T>&& other) noexcept {
   if (this == &other) {
     return *this;
@@ -609,12 +619,12 @@ inline LockFreeMPMCRingQueue<T>& LockFreeMPMCRingQueue<T>::operator=(
 }
 
 template <class T>
-inline LockFreeMPMCRingQueue<T>::~LockFreeMPMCRingQueue() {
+LockFreeMPMCRingQueue<T>::~LockFreeMPMCRingQueue() {
   Destroy();
 }
 
 template <class T>
-inline void LockFreeMPMCRingQueue<T>::DestroyElements() noexcept {
+void LockFreeMPMCRingQueue<T>::DestroyElements() noexcept {
   if (elements_ == nullptr) {
     return;
   }
@@ -625,7 +635,7 @@ inline void LockFreeMPMCRingQueue<T>::DestroyElements() noexcept {
 }
 
 template <class T>
-inline void LockFreeMPMCRingQueue<T>::Destroy() {
+void LockFreeMPMCRingQueue<T>::Destroy() {
   if (elements_ != nullptr) {
     DestroyElements();
     allocator_->Deallocate(elements_);
@@ -640,7 +650,7 @@ inline void LockFreeMPMCRingQueue<T>::Destroy() {
 }
 
 template <class T>
-inline bool LockFreeMPMCRingQueue<T>::TryPush(const T& element) {
+bool LockFreeMPMCRingQueue<T>::TryPush(const T& element) {
   Node* node{nullptr};
   auto pos{producer_head_.value.load(std::memory_order_relaxed)};
 
@@ -670,7 +680,7 @@ inline bool LockFreeMPMCRingQueue<T>::TryPush(const T& element) {
 }
 
 template <class T>
-inline bool LockFreeMPMCRingQueue<T>::TryPush(T&& element) {
+bool LockFreeMPMCRingQueue<T>::TryPush(T&& element) {
   Node* node{nullptr};
   auto pos{producer_head_.value.load(std::memory_order_relaxed)};
 
@@ -700,20 +710,21 @@ inline bool LockFreeMPMCRingQueue<T>::TryPush(T&& element) {
 }
 
 template <class T>
-inline void LockFreeMPMCRingQueue<T>::Push(const T& element) {
-  COMET_FASSERT(TryPush(element), true, "LockFreeMPMCRingQueue::Push",
-                "queue is full", "capacity", capacity_);
+void LockFreeMPMCRingQueue<T>::Push(const T& element) {
+  COMET_FASSERT(
+      TryPush(element), true, "LockFreeMPMCRingQueue::Push", "queue is full",
+      "capacity", capacity_);
 }
 
 template <class T>
-inline void LockFreeMPMCRingQueue<T>::Push(T&& element) {
-  COMET_FASSERT(TryPush(std::move(element)), true,
-                "LockFreeMPMCRingQueue::Push", "queue is full", "capacity",
-                capacity_);
+void LockFreeMPMCRingQueue<T>::Push(T&& element) {
+  COMET_FASSERT(
+      TryPush(std::move(element)), true, "LockFreeMPMCRingQueue::Push",
+      "queue is full", "capacity", capacity_);
 }
 
 template <class T>
-inline std::optional<T> LockFreeMPMCRingQueue<T>::TryPop() {
+std::optional<T> LockFreeMPMCRingQueue<T>::TryPop() {
   Node* node;
   auto pos{consumer_tail_.value.load(std::memory_order_relaxed)};
 
@@ -721,8 +732,8 @@ inline std::optional<T> LockFreeMPMCRingQueue<T>::TryPop() {
     node = &elements_[pos & mask_];
 
     const auto seq{node->sequence.load(std::memory_order_acquire)};
-    const auto delta{static_cast<sptrdiff>(seq) -
-                     static_cast<sptrdiff>(pos + 1)};
+    const auto delta{
+        static_cast<sptrdiff>(seq) - static_cast<sptrdiff>(pos + 1)};
 
     if (delta == 0) {
       if (consumer_tail_.value.compare_exchange_weak(
@@ -743,13 +754,13 @@ inline std::optional<T> LockFreeMPMCRingQueue<T>::TryPop() {
 }
 
 template <class T>
-inline void LockFreeMPMCRingQueue<T>::Clear() {
+void LockFreeMPMCRingQueue<T>::Clear() {
   while (TryPop().has_value()) {
   }
 }
 
 template <class T>
-inline usize LockFreeMPMCRingQueue<T>::GetCapacity() const noexcept {
+usize LockFreeMPMCRingQueue<T>::GetCapacity() const noexcept {
   return capacity_;
 }
 }  // namespace comet

@@ -176,12 +176,11 @@ using Binary16 = BinaryFloatLayout<u16, 5, 10>;
 using Binary32 = BinaryFloatLayout<u32, 8, 23>;
 using Binary64 = BinaryFloatLayout<u64, 11, 52>;
 
-// Normal values have one more significant bit than their stored fraction.
-// Every integer through 2^digits (inclusive) is exactly representable.
 constexpr auto kF32SignificandBitCount{std::numeric_limits<f32>::digits};
 constexpr auto kF64SignificandBitCount{std::numeric_limits<f64>::digits};
 static_assert(kF32SignificandBitCount == Binary32::kFractionBits + 1);
 static_assert(kF64SignificandBitCount == Binary64::kFractionBits + 1);
+
 constexpr u32 kF32MaxConsecutiveInteger{u32{1} << kF32SignificandBitCount};
 constexpr u64 kF64MaxConsecutiveInteger{u64{1} << kF64SignificandBitCount};
 
