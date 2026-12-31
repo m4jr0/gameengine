@@ -499,8 +499,12 @@ TEST_CASE_METHOD(
   CHECK_FALSE(entities.HasPendingStructuralChanges());
   REQUIRE(scenes.SetComponentReadLimits({}));
 
-  // Retry with the same registrations and check defaults and overrides.
-  REQUIRE(scenes.LoadSceneResource(path));
+  // Prepared game tables survive an update, including nested array values.
+  REQUIRE(scenes.PrepareSceneResource(path));
+  Advance();
+  REQUIRE(scenes.HasPreparedScene());
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
+  REQUIRE(scenes.PublishPreparedScene());
   Advance();
   REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
   CHECK_FALSE(scenes.SetComponentReadLimits({}));

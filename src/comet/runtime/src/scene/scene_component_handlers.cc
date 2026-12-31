@@ -208,8 +208,8 @@ void StaticGeometryHandler::Collect(const resource::SceneResource& scene,
   dependencies.Queue(batch, *resource::ResourceManager::Get().GetStaticModels());
 }
 
-bool StaticGeometryHandler::Prepare(const InstantiationContext& context) {
-  const auto& meshes{context.scene.meshes};
+bool StaticGeometryHandler::Prepare(const resource::SceneResource& scene) {
+  const auto& meshes{scene.meshes};
   mesh_sources.Resize(meshes.GetSize());
   return RunSceneJobs(meshes.GetSize(), kMeshesPerBatch, "scene_meshes",
                       [&](usize i) {
@@ -257,65 +257,54 @@ void SkeletonHandler::Collect(const resource::SceneResource& scene,
   clips.Queue(batch, *resources.GetAnimationClips());
 }
 
-bool SkeletonHandler::Prepare(const InstantiationContext& context) {
-  const auto& scene{context.scene};
-  const auto start_time{context.start_time};
-  // Component factories retain independent references to the loaded resources.
-  auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& animation_manager{animation::AnimationManager::Get()};
-  sources.Reserve(scene.skeletons.GetSize());
+bool SkeletonHandler::Prepare(const resource::SceneResource& scene) {
   for (const auto& entry : scene.skeletons) {
-    auto& source{sources.EmplaceLast()};
-    source.skeleton =
-        geometry_manager.GenerateSkeletonComponent(entry.skeleton_id);
-    if (!source.skeleton.resource_handle) {
-      return false;
-    }
     const auto* playback{
         resource::FindSceneComponent(scene.animations, entry.entity_index)};
-    // A skeleton without a clip still needs bind-pose animation state.
-    source.animation = animation_manager.GenerateAnimationComponent(
-        playback ? playback->clip_id : animation::AnimationClipId::Invalid(),
-        playback ? playback->speed : 1.0f,
-        !playback || playback->loop_mode == SceneLoopMode::Inherit
-            ? std::nullopt
-            : std::optional<bool>{playback->loop_mode == SceneLoopMode::Loop});
-    source.animation.start_time = start_time;
-    if (playback) {
-      if (!source.animation.clip_handle) return false;
-      const auto& skeleton{skeletons.Get(entry.skeleton_id).skeleton};
-      const auto& clip{clips.Get(playback->clip_id).clip};
-      if (!clip.frame_count || !clip.frames_per_second ||
-          clip.samples.GetSize() != clip.frame_count) {
+    if (!playback) continue;
+
+    const auto& skeleton{skeletons.Get(entry.skeleton_id).skeleton};
+    const auto& clip{clips.Get(playback->clip_id).clip};
+    if (!clip.frame_count || !clip.frames_per_second ||
+        clip.samples.GetSize() != clip.frame_count) {
+      return false;
+    }
+    for (const auto& sample : clip.samples) {
+      if (sample.joint_poses.GetSize() != skeleton.joints.GetSize()) {
         return false;
-      }
-      for (const auto& sample : clip.samples) {
-        if (sample.joint_poses.GetSize() != skeleton.joints.GetSize()) {
-          return false;
-        }
       }
     }
   }
   return true;
 }
 
-SkeletonHandler::~SkeletonHandler() {
-  auto& geometry_manager{geometry::GeometryManager::Get()};
-  auto& animation_manager{animation::AnimationManager::Get()};
-  for (auto& source : sources) {
-    geometry_manager.DestroySkeletonComponent(&source.skeleton);
-    animation_manager.DestroyAnimationComponent(&source.animation);
-  }
-}
-
 bool SkeletonHandler::Attach(InstantiationContext& context) {
   auto& manager{entity::EntityManager::Get()};
-  for (usize i{0}; i < sources.GetSize(); ++i) {
-    auto& source{sources[i]};
-    const auto owner{context.scene.skeletons[i].entity_index};
-    manager.AddComponents(context.entities[owner],
-                          entity::TransferComponent(source.skeleton),
-                          entity::TransferComponent(source.animation));
+  auto& geometry{geometry::GeometryManager::Get()};
+  auto& animations{animation::AnimationManager::Get()};
+  for (const auto& entry : context.scene.skeletons) {
+    auto skeleton{geometry.GenerateSkeletonComponent(entry.skeleton_id)};
+    if (!skeleton.resource_handle) return false;
+
+    const auto* playback{resource::FindSceneComponent(
+        context.scene.animations, entry.entity_index)};
+    // A skeleton without a clip still needs bind-pose animation state.
+    auto animation{animations.GenerateAnimationComponent(
+        playback ? playback->clip_id : animation::AnimationClipId::Invalid(),
+        playback ? playback->speed : 1.0f,
+        !playback || playback->loop_mode == SceneLoopMode::Inherit
+            ? std::nullopt
+            : std::optional<bool>{playback->loop_mode == SceneLoopMode::Loop})};
+    if (playback && !animation.clip_handle) {
+      geometry.DestroySkeletonComponent(&skeleton);
+      return false;
+    }
+
+    // Time spent waiting for publication must not advance the animation.
+    animation.start_time = context.start_time;
+    manager.AddComponents(context.entities[entry.entity_index],
+                          entity::TransferComponent(skeleton),
+                          entity::TransferComponent(animation));
   }
   return true;
 }
@@ -326,8 +315,7 @@ void SkinnedMeshHandler::Collect(const resource::SceneResource& scene,
   dependencies.Queue(batch, *resource::ResourceManager::Get().GetSkeletalModels());
 }
 
-bool SkinnedMeshHandler::Prepare(const InstantiationContext& context) {
-  const auto& scene{context.scene};
+bool SkinnedMeshHandler::Prepare(const resource::SceneResource& scene) {
   const auto count{scene.skinned_meshes.GetSize()};
   skin_sources.Resize(count);
   return RunSceneJobs(count, kMeshesPerBatch, "scene_skins", [&](usize i) {
@@ -361,8 +349,8 @@ bool SkinnedMeshHandler::Attach(InstantiationContext& context) {
   return true;
 }
 
-bool LightHandler::Prepare(const InstantiationContext& context) const {
-  return context.scene.lights.IsEmpty() || light::LightManager::Get().IsRunning();
+bool LightHandler::CanAttach(const resource::SceneResource& scene) const {
+  return scene.lights.IsEmpty() || light::LightManager::Get().IsRunning();
 }
 
 bool LightHandler::Attach(InstantiationContext& context) {
@@ -394,8 +382,8 @@ bool LightHandler::Attach(InstantiationContext& context) {
   return true;
 }
 
-bool CameraHandler::Prepare(const InstantiationContext& context) const {
-  return context.scene.cameras.IsEmpty() ||
+bool CameraHandler::CanAttach(const resource::SceneResource& scene) const {
+  return scene.cameras.IsEmpty() ||
          camera::CameraManager::Get().IsRunning();
 }
 

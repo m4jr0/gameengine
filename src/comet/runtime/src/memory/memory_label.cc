@@ -118,6 +118,10 @@ const schar* GetMemoryTagLabel(MemoryTag tag) {
       return "debug";
     case memory::kEngineMemoryTagMainThread:
       return "main_thread";
+    case memory::kEngineMemoryTagScenePreparation:
+      return "scene_preparation";
+    case memory::kEngineMemoryTagScenePreparationExtended:
+      return "scene_preparation_extended";
     case memory::kEngineMemoryTagSceneInstance:
       return "scene_instance";
     case memory::kEngineMemoryTagSceneInstanceExtended:

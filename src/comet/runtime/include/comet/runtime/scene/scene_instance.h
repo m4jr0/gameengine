@@ -15,6 +15,9 @@
 
 namespace comet {
 namespace scene {
+namespace internal {
+class PreparedScene;
+}  // namespace internal
 class SceneComponentRegistry;
 
 enum class SceneInstanceState : u8 { Empty, Loading, Loaded, Unloading };
@@ -48,6 +51,8 @@ class SceneInstance {
   [[nodiscard]] light::LightHandle GetLight(SceneEntityId id) const;
 
  private:
+  friend class SceneManager;
+  [[nodiscard]] bool Publish(internal::PreparedScene& prepared);
   void ReserveEntities(const resource::SceneResource& scene,
                        Array<entity::EntityId>& entities);
   void DestroyEntities();

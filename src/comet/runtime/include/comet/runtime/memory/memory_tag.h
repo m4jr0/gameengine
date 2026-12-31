@@ -65,6 +65,8 @@ enum EngineMemoryTag : MemoryTag {
   kEngineMemoryTagModelScratch,
   kEngineMemoryTagStaticModelJobs,
   kEngineMemoryTagSkeletalModelJobs,
+  kEngineMemoryTagScenePreparation,
+  kEngineMemoryTagScenePreparationExtended,
   kEngineMemoryTagUserBase = kU32Max,
   kEngineMemoryTagInvalid = kU64Max
 };

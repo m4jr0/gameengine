@@ -30,16 +30,12 @@ class SceneManager : public Manager {
   // Register game types during startup, before requesting a scene.
   template <resource::PrismRecord T, typename Handler>
   [[nodiscard]] bool RegisterComponent() {
-    return IsRunning() &&
-           instance_.GetState() == SceneInstanceState::Empty &&
-           components_.Register<T, Handler>();
+    return CanBeginLoad() && components_.Register<T, Handler>();
   }
 
   // The budget is shared by all game component tables in one scene load.
   [[nodiscard]] bool SetComponentReadLimits(resource::PrismReadLimits limits) {
-    if (!IsRunning() || instance_.GetState() != SceneInstanceState::Empty) {
-      return false;
-    }
+    if (!CanBeginLoad()) return false;
 
     components_.SetReadLimits(limits);
     return true;
@@ -56,16 +52,34 @@ class SceneManager : public Manager {
   [[nodiscard]] bool LoadSceneResource(CTStringView asset_path);
   [[nodiscard]] bool LoadSceneResource(resource::SceneResourceId id);
   [[nodiscard]] bool UnloadSceneResource();
+
+  // Preparation joins its jobs before returning. It can span frames after
+  // that point without borrowing frame storage or reserving ECS entities.
+  [[nodiscard]] bool PrepareSceneResource(resource::SceneResourceId id);
+  [[nodiscard]] bool PrepareSceneResource(CTStringView asset_path);
+  [[nodiscard]] bool HasPreparedScene() const { return prepared_ && !busy_; }
+  [[nodiscard]] bool PublishPreparedScene();
+  void DiscardPreparedScene();
+
   const SceneInstance& GetSceneInstance() const noexcept { return instance_; }
 
  protected:
   void OnInitialize() override;
+  void OnPrepareShutdown() override;
   void OnShutdown() override;
 
  private:
+  [[nodiscard]] bool CanBeginLoad() const {
+    return IsRunning() && !busy_ && !prepared_ &&
+           instance_.GetState() == SceneInstanceState::Empty;
+  }
+
   SceneComponentRegistry components_{memory::GetDefaultAllocator()};
   SceneMemoryContext memory_context_{};
+  internal::PreparedScene* prepared_{nullptr};
   SceneInstance instance_{memory_context_.GetAllocator()};
+  // Game callbacks must not recursively discard or replace their own load.
+  bool busy_{false};
 };
 }  // namespace scene
 }  // namespace comet

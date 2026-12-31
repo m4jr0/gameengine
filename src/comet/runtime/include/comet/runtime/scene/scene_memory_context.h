@@ -9,8 +9,8 @@
 
 namespace comet {
 namespace scene {
-// SceneManager owns one arena. The authored ID lookup lives here
-// until the unload fence. The ECS owns dynamic membership storage.
+// The authored lookup lives until the unload fence. Staged loads have a
+// separate lazy arena so cancellation cannot invalidate the active lookup.
 class SceneMemoryContext {
  public:
   void Initialize() {
@@ -19,7 +19,20 @@ class SceneMemoryContext {
   }
 
   void Clear() { storage_.Clear(); }
-  void Destroy() { storage_.Destroy(); }
+  void Destroy() {
+    if (preparation_.IsInitialized()) preparation_.Destroy();
+    storage_.Destroy();
+  }
+
+  memory::Allocator& GetPreparationAllocator() {
+    if (!preparation_.IsInitialized()) {
+      preparation_.Configure(memory::StackAllocatorConfig{kInitialCapacity_});
+      preparation_.Initialize();
+    }
+    return preparation_;
+  }
+
+  void ClearPreparation() { preparation_.Clear(); }
 
   memory::Allocator& GetAllocator() noexcept { return storage_; }
 
@@ -28,6 +41,9 @@ class SceneMemoryContext {
   memory::FiberStackAllocator storage_{
       kInitialCapacity_, memory::kEngineMemoryTagSceneInstance,
       memory::kEngineMemoryTagSceneInstanceExtended};
+  memory::FiberStackAllocator preparation_{
+      kInitialCapacity_, memory::kEngineMemoryTagScenePreparation,
+      memory::kEngineMemoryTagScenePreparationExtended};
 };
 }  // namespace scene
 }  // namespace comet

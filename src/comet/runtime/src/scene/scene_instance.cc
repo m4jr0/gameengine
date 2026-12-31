@@ -16,7 +16,7 @@
 #include "comet/runtime/entity/factory/entity_factory_manager.h"
 #include "comet/runtime/frame/frame_manager.h"
 #include "comet/runtime/resource/resource_manager.h"
-#include "scene_handlers.generated.h"
+#include "scene_preparation.h"
 
 namespace comet {
 namespace scene {
@@ -35,13 +35,6 @@ bool CanMutateScene() noexcept {
          geometry::GeometryManager::Get().IsRunning() &&
          ContinuationManager::Get().IsRunning();
 }
-
-struct SceneLease {
-  resource::SceneResourceHandler::LoadedHandle handle;
-  ~SceneLease() {
-    resource::ResourceManager::Get().GetScenes()->Unload(handle);
-  }
-};
 }  // namespace
 
 SceneInstance::SceneInstance() : SceneInstance{memory::GetDefaultAllocator()} {}
@@ -57,32 +50,28 @@ bool SceneInstance::Instantiate(
     resource::SceneResourceId id, const SceneComponentRegistry* registry) {
   if (!id || !CanInstantiate()) return false;
 
-  auto* scenes{resource::ResourceManager::Get().GetScenes()};
-  const auto handle{scenes->Load(id)};
-  if (!handle) return false;
+  // The synchronous path never retains scratch across a frame boundary.
+  internal::PreparedScene prepared{memory::GetScratchAllocator(), id};
+  return prepared.Prepare(registry) && Publish(prepared);
+}
 
-  const SceneLease lease{handle};
-  const auto* scene{scenes->Get(lease.handle)};
-  if (!scene) return false;
+bool SceneInstance::Publish(internal::PreparedScene& prepared) {
+  const auto& scene{*prepared.scene};
+  if (!CanInstantiate() || !prepared.handlers.CanAttach(scene)) return false;
 
-  // The logic job completes before frame scratch resets. Only IDs and
-  // transferred component values may survive this synchronous load.
   auto& scratch{memory::GetScratchAllocator()};
   const auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
   Array<entity::EntityId> entities{&scratch};
   internal::InstantiationContext context{
-      *scene,
+      scene,
       entities,
       Array<entity::EntityId>{&scratch},
       Array<math::Mat4>{&scratch},
       main_camera_,
       packet->time + packet->lag};
-  internal::SceneComponentHandlers handlers{scratch};
-  if (!handlers.Prepare(context, registry)) return false;
-
-  ReserveEntities(*scene, entities);
+  ReserveEntities(scene, entities);
   // Even a partial attachment must pass the fence before rollback.
-  rollback_ = !handlers.Attach(context);
+  rollback_ = !prepared.handlers.Attach(context);
   fence_.Begin();
   state_ = SceneInstanceState::Loading;
   return !rollback_;

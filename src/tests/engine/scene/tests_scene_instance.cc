@@ -144,7 +144,8 @@ struct SceneFixture {
 void CheckBatchedScene(SceneFixture& fixture) {
   using namespace resource;
   auto& entities{entity::EntityManager::Get()};
-  auto& instance{fixture.instance};
+  auto& scenes{scene::SceneManager::Get()};
+  const auto& instance{scenes.GetSceneInstance()};
   auto& allocator{fixture.allocator};
   const auto baseline{entities.GetEntityCount()};
   const StaticModelResourceId models[]{fixture.model_id, fixture.second_model_id,
@@ -197,7 +198,8 @@ void CheckBatchedScene(SceneFixture& fixture) {
                              PackSceneResource(cooked, &allocator)));
   };
   const auto reject = [&] {
-    CHECK_FALSE(instance.Instantiate(fixture.missing_dependency_id));
+    CHECK_FALSE(scenes.PrepareSceneResource(fixture.missing_dependency_id));
+    CHECK_FALSE(scenes.HasPreparedScene());
     CHECK(instance.CanInstantiate());
     CHECK_FALSE(entities.HasPendingStructuralChanges());
     CHECK(entities.GetEntityCount() == baseline);
@@ -225,8 +227,19 @@ void CheckBatchedScene(SceneFixture& fixture) {
 
   cooked.meshes[kMeshCount - 1].mesh_id = 1;
   save();
-  REQUIRE(instance.Instantiate(fixture.missing_dependency_id));
+  REQUIRE(scenes.PrepareSceneResource(fixture.missing_dependency_id));
+  CHECK_FALSE(entities.HasPendingStructuralChanges());
   fixture.Advance();
+  scenes.Update();
+
+  auto* packet{frame::FrameManager::Get().GetLogicFramePacket()};
+  const auto previous_time{packet->time};
+  packet->time += 12.0;
+  const auto published_at{packet->time + packet->lag};
+  REQUIRE(scenes.PublishPreparedScene());
+  packet->time = previous_time;
+  fixture.Advance();
+  scenes.Update();
   REQUIRE(instance.GetState() == scene::SceneInstanceState::Loaded);
   const auto& geometry_manager{geometry::GeometryManager::Get()};
   geometry::MeshHandle handles[3]{};
@@ -258,6 +271,8 @@ void CheckBatchedScene(SceneFixture& fixture) {
   REQUIRE(b != nullptr);
   REQUIRE(a->clip_handle);
   CHECK(a->clip_handle == b->clip_handle);
+  CHECK(a->start_time == published_at);
+  CHECK(b->start_time == published_at);
   CHECK(a->speed == 1.0f);
   CHECK(b->speed == 2.0f);
   const auto clip_handle{a->clip_handle};
@@ -272,8 +287,9 @@ void CheckBatchedScene(SceneFixture& fixture) {
   CHECK(geometry_manager.Get(shared_skin)->ref_count.load() == kSkinCount / 2);
   CHECK(resources.GetSkeletons()->Get(skeleton_handle) != nullptr);
   CHECK(resources.GetAnimationClips()->Get(clip_handle) != nullptr);
-  REQUIRE(instance.Unload());
+  REQUIRE(scenes.UnloadSceneResource());
   fixture.Advance();
+  scenes.Update();
   CHECK(geometry_manager.TryGet(shared_skin) == nullptr);
   CHECK(resources.GetSkeletons()->Get(skeleton_handle) == nullptr);
   CHECK(resources.GetAnimationClips()->Get(clip_handle) == nullptr);
@@ -620,6 +636,8 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(entities.HasPendingStructuralChanges());
+    CHECK_FALSE(manager.PrepareSceneResource(fixture.scene_id));
+    CHECK_FALSE(manager.HasPreparedScene());
     CHECK_FALSE(manager.LoadSceneResource(fixture.scene_id));
     manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
@@ -648,7 +666,36 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     // Even a valid scene needs an explicit client request.
     manager.Update();
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
-    REQUIRE(manager.LoadSceneResource(COMET_CTSTRING_VIEW("scenes/fixture.cscene")));
+    const auto path{COMET_CTSTRING_VIEW("scenes/fixture.cscene")};
+    CHECK_FALSE(manager.PublishPreparedScene());
+    REQUIRE(manager.PrepareSceneResource(path));
+    REQUIRE(manager.HasPreparedScene());
+    CHECK_FALSE(manager.PrepareSceneResource(path));
+    CHECK_FALSE(manager.LoadSceneResource(path));
+    CHECK_FALSE(manager.SetComponentReadLimits({}));
+    CHECK(manager.Spawn() == entity::kInvalidEntityId);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+    // The prepared scene pins its resources across updates. Discarding it
+    // releases those references without ever publishing an entity.
+    const auto staged_model{models->Load(fixture.model_id)};
+    REQUIRE(staged_model);
+    models->Unload(staged_model);
+    fixture.Advance();
+    manager.Update();
+    CHECK(models->Get(staged_model) != nullptr);
+    CHECK(entities.GetEntityCount() == baseline);
+    manager.DiscardPreparedScene();
+    CHECK_FALSE(manager.HasPreparedScene());
+    CHECK(models->Get(staged_model) == nullptr);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+    REQUIRE(manager.PrepareSceneResource(fixture.scene_id));
+    fixture.Advance();
+    manager.Update();
+    REQUIRE(manager.PublishPreparedScene());
+    CHECK_FALSE(manager.HasPreparedScene());
+    CHECK_FALSE(manager.PublishPreparedScene());
     CHECK_FALSE(manager.UnloadSceneResource());
     CHECK_FALSE(manager.LoadSceneResource(fixture.scene_id));
     fixture.Advance();
@@ -682,6 +729,11 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(entities.IsEntity(id));
     CHECK(entities.GetEntityCount() == baseline);
+
+    CheckBatchedScene(fixture);
+    REQUIRE(manager.PrepareSceneResource(path));
+    manager.PrepareShutdown();
+    CHECK_FALSE(manager.HasPreparedScene());
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
   }
-  CheckBatchedScene(fixture);
 }

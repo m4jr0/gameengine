@@ -15,8 +15,7 @@
 namespace comet {
 namespace scene {
 namespace internal {
-// Borrowed only for the synchronous load. No handler or context reference
-// may escape into an ECS continuation.
+// Publication only. No frame or ECS references escape into preparation.
 struct InstantiationContext {
   const resource::SceneResource& scene;
   const Array<entity::EntityId>& entities;
@@ -28,7 +27,6 @@ struct InstantiationContext {
 
 struct TransformHandler {
   explicit TransformHandler(memory::Allocator&) {}
-  bool Prepare(const InstantiationContext&) const { return true; }
   bool Attach(InstantiationContext& context);
 };
 
@@ -37,7 +35,7 @@ class StaticGeometryHandler {
   explicit StaticGeometryHandler(memory::Allocator& scratch)
       : dependencies{scratch}, mesh_sources{&scratch} {}
   void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
-  bool Prepare(const InstantiationContext& context);
+  bool Prepare(const resource::SceneResource& scene);
   bool Attach(InstantiationContext& context);
 
  private:
@@ -52,20 +50,14 @@ class StaticGeometryHandler {
 class SkeletonHandler {
  public:
   explicit SkeletonHandler(memory::Allocator& scratch)
-      : skeletons{scratch}, clips{scratch}, sources{&scratch} {}
-  ~SkeletonHandler();
+      : skeletons{scratch}, clips{scratch} {}
   void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
-  bool Prepare(const InstantiationContext& context);
+  bool Prepare(const resource::SceneResource& scene);
   bool Attach(InstantiationContext& context);
 
  private:
-  struct Source {
-    geometry::SkeletonComponent skeleton{};
-    animation::AnimationComponent animation{};
-  };
   SceneDependencies<resource::SkeletonResourceHandler> skeletons;
   SceneDependencies<resource::AnimationClipResourceHandler> clips;
-  Array<Source> sources;
 };
 
 class SkinnedMeshHandler {
@@ -73,7 +65,7 @@ class SkinnedMeshHandler {
   explicit SkinnedMeshHandler(memory::Allocator& scratch)
       : dependencies{scratch}, skin_sources{&scratch} {}
   void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
-  bool Prepare(const InstantiationContext& context);
+  bool Prepare(const resource::SceneResource& scene);
   bool Attach(InstantiationContext& context);
 
  private:
@@ -87,19 +79,19 @@ class SkinnedMeshHandler {
 
 struct LightHandler {
   explicit LightHandler(memory::Allocator&) {}
-  bool Prepare(const InstantiationContext& context) const;
+  bool CanAttach(const resource::SceneResource& scene) const;
   bool Attach(InstantiationContext& context);
 };
 
 struct CameraHandler {
   explicit CameraHandler(memory::Allocator&) {}
-  bool Prepare(const InstantiationContext& context) const;
+  bool CanAttach(const resource::SceneResource& scene) const;
   bool Attach(InstantiationContext& context);
   static void Activate(camera::CameraHandle handle);
 };
 
 // Dynamically registered tables use the same prepare/attach boundary as
-// the built-ins. Decoded values live only until the synchronous load ends.
+// the built-ins. Decoded values live until publication or cancellation.
 class GameComponentHandler {
  public:
   explicit GameComponentHandler(memory::Allocator& scratch)
@@ -131,14 +123,18 @@ class ComponentHandlers : private Handlers... {
   ComponentHandlers(const ComponentHandlers&) = delete;
   ComponentHandlers& operator=(const ComponentHandlers&) = delete;
 
-  [[nodiscard]] bool Prepare(const InstantiationContext& context,
+  [[nodiscard]] bool Prepare(const resource::SceneResource& scene,
                              const SceneComponentRegistry* registry) {
-    if (!game_.Decode(context.scene, registry)) return false;
+    if (!game_.Decode(scene, registry)) return false;
     // Only independent resource reads may run ahead of the generated order.
-    (CollectDependencies<Handlers>(context.scene), ...);
+    (CollectDependencies<Handlers>(scene), ...);
     game_.Collect(batch_);
-    return batch_.Run() && (Handlers::Prepare(context) && ...) &&
+    return batch_.Run() && (PrepareHandler<Handlers>(scene) && ...) &&
            game_.Prepare();
+  }
+
+  bool CanAttach(const resource::SceneResource& scene) const {
+    return (CanAttachHandler<Handlers>(scene) && ...);
   }
 
   [[nodiscard]] bool Attach(InstantiationContext& context) {
@@ -147,6 +143,24 @@ class ComponentHandlers : private Handlers... {
   }
 
  private:
+  template <typename Handler>
+  bool PrepareHandler(const resource::SceneResource& scene) {
+    auto& handler{static_cast<Handler&>(*this)};
+    if constexpr (requires { handler.Prepare(scene); }) {
+      return handler.Prepare(scene);
+    }
+    return true;
+  }
+
+  template <typename Handler>
+  bool CanAttachHandler(const resource::SceneResource& scene) const {
+    const auto& handler{static_cast<const Handler&>(*this)};
+    if constexpr (requires { handler.CanAttach(scene); }) {
+      return handler.CanAttach(scene);
+    }
+    return true;
+  }
+
   template <typename Handler>
   void CollectDependencies(const resource::SceneResource& scene) {
     auto& handler{static_cast<Handler&>(*this)};
