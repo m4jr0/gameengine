@@ -8,6 +8,8 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <array>
 #include <concepts>
+#include <cstdint>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <string_view>
@@ -25,9 +27,18 @@ struct NumericConstant {
   T value;
 };
 
-// Integral types currently have no named bounds.
 template <typename T>
 inline constexpr std::array<NumericConstant<T>, 0> kBoundConstants{};
+
+// Prism stores all unsigned literals in u64 until the destination is known.
+template <>
+inline constexpr auto kBoundConstants<std::uint64_t>{
+    std::to_array<NumericConstant<std::uint64_t>>({
+        {"u8_max", std::numeric_limits<std::uint8_t>::max()},
+        {"u16_max", std::numeric_limits<std::uint16_t>::max()},
+        {"u32_max", std::numeric_limits<std::uint32_t>::max()},
+        {"u64_max", std::numeric_limits<std::uint64_t>::max()},
+    })};
 
 template <std::floating_point T>
 inline constexpr auto kBoundConstants<T>{std::to_array<NumericConstant<T>>({

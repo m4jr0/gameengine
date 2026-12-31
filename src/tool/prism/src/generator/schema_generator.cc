@@ -84,6 +84,7 @@ Json EncodeDeclaration(const DeclaredType& type) {
        type.is_external ? schema::kExternalKind : schema::kStructKind}};
   if (type.enumeration) {
     result[keys::kKind] = schema::kEnumKind;
+    if (type.enumeration->is_flags) result[keys::kFlags] = true;
     result[keys::kUnderlying] = PrimitiveName(type.enumeration->underlying);
 
     result[keys::kMembers] =
@@ -210,6 +211,9 @@ Json EncodeRelation(const PropertyRelation& relation) {
 
   if (relation.IsConditional()) {
     item[keys::kEquals] = EncodeLiteral(relation.trigger);
+    if (relation.ChecksEquality()) {
+      item[keys::kExpected] = EncodeLiteral(relation.expected);
+    }
   }
 
   if (!relation.message.text.empty()) {

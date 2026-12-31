@@ -270,6 +270,19 @@ void WriteType(
   }
 }
 
+void WriteFlagOperators(
+    const std::string& name, const std::string& storage, std::ostream& output) {
+  for (const char op : {'|', '&'}) {
+    output << "[[nodiscard]] constexpr " << name << " operator" << op << "("
+           << name << " a, " << name << " b) noexcept {\n"
+           << "  return static_cast<" << name << ">(static_cast<" << storage
+           << ">(a) " << op << " static_cast<" << storage << ">(b));\n}\n\n"
+           << "constexpr " << name << "& operator" << op << "=(" << name
+           << "& a, " << name << " b) noexcept {\n"
+           << "  return a = a " << op << " b;\n}\n\n";
+  }
+}
+
 void WriteEnum(
     const DeclaredType& type, const CppBindings& bindings,
     std::ostream& output) {
@@ -289,8 +302,12 @@ void WriteEnum(
     output << ",\n";
   }
 
-  output << "};\n\n"
-         << "[[nodiscard]] constexpr const char* GetPrismEnumName(" << name
+  output << "};\n\n";
+  if (definition.is_flags) {
+    WriteFlagOperators(name, bindings.types.at(definition.underlying), output);
+  }
+
+  output << "[[nodiscard]] constexpr const char* GetPrismEnumName(" << name
          << " value) noexcept {\n"
          << "  switch (value) {\n";
 
@@ -303,11 +320,21 @@ void WriteEnum(
 
   output << "    default: return nullptr;\n  }\n}\n\n"
          << "[[nodiscard]] constexpr bool ValidatePrism(" << name
-         << " value) noexcept {\n"
-         << "  return GetPrismEnumName(value) != nullptr;\n}\n\n"
-         << "[[nodiscard]] constexpr bool TryParsePrismEnum(::std::string_view "
-            "text, "
-         << name << "& value) noexcept {\n";
+         << " value) noexcept {\n";
+  if (definition.is_flags) {
+    output << "  const auto bits{static_cast<"
+           << bindings.types.at(definition.underlying) << ">(value)};\n"
+           << "  return ";
+    if (!definition.AcceptsValue(std::uint64_t{0})) output << "bits != 0 && ";
+    output << "(bits & ~" << definition.AllowedBits() << "ULL) == 0;\n";
+  } else {
+    output << "  return GetPrismEnumName(value) != nullptr;\n";
+  }
+
+  output << "}\n\n"
+         << "[[nodiscard]] constexpr bool TryParsePrism"
+         << (definition.is_flags ? "Flag" : "Enum")
+         << "(::std::string_view text, " << name << "& value) noexcept {\n";
 
   for (const auto& member : definition.members) {
     if (!member.is_reserved) {

@@ -26,6 +26,7 @@ inline constexpr std::string_view kComponents{"components"};
 inline constexpr std::string_view kConst{"const"};
 inline constexpr std::string_view kConstructor{"constructor"};
 inline constexpr std::string_view kMessage{"message"};
+inline constexpr std::string_view kFlags{"flags"};
 inline constexpr std::string_view kMeta{"meta"};
 inline constexpr std::string_view kRequired{"required"};
 inline constexpr std::string_view kReserved{"reserved"};

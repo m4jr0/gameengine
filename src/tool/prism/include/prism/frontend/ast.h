@@ -66,6 +66,7 @@ struct EnumMemberDeclaration {
 };
 
 struct EnumDeclaration {
+  bool is_flags{false};
   std::string_view name{};
   std::string_view underlying{};
   std::vector<EnumMemberDeclaration> members{};

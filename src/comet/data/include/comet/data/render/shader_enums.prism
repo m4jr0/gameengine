@@ -11,6 +11,15 @@ enum ShaderStage : u8 {
   @alias("fragment") Fragment = 3;
 }
 
+// Module stages are ordinals. Bindings and push constants use independent bits.
+@flags
+enum ShaderStageFlags : u8 {
+  @reserved None = 0;
+  @alias("compute") Compute = 1;
+  @alias("vertex") Vertex = 2;
+  @alias("fragment") Fragment = 4;
+}
+
 enum ShaderVariableType : u8 {
   @reserved Unknown = 0;
   @alias("b32") B32 = 1;

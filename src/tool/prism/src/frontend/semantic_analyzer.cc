@@ -22,6 +22,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "literal.h"
+#include "numeric_constants.h"
 #include "prism/semantic/symbol_table.h"
 #include "property_constraints.h"
 #include "property_relationships.h"
@@ -245,7 +246,10 @@ bool AnalyzeEnumMember(
 
   if (!definition.CanAdd(member)) {
     return ReportError(
-        diagnostics, item.span, "conflicting enum name, alias or value");
+        diagnostics, item.span,
+        definition.is_flags ? "flags require unique names and unsigned, "
+                              "single-bit or zero values"
+                            : "conflicting enum name, alias or value");
   }
 
   definition.members.push_back(std::move(member));
@@ -261,6 +265,7 @@ bool AnalyzeEnum(
   };
 
   auto& definition{type.enumeration.emplace()};
+  definition.is_flags = declaration.is_flags;
   if (!ResolveIntegerType(declaration.underlying, definition.underlying)) {
     return ReportError(
         diagnostics, declaration.span, "expected integer enum storage type");
@@ -331,6 +336,14 @@ bool AnalyzeEnumDefault(
     const PropertyDeclaration& field, const DeclaredType& type,
     DefaultValue& value, std::vector<Diagnostic>& diagnostics) {
   const auto& definition{*type.enumeration};
+  // A required mask without an explicit default starts empty. Selecting the
+  // first bit implicitly would silently enable a stage or permission.
+  if (definition.is_flags &&
+      field.authoring.is_required &&
+      field.default_value.empty()) {
+    return true;
+  }
+
   const auto* member{definition.DefaultMember()};
 
   if (!field.default_value.empty()) {
@@ -353,6 +366,16 @@ bool AnalyzeConstantDefault(
     const PropertyDeclaration& field, const SymbolTable& symbols,
     Property& property, std::vector<Diagnostic>& diagnostics) {
   const auto* constant{symbols.FindConstant(field.default_value)};
+  const auto* type{std::get_if<PrimitiveType>(&property.type)};
+  if (!constant && type && IsUnsignedInteger(*type)) {
+    const auto value{
+        semantic_detail::FindBoundConstant<std::uint64_t>(field.default_value)};
+    if (value && *value <= GetIntegerRange<std::uint64_t>(*type).highest) {
+      property.default_value = *value;
+      return true;
+    }
+  }
+
   if (!constant || !SameType(property.type, constant->type)) {
     return ReportError(
         diagnostics, field.default_span,

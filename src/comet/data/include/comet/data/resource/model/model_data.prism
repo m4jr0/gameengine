@@ -12,26 +12,26 @@ import comet.resource.SkinnedMeshResource;
 import comet.resource.StaticMeshResource;
 
 struct ModelNode {
-  property u32 parent_index = 4294967295;
+  property u32 parent_index = u32_max;
   property Mat4 local = Mat4(1.0);
   property ModelNodeName name;
 }
 
 struct ModelMeshReference {
-  property u32 node_index = 4294967295;
-  property u32 mesh_index = 4294967295;
+  property u32 node_index = u32_max;
+  property u32 mesh_index = u32_max;
   property MaterialResourceId material_resource_id;
 }
 
 struct StaticModelData {
-  @max_length(4294967295) property Array<StaticMeshResource> meshes;
-  @max_length(4294967295) property Array<ModelNode> nodes;
-  @max_length(4294967295) property Array<ModelMeshReference> mesh_references;
+  @max_length(u32_max) property Array<StaticMeshResource> meshes;
+  @max_length(u32_max) property Array<ModelNode> nodes;
+  @max_length(u32_max) property Array<ModelMeshReference> mesh_references;
 }
 
 struct SkeletalModelData {
-  property u32 skeleton_id = 4294967295;
-  @max_length(4294967295) property Array<SkinnedMeshResource> meshes;
-  @max_length(4294967295) property Array<ModelNode> nodes;
-  @max_length(4294967295) property Array<ModelMeshReference> mesh_references;
+  property u32 skeleton_id = u32_max;
+  @max_length(u32_max) property Array<SkinnedMeshResource> meshes;
+  @max_length(u32_max) property Array<ModelNode> nodes;
+  @max_length(u32_max) property Array<ModelMeshReference> mesh_references;
 }

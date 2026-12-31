@@ -136,9 +136,17 @@ TEST_CASE(
     reject_texture();
     texture.descr.channel_count = 0;
     reject_texture();
-    // In range, but incompatible with RGBA8.
+
+    // Both counts are valid individually. The format decides which one fits.
     texture.descr.channel_count = 3;
+    CHECK_FALSE(ValidatePrism(texture.descr));
     reject_texture();
+
+    texture.descr.format = render::TextureFormat::Rgb8;
+    CHECK_FALSE(ValidatePrism(texture.descr));
+    texture.descr.channel_count = 3;
+    CHECK(ValidatePrism(texture.descr));
+    texture.descr = pixels.descr;
     texture.descr.format = render::TextureFormat::Unknown;
     reject_texture();
 

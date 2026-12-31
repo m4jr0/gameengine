@@ -92,6 +92,20 @@ bool ResolveOperands(
   }
 
   if (!relation.IsConditional()) return true;
+  if (relation.ChecksEquality()) {
+    DefaultValue value{};
+    const auto expected{
+        AnalyzeDefault(annotation.arguments[2], *source, value)
+            ? GetLiteral(value)
+            : std::nullopt};
+    if (!expected) {
+      return ReportError(
+          diagnostics, annotation.span,
+          "expected a numeric literal of the property type");
+    }
+    relation.expected = *expected;
+  }
+
   if (declared) {
     return ResolveEnumTrigger(annotation, *declared, relation, diagnostics);
   }
@@ -138,7 +152,7 @@ bool AnalyzeRelationship(
     const Structure& record, Property& field,
     std::vector<Diagnostic>& diagnostics) {
   PropertyRelation relation{.kind = &kind, .message = annotation.message};
-  if (annotation.arguments.size() != (relation.IsConditional() ? 2u : 1u)) {
+  if (annotation.arguments.size() != relation.ArgumentCount()) {
     return ReportError(
         diagnostics, annotation.span, "invalid property comparison arguments");
   }

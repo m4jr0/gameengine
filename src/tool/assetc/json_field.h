@@ -8,7 +8,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <initializer_list>
 
-#include "nlohmann/json_fwd.hpp"
+#include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/math/quaternion.h"
@@ -18,6 +18,34 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+// A flag list uses the authored spelling of each bit. Never publish a
+// partial mask when an element is unknown, repeated or incompatible.
+template <typename T>
+concept PrismFlags =
+    requires(const schar* name, T& flag) { TryParsePrismFlag(name, flag); };
+
+template <PrismFlags T>
+[[nodiscard]] bool ReadJsonFlags(const nlohmann::json& value, T& out) {
+  if (!value.is_array()) return false;
+  T mask{};
+  for (const auto& item : value) {
+    if (!item.is_string()) return false;
+    T bit{};
+    const auto& name{item.get_ref<const nlohmann::json::string_t&>()};
+    if (!TryParsePrismFlag(name, bit) ||
+        (mask & bit) != T{} ||
+        (bit == T{} && value.size() != 1)) {
+      return false;
+    }
+
+    mask |= bit;
+  }
+
+  if (!ValidatePrism(mask)) return false;
+  out = mask;
+  return true;
+}
+
 [[nodiscard]] bool HasOnlyJsonKeys(
     const nlohmann::json& value, std::initializer_list<const schar*> keys);
 

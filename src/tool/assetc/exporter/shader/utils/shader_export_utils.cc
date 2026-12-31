@@ -59,7 +59,7 @@ struct ShaderReader {
   }
 
   template <typename T>
-    requires(is_enum_v<T>)
+    requires(is_enum_v<T> && !PrismFlags<T>)
   bool Read(const Json& value, T& out) const {
     if (!value.is_string()) return false;
     std::string_view name{value.get_ref<const Json::string_t&>()};
@@ -68,6 +68,11 @@ struct ShaderReader {
     }
 
     return TryParsePrismEnum(name, out);
+  }
+
+  template <PrismFlags T>
+  bool Read(const Json& value, T& out) const {
+    return ReadJsonFlags(value, out);
   }
 
   bool Read(const Json& value, resource::ShaderModuleResourceId& out) const {
@@ -79,31 +84,6 @@ struct ShaderReader {
     out = resource::GenerateResourceIdFromPath<resource::ShaderModuleResource>(
         module_path.GetView());
     return out.IsValid();
-  }
-
-  // The authored list of stages becomes a bit mask in the cooked record.
-  bool Read(const Json& value, render::ShaderStageFlags& out) const {
-    if (!value.is_array()) return false;
-    out = render::kShaderStageFlagBitsNone;
-    for (const auto& item : value) {
-      render::ShaderStage stage{};
-      if (!Read(item, stage)) return false;
-      switch (stage) {
-        case render::ShaderStage::Compute:
-          out |= render::kShaderStageFlagBitsCompute;
-          break;
-        case render::ShaderStage::Vertex:
-          out |= render::kShaderStageFlagBitsVertex;
-          break;
-        case render::ShaderStage::Fragment:
-          out |= render::kShaderStageFlagBitsFragment;
-          break;
-        default:
-          return false;
-      }
-    }
-
-    return true;
   }
 
   template <typename T>

@@ -37,11 +37,14 @@ enum class ValidationRule : std::uint8_t {
   NonzeroIf,   // Value != 0 (excluding NaN).
   ZeroIf,      // Value == 0.
   NonemptyIf,  // Collection or text must contain something.
-  RequiredIf   // Property must be explicitly authored.
+  RequiredIf,  // Property must be explicitly authored.
+  EqualIf,     // Value must match the specified literal.
+  Flags        // Only declared, non-reserved flags may be set.
 };
 
 [[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
   switch (rule) {
+    case ValidationRule::EqualIf:
     case ValidationRule::PositiveIf:
     case ValidationRule::NegativeIf:
     case ValidationRule::NonzeroIf:
@@ -52,6 +55,10 @@ enum class ValidationRule : std::uint8_t {
     default:
       return false;
   }
+}
+
+[[nodiscard]] constexpr bool IsEqualityRule(ValidationRule rule) noexcept {
+  return rule == ValidationRule::EqualIf;
 }
 
 [[nodiscard]] constexpr bool IsPresenceRule(ValidationRule rule) noexcept {
@@ -134,6 +141,7 @@ struct Violation {
   ValidationRule rule{ValidationRule::None};
   ValidationNumber actual{};
   ValidationNumber bound{};
+  ValidationNumber expected{};  // Required value for @equal_if.
   // Owned so diagnostics can outlive a dynamically loaded schema.
   char related_property[65]{};
   bool related_property_truncated{false};
@@ -166,6 +174,14 @@ struct Violation {
     constexpr auto capacity{sizeof(related_property) - 1};
     related_property_truncated = other.size() > capacity;
     other.copy(related_property, capacity);
+  }
+
+  template <typename T, typename U, typename V>
+  Violation(
+      ValidationRule rule, T value, U trigger, std::string_view other,
+      V required) noexcept
+      : Violation{rule, value, trigger, other} {
+    expected = Number(required);
   }
 
   // Copy on failure only. A diagnostic may outlive its schema or editor
@@ -261,8 +277,16 @@ struct Violation {
       case ValidationRule::GreaterEqual:
         append("expected a value at least ");
         break;
+      case ValidationRule::Flags:
+        append("expected a valid combination of declared flags");
+        break;
       case ValidationRule::EnumMember:
         append("expected a declared enum member");
+        break;
+      case ValidationRule::EqualIf:
+        append("expected ");
+        std::visit(number, expected);
+        append(" when ");
         break;
       case ValidationRule::PositiveIf:
         append("expected a positive value when ");

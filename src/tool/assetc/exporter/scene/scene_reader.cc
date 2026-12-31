@@ -69,6 +69,8 @@ struct BuiltInReader {
       if (!ReadJsonField(field, loop)) return false;
       out = loop ? T::Loop : T::Once;
       return true;
+    } else if constexpr (PrismFlags<T>) {
+      return ReadJsonFlags(field, out);
     } else if constexpr (is_enum_v<T>) {
       return field.is_string() &&
              TryParsePrismEnum(field.get_ref<const Json::string_t&>(), out);

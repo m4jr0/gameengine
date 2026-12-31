@@ -307,13 +307,17 @@ void DecodeConstructors(const Json& declaration, Type& type) {
 
 void DecodeEnum(const Json& declaration, Type& type) {
   auto& definition{type.enumeration.emplace()};
+  definition.is_flags = declaration.value(keys::kFlags, false);
   definition.underlying = DecodeIntegerType(
       declaration.at(keys::kUnderlying), "invalid enum storage type");
 
   for (const auto& item : Array(declaration, keys::kMembers)) {
     auto member{DecodeEnumMember(item, definition.underlying)};
     if (!definition.CanAdd(member)) {
-      throw std::runtime_error("conflicting enum name, alias or value");
+      throw std::runtime_error(
+          definition.is_flags ? "flags require unique names and unsigned, "
+                                "single-bit or zero values"
+                              : "conflicting enum name, alias or value");
     }
 
     definition.members.push_back(std::move(member));

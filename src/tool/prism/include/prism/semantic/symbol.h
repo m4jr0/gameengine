@@ -6,6 +6,7 @@
 #define PRISM_SEMANTIC_SYMBOL_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <bit>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -61,10 +62,33 @@ struct EnumMember {
 struct Enumeration {
   PrimitiveType underlying{};
   std::vector<EnumMember> members{};
+  bool is_flags{false};
+
+  // Each flag owns one bit. Reserved bits and gaps must stay clear.
+  [[nodiscard]] std::uint64_t AllowedBits() const {
+    std::uint64_t mask{0};
+    for (const auto& member : members) {
+      if (!member.is_reserved) mask |= std::get<std::uint64_t>(member.value);
+    }
+    return mask;
+  }
+
+  [[nodiscard]] bool AcceptsValue(const PrimitiveValue& value) const {
+    if (!is_flags) return FindValue(value) != nullptr;
+    const auto* bits{std::get_if<std::uint64_t>(&value)};
+    if (!bits) return false;
+    if (*bits == 0) return FindValue(value) != nullptr;
+    return (*bits & ~AllowedBits()) == 0;
+  }
 
   // TODO(m4jr0): consider hashing values and spellings separately if large
   // enums make these repeated linear scans a compilation bottleneck.
   [[nodiscard]] bool CanAdd(const EnumMember& candidate) const {
+    if (is_flags) {
+      const auto* bits{std::get_if<std::uint64_t>(&candidate.value)};
+      if (!bits || (*bits != 0 && !std::has_single_bit(*bits))) return false;
+    }
+
     if (!candidate.HasValidAlias()) return false;
 
     for (const auto& member : members) {

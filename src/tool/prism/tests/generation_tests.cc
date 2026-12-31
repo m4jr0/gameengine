@@ -1239,6 +1239,77 @@ TEST_CASE("Empty text requires only terminator storage",
 }
 
 TEST_CASE(
+    "Prism validates sparse flag masks and conditional equality identically",
+    "[prism][generated][value]") {
+  using namespace prism_test::values;
+  static_assert(sizeof(Access) == 1);
+  static_assert(ValidatePrism(Access::Read | Access::Write));
+  static_assert(!ValidatePrism(Access::Read | Access::Retired));
+  static_assert(!ValidatePrism(Access::None));
+
+  Transfer transfer{};
+  CHECK(transfer.access == Access::None);
+  CHECK_FALSE(ValidatePrism(transfer));
+  transfer.access = Access::Read;
+  transfer.access |= Access::Write;
+  CHECK((transfer.access & Access::Read) == Access::Read);
+  CHECK(transfer.count == 255);
+  REQUIRE(ValidatePrism(transfer));
+
+  transfer.mode = Mode::Reverse;
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE_FALSE(ValidatePrism(transfer, diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::EqualIf);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 3);
+  CHECK(std::get<std::int64_t>(diagnostic.violation.bound) == -2);
+
+  transfer.count = 3;
+  REQUIRE(ValidatePrism(transfer));
+
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const prism::schema::Source sources[]{{"value_fixture", json}};
+  prism::schema::Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.Transfer")};
+  REQUIRE(type);
+
+  const prism::schema::ValueCodec codec{};
+  prism::schema::Value value{};
+  std::vector<std::uint8_t> bytes{};
+  REQUIRE(codec.Parse(*type, R"({"access":["write","read"]})", value, error));
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+  CHECK(bytes == std::vector<std::uint8_t>{5, 7, 255});
+
+  for (const auto* invalid :
+       {R"({"access":[]})", R"({"access":["read","read"]})",
+        R"({"access":["Retired"]})", R"({"access":"read"})",
+        R"({"access":["read"],"mode":"reverse"})"}) {
+    CAPTURE(invalid);
+    CHECK_FALSE(codec.Parse(*type, invalid, value, error));
+  }
+
+  bytes = {5, 0xfe, 3};
+  REQUIRE(codec.Deserialize(*type, bytes, value, error));
+  bytes[2] = 4;
+  REQUIRE_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::EqualIf);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 3);
+  CHECK(diagnostic.GetProperty() == "count");
+
+  bytes[2] = 3;
+  for (const auto mask : {0, 3, 8, 255}) {
+    bytes[0] = static_cast<std::uint8_t>(mask);
+    transfer.access = static_cast<Access>(mask);
+    CHECK_FALSE(ValidatePrism(transfer));
+    CHECK_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
+    CHECK(diagnostic.violation.rule == prism::ValidationRule::Flags);
+  }
+}
+
+TEST_CASE(
     "Prism enums share authored names, validation and storage",
     "[prism][generated][value]") {
   using namespace prism_test::values;

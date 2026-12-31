@@ -19,12 +19,12 @@ namespace comet {
 namespace render {
 namespace gl {
 bool IsGraphicsStage(ShaderStageFlags flags) {
-  return (flags &
-          (kShaderStageFlagBitsVertex | kShaderStageFlagBitsFragment)) != 0;
+  return (flags & (ShaderStageFlags::Vertex | ShaderStageFlags::Fragment)) !=
+         ShaderStageFlags::None;
 }
 
 bool IsComputeStage(ShaderStageFlags flags) {
-  return (flags & kShaderStageFlagBitsCompute) != 0;
+  return (flags & ShaderStageFlags::Compute) != ShaderStageFlags::None;
 }
 
 u32 ResolveBinding(u32 set, u32 binding) {

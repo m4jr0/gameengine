@@ -67,7 +67,7 @@ struct FieldCheck {
   void WriteFailure(
       const ConstraintMessage& message, std::string_view rule,
       std::string_view actual, std::string_view bound = {},
-      std::string_view other = {}) const {
+      std::string_view other = {}, std::string_view expected = {}) const {
     out << "    return context.";
 
     if (message.text.empty()) {
@@ -84,6 +84,7 @@ struct FieldCheck {
         << "\", ::prism::ValidationRule::" << rule << ", " << actual;
     if (!bound.empty()) out << ", " << bound;
     if (!other.empty()) out << ", \"" << other << '"';
+    if (!expected.empty()) out << ", " << expected;
     out << ");\n";
   }
 
@@ -231,6 +232,16 @@ struct FieldCheck {
     if (relation.IsConditional()) {
       out << other << " == ";
       WriteTrigger(relation, other);
+      if (relation.ChecksEquality()) {
+        const auto expected{std::visit(
+            [this](auto number) { return Literal(number); },
+            relation.expected)};
+        out << " && " << value << " != " << expected << ")\n";
+        WriteFailure(
+            relation.message, rule, value, other, relation.other, expected);
+        return;
+      }
+
       out << " && !::prism::SatisfiesConditionalRule(";
     } else {
       out << "!::prism::SatisfiesComparisonRule(";
@@ -369,8 +380,9 @@ void WriteNestedCheck(
 
   if (record->enumeration) {
     output << indent << "  return context.Fail(\"" << owner << '.' << field.name
-           << "\", ::prism::ValidationRule::EnumMember, " << expression
-           << ");\n";
+           << "\", ::prism::ValidationRule::"
+           << (record->enumeration->is_flags ? "Flags" : "EnumMember") << ", "
+           << expression << ");\n";
   } else {
     output << indent << "  return false;\n";
   }

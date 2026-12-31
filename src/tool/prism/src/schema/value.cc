@@ -364,6 +364,31 @@ struct Builder {
   Reader* binary{nullptr};
   const Json* json{nullptr};
 
+  static const PrimitiveValue& ParseMember(
+      const Enumeration& definition, const Json& item) {
+    const auto& spelling{detail::Text(item)};
+    for (const auto& member : definition.members) {
+      if (!member.is_reserved && member.GetAuthoredName() == spelling) {
+        return member.value;
+      }
+    }
+    throw std::runtime_error(Concatenate("unknown enum spelling ", spelling));
+  }
+
+  static std::uint64_t ParseFlags(
+      const Enumeration& definition, const Json& list) {
+    if (!list.is_array()) throw std::runtime_error("expected flag array");
+    std::uint64_t bits{0};
+    for (const auto& item : list) {
+      const auto flag{std::get<std::uint64_t>(ParseMember(definition, item))};
+      if ((bits & flag) != 0 || (flag == 0 && list.size() != 1)) {
+        throw std::runtime_error("duplicate or conflicting flags");
+      }
+      bits |= flag;
+    }
+    return bits;
+  }
+
   void Enum(const Enumeration& definition) {
     if (binary) {
       Number(definition.underlying);
@@ -371,20 +396,16 @@ struct Builder {
     }
 
     if (!json) {
-      output.data = definition.DefaultMember()->value;
+      output.data = definition.is_flags ? PrimitiveValue{std::uint64_t{0}}
+                                        : definition.DefaultMember()->value;
       return;
     }
 
-    const auto& spelling{detail::Text(*json)};
-
-    for (const auto& member : definition.members) {
-      if (!member.is_reserved && member.GetAuthoredName() == spelling) {
-        output.data = member.value;
-        return;
-      }
+    if (definition.is_flags) {
+      output.data = PrimitiveValue{ParseFlags(definition, *json)};
+    } else {
+      output.data = ParseMember(definition, *json);
     }
-
-    throw std::runtime_error(Concatenate("unknown enum spelling ", spelling));
   }
 
   void Number(PrimitiveType type) {
@@ -576,11 +597,13 @@ class Traversal {
     }
 
     const auto& number{std::get<PrimitiveValue>(cursor.Record().data)};
-    if (!definition.FindValue(number)) {
+    if (!definition.AcceptsValue(number)) {
+      const auto rule{
+          definition.is_flags ? ValidationRule::Flags
+                              : ValidationRule::EnumMember};
       std::visit(
-          [](auto actual) {
-            throw detail::ConstraintError(
-                {ValidationRule::EnumMember, actual}, {});
+          [rule](auto actual) {
+            throw detail::ConstraintError({rule, actual}, {});
           },
           number);
     }
@@ -705,9 +728,14 @@ class Traversal {
         suffix_.insert(0, Concatenate(".", field.name));
         std::visit(
             [&](auto actual, auto bound) {
-              throw detail::ConstraintError(
-                  {relation.kind->rule, actual, bound, relation.other},
-                  relation.message);
+              Violation violation{
+                  relation.kind->rule, actual, bound, relation.other};
+              if (relation.ChecksEquality()) {
+                violation.expected = std::visit(
+                    [](auto number) { return Violation::Number(number); },
+                    relation.expected);
+              }
+              throw detail::ConstraintError(violation, relation.message);
             },
             value, reference);
       }

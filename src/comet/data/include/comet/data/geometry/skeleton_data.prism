@@ -8,12 +8,12 @@ import comet.Array;
 import comet.math.Mat4;
 
 struct SkeletonJoint {
-  property u32 id = 4294967295;
-  property u16 parent_index = 65535;
+  property u32 id = u32_max;
+  property u16 parent_index = u16_max;
   property Mat4 bind_pose_inv;
 }
 
 struct Skeleton {
-  property u32 id = 4294967295;
-  @max_length(65535) property Array<SkeletonJoint> joints;
+  property u32 id = u32_max;
+  @max_length(u16_max) property Array<SkeletonJoint> joints;
 }

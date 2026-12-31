@@ -66,6 +66,12 @@ TEST_CASE(
 
   auto& members{document["types"][0]["members"]};
 
+  SECTION("combined flag declared as one bit") {
+    document["types"][0]["flags"] = true;
+    members[2]["value"] = 3;
+    document["types"][1]["properties"][0]["default"] = 3;
+  }
+
   SECTION("duplicate spelling") { members[2]["alias"] = "first"; }
   SECTION("duplicate value") { members[2]["value"] = 1; }
   SECTION("storage overflow") { members[2]["value"] = 256; }
@@ -92,6 +98,13 @@ TEST_CASE(
 
   auto& field = document["types"][0]["properties"][0];
   auto& relations = field["constraints"]["relations"];
+
+  SECTION("missing expected value") { relations[0]["rule"] = "equal_if"; }
+  SECTION("unexpected expected value") { relations[0]["expected"] = 3; }
+  SECTION("expected value overflows property") {
+    relations[0]["rule"] = "equal_if";
+    relations[0]["expected"] = 256;
+  }
 
   SECTION("negative unsigned operand") { relations[0]["rule"] = "negative_if"; }
   SECTION("unexpected field") { relations[0]["extra"] = true; }

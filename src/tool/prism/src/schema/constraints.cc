@@ -245,6 +245,7 @@ namespace {
 void ValidateRelationFields(
     const Json& item, const PropertyRelation& relation) {
   if (item.contains(keys::kEquals) != relation.IsConditional() ||
+      item.contains(keys::kExpected) != relation.ChecksEquality() ||
       (item.contains(keys::kKey) && !item.contains(keys::kMessage))) {
     throw std::runtime_error("invalid comparison arguments");
   }
@@ -252,6 +253,7 @@ void ValidateRelationFields(
   for (const auto& [key, value] : item.items()) {
     if (key != keys::kRule &&
         key != keys::kProperty &&
+        key != keys::kExpected &&
         key != keys::kEquals &&
         !IsMessageField(key)) {
       throw std::runtime_error("invalid comparison arguments");
@@ -296,6 +298,10 @@ void DecodeRelationArguments(
   }
 
   if (!relation.IsConditional()) return;
+  if (relation.ChecksEquality()) {
+    relation.expected =
+        DecodeLiteral(item.at(keys::kExpected), *source.primitive);
+  }
   relation.trigger = DecodeLiteral(item.at(keys::kEquals), target);
   if (reference.enumeration &&
       !reference.enumeration->FindValue(relation.trigger)) {

@@ -62,7 +62,8 @@ bool ValidateModelGeometry(const Model& model) {
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
 
-    // The native mesh wrapper carries ownership outside its Prism record.
+    // MeshData stores the mesh's local ID. The native wrapper also stores
+    // the owning model's resource_id, restored from model.id when loading.
     if (!ValidatePrism(static_cast<const MeshData&>(mesh))) return false;
     if (mesh.resource_id != model.id ||
         !IsValidMeshSubassetId(mesh.internal_id)) {

@@ -55,8 +55,9 @@ TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
   for (const auto* source :
        {"enum E : f32 { A = 1; }", "enum E : u8 {}",
         "enum E : u8 { @reserved A = 0; }", "enum E : u8 { A = -1; }",
-        "enum E : s8 { A = 128; }", "enum E : u8 { A = 1; B = 1; }",
-        "enum E : u8 { A = 1; A = 2; }",
+        "@flags enum E : s8 { A = 1; }", "@flags enum E : u8 { A = 3; }",
+        "@flags struct S {}", "enum E : s8 { A = 128; }",
+        "enum E : u8 { A = 1; B = 1; }", "enum E : u8 { A = 1; A = 2; }",
         R"(enum E : u8 { @alias("x") A = 1; @alias("x") B = 2; })",
         R"(enum E : u8 { @alias("A") A = 1; })",
         R"(enum E : u8 { A = 1; @alias("A") B = 2; })",
@@ -673,11 +674,36 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
+  const auto result{prism::Compile(R"(
+    @sized extern type List<T>;
+    struct S {
+      @max_length(u16_max) property List<u8> small;
+      @max_length(u32_max) property List<u8> large;
+      property u64 index = u64_max;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures[0].properties};
+  CHECK(
+      std::get<prism::LengthConstraints>(fields[0].constraints).max_length ==
+      65535);
+  CHECK(
+      std::get<prism::LengthConstraints>(fields[1].constraints).max_length ==
+      4294967295ULL);
+
+  CHECK_FALSE(
+      prism::Compile("struct S { @max(u16_max) property u8 x; }").Succeeded());
+  CHECK_FALSE(
+      prism::Compile("struct S { property u8 x = u32_max; }").Succeeded());
+}
+
 TEST_CASE(
     "Prism resolves typed sibling relationships and literal defaults",
     "[prism]") {
   for (const auto* field :
-       {"@less_than(missing) property u8 x;", "@greater_than(x) property u8 x;",
+       {"@less_than(missing) property u8 x;",
+        "@greater_than(x) property u8 x;",
         "@less_equal(limit) property s8 x;",
         "@greater_equal(limit) property f32 x;",
         "@less_than(limit) property u8 x = 1;",
@@ -689,6 +715,11 @@ TEST_CASE(
         "@nonempty_if(limit, 1) property u8 x;",
         "@required @required_if(limit, 1) property bool x;",
         "@required_if(unknown, 1) property bool x;",
+        "@equal_if(limit, 1) property u8 x;",
+        "@equal_if(limit, 1, 256) property u8 x;",
+        "@equal_if(limit, 1, 4) property u8 x = 3;",
+        "@max(3) @equal_if(limit, 1, 4) property u8 x;",
+        "@equal_if(limit, 1, 4) @equal_if(limit, 1, 5) property u8 x;",
         "@positive_if(limit, 1) property f32 x = -1;",
         "@positive_if(limit, 1) property f32 x = 0;",
         "@positive_if(limit, 256) property f32 x;",

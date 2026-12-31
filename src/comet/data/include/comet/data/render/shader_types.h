@@ -24,15 +24,6 @@ constexpr auto kInvalidAlignment{static_cast<Alignment>(-1)};
 using ShaderVariableSize = u32;
 constexpr auto kInvalidShaderVariableSize{static_cast<ShaderVariableSize>(-1)};
 
-enum ShaderStageFlagBits {
-  kShaderStageFlagBitsNone = 0x0,
-  kShaderStageFlagBitsCompute = 0x1,
-  kShaderStageFlagBitsVertex = 0x2,
-  kShaderStageFlagBitsFragment = 0x4
-};
-
-using ShaderStageFlags = u8;
-
 constexpr auto kShaderNameMaxLen{63};
 
 constexpr auto kMaxShaderCount{256};

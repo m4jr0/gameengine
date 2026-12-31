@@ -290,6 +290,15 @@ bool Parser::ParseDeclaration(
   }
 
   if (Match(TokenType::kAt)) {
+    if (current_.lexeme == spelling::kFlags) {
+      Advance();
+      if (!Expect(
+              TokenType::kEnum, "expected enum after @flags", diagnostics)) {
+        return false;
+      }
+      return ParseEnum(unit, diagnostics, true);
+    }
+
     if (current_.lexeme == spelling::kMeta) {
       return ParseAnnotatedStructure(unit, diagnostics);
     }
@@ -330,7 +339,7 @@ bool Parser::ParseAnnotatedExternalType(
       return Error("expected a scalar type and component names", diagnostics);
     }
   } else {
-    return Error("expected @meta, @sized or @components", diagnostics);
+    return Error("expected @meta, @flags, @sized or @components", diagnostics);
   }
 
   if (!Expect(
@@ -376,8 +385,10 @@ bool Parser::Expect(
 }
 
 bool Parser::ParseEnum(
-    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics) {
-  EnumDeclaration declaration{.name = current_.lexeme, .span = current_.span};
+    CompilationUnit& unit, std::vector<Diagnostic>& diagnostics,
+    bool is_flags) {
+  EnumDeclaration declaration{
+      .is_flags = is_flags, .name = current_.lexeme, .span = current_.span};
 
   if (!Expect(TokenType::kIdentifier, "expected enum name", diagnostics) ||
       !Expect(

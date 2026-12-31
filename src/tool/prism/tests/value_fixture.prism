@@ -51,3 +51,17 @@ struct ConditionalSettings {
 
   property Mode mode = Mode.Forward;
 }
+
+@flags
+enum Access : u8 {
+  @reserved None = 0;
+  @alias("read") Read = 1;
+  @reserved Retired = 2;
+  @alias("write") Write = 4;
+}
+
+struct Transfer {
+  @required property Access access;
+  property Mode mode = Mode.Forward;
+  @equal_if(mode, Mode.Reverse, 3) property u8 count = u8_max;
+}

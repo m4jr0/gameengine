@@ -13,7 +13,6 @@
 #include "comet/core/id/string_id.h"
 #include "comet/core/type_trait.h"
 #include "comet/data/render/label/texture_label.h"
-#include "comet/data/render/utils/texture_utils.h"
 #include "comet/data/resource/prism/prism_resource.h"
 
 namespace comet {
@@ -51,8 +50,7 @@ bool ValidateTexture(const TextureResource& texture) {
 
   // The backend uploads a tightly packed 2D image using the format's
   // channel count. Check the expected byte count without overflowing.
-  const auto channels{render::GetResolvedChannelCount(descr.format, 0)};
-  if (channels != descr.channel_count) return false;
+  const auto channels{descr.channel_count};
 
   const auto width{descr.resolution[0]};
   const auto height{descr.resolution[1]};

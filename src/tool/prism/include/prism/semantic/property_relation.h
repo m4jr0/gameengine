@@ -7,8 +7,10 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cassert>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,6 +31,7 @@ inline constexpr RelationKind kRelationKinds[]{
     {"less_equal", ValidationRule::LessEqual, "LessEqual"},
     {"greater_than", ValidationRule::GreaterThan, "GreaterThan"},
     {"greater_equal", ValidationRule::GreaterEqual, "GreaterEqual"},
+    {"equal_if", ValidationRule::EqualIf, "EqualIf"},
     {"positive_if", ValidationRule::PositiveIf, "PositiveIf"},
     {"negative_if", ValidationRule::NegativeIf, "NegativeIf"},
     {"nonzero_if", ValidationRule::NonzeroIf, "NonzeroIf"},
@@ -51,11 +54,22 @@ struct PropertyRelation {
   std::string other{};
   // In @positive_if(type, LightType.Spot), Spot is the trigger.
   PrimitiveValue trigger{};
+  // In @equal_if(format, TextureFormat.Rgb8, 3), the expected value is 3.
+  PrimitiveValue expected{};
   std::string enum_member{};
   ConstraintMessage message{};
 
   [[nodiscard]] constexpr bool IsConditional() const noexcept {
     return prism::IsConditional(kind->rule);
+  }
+
+  [[nodiscard]] constexpr bool ChecksEquality() const noexcept {
+    return prism::IsEqualityRule(kind->rule);
+  }
+
+  [[nodiscard]] constexpr std::size_t ArgumentCount() const noexcept {
+    if (ChecksEquality()) return 3;
+    return IsConditional() ? 2 : 1;
   }
 
   [[nodiscard]] constexpr bool ChecksPresence() const noexcept {
@@ -83,6 +97,20 @@ struct PropertyRelation {
   [[nodiscard]] bool ConflictsWith(
       const PropertyConstraints& constraints, bool required) const {
     if (ChecksPresence()) return required;
+    if (ChecksEquality()) {
+      return std::visit(
+          [&constraints](auto value) {
+            if constexpr (!std::is_same_v<decltype(value), bool>) {
+              using Bounds = NumericConstraints<decltype(value)>;
+              if (const auto* bounds{std::get_if<Bounds>(&constraints)}) {
+                return !bounds->AcceptsMinimum(value) ||
+                       !bounds->AcceptsMaximum(value);
+              }
+            }
+            return false;
+          },
+          expected);
+    }
     const auto* length{std::get_if<LengthConstraints>(&constraints)};
     return ChecksLength() &&
            length &&
@@ -127,6 +155,7 @@ struct PropertyRelation {
     if (IsConditional()) {
       // A conditional constraint only applies when the other field matches.
       if (reference != trigger) return true;
+      if (ChecksEquality()) return value == expected;
 
       return std::visit(
           [this](auto number) {

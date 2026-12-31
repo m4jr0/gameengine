@@ -20,15 +20,15 @@ namespace vk {
 VkShaderStageFlags ResolveStageFlags(ShaderStageFlags flags) {
   VkShaderStageFlags vk_flags{0};
 
-  if (flags & kShaderStageFlagBitsCompute) {
+  if ((flags & ShaderStageFlags::Compute) != ShaderStageFlags::None) {
     vk_flags |= VK_SHADER_STAGE_COMPUTE_BIT;
   }
 
-  if (flags & kShaderStageFlagBitsVertex) {
+  if ((flags & ShaderStageFlags::Vertex) != ShaderStageFlags::None) {
     vk_flags |= VK_SHADER_STAGE_VERTEX_BIT;
   }
 
-  if (flags & kShaderStageFlagBitsFragment) {
+  if ((flags & ShaderStageFlags::Fragment) != ShaderStageFlags::None) {
     vk_flags |= VK_SHADER_STAGE_FRAGMENT_BIT;
   }
 
