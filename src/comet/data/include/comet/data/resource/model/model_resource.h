@@ -74,6 +74,12 @@ struct SkeletalModelResource : Resource, SkeletalModelData {
   [[nodiscard]] Id GetId() const noexcept;
 };
 
+// The container describes the imported hierarchy. Only the mesh type
+// determines whether a particular attachment needs a skinning palette.
+[[nodiscard]] const MeshResource* TryResolveStaticMesh(
+    const SkeletalModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id);
+
 [[nodiscard]] const SkinnedMeshResource* TryResolveSkinnedMesh(
     const SkeletalModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id);

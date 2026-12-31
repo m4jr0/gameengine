@@ -30,7 +30,17 @@ namespace assetc {
 namespace {
 // The scene and model exporters run independently, so validate against the
 // source instead of depending on the order in which cooked files are written.
-using MeshCatalog = Map<u32, bool>;
+struct MeshCatalog {
+  Map<u32, geometry::MeshType> meshes{};
+  resource::SkeletalModelResourceId rig{};
+  std::set<resource::RawResourceId> clips{};
+};
+
+using Catalogs = Map<resource::StaticModelResourceId, MeshCatalog>;
+
+resource::StaticModelResourceId ModelKey(const TString& path) {
+  return resource::GenerateResourceIdFromPath<resource::StaticModelResource>(path);
+}
 
 bool ValidateInverseBinds(const aiScene& scene, memory::Allocator* allocator) {
   constexpr f32 kBindTolerance{0.0001f};
@@ -73,8 +83,7 @@ void CollectUniqueClips(
 
 bool LoadMeshCatalog(
     CTStringView path, CTStringView metadata_path, memory::Allocator* allocator,
-    MeshCatalog& catalog, std::set<resource::RawResourceId>* clips = nullptr,
-    CTStringView asset_path = {}) {
+    MeshCatalog& catalog, CTStringView asset_path, bool needs_skeleton) {
   struct Params {
     CTStringView path;
     Assimp::Importer importer{};
@@ -98,23 +107,20 @@ bool LoadMeshCatalog(
       scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ||
       scene->mRootNode == nullptr)
     return false;
-  // Do not author skinned geometry through the static mesh path, even if a
-  // source has bones but no animation clips.
-  bool has_bones{false};
-  for (u32 i{0}; i < scene->mNumMeshes; ++i)
-    has_bones |= scene->mMeshes[i]->HasBones();
-  if (clips == nullptr ? (has_bones || scene->HasAnimations()) : !has_bones)
-    return false;
-  if (clips != nullptr) {
-    if (!ValidateInverseBinds(*scene, allocator)) return false;
-    CollectUniqueClips(*scene, asset_path, *clips);
+  if (UsesSkeletalModel(*scene)) {
+    catalog.rig = resource::GenerateResourceIdFromPath<
+        resource::SkeletalModelResource>(asset_path);
+  }
+  if (needs_skeleton) {
+    if (!catalog.rig || !ValidateInverseBinds(*scene, allocator)) return false;
+    CollectUniqueClips(*scene, asset_path, catalog.clips);
   }
 
   // Braced construction would wrap the JSON object in an array.
   auto metadata = GetMetadata(metadata_path);
   Array<u32> ids{allocator};
   if (!ResolveMeshIds(*scene, metadata, ids)) return false;
-  catalog = MeshCatalog{allocator};
+  catalog.meshes = Map<u32, geometry::MeshType>{allocator};
   Array<const aiNode*> stack{allocator};
   stack.PushLast(scene->mRootNode);
   while (!stack.IsEmpty()) {
@@ -122,8 +128,9 @@ bool LoadMeshCatalog(
     for (u32 i{0}; i < node->mNumMeshes; ++i) {
       const auto index{node->mMeshes[i]};
       if (index >= ids.GetSize()) return false;
-      if (!clips || scene->mMeshes[index]->HasBones())
-        catalog.Set(ids[index], true);
+      catalog.meshes.Set(ids[index], scene->mMeshes[index]->HasBones()
+                                        ? geometry::MeshType::Skinned
+                                        : geometry::MeshType::Static);
     }
     for (u32 i{0}; i < node->mNumChildren; ++i)
       stack.PushLast(node->mChildren[i]);
@@ -131,87 +138,76 @@ bool LoadMeshCatalog(
   return true;
 }
 
-struct ModelInputs {
-  const TString& root;
-  const TString& metadata_root;
-  memory::Allocator* allocator;
-
-  [[nodiscard]] bool Load(
-      const TString& path, MeshCatalog& meshes,
-      std::set<resource::RawResourceId>* clips = nullptr) const {
-    return LoadMeshCatalog(
-        root / path, GenerateAssetMetadataFilePath(metadata_root / path),
-        allocator, meshes, clips, path);
-  }
-};
-
-bool ValidateStaticMeshes(
-    const scene::SceneDocument& document, const ModelInputs& inputs) {
-  Map<resource::StaticModelResourceId, MeshCatalog> catalogs{inputs.allocator};
-  for (const auto& entry : document.meshes) {
-    const auto& mesh{entry.data};
-    const auto id{
-        resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
-            mesh.asset_path)};
-    const auto* catalog{catalogs.TryGet(id)};
-    if (!catalog) {
-      MeshCatalog loaded{inputs.allocator};
-      if (!inputs.Load(mesh.asset_path, loaded)) return false;
-      catalogs.Set(id, std::move(loaded));
-      catalog = catalogs.TryGet(id);
-    }
-    if (!catalog || !catalog->TryGet(mesh.mesh_id)) {
-      COMET_LOG_ERROR(
-          LoggerType::External, "SceneExporter::ValidateStaticMeshes",
-          "missing or unsupported static mesh subasset", "model_path",
-          mesh.asset_path, "mesh_id", mesh.mesh_id);
-      return false;
-    }
-  }
-  return true;
+bool HasMesh(const MeshCatalog* catalog, u32 id, geometry::MeshType type) {
+  if (!catalog) return false;
+  const auto* actual{catalog->meshes.TryGet(id)};
+  return actual && *actual == type;
 }
 
 bool ValidateRigReferences(
-    const scene::SceneDocument& document, const ModelInputs& inputs) {
-  struct SkinCatalog {
-    MeshCatalog meshes{};
-    std::set<resource::RawResourceId> clips{};
-  };
-  Map<resource::SkeletonResourceId, SkinCatalog> catalogs{inputs.allocator};
-  const auto skeleton_id{[](const TString& path) {
-    return resource::GenerateResourceIdFromPath<resource::SkeletonResource>(
-        path);
-  }};
-
-  for (const auto& entry : document.skeletons) {
-    const auto& path{entry.data.asset_path};
-    const auto id{skeleton_id(path)};
-    if (catalogs.TryGet(id)) continue;
-    SkinCatalog catalog{};
-    if (!inputs.Load(path, catalog.meshes, &catalog.clips)) return false;
-    catalogs.Set(id, std::move(catalog));
-  }
+    const scene::SceneDocument& document, const Catalogs& catalogs,
+    memory::Allocator* allocator) {
   for (const auto& entry : document.skinned_meshes) {
-    const auto* catalog{catalogs.TryGet(skeleton_id(entry.data.asset_path))};
-    if (!catalog || !catalog->meshes.TryGet(entry.data.mesh_id)) return false;
+    if (!HasMesh(catalogs.TryGet(ModelKey(entry.data.asset_path)),
+                 entry.data.mesh_id, geometry::MeshType::Skinned)) {
+      return false;
+    }
   }
   for (const auto& entry : document.animations) {
-    const auto* catalog{catalogs.TryGet(skeleton_id(entry.data.asset_path))};
-    if (!catalog) return false;
+    const auto* catalog{catalogs.TryGet(ModelKey(entry.data.asset_path))};
     const auto clip{animation::GenerateQualifiedAnimationClipId(
-        entry.data.asset_path, entry.data.clip, inputs.allocator)};
-    if (!catalog->clips.contains(resource::GetRaw(clip))) return false;
+        entry.data.asset_path, entry.data.clip, allocator)};
+    if (!catalog || !catalog->clips.contains(resource::GetRaw(clip))) return false;
   }
   return true;
 }
 }  // namespace
 
-bool ValidateSceneModels(
+bool ResolveSceneModels(
     ResourceFilesContext& context, const TString& root,
-    const TString& metadata_root, const scene::SceneDocument& document) {
-  const ModelInputs inputs{root, metadata_root, context.allocator};
-  if (!ValidateStaticMeshes(document, inputs)) return false;
-  return ValidateRigReferences(document, inputs);
+    const TString& metadata_root, const scene::SceneDocument& document,
+    resource::SceneResource& cooked) {
+  Catalogs catalogs{context.allocator};
+  const auto load{[&](const TString& path, bool needs_skeleton) {
+    const auto key{ModelKey(path)};
+    if (catalogs.TryGet(key)) return true;
+
+    MeshCatalog catalog{};
+    if (!LoadMeshCatalog(
+            root / path, GenerateAssetMetadataFilePath(metadata_root / path),
+            context.allocator, catalog, path, needs_skeleton)) {
+      return false;
+    }
+    catalogs.Set(key, std::move(catalog));
+    return true;
+  }};
+
+  // Inspect rigs first so a mixed model is imported only once, including
+  // clip and inverse bind validation when the scene uses its skeleton.
+  for (const auto& entry : document.skeletons) {
+    if (!load(entry.data.asset_path, true)) return false;
+  }
+  if (!ValidateRigReferences(document, catalogs, context.allocator)) return false;
+  for (const auto& entry : document.meshes) {
+    if (!load(entry.data.asset_path, false)) return false;
+  }
+
+  // Cooking already sorted the rows. Resolve by model ID, never by the
+  // original authoring index. A rigid attachment needs no skeleton entity.
+  for (auto& row : cooked.meshes) {
+    const auto* catalog{catalogs.TryGet(row.model_id)};
+    if (!HasMesh(catalog, row.mesh_id, geometry::MeshType::Static)) {
+      COMET_LOG_ERROR(LoggerType::External, "ResolveSceneModels",
+                      "missing or non-rigid mesh", "model_id", row.model_id,
+                      "mesh_id", row.mesh_id);
+      return false;
+    }
+    if (catalog->rig) {
+      row.skeletal_model_id = catalog->rig;
+      row.model_id.Invalidate();
+    }
+  }
+  return true;
 }
 }  // namespace assetc
 }  // namespace tool

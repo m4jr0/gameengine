@@ -78,7 +78,7 @@ bool CookScene(
     return false;
   }
 
-  if (!ValidateSceneModels(context, root, metadata_root, document)) {
+  if (!ResolveSceneModels(context, root, metadata_root, document, cooked)) {
     return false;
   }
 

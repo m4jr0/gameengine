@@ -168,12 +168,9 @@ template <typename Model>
   requires(
       is_same_v<Model, StaticModelResource> ||
       is_same_v<Model, SkeletalModelResource>)
-auto TryResolveMesh(const Model& model, u32 id, MaterialResourceId& material)
+auto TryResolveMesh(const Model& model, u32 id, geometry::MeshType type,
+                    MaterialResourceId& material)
     -> decltype(model.meshes.GetData()) {
-  constexpr auto kType{
-      is_same_v<Model, StaticModelResource> ? geometry::MeshType::Static
-                                            : geometry::MeshType::Skinned};
-
   if (!IsValidMeshSubassetId(id)) return nullptr;
 
   const auto* binding{model.mesh_lookup.TryGet(id)};
@@ -185,7 +182,7 @@ auto TryResolveMesh(const Model& model, u32 id, MaterialResourceId& material)
   }
 
   const auto& mesh{model.meshes[binding->mesh_index]};
-  if (mesh.type != kType || mesh.internal_id != id) return nullptr;
+  if (mesh.type != type || mesh.internal_id != id) return nullptr;
 
   material = binding->material;
   return &mesh;
@@ -195,13 +192,19 @@ auto TryResolveMesh(const Model& model, u32 id, MaterialResourceId& material)
 const StaticMeshResource* TryResolveStaticMesh(
     const StaticModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  return TryResolveMesh(model, mesh_id, material_id);
+  return TryResolveMesh(model, mesh_id, geometry::MeshType::Static, material_id);
+}
+
+const MeshResource* TryResolveStaticMesh(
+    const SkeletalModelResource& model, u32 mesh_id,
+    MaterialResourceId& material_id) {
+  return TryResolveMesh(model, mesh_id, geometry::MeshType::Static, material_id);
 }
 
 const SkinnedMeshResource* TryResolveSkinnedMesh(
     const SkeletalModelResource& model, u32 mesh_id,
     MaterialResourceId& material_id) {
-  return TryResolveMesh(model, mesh_id, material_id);
+  return TryResolveMesh(model, mesh_id, geometry::MeshType::Skinned, material_id);
 }
 
 usize GetMeshSize(const StaticMeshResource& resource) {

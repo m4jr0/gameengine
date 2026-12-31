@@ -33,6 +33,8 @@ struct SceneResourceMesh {
   property u32 entity_index = 4294967295;
   property StaticModelResourceId model_id;
   property u32 mesh_id;
+  // Exactly one model ID is populated. A rigid mesh can belong to a rig.
+  property SkeletalModelResourceId skeletal_model_id;
 }
 
 struct SceneResourceSkeleton {

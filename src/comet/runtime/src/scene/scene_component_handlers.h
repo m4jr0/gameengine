@@ -30,21 +30,33 @@ struct TransformHandler {
   bool Attach(InstantiationContext& context);
 };
 
-class StaticGeometryHandler {
+class GeometryHandler {
  public:
-  explicit StaticGeometryHandler(memory::Allocator& scratch)
-      : dependencies{scratch}, mesh_sources{&scratch} {}
+  explicit GeometryHandler(memory::Allocator& scratch)
+      : dependencies{scratch}, rigs{scratch}, mesh_sources{&scratch},
+        skin_sources{&scratch} {}
   void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
   bool Prepare(const resource::SceneResource& scene);
   bool Attach(InstantiationContext& context);
 
  private:
+  bool PrepareRigid(const resource::SceneResource& scene);
+  bool PrepareSkinned(const resource::SceneResource& scene);
+  bool AttachRigid(InstantiationContext& context);
+  bool AttachSkinned(InstantiationContext& context);
+
+  struct SkinSource {
+    const resource::SkinnedMeshResource* mesh{nullptr};
+    resource::MaterialResourceId material_id{};
+  };
   struct MeshSource {
-    const resource::StaticMeshResource* mesh{nullptr};
+    const resource::MeshResource* mesh{nullptr};
     resource::MaterialResourceId material_id{};
   };
   SceneDependencies<resource::StaticModelResourceHandler> dependencies;
+  SceneDependencies<resource::SkeletalModelResourceHandler> rigs;
   Array<MeshSource> mesh_sources;
+  Array<SkinSource> skin_sources;
 };
 
 class SkeletonHandler {
@@ -58,23 +70,6 @@ class SkeletonHandler {
  private:
   SceneDependencies<resource::SkeletonResourceHandler> skeletons;
   SceneDependencies<resource::AnimationClipResourceHandler> clips;
-};
-
-class SkinnedMeshHandler {
- public:
-  explicit SkinnedMeshHandler(memory::Allocator& scratch)
-      : dependencies{scratch}, skin_sources{&scratch} {}
-  void Collect(const resource::SceneResource& scene, SceneLoadBatch& batch);
-  bool Prepare(const resource::SceneResource& scene);
-  bool Attach(InstantiationContext& context);
-
- private:
-  struct SkinSource {
-    const resource::SkinnedMeshResource* mesh{nullptr};
-    resource::MaterialResourceId material_id{};
-  };
-  SceneDependencies<resource::SkeletalModelResourceHandler> dependencies;
-  Array<SkinSource> skin_sources;
 };
 
 struct LightHandler {

@@ -42,7 +42,7 @@ inline constexpr auto kAssetInputsKey{"asset_inputs"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
 // Source compiler version is independent of the cooked binary layout.
-inline constexpr u32 kSceneSourceCompilerVersion{3};
+inline constexpr u32 kSceneSourceCompilerVersion{4};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyScenePrefabAssets{

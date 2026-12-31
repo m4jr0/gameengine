@@ -332,24 +332,11 @@ SkeletalModelComponent GeometryManager::GenerateSkeletalModelComponent(
   return model_cmp;
 }
 
-MeshComponent GeometryManager::GenerateStaticMeshComponent(
-    const resource::StaticMeshResource& resource, entity::EntityId entity_id,
+MeshComponent GeometryManager::GenerateMeshComponent(
+    const resource::MeshResource& resource, entity::EntityId entity_id,
     entity::EntityId model_entity_id,
     resource::MaterialResourceId material_resource_id) {
-  COMET_PROFILE("GeometryManager::GenerateStaticMeshComponent");
-  MeshComponent mesh_cmp{};
-  mesh_cmp.entity_id = entity_id;
-  mesh_cmp.model_entity_id = model_entity_id;
-  mesh_cmp.mesh_handle = GetOrGenerate(resource);
-  mesh_cmp.material_resource_id = material_resource_id;
-  return mesh_cmp;
-}
-
-MeshComponent GeometryManager::GenerateSkinnedMeshComponent(
-    const resource::SkinnedMeshResource& resource, entity::EntityId entity_id,
-    entity::EntityId model_entity_id,
-    resource::MaterialResourceId material_resource_id) {
-  COMET_PROFILE("GeometryManager::GenerateSkinnedMeshComponent");
+  COMET_PROFILE("GeometryManager::GenerateMeshComponent");
   MeshComponent mesh_cmp{};
   mesh_cmp.entity_id = entity_id;
   mesh_cmp.model_entity_id = model_entity_id;

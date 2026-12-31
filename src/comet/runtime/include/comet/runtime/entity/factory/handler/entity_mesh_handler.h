@@ -19,7 +19,7 @@ class MeshHandler : public Handler {
   // Attach once to a live entity with a committed or queued transform.
   // Failure leaves the caller's entity intact.
   [[nodiscard]] bool AttachStatic(
-      EntityId id, const resource::StaticMeshResource& mesh,
+      EntityId id, const resource::MeshResource& mesh,
       resource::MaterialResourceId material_id) const;
   [[nodiscard]] bool AttachSkinned(
       EntityId id, const resource::SkinnedMeshResource& mesh,
@@ -33,7 +33,7 @@ class MeshHandler : public Handler {
                           const math::Mat4& global = math::Mat4{1.0f}) const;
 
   // The caller already owns a loaded resource reference (e.g. scene loading).
-  EntityId GenerateStatic(const resource::StaticMeshResource& mesh,
+  EntityId GenerateStatic(const resource::MeshResource& mesh,
                           resource::MaterialResourceId material_id,
                           EntityId parent_id, EntityId hierarchy_root,
                           const math::Mat4& local,

@@ -20,13 +20,8 @@ type = "SkeletonHandler"
 fields = ["skeletons", "animations"]
 
 [[handlers]]
-type = "StaticGeometryHandler"
-fields = ["static_models", "meshes"]
-after = ["TransformHandler"]
-
-[[handlers]]
-type = "SkinnedMeshHandler"
-fields = ["skinned_meshes"]
+type = "GeometryHandler"
+fields = ["static_models", "meshes", "skinned_meshes"]
 after = ["TransformHandler", "SkeletonHandler"]
 
 [[handlers]]

@@ -98,6 +98,7 @@ struct SceneFixture {
     using namespace resource;
     SkeletalModelResource model{};
     PopulateModel(model, skin_model_id, geometry::MeshType::Skinned);
+    model.meshes[1].type = geometry::MeshType::Static;
     model.skeleton_id = GetRaw(skeleton_id);
     REQUIRE(SaveResourceFile(Path(model.id),
                              PackSkeletalModelResource(
@@ -194,6 +195,10 @@ void CheckBatchedScene(SceneFixture& fixture) {
         kMeshCount + 2 + i, fixture.skin_model_id, 1, kMeshCount + i % 2});
   }
 
+  cooked.entities.EmplaceLast().id = {5, 1};
+  cooked.meshes.PushLast(SceneResourceMesh{
+      kMeshCount + 2 + kSkinCount, {}, 2, fixture.skin_model_id});
+
   const auto save = [&] {
     REQUIRE(SaveResourceFile(fixture.Path(cooked.id),
                              PackSceneResource(cooked, &allocator)));
@@ -254,6 +259,13 @@ void CheckBatchedScene(SceneFixture& fixture) {
   for (const auto handle : handles)
     CHECK(geometry_manager.Get(handle)->ref_count.load() == kMeshCount / 3);
 
+  const auto rigid_id{instance.GetEntity({5, 1})};
+  const auto* rigid{entities.GetComponent<geometry::MeshComponent>(rigid_id)};
+  REQUIRE(rigid != nullptr);
+  CHECK(rigid->model_entity_id == rigid_id);
+  const auto rigid_handle{rigid->mesh_handle};
+  CHECK(geometry_manager.Get(rigid_handle)->type == geometry::MeshType::Static);
+
   const auto first{instance.GetEntity({3, 1})};
   const auto second{instance.GetEntity({3, 2})};
   geometry::MeshHandle shared_skin{};
@@ -292,6 +304,7 @@ void CheckBatchedScene(SceneFixture& fixture) {
   fixture.Advance();
   scenes.Update();
   CHECK(geometry_manager.TryGet(shared_skin) == nullptr);
+  CHECK(geometry_manager.TryGet(rigid_handle) == nullptr);
   CHECK(resources.GetSkeletons()->Get(skeleton_handle) == nullptr);
   CHECK(resources.GetAnimationClips()->Get(clip_handle) == nullptr);
   for (const auto handle : handles)

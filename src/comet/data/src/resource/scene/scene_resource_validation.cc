@@ -165,8 +165,9 @@ bool ValidateGeometry(
   }
 
   for (const auto& row : resource.meshes) {
-    if (!claim(row.entity_index) ||
-        !row.model_id ||
+    const bool has_one_source{row.model_id.IsValid() !=
+                              row.skeletal_model_id.IsValid()};
+    if (!claim(row.entity_index) || !has_one_source ||
         !IsValidMeshSubassetId(row.mesh_id)) {
       return false;
     }

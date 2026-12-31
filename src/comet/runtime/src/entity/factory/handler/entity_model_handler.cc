@@ -343,7 +343,7 @@ void ModelHandler::OnStaticGeneration(job::JobParamsHandle params_handle) {
   const auto& mesh{*params->mesh};
 
   auto mesh_cmp{
-      geometry::GeometryManager::Get().GenerateStaticMeshComponent(
+      geometry::GeometryManager::Get().GenerateMeshComponent(
           mesh, params->id, params->root_entity_id,
           params->material_resource_id)};
 
@@ -378,7 +378,7 @@ void ModelHandler::OnSkeletalGeneration(job::JobParamsHandle params_handle) {
   const auto& mesh{*params->mesh};
 
   auto mesh_cmp{
-      geometry::GeometryManager::Get().GenerateSkinnedMeshComponent(
+      geometry::GeometryManager::Get().GenerateMeshComponent(
           mesh, params->id, params->root_entity_id,
           params->material_resource_id)};
 

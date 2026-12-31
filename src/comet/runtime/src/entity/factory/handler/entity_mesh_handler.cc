@@ -48,7 +48,7 @@ EntityId MeshHandler::GenerateStatic(resource::StaticModelResourceId model_id,
 }
 
 EntityId MeshHandler::GenerateStatic(
-    const resource::StaticMeshResource& mesh,
+    const resource::MeshResource& mesh,
     resource::MaterialResourceId material_id, EntityId parent_id,
     EntityId hierarchy_root, const math::Mat4& local,
     const math::Mat4& global) const {
@@ -69,7 +69,7 @@ EntityId MeshHandler::GenerateStatic(
 }
 
 bool MeshHandler::AttachStatic(
-    EntityId id, const resource::StaticMeshResource& mesh,
+    EntityId id, const resource::MeshResource& mesh,
     resource::MaterialResourceId material_id) const {
   const auto& frames{frame::FrameManager::Get()};
   if (!EntityManager::Get().IsEntity(id) ||
@@ -81,7 +81,7 @@ bool MeshHandler::AttachStatic(
     return false;
 
   return AttachMesh(id, geometry::GeometryManager::Get()
-                            .GenerateStaticMeshComponent(
+                            .GenerateMeshComponent(
                                 mesh, id, id, material_id));
 }
 
@@ -121,7 +121,7 @@ bool MeshHandler::AttachSkinned(
     return false;
 
   return AttachMesh(id, geometry::GeometryManager::Get()
-                            .GenerateSkinnedMeshComponent(
+                            .GenerateMeshComponent(
                                 mesh, id, skeleton_id, material_id));
 }
 

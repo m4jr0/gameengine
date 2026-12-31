@@ -5,7 +5,7 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_MODEL_VALIDATION_H_
 #define COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_MODEL_VALIDATION_H_
 
-#include "comet/data/scene/scene_document.h"
+#include "comet/data/resource/scene/scene_resource.h"
 
 namespace comet {
 namespace tool {
@@ -13,9 +13,10 @@ namespace assetc {
 struct ResourceFilesContext;
 
 // Check authored references against source models.
-[[nodiscard]] bool ValidateSceneModels(
+[[nodiscard]] bool ResolveSceneModels(
     ResourceFilesContext& context, const TString& root,
-    const TString& metadata_root, const scene::SceneDocument& document);
+    const TString& metadata_root, const scene::SceneDocument& document,
+    resource::SceneResource& cooked);
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

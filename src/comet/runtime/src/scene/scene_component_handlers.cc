@@ -202,25 +202,47 @@ bool TransformHandler::Attach(InstantiationContext& context) {
   return true;
 }
 
-void StaticGeometryHandler::Collect(const resource::SceneResource& scene,
+void GeometryHandler::Collect(const resource::SceneResource& scene,
                                     SceneLoadBatch& batch) {
   for (const auto& entry : scene.static_models) dependencies.Add(entry.model_id);
-  for (const auto& entry : scene.meshes) dependencies.Add(entry.model_id);
+  for (const auto& entry : scene.meshes) {
+    if (entry.skeletal_model_id) {
+      rigs.Add(entry.skeletal_model_id);
+    } else {
+      dependencies.Add(entry.model_id);
+    }
+  }
+  // Mixed models contribute one resource read and one lease per model.
+  for (const auto& entry : scene.skinned_meshes) rigs.Add(entry.model_id);
+  rigs.Queue(batch, *resource::ResourceManager::Get().GetSkeletalModels());
   dependencies.Queue(batch, *resource::ResourceManager::Get().GetStaticModels());
 }
 
-bool StaticGeometryHandler::Prepare(const resource::SceneResource& scene) {
+bool GeometryHandler::Prepare(const resource::SceneResource& scene) {
+  return PrepareRigid(scene) && PrepareSkinned(scene);
+}
+
+bool GeometryHandler::Attach(InstantiationContext& context) {
+  return AttachRigid(context) && AttachSkinned(context);
+}
+
+bool GeometryHandler::PrepareRigid(const resource::SceneResource& scene) {
   const auto& meshes{scene.meshes};
   mesh_sources.Resize(meshes.GetSize());
   return RunSceneJobs(meshes.GetSize(), kMeshesPerBatch, "scene_meshes",
                       [&](usize i) {
     const auto& entry{meshes[i]};
     auto& source{mesh_sources[i]};
-    source.mesh = resource::TryResolveStaticMesh(
-        dependencies.Get(entry.model_id), entry.mesh_id, source.material_id);
+    if (entry.skeletal_model_id) {
+      source.mesh = resource::TryResolveStaticMesh(
+          rigs.Get(entry.skeletal_model_id), entry.mesh_id, source.material_id);
+    } else {
+      source.mesh = resource::TryResolveStaticMesh(
+          dependencies.Get(entry.model_id), entry.mesh_id, source.material_id);
+    }
     if (!source.mesh) {
-      COMET_LOG_ERROR(LoggerType::Core, "StaticGeometryHandler::Prepare",
-                      "invalid scene mesh subasset", "model_id", entry.model_id,
+      COMET_LOG_ERROR(LoggerType::Core, "GeometryHandler::Prepare",
+                      "invalid scene mesh subasset", "entity", entry.entity_index,
                       "mesh_id", entry.mesh_id);
       return false;
     }
@@ -228,7 +250,7 @@ bool StaticGeometryHandler::Prepare(const resource::SceneResource& scene) {
   });
 }
 
-bool StaticGeometryHandler::Attach(InstantiationContext& context) {
+bool GeometryHandler::AttachRigid(InstantiationContext& context) {
   const auto& scene{context.scene};
   const auto& factories{entity::EntityFactoryManager::Get()};
   const auto* models{factories.GetModel()};
@@ -310,18 +332,12 @@ bool SkeletonHandler::Attach(InstantiationContext& context) {
   return true;
 }
 
-void SkinnedMeshHandler::Collect(const resource::SceneResource& scene,
-                                 SceneLoadBatch& batch) {
-  for (const auto& entry : scene.skinned_meshes) dependencies.Add(entry.model_id);
-  dependencies.Queue(batch, *resource::ResourceManager::Get().GetSkeletalModels());
-}
-
-bool SkinnedMeshHandler::Prepare(const resource::SceneResource& scene) {
+bool GeometryHandler::PrepareSkinned(const resource::SceneResource& scene) {
   const auto count{scene.skinned_meshes.GetSize()};
   skin_sources.Resize(count);
   return RunSceneJobs(count, kMeshesPerBatch, "scene_skins", [&](usize i) {
     const auto& entry{scene.skinned_meshes[i]};
-    const auto& model{dependencies.Get(entry.model_id)};
+    const auto& model{rigs.Get(entry.model_id)};
     const auto* skeleton{
         resource::FindSceneComponent(scene.skeletons, entry.skeleton_index)};
     if (!skeleton ||
@@ -335,7 +351,7 @@ bool SkinnedMeshHandler::Prepare(const resource::SceneResource& scene) {
   });
 }
 
-bool SkinnedMeshHandler::Attach(InstantiationContext& context) {
+bool GeometryHandler::AttachSkinned(InstantiationContext& context) {
   const auto& scene{context.scene};
   const auto& factories{entity::EntityFactoryManager::Get()};
   const auto* meshes{factories.GetMesh()};

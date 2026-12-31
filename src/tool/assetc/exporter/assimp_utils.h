@@ -25,6 +25,16 @@ inline constexpr unsigned kModelImportFlags{
     aiProcess_FindInvalidData | aiProcess_GenSmoothNormals |
     aiProcess_CalcTangentSpace | aiProcess_FlipUVs};
 
+// Animated node hierarchies still need the skeletal container even if
+// every mesh is rigid. A bind-pose rig needs it even without clips.
+[[nodiscard]] inline bool UsesSkeletalModel(const aiScene& scene) {
+  if (scene.HasAnimations()) return true;
+  for (u32 i{0}; i < scene.mNumMeshes; ++i) {
+    if (scene.mMeshes[i]->HasBones()) return true;
+  }
+  return false;
+}
+
 math::Vec3 ToVec3(const aiVector3D& assimp_vec);
 math::Quat ToQuat(const aiQuaternion& assimp_quat);
 math::Mat4x4 ToMat4x4(const aiMatrix4x4& assimp_mat);

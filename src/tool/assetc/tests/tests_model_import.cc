@@ -309,6 +309,23 @@ TEST_CASE("Skeletal resources preserve rigid geometry and shared references",
   REQUIRE(
       TryUnpackSkeletalModelResource(packed, &allocator, &allocator, &decoded));
   CHECK(decoded.meshes[1].type == geometry::MeshType::Static);
+  MaterialResourceId material{};
+  CHECK(TryResolveStaticMesh(decoded, 2, material) == &decoded.meshes[1]);
+  CHECK_FALSE(TryResolveStaticMesh(decoded, 1, material));
+  CHECK_FALSE(TryResolveSkinnedMesh(decoded, 2, material));
+
+  const auto scene_id{GenerateResourceIdFromPath<SceneResource>(
+      COMET_CTSTRING_VIEW("rigid_part.cscene"))};
+  ResourceFile rigid{};
+  rigid.data = Array<u8>{&allocator};
+  rigid.descr = Array<u8>{&allocator};
+  REQUIRE(ReadResourceFile(ResourcePath(GetRaw(scene_id)), rigid));
+  SceneResource scene{};
+  REQUIRE(TryUnpackSceneResource(rigid, &allocator, scene));
+  REQUIRE(scene.meshes.GetSize() == 1);
+  CHECK_FALSE(scene.meshes[0].model_id);
+  CHECK(scene.meshes[0].skeletal_model_id == id);
+  CHECK(scene.skeletons.IsEmpty());
   model.meshes[1].type = geometry::MeshType::Unknown;
   CHECK(PackSkeletalModelResource(model, CompressionMode::None, &allocator)
             .resource_id == kInvalidRawResourceId);

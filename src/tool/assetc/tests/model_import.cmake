@@ -13,6 +13,14 @@ file(COPY "${FIXTURES}/hierarchy.gltf" "${FIXTURES}/rig_without_clips.gltf"
      "${FIXTURES}/prefab_scene.cscene"
      DESTINATION "${test_dir}/assets")
 
+file(WRITE "${test_dir}/assets/rigid_part.cscene" [=[
+{"version":1,"name":"Rigid part","entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","components":{
+    "comet.scene.Mesh":{"asset":"mixed_rig.gltf","mesh_id":2}
+  }}
+]}
+]=])
+
 # Reorder the first visible node without reordering the source mesh table.
 # Subasset IDs should not be assigned in first-reference order.
 file(READ "${test_dir}/assets/hierarchy.gltf" reordered_model)
@@ -135,7 +143,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${prefab_scene_meta}" current_prefab_metadata)
 string(JSON compiler_version GET "${current_prefab_metadata}" scene_compiler_version)
-if(NOT compiler_version EQUAL 3)
+if(NOT compiler_version EQUAL 4)
   message(FATAL_ERROR "Prefab source compiler metadata was not migrated")
 endif()
 run_checked("${IMPORT_TEST}")
