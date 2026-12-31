@@ -14,6 +14,25 @@
 
 namespace comet {
 namespace scene {
+namespace internal {
+struct SceneLoadRequest;
+}  // namespace internal
+
+struct SceneLoadTicket {
+  u64 generation{0};
+  explicit operator bool() const noexcept { return generation != 0; }
+};
+
+enum class SceneLoadState : u8 {
+  Invalid,
+  Preparing,
+  Publishing,
+  Cancelling,
+  Cancelled,
+  Failed,
+  Loaded
+};
+
 class SceneManager : public Manager {
  public:
   static SceneManager& Get();
@@ -53,6 +72,15 @@ class SceneManager : public Manager {
   [[nodiscard]] bool LoadSceneResource(resource::SceneResourceId id);
   [[nodiscard]] bool UnloadSceneResource();
 
+  // One request at a time. Poll and cancel on the logic fiber. Decode,
+  // validation, dependency collection and preparation must be worker-safe.
+  // Attach runs during Update. Cancellation drains outstanding reads and
+  // rolls back any pending attachment before reporting Cancelled.
+  [[nodiscard]] SceneLoadTicket LoadSceneAsync(resource::SceneResourceId id);
+  [[nodiscard]] SceneLoadTicket LoadSceneAsync(CTStringView asset_path);
+  [[nodiscard]] SceneLoadState GetLoadState(SceneLoadTicket ticket) const;
+  [[nodiscard]] bool CancelSceneLoad(SceneLoadTicket ticket);
+
   // Preparation joins its jobs before returning. It can span frames after
   // that point without borrowing frame storage or reserving ECS entities.
   [[nodiscard]] bool PrepareSceneResource(resource::SceneResourceId id);
@@ -69,14 +97,19 @@ class SceneManager : public Manager {
   void OnShutdown() override;
 
  private:
+  void FinishPreparation();
+  void DrainPreparation();
   [[nodiscard]] bool CanBeginLoad() const {
-    return IsRunning() && !busy_ && !prepared_ &&
+    return IsRunning() && !busy_ && !request_ && !prepared_ &&
            instance_.GetState() == SceneInstanceState::Empty;
   }
 
   SceneComponentRegistry components_{memory::GetDefaultAllocator()};
   SceneMemoryContext memory_context_{};
   internal::PreparedScene* prepared_{nullptr};
+  internal::SceneLoadRequest* request_{nullptr};
+  SceneLoadTicket ticket_{};
+  SceneLoadState load_state_{SceneLoadState::Invalid};
   SceneInstance instance_{memory_context_.GetAllocator()};
   // Game callbacks must not recursively discard or replace their own load.
   bool busy_{false};

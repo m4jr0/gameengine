@@ -5,6 +5,10 @@
 #ifndef COMET_RUNTIME_SCENE_SCENE_DEPENDENCIES_H_
 #define COMET_RUNTIME_SCENE_SCENE_DEPENDENCIES_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <atomic>
+////////////////////////////////////////////////////////////////////////////////
+
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
 
@@ -29,7 +33,7 @@ class SceneLoadBatch {
   friend class SceneDependencies;
 
   explicit SceneLoadBatch(memory::Allocator& scratch) : requests_{&scratch} {}
-  [[nodiscard]] bool Run() const;
+  [[nodiscard]] bool Run(const std::atomic_bool* cancelled) const;
 
   template <typename Handler, typename Entry>
   void Add(Handler& handler, Entry& entry) {

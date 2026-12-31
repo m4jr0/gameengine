@@ -182,6 +182,9 @@ void Engine::RunLoop() {
     Quit();
   }
 
+  // Join scene jobs while the scheduler and game handlers are still alive.
+  auto& scenes{scene::SceneManager::Get()};
+  if (scenes.IsRunning()) scenes.PrepareShutdown();
   Exit();
 
   if (did_start_client) {
@@ -435,7 +438,8 @@ void Engine::PrepareShutdown() {
   debug::DebugUiManager::Get().PrepareShutdown();
 #endif  // COMET_HAS_DEBUG_UI
   environment::EnvironmentManager::Get().PrepareShutdown();
-  scene::SceneManager::Get().PrepareShutdown();
+  auto& scenes{scene::SceneManager::Get()};
+  if (scenes.IsRunning()) scenes.PrepareShutdown();
   time::TimeManager::Get().PrepareShutdown();
   input::InputManager::Get().PrepareShutdown();
   EngineFrameManager::Get().PrepareShutdown();

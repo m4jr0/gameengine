@@ -31,8 +31,9 @@ class PreparedScene {
       : PreparedScene{storage, *resource::ResourceManager::Get().GetScenes(),
                       id} {}
 
-  [[nodiscard]] bool Prepare(const SceneComponentRegistry* registry) {
-    return scene && handlers.Prepare(*scene, registry);
+  [[nodiscard]] bool Prepare(const SceneComponentRegistry* registry,
+                             const std::atomic_bool* cancelled = nullptr) {
+    return scene && handlers.Prepare(*scene, registry, cancelled);
   }
 
   const resource::SceneResource* scene{nullptr};

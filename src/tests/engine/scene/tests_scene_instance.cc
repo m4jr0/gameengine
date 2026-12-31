@@ -12,6 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/runtime/scene/scene_instance.h"
+#include "comet/core/fiber/fiber_context.h"
 #include "comet/core/file_system/file_system.h"
 #include "comet/core/math/geometry.h"
 #include "comet/core/memory/allocator/system_allocator.h"
@@ -729,6 +730,64 @@ TEST_CASE("Cooked scenes own entities, retain resources and preserve authored tr
     CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Empty);
     CHECK_FALSE(entities.IsEntity(id));
     CHECK(entities.GetEntityCount() == baseline);
+
+    const auto wait_for_worker{[&](SceneLoadTicket ticket) {
+      for (usize i{0}; i < 1000000; ++i) {
+        fiber::Yield();
+        manager.Update();
+        const auto state{manager.GetLoadState(ticket)};
+        if (state != SceneLoadState::Preparing &&
+            state != SceneLoadState::Cancelling) {
+          return state;
+        }
+      }
+      return SceneLoadState::Invalid;
+    }};
+
+    const auto missing{manager.LoadSceneAsync(
+        COMET_CTSTRING_VIEW("scenes/missing.cscene"))};
+    REQUIRE(missing);
+    REQUIRE(wait_for_worker(missing) == SceneLoadState::Failed);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+    const auto early{manager.LoadSceneAsync(path)};
+    REQUIRE(early);
+    CHECK_FALSE(manager.LoadSceneAsync(path));
+    CHECK_FALSE(manager.SetComponentReadLimits({}));
+    CHECK_FALSE(manager.CancelSceneLoad(missing));
+    REQUIRE(manager.CancelSceneLoad(early));
+    CHECK_FALSE(manager.CancelSceneLoad(early));
+    REQUIRE(wait_for_worker(early) == SceneLoadState::Cancelled);
+    CHECK_FALSE(entities.HasPendingStructuralChanges());
+
+    const auto late{manager.LoadSceneAsync(path)};
+    REQUIRE(late);
+    CHECK(manager.GetLoadState(early) == SceneLoadState::Invalid);
+    REQUIRE(wait_for_worker(late) == SceneLoadState::Publishing);
+    REQUIRE(manager.CancelSceneLoad(late));
+    fixture.Advance();
+    manager.Update();
+    CHECK(manager.GetLoadState(late) == SceneLoadState::Cancelling);
+    CHECK(manager.GetSceneInstance().GetState() == SceneInstanceState::Unloading);
+    fixture.Advance();
+    manager.Update();
+    CHECK(manager.GetLoadState(late) == SceneLoadState::Cancelled);
+    CHECK(entities.GetEntityCount() == baseline);
+
+    const auto retry{manager.LoadSceneAsync(fixture.scene_id)};
+    REQUIRE(retry);
+    REQUIRE(wait_for_worker(retry) == SceneLoadState::Publishing);
+    fixture.Advance();
+    manager.Update();
+    REQUIRE(manager.GetLoadState(retry) == SceneLoadState::Loaded);
+    CHECK(entities.IsEntity(manager.GetSceneInstance().GetEntity(kModelRoot)));
+    CHECK_FALSE(manager.CancelSceneLoad(retry));
+    REQUIRE(manager.UnloadSceneResource());
+    fixture.Advance();
+    manager.Update();
+    CHECK(entities.GetEntityCount() == baseline);
+    packet->added_geometries->Clear();
+    packet->removed_geometries->Clear();
 
     CheckBatchedScene(fixture);
     REQUIRE(manager.PrepareSceneResource(path));

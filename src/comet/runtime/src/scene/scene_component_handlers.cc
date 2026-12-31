@@ -18,9 +18,10 @@
 
 namespace comet {
 namespace scene {
-bool SceneLoadBatch::Run() const {
+bool SceneLoadBatch::Run(const std::atomic_bool* cancelled) const {
   return internal::RunSceneJobs(
       requests_.GetSize(), 1, "scene_load", [&](usize i) {
+        if (cancelled && cancelled->load()) return false;
         const auto& request{requests_[i]};
         return request.load(request.handler, request.entry);
       });

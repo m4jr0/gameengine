@@ -124,13 +124,16 @@ class ComponentHandlers : private Handlers... {
   ComponentHandlers& operator=(const ComponentHandlers&) = delete;
 
   [[nodiscard]] bool Prepare(const resource::SceneResource& scene,
-                             const SceneComponentRegistry* registry) {
-    if (!game_.Decode(scene, registry)) return false;
+                             const SceneComponentRegistry* registry,
+                             const std::atomic_bool* cancelled) {
+    const auto stopped{[cancelled] { return cancelled && cancelled->load(); }};
+    if (stopped() || !game_.Decode(scene, registry)) return false;
     // Only independent resource reads may run ahead of the generated order.
     (CollectDependencies<Handlers>(scene), ...);
     game_.Collect(batch_);
-    return batch_.Run() && (PrepareHandler<Handlers>(scene) && ...) &&
-           game_.Prepare();
+    if (stopped() || !batch_.Run(cancelled)) return false;
+    if (!((!stopped() && PrepareHandler<Handlers>(scene)) && ...)) return false;
+    return !stopped() && game_.Prepare();
   }
 
   bool CanAttach(const resource::SceneResource& scene) const {
