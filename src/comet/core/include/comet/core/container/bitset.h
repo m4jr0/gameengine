@@ -15,9 +15,10 @@ class Bitset {
  public:
   using Word = u64;
 
-  static usize GetWordCountFromBitCount(usize bit_count);
+  [[nodiscard]] static usize GetWordCountFromBitCount(usize bit_count);
 
-  static Bitset WithSize(memory::Allocator* allocator, usize bit_count) {
+  [[nodiscard]] static Bitset WithSize(
+      memory::Allocator* allocator, usize bit_count) {
     return Bitset{allocator, WithSizeTag{}, bit_count};
   }
 
@@ -33,18 +34,18 @@ class Bitset {
 
   void Set(usize index);
   void Reset(usize index);
-  bool Test(usize index) const;
+  [[nodiscard]] bool Test(usize index) const;
   void ResetAll();
 
   void Resize(usize new_bit_count);
   void Clear();
 
-  bool operator[](usize index) const;
+  [[nodiscard]] bool operator[](usize index) const;
 
-  usize GetSize() const noexcept;
-  usize GetWordCount() const noexcept;
-  memory::Allocator* GetAllocator() noexcept;
-  const memory::Allocator* GetAllocator() const noexcept;
+  [[nodiscard]] usize GetSize() const noexcept;
+  [[nodiscard]] usize GetWordCount() const noexcept;
+  [[nodiscard]] memory::Allocator* GetAllocator() noexcept;
+  [[nodiscard]] const memory::Allocator* GetAllocator() const noexcept;
 
  private:
   Bitset(memory::Allocator* allocator, WithSizeTag, usize bit_count);

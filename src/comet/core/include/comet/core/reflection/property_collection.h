@@ -5,10 +5,7 @@
 #ifndef COMET_CORE_REFLECTION_PROPERTY_COLLECTION_H_
 #define COMET_CORE_REFLECTION_PROPERTY_COLLECTION_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <tuple>  // >:3 Use my own.
-////////////////////////////////////////////////////////////////////////////////
-
+#include "comet/core/container/tuple.h"
 #include "comet/core/essentials.h"
 #include "comet/core/reflection/property.h"
 #include "comet/core/type_trait.h"
@@ -19,8 +16,8 @@ template <typename CollectionType, typename ObjectType>
 struct IsPropertyCollection : false_type {};
 
 template <typename ObjectType, typename... ValueTypes>
-struct IsPropertyCollection<std::tuple<Property<ObjectType, ValueTypes>...>,
-                            ObjectType> : true_type {};
+struct IsPropertyCollection<
+    Tuple<Property<ObjectType, ValueTypes>...>, ObjectType> : true_type {};
 
 template <typename CollectionType, typename ObjectType>
 concept PropertyCollection =
@@ -28,8 +25,9 @@ concept PropertyCollection =
                          ObjectType>::value;
 
 template <PropertyDescriptor... PropertyTypes>
-constexpr auto MakeProperties(const PropertyTypes&... properties) {
-  return std::make_tuple(properties...);
+[[nodiscard]] constexpr auto GenerateProperties(
+    const PropertyTypes&... properties) {
+  return Tuple{properties...};
 }
 }  // namespace reflection
 }  // namespace comet

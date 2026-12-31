@@ -15,17 +15,19 @@
 #include "comet/core/type_trait.h"
 
 namespace comet {
-template <typename T, usize size,
-          typename = enable_if_t<
-              !is_same_v<T, schar> && !is_same_v<T, wchar> &&
-              !is_same_v<remove_cv_t<T>, schar> &&
-              !is_same_v<remove_cv_t<T>, wchar>>>
-constexpr usize GetLength(const T (&)[size]) noexcept {
+template <
+    typename T, usize size,
+    typename = enable_if_t<
+        !is_same_v<T, schar> &&
+        !is_same_v<T, wchar> &&
+        !is_same_v<remove_cv_t<T>, schar> &&
+        !is_same_v<remove_cv_t<T>, wchar>>>
+[[nodiscard]] constexpr usize GetLength(const T (&)[size]) noexcept {
   return size;
 }
 
 template <typename T>
-bool IsContained(const T* data, usize size, const T& value) {
+[[nodiscard]] bool IsContained(const T* data, usize size, const T& value) {
   if (size == 0) {
     return false;
   }
@@ -42,7 +44,7 @@ bool IsContained(const T* data, usize size, const T& value) {
 }
 
 template <typename T>
-usize GetIndex(const T* data, usize size, const T& value) {
+[[nodiscard]] usize GetIndex(const T* data, usize size, const T& value) {
   if (size == 0) {
     return kInvalidIndex;
   }
@@ -74,8 +76,9 @@ void Clear(T* data, usize size) {
 }
 
 template <typename T>
-T* Reserve(memory::Allocator* allocator, T* data, usize size, usize capacity,
-           usize new_capacity) {
+[[nodiscard]] T* Reserve(
+    memory::Allocator* allocator, T* data, usize size, usize capacity,
+    usize new_capacity) {
   COMET_ASSERT(allocator != nullptr, "c_array::Reserve", "allocator is null");
   COMET_ASSERT(size == 0 || data != nullptr, "c_array::Reserve", "data is null",
                "size", size);
@@ -103,8 +106,8 @@ T* Reserve(memory::Allocator* allocator, T* data, usize size, usize capacity,
 }
 
 template <typename T>
-T* TrimCapacity(memory::Allocator* allocator, T* data, usize size,
-                usize capacity) {
+[[nodiscard]] T* TrimCapacity(
+    memory::Allocator* allocator, T* data, usize size, usize capacity) {
   COMET_ASSERT(allocator != nullptr, "c_array::TrimCapacity",
                "allocator is null");
   COMET_ASSERT(size == 0 || data != nullptr, "c_array::TrimCapacity",

@@ -4,4 +4,4 @@
 
 namespace comet;
 
-extern type RingQueue<T>;
+@sized extern type RingQueue<T>;

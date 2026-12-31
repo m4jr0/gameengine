@@ -5,10 +5,6 @@
 #ifndef COMET_CORE_REFLECTION_REFLECTION_H_
 #define COMET_CORE_REFLECTION_REFLECTION_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <tuple>  // >:3 Use my own.
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/core/essentials.h"
 #include "comet/core/reflection/reflection_traits.h"
 
@@ -18,36 +14,37 @@ template <Reflected T, typename Callback>
 constexpr void ForEachProperty(Callback&& callback) {
   constexpr auto properties{ReflectionTraits<T>::GetProperties()};
 
-  std::apply(
-      [&callback](const auto&... property) {
-        (static_cast<void>(callback(property)), ...);
-      },
-      properties);
+  properties.Apply([&callback](const auto&... property) {
+    (static_cast<void>(callback(property)), ...);
+  });
 }
 
-// Allow tools to reference a field by its C++ member even when it is renamed
-// in the authoring format.
+// Stop at the first failed predicate. An empty collection passes.
+template <Reflected T, typename Predicate>
+[[nodiscard]] constexpr bool CheckAllProperties(Predicate&& predicate) {
+  constexpr auto properties{ReflectionTraits<T>::GetProperties()};
+  return properties.Apply([&predicate](const auto&... property) {
+    return (static_cast<bool>(predicate(property)) && ...);
+  });
+}
+
+// Resolve a C++ member even when its authored name differs.
 template <Reflected T, typename Value>
 [[nodiscard]] constexpr const schar* FindAuthoredName(Value T::* member) {
   const schar* name{nullptr};
-  ForEachProperty<T>([&](const auto& property) {
+  // Stop visiting as soon as the matching descriptor supplies the name.
+  static_cast<void>(CheckAllProperties<T>([&](const auto& property) {
     if constexpr (requires { property.member == member; }) {
-      if (property.member == member) name = property.GetAuthoredName();
+      if (property.member == member) {
+        name = property.GetAuthoredName();
+        return false;
+      }
     }
-  });
+
+    return true;
+  }));
 
   return name;
-}
-
-// Stop at the first failed predicate, even if later properties would pass.
-template <Reflected T, typename Predicate>
-[[nodiscard]] constexpr bool AllProperties(Predicate&& predicate) {
-  constexpr auto properties{ReflectionTraits<T>::GetProperties()};
-  return std::apply(
-      [&predicate](const auto&... property) {
-        return (static_cast<bool>(predicate(property)) && ...);
-      },
-      properties);
 }
 }  // namespace reflection
 }  // namespace comet

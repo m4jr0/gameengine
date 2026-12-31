@@ -5,6 +5,7 @@
 #ifndef COMET_RUNTIME_ENTITY_MANAGER_IMPL_ENTITY_MANAGER_READ_ITERATION_TEMPLATE_H_
 #define COMET_RUNTIME_ENTITY_MANAGER_IMPL_ENTITY_MANAGER_READ_ITERATION_TEMPLATE_H_
 
+#include "comet/core/container/tuple.h"
 #include "comet/core/essentials.h"
 
 namespace comet {
@@ -59,14 +60,14 @@ void EntityManager::ForEachUnlocked(const Fn& fn,
                                     ComponentTypeIds... component_type_ids) {
   ForEachArchetypeMatching<ComponentTypes...>(
       [&](Archetype& archetype) {
-        auto component_arrays{std::tuple<ComponentTypes*...>{
-            GetArchetypeComponentData<ComponentTypes>(archetype)...}};
-
-        for (usize entity_index{0}; entity_index < archetype.size;
-             ++entity_index) {
-          fn(archetype.entity_ids[entity_index],
-             (std::get<ComponentTypes*>(component_arrays)[entity_index])...);
-        }
+        const Tuple component_arrays{
+            GetArchetypeComponentData<ComponentTypes>(archetype)...};
+        component_arrays.Apply([&](auto*... arrays) {
+          for (usize entity_index{0}; entity_index < archetype.size;
+               ++entity_index) {
+            fn(archetype.entity_ids[entity_index], arrays[entity_index]...);
+          }
+        });
       },
       component_type_ids...);
 }
@@ -76,15 +77,14 @@ void EntityManager::ForEachUnlocked(
     const Fn& fn, ComponentTypeIds... component_type_ids) const {
   ForEachArchetypeMatching<ComponentTypes...>(
       [&](const Archetype& archetype) {
-        auto component_arrays{std::tuple<const ComponentTypes*...>{
-            GetArchetypeComponentData<ComponentTypes>(archetype)...}};
-
-        for (usize entity_index{0}; entity_index < archetype.size;
-             ++entity_index) {
-          fn(archetype.entity_ids[entity_index],
-             (std::get<const ComponentTypes*>(
-                 component_arrays)[entity_index])...);
-        }
+        const Tuple component_arrays{
+            GetArchetypeComponentData<ComponentTypes>(archetype)...};
+        component_arrays.Apply([&](const auto*... arrays) {
+          for (usize entity_index{0}; entity_index < archetype.size;
+               ++entity_index) {
+            fn(archetype.entity_ids[entity_index], arrays[entity_index]...);
+          }
+        });
       },
       component_type_ids...);
 }

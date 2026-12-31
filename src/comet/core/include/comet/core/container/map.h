@@ -72,11 +72,17 @@ struct DefaultMapHashLogic : public MapHashLogic<TKey, TValue> {
   using EntryPair = typename MapHashLogic<TKey, TValue>::Value;
   using EntryKey = typename MapHashLogic<TKey, TValue>::Hashable;
 
-  static const EntryKey& GetHashable(const EntryPair& pair) { return pair.key; }
+  [[nodiscard]] static const EntryKey& GetHashable(const EntryPair& pair) {
+    return pair.key;
+  }
 
-  static HashValue Hash(const EntryKey& key) { return GenerateHash(key); }
+  [[nodiscard]] static HashValue Hash(const EntryKey& key) {
+    return GenerateHash(key);
+  }
 
-  static bool AreEqual(const EntryKey& a, const EntryKey& b) { return a == b; }
+  [[nodiscard]] static bool AreEqual(const EntryKey& a, const EntryKey& b) {
+    return a == b;
+  }
 };
 
 template <typename TValue>
@@ -85,11 +91,15 @@ struct DefaultMapHashLogic<const schar*, TValue>
   using EntryPair = typename MapHashLogic<const schar*, TValue>::Value;
   using EntryKey = typename MapHashLogic<const schar*, TValue>::Hashable;
 
-  static const EntryKey& GetHashable(const EntryPair& pair) { return pair.key; }
+  [[nodiscard]] static const EntryKey& GetHashable(const EntryPair& pair) {
+    return pair.key;
+  }
 
-  static HashValue Hash(const EntryKey& key) { return GenerateHash(key); }
+  [[nodiscard]] static HashValue Hash(const EntryKey& key) {
+    return GenerateHash(key);
+  }
 
-  static bool AreEqual(const EntryKey& a, const EntryKey& b) {
+  [[nodiscard]] static bool AreEqual(const EntryKey& a, const EntryKey& b) {
     return AreStringsEqual(a, b);
   }
 };
@@ -104,11 +114,15 @@ struct DefaultMapHashLogic<const wchar*, TValue>
   using EntryPair = typename MapHashLogic<const wchar*, TValue>::Value;
   using EntryKey = typename MapHashLogic<const wchar*, TValue>::Hashable;
 
-  static const EntryKey& GetHashable(const EntryPair& pair) { return pair.key; }
+  [[nodiscard]] static const EntryKey& GetHashable(const EntryPair& pair) {
+    return pair.key;
+  }
 
-  static HashValue Hash(const EntryKey& key) { return GenerateHash(key); }
+  [[nodiscard]] static HashValue Hash(const EntryKey& key) {
+    return GenerateHash(key);
+  }
 
-  static bool AreEqual(const EntryKey& a, const EntryKey& b) {
+  [[nodiscard]] static bool AreEqual(const EntryKey& a, const EntryKey& b) {
     return AreStringsEqual(a, b);
   }
 };
@@ -132,7 +146,8 @@ class Map {
 
   static constexpr usize kDefaultCapacity{16};
 
-  static Map WithCapacity(memory::Allocator* allocator, usize capacity) {
+  [[nodiscard]] static Map WithCapacity(
+      memory::Allocator* allocator, usize capacity) {
     return Map{allocator, WithCapacityTag{}, capacity};
   }
 
@@ -176,45 +191,49 @@ class Map {
 
   ~Map() { Release(); }
 
-  Iterator begin() { return pairs_.begin(); }
+  [[nodiscard]] Iterator begin() { return pairs_.begin(); }
 
-  Iterator end() { return pairs_.end(); }
+  [[nodiscard]] Iterator end() { return pairs_.end(); }
 
-  ConstIterator begin() const { return pairs_.begin(); }
+  [[nodiscard]] ConstIterator begin() const { return pairs_.begin(); }
 
-  ConstIterator end() const { return pairs_.end(); }
+  [[nodiscard]] ConstIterator end() const { return pairs_.end(); }
 
-  ConstIterator cbegin() const { return pairs_.cbegin(); }
+  [[nodiscard]] ConstIterator cbegin() const { return pairs_.cbegin(); }
 
-  ConstIterator cend() const { return pairs_.cend(); }
+  [[nodiscard]] ConstIterator cend() const { return pairs_.cend(); }
 
-  bool operator==(const Map& other) const { return pairs_ == other.pairs_; }
+  [[nodiscard]] bool operator==(const Map& other) const {
+    return pairs_ == other.pairs_;
+  }
 
-  bool operator!=(const Map& other) const { return !(*this == other); }
+  [[nodiscard]] bool operator!=(const Map& other) const {
+    return !(*this == other);
+  }
 
   void Release() {
     pairs_.Release();
     allocator_ = nullptr;
   }
 
-  Value& Get(const Key& key) {
+  [[nodiscard]] Value& Get(const Key& key) {
     auto* value{TryGet(key)};
     COMET_ASSERT(value != nullptr, "Map::Get", "key not found");
     return *value;
   }
 
-  const Value& Get(const Key& key) const {
+  [[nodiscard]] const Value& Get(const Key& key) const {
     const auto* value{TryGet(key)};
     COMET_ASSERT(value != nullptr, "Map::Get", "key not found");
     return *value;
   }
 
-  Value* TryGet(const Key& key) {
+  [[nodiscard]] Value* TryGet(const Key& key) {
     auto* pair{pairs_.Find(key)};
     return pair != nullptr ? &pair->value : nullptr;
   }
 
-  const Value* TryGet(const Key& key) const {
+  [[nodiscard]] const Value* TryGet(const Key& key) const {
     const auto* pair{pairs_.Find(key)};
     return pair != nullptr ? &pair->value : nullptr;
   }
@@ -266,14 +285,16 @@ class Map {
         [&](const KVPair& pair) { return predicate(pair.key, pair.value); });
   }
 
-  Value Pop(const Key& key) {
+  [[nodiscard]] Value Pop(const Key& key) {
     auto pair{pairs_.Pop(key)};
     return std::move(pair.value);
   }
 
   void Clear() { pairs_.Clear(); }
 
-  bool IsContained(const Key& key) const { return pairs_.IsContained(key); }
+  [[nodiscard]] bool IsContained(const Key& key) const {
+    return pairs_.IsContained(key);
+  }
 
   void Reserve(usize capacity) { pairs_.Reserve(capacity); }
 
@@ -283,17 +304,27 @@ class Map {
     pairs_.SetMaxLoadFactor(max_load_factor);
   }
 
-  f32 GetMaxLoadFactor() const noexcept { return pairs_.GetMaxLoadFactor(); }
+  [[nodiscard]] f32 GetMaxLoadFactor() const noexcept {
+    return pairs_.GetMaxLoadFactor();
+  }
 
-  usize GetEntryCount() const noexcept { return pairs_.GetEntryCount(); }
+  [[nodiscard]] usize GetEntryCount() const noexcept {
+    return pairs_.GetEntryCount();
+  }
 
-  usize GetBucketCount() const noexcept { return pairs_.GetBucketCount(); }
+  [[nodiscard]] usize GetBucketCount() const noexcept {
+    return pairs_.GetBucketCount();
+  }
 
-  bool IsEmpty() const noexcept { return pairs_.IsEmpty(); }
+  [[nodiscard]] bool IsEmpty() const noexcept { return pairs_.IsEmpty(); }
 
-  memory::Allocator* GetAllocator() noexcept { return allocator_; }
+  [[nodiscard]] memory::Allocator* GetAllocator() noexcept {
+    return allocator_;
+  }
 
-  const memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+  [[nodiscard]] const memory::Allocator* GetAllocator() const noexcept {
+    return allocator_;
+  }
 
  private:
   Map(memory::Allocator* allocator, WithCapacityTag, usize capacity)

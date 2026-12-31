@@ -46,6 +46,7 @@ set(COMET_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/ordered_set.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/region_map.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/ring_queue.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/container/tuple.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/debug/debug.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/debug/debug_label.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/core/essentials.h"

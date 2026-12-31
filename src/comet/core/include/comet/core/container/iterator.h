@@ -26,16 +26,16 @@ class ContiguousIteratorImpl {
 
   constexpr ContiguousIteratorImpl(pointer ptr) noexcept : ptr_{ptr} {}
 
-  constexpr reference operator*() const noexcept { return *ptr_; }
+  [[nodiscard]] constexpr reference operator*() const noexcept { return *ptr_; }
 
-  constexpr pointer operator->() const noexcept { return ptr_; }
+  [[nodiscard]] constexpr pointer operator->() const noexcept { return ptr_; }
 
-  constexpr bool operator==(
+  [[nodiscard]] constexpr bool operator==(
       const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ == other.ptr_;
   }
 
-  constexpr bool operator!=(
+  [[nodiscard]] constexpr bool operator!=(
       const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ != other.ptr_;
   }
@@ -74,40 +74,43 @@ class ContiguousIteratorImpl {
     return *this;
   }
 
-  constexpr ContiguousIteratorImpl operator+(
+  [[nodiscard]] constexpr ContiguousIteratorImpl operator+(
       difference_type offset) const noexcept {
     return ContiguousIteratorImpl{ptr_ + offset};
   }
 
-  constexpr ContiguousIteratorImpl operator-(
+  [[nodiscard]] constexpr ContiguousIteratorImpl operator-(
       difference_type offset) const noexcept {
     return ContiguousIteratorImpl{ptr_ - offset};
   }
 
-  constexpr difference_type operator-(
+  [[nodiscard]] constexpr difference_type operator-(
       const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ - other.ptr_;
   }
 
-  constexpr bool operator<(const ContiguousIteratorImpl& other) const noexcept {
+  [[nodiscard]] constexpr bool operator<(
+      const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ < other.ptr_;
   }
 
-  constexpr bool operator<=(
+  [[nodiscard]] constexpr bool operator<=(
       const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ <= other.ptr_;
   }
 
-  constexpr bool operator>(const ContiguousIteratorImpl& other) const noexcept {
+  [[nodiscard]] constexpr bool operator>(
+      const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ > other.ptr_;
   }
 
-  constexpr bool operator>=(
+  [[nodiscard]] constexpr bool operator>=(
       const ContiguousIteratorImpl& other) const noexcept {
     return ptr_ >= other.ptr_;
   }
 
-  constexpr reference operator[](difference_type index) const noexcept {
+  [[nodiscard]] constexpr reference operator[](
+      difference_type index) const noexcept {
     return *(ptr_ + index);
   }
 
@@ -126,47 +129,55 @@ using ConstContiguousIterator = ContiguousIteratorImpl<T, true>;
   using Iterator = comet::ContiguousIterator<DataType>;                       \
   using ConstIterator = comet::ConstContiguousIterator<DataType>;             \
                                                                               \
-  constexpr Iterator begin() noexcept { return Iterator{DataPtr}; }           \
+  [[nodiscard]] constexpr Iterator begin() noexcept {                         \
+    return Iterator{DataPtr};                                                 \
+  }                                                                           \
                                                                               \
-  constexpr Iterator end() noexcept { return Iterator{DataPtr + SizeValue}; } \
+  [[nodiscard]] constexpr Iterator end() noexcept {                           \
+    return Iterator{DataPtr + SizeValue};                                     \
+  }                                                                           \
                                                                               \
-  constexpr ConstIterator begin() const noexcept {                            \
+  [[nodiscard]] constexpr ConstIterator begin() const noexcept {              \
     return ConstIterator{DataPtr};                                            \
   }                                                                           \
                                                                               \
-  constexpr ConstIterator end() const noexcept {                              \
+  [[nodiscard]] constexpr ConstIterator end() const noexcept {                \
     return ConstIterator{DataPtr + SizeValue};                                \
   }                                                                           \
                                                                               \
-  constexpr ConstIterator cbegin() const noexcept {                           \
+  [[nodiscard]] constexpr ConstIterator cbegin() const noexcept {             \
     return ConstIterator{DataPtr};                                            \
   }                                                                           \
                                                                               \
-  constexpr ConstIterator cend() const noexcept {                             \
+  [[nodiscard]] constexpr ConstIterator cend() const noexcept {               \
     return ConstIterator{DataPtr + SizeValue};                                \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<Iterator> rbegin() noexcept {               \
+  [[nodiscard]] constexpr std::reverse_iterator<Iterator> rbegin() noexcept { \
     return std::reverse_iterator<Iterator>(end());                            \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<Iterator> rend() noexcept {                 \
+  [[nodiscard]] constexpr std::reverse_iterator<Iterator> rend() noexcept {   \
     return std::reverse_iterator<Iterator>(begin());                          \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<ConstIterator> rbegin() const noexcept {    \
+  [[nodiscard]] constexpr std::reverse_iterator<ConstIterator> rbegin()       \
+      const noexcept {                                                        \
     return std::reverse_iterator<ConstIterator>(end());                       \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<ConstIterator> rend() const noexcept {      \
+  [[nodiscard]] constexpr std::reverse_iterator<ConstIterator> rend()         \
+      const noexcept {                                                        \
     return std::reverse_iterator<ConstIterator>(begin());                     \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<ConstIterator> crbegin() const noexcept {   \
+  [[nodiscard]] constexpr std::reverse_iterator<ConstIterator> crbegin()      \
+      const noexcept {                                                        \
     return std::reverse_iterator<ConstIterator>(end());                       \
   }                                                                           \
                                                                               \
-  constexpr std::reverse_iterator<ConstIterator> crend() const noexcept {     \
+  [[nodiscard]] constexpr std::reverse_iterator<ConstIterator> crend()        \
+      const noexcept {                                                        \
     return std::reverse_iterator<ConstIterator>(begin());                     \
   }
 

@@ -69,9 +69,9 @@ class ResourcePayload {
     CTStringView path, const ResourceFile& file);
 [[nodiscard]] bool ReadResourceFile(CTStringView path, ResourceFile& file);
 
-// On success the stream remains open, positioned at the payload.
-// Resize the two buffers before reading it.
-// This lets callers choose where allocation runs.
+// On success the stream remains open at the payload. Resize descr and data to
+// their packed sizes before reading. The runtime does this on the calling fiber
+// because its allocators cannot run on the I/O worker that fills the buffers.
 [[nodiscard]] bool ReadResourceFileHeader(
     CTStringView path, std::ifstream& in_file, ResourceFile& file);
 [[nodiscard]] bool ReadResourceFilePayload(

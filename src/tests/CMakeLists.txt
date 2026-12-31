@@ -26,6 +26,7 @@ set(FOUNDATION_TESTS_EXECUTABLE_SOURCES
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_optional_result.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_ring_queue.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_tstring.cc"
+  "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_tuple.cc"
   "${PROJECT_SOURCE_DIR}/src/tests/foundation/core/type/tests_system_allocator.cc"
 )
 

@@ -5,12 +5,16 @@
 #ifndef COMET_CORE_PRIMITIVE_H_
 #define COMET_CORE_PRIMITIVE_H_
 
+// Detect the target architecture before selecting the SIMD headers.
+#include "comet/core/compiler.h"
+
 // External. ///////////////////////////////////////////////////////////////////
 #include <float.h>
 
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <ios>
 #include <limits>
 
 #ifdef COMET_ARCH_X86
@@ -19,7 +23,6 @@
 #endif  // COMET_ARCH_X86
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core/compiler.h"
 #include "comet/core/core_define.h"
 #include "comet/core/os.h"
 #include "comet/core/type_trait.h"

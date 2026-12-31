@@ -250,7 +250,7 @@ void ConvertToStr(
     bool boolean, wchar* buffer, usize buffer_len, usize* out_len = nullptr);
 
 template <typename T>
-constexpr usize GetCharCount() = delete;
+[[nodiscard]] constexpr usize GetCharCount() = delete;
 
 template <>
 [[nodiscard]] constexpr usize GetCharCount<u8>() {

@@ -87,7 +87,7 @@ struct BuiltInReader {
     Entry entry{};
     entry.entity_id = owner;
     usize matched{0};
-    const bool valid{reflection::AllProperties<decltype(entry.data)>(
+    const bool valid{reflection::CheckAllProperties<decltype(entry.data)>(
         [&](const auto& property) {
           const auto* key{property.GetAuthoredName()};
           const auto it{value.find(key)};
@@ -137,7 +137,7 @@ struct BuiltInReader {
 // tables have rows with an owner and a reflected payload.
 template <typename Visit>
 constexpr bool VisitBuiltIns(Visit visit) {
-  return reflection::AllProperties<scene::SceneDocument>(
+  return reflection::CheckAllProperties<scene::SceneDocument>(
       [&](const auto& property) {
         using Table = typename remove_cvref_t<decltype(property)>::Value;
         if constexpr (requires(Table& table) {
@@ -188,7 +188,7 @@ bool RemapComponentReferences(
   const bool valid{VisitBuiltIns([&](auto key, auto member) {
     using Data =
         decltype((std::declval<scene::SceneDocument&>().*member)[0].data);
-    return reflection::AllProperties<Data>([&](const auto& property) {
+    return reflection::CheckAllProperties<Data>([&](const auto& property) {
       using T = typename remove_cvref_t<decltype(property)>::Value;
       if constexpr (is_same_v<T, scene::SceneEntityId>) {
         const auto component{components.find(key)};

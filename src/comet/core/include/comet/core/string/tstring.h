@@ -17,9 +17,11 @@
 
 namespace comet {
 namespace internal {
-const tchar* CharToStrInPlace(tchar c) noexcept;
+[[nodiscard]] const tchar* CharToStrInPlace(tchar c) noexcept;
 }  // namespace internal
 
+// Override the default allocator on this thread. Detaching does not rebind
+// existing strings. Their backing storage must outlive the strings using it.
 void AttachTStringAllocator(memory::Allocator* allocator);
 void DetachTStringAllocator();
 
@@ -33,7 +35,7 @@ class TString {
 
   // Borrow the allocator for the lifetime of the string, including SSO.
   // Pass nullptr to select the thread-local or default allocator on growth.
-  static TString WithAllocator(memory::Allocator* allocator) {
+  [[nodiscard]] static TString WithAllocator(memory::Allocator* allocator) {
     TString value{};
     value.allocator_ = allocator;
     return value;
@@ -167,7 +169,7 @@ class TString {
 
   [[nodiscard]] usize GetLength() const noexcept;
   [[nodiscard]] usize GetLengthWithNullTerminator() const noexcept;
-  [[nodiscard]] [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
+  [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
   [[nodiscard]] usize GetCapacity() const noexcept;
 
   [[nodiscard]] bool IsEmpty() const noexcept;
@@ -226,7 +228,9 @@ class CTStringView {
 
   ~CTStringView() = default;
 
-  constexpr const tchar& operator[](usize index) const { return str_[index]; }
+  [[nodiscard]] constexpr const tchar& operator[](usize index) const {
+    return str_[index];
+  }
 
   [[nodiscard]] TString GenerateSubString(
       usize offset = 0, usize count = kInvalidIndex) const;
@@ -321,102 +325,110 @@ class CTStringView {
 
 std::ostream& operator<<(std::ostream& stream, const TString& str);
 std::ostream& operator<<(std::ostream& stream, const CTStringView& str);
-bool operator==(const TString& str1, const TString& str2);
-bool operator==(const TString& str1, const CTStringView& str2);
-bool operator==(const CTStringView& str1, const TString& str2);
-bool operator==(const CTStringView& str1, const CTStringView& str2);
-bool operator==(const TString& str1, const tchar* str2);
-bool operator==(const tchar* str1, const TString& str2);
-bool operator==(const CTStringView& str1, const tchar* str2);
-bool operator==(const tchar* str1, const CTStringView& str2);
-bool operator==(const TString& str, tchar c);
-bool operator==(tchar c, const TString& str);
-bool operator==(const CTStringView& str, tchar c);
-bool operator==(tchar c, const CTStringView& str);
-bool operator!=(const TString& str1, const TString& str2);
-bool operator!=(const TString& str1, const CTStringView& str2);
-bool operator!=(const CTStringView& str1, const TString& str2);
-bool operator!=(const CTStringView& str1, const CTStringView& str2);
-bool operator!=(const TString& str1, const tchar* str2);
-bool operator!=(const tchar* str1, const TString& str2);
-bool operator!=(const CTStringView& str1, const tchar* str2);
-bool operator!=(const tchar* str1, const CTStringView& str2);
-bool operator!=(const TString& str, tchar c);
-bool operator!=(tchar c, const TString& str);
-bool operator!=(const CTStringView& str, tchar c);
-bool operator!=(tchar c, const CTStringView& str);
-bool operator<(const TString& str1, const TString& str2);
-bool operator<(const TString& str1, const CTStringView& str2);
-bool operator<(const CTStringView& str1, const TString& str2);
-bool operator<(const CTStringView& str1, const CTStringView& str2);
-bool operator<(const TString& str1, const tchar* str2);
-bool operator<(const tchar* str1, const TString& str2);
-bool operator<(const CTStringView& str1, const tchar* str2);
-bool operator<(const tchar* str1, const CTStringView& str2);
-bool operator<(const TString& str, tchar c);
-bool operator<(tchar c, const TString& str);
-bool operator<(const CTStringView& str, tchar c);
-bool operator<(tchar c, const CTStringView& str);
-bool operator<=(const TString& str1, const TString& str2);
-bool operator<=(const TString& str1, const CTStringView& str2);
-bool operator<=(const CTStringView& str1, const TString& str2);
-bool operator<=(const CTStringView& str1, const CTStringView& str2);
-bool operator<=(const TString& str1, const tchar* str2);
-bool operator<=(const tchar* str1, const TString& str2);
-bool operator<=(const CTStringView& str1, const tchar* str2);
-bool operator<=(const tchar* str1, const CTStringView& str2);
-bool operator<=(const TString& str, tchar c);
-bool operator<=(tchar c, const TString& str);
-bool operator<=(const CTStringView& str, tchar c);
-bool operator<=(tchar c, const CTStringView& str);
-bool operator>(const TString& str1, const TString& str2);
-bool operator>(const TString& str1, const CTStringView& str2);
-bool operator>(const CTStringView& str1, const TString& str2);
-bool operator>(const CTStringView& str1, const CTStringView& str2);
-bool operator>(const TString& str1, const tchar* str2);
-bool operator>(const tchar* str1, const TString& str2);
-bool operator>(const CTStringView& str1, const tchar* str2);
-bool operator>(const tchar* str1, const CTStringView& str2);
-bool operator>(const TString& str, tchar c);
-bool operator>(tchar c, const TString& str);
-bool operator>(const CTStringView& str, tchar c);
-bool operator>(tchar c, const CTStringView& str);
-bool operator>=(const TString& str1, const TString& str2);
-bool operator>=(const TString& str1, const CTStringView& str2);
-bool operator>=(const CTStringView& str1, const TString& str2);
-bool operator>=(const CTStringView& str1, const CTStringView& str2);
-bool operator>=(const TString& str1, const tchar* str2);
-bool operator>=(const tchar* str1, const TString& str2);
-bool operator>=(const CTStringView& str1, const tchar* str2);
-bool operator>=(const tchar* str1, const CTStringView& str2);
-bool operator>=(const TString& str, tchar c);
-bool operator>=(tchar c, const TString& str);
-bool operator>=(const CTStringView& str, tchar c);
-bool operator>=(tchar c, const CTStringView& str);
-TString operator+(const TString& str1, const TString& str2);
-TString operator+(const TString& str1, const CTStringView& str2);
-TString operator+(const CTStringView& str1, const TString& str2);
-TString operator+(const CTStringView& str1, const CTStringView& str2);
-TString operator+(const TString& str1, const tchar* str2);
-TString operator+(const tchar* str1, const TString& str2);
-TString operator+(const CTStringView& str1, const tchar* str2);
-TString operator+(const tchar* str1, const CTStringView& str2);
-TString operator+(const TString& str, tchar c);
-TString operator+(tchar c, const TString& str);
+[[nodiscard]] bool operator==(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator==(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator==(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator==(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator==(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator==(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator==(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator==(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator==(const TString& str, tchar c);
+[[nodiscard]] bool operator==(tchar c, const TString& str);
+[[nodiscard]] bool operator==(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator==(tchar c, const CTStringView& str);
+[[nodiscard]] bool operator!=(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator!=(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator!=(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator!=(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator!=(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator!=(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator!=(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator!=(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator!=(const TString& str, tchar c);
+[[nodiscard]] bool operator!=(tchar c, const TString& str);
+[[nodiscard]] bool operator!=(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator!=(tchar c, const CTStringView& str);
+[[nodiscard]] bool operator<(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator<(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator<(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator<(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator<(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator<(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator<(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator<(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator<(const TString& str, tchar c);
+[[nodiscard]] bool operator<(tchar c, const TString& str);
+[[nodiscard]] bool operator<(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator<(tchar c, const CTStringView& str);
+[[nodiscard]] bool operator<=(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator<=(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator<=(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator<=(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator<=(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator<=(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator<=(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator<=(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator<=(const TString& str, tchar c);
+[[nodiscard]] bool operator<=(tchar c, const TString& str);
+[[nodiscard]] bool operator<=(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator<=(tchar c, const CTStringView& str);
+[[nodiscard]] bool operator>(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator>(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator>(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator>(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator>(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator>(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator>(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator>(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator>(const TString& str, tchar c);
+[[nodiscard]] bool operator>(tchar c, const TString& str);
+[[nodiscard]] bool operator>(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator>(tchar c, const CTStringView& str);
+[[nodiscard]] bool operator>=(const TString& str1, const TString& str2);
+[[nodiscard]] bool operator>=(const TString& str1, const CTStringView& str2);
+[[nodiscard]] bool operator>=(const CTStringView& str1, const TString& str2);
+[[nodiscard]] bool operator>=(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] bool operator>=(const TString& str1, const tchar* str2);
+[[nodiscard]] bool operator>=(const tchar* str1, const TString& str2);
+[[nodiscard]] bool operator>=(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] bool operator>=(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] bool operator>=(const TString& str, tchar c);
+[[nodiscard]] bool operator>=(tchar c, const TString& str);
+[[nodiscard]] bool operator>=(const CTStringView& str, tchar c);
+[[nodiscard]] bool operator>=(tchar c, const CTStringView& str);
+[[nodiscard]] TString operator+(const TString& str1, const TString& str2);
+[[nodiscard]] TString operator+(const TString& str1, const CTStringView& str2);
+[[nodiscard]] TString operator+(const CTStringView& str1, const TString& str2);
+[[nodiscard]] TString operator+(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] TString operator+(const TString& str1, const tchar* str2);
+[[nodiscard]] TString operator+(const tchar* str1, const TString& str2);
+[[nodiscard]] TString operator+(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] TString operator+(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] TString operator+(const TString& str, tchar c);
+[[nodiscard]] TString operator+(tchar c, const TString& str);
 TString& operator+=(TString& str1, const TString& str2);
 TString& operator+=(TString& str1, const CTStringView& str2);
 TString& operator+=(TString& str1, const tchar* str2);
 TString& operator+=(TString& str, tchar c);
-TString operator/(const TString& str1, const TString& str2);
-TString operator/(const TString& str1, const CTStringView& str2);
-TString operator/(const CTStringView& str1, const TString& str2);
-TString operator/(const CTStringView& str1, const CTStringView& str2);
-TString operator/(const TString& str1, const tchar* str2);
-TString operator/(const tchar* str1, const TString& str2);
-TString operator/(const CTStringView& str1, const tchar* str2);
-TString operator/(const tchar* str1, const CTStringView& str2);
-TString operator/(const TString& str, tchar c);
-TString operator/(tchar c, const TString& str);
+[[nodiscard]] TString operator/(const TString& str1, const TString& str2);
+[[nodiscard]] TString operator/(const TString& str1, const CTStringView& str2);
+[[nodiscard]] TString operator/(const CTStringView& str1, const TString& str2);
+[[nodiscard]] TString operator/(
+    const CTStringView& str1, const CTStringView& str2);
+[[nodiscard]] TString operator/(const TString& str1, const tchar* str2);
+[[nodiscard]] TString operator/(const tchar* str1, const TString& str2);
+[[nodiscard]] TString operator/(const CTStringView& str1, const tchar* str2);
+[[nodiscard]] TString operator/(const tchar* str1, const CTStringView& str2);
+[[nodiscard]] TString operator/(const TString& str, tchar c);
+[[nodiscard]] TString operator/(tchar c, const TString& str);
 TString& operator/=(TString& str1, const TString& str2);
 TString& operator/=(TString& str1, const CTStringView& str2);
 TString& operator/=(TString& str1, const tchar* str2);

@@ -4,4 +4,4 @@
 
 namespace comet;
 
-extern type Bitset;
+@sized extern type Bitset;

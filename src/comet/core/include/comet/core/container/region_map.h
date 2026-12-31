@@ -28,8 +28,8 @@ class RegionMap {
   [[nodiscard]] usize Claim(usize size);
   void Release(usize block_index, usize size);
 
-  usize GetBlockSize() const noexcept;
-  usize GetSourceSize() const noexcept;
+  [[nodiscard]] usize GetBlockSize() const noexcept;
+  [[nodiscard]] usize GetSourceSize() const noexcept;
 
  private:
   void Grow(usize size);

@@ -4,4 +4,4 @@
 
 namespace comet;
 
-extern type HashSet<T>;
+@sized extern type HashSet<T>;

@@ -12,7 +12,9 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/container/tuple.h"
 #include "comet/core/essentials.h"
+#include "comet/core/type_trait.h"
 
 namespace comet {
 namespace thread {
@@ -43,15 +45,15 @@ class Thread {
         thread_id_counter_.load(std::memory_order_acquire) > kMainThreadId_,
         "thread::Thread::Run", "main thread has not been attached");
 
-    auto thread_func{
-        [this, func = std::forward<ThreadFunc>(func),
-         argsTuple = std::make_tuple(std::forward<Targs>(args)...)]() mutable {
-          Attach();
-          is_started_.store(true, std::memory_order_release);
-          std::apply(func, std::move(argsTuple));
-          is_started_.store(false, std::memory_order_release);
-          Detach();
-        }};
+    auto thread_func{[this, func = std::forward<ThreadFunc>(func),
+                      arguments = Tuple<unwrap_ref_decay_t<Targs>...>{
+                          std::forward<Targs>(args)...}]() mutable {
+      Attach();
+      is_started_.store(true, std::memory_order_release);
+      std::move(arguments).Apply(func);
+      is_started_.store(false, std::memory_order_release);
+      Detach();
+    }};
 
     thread_ = std::thread(std::move(thread_func));
   }

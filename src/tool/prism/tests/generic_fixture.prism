@@ -32,6 +32,14 @@ struct NativeContainers {
   property Bitset flags;
 }
 
+struct SizedContainers {
+  @max_length(1) property Map<u32, u32> items;
+  @max_length(1) property HashSet<u32> identifiers;
+  @max_length(1) property OrderedSet<u32> ordered;
+  @max_length(1) property RingQueue<u32> queue;
+  @max_length(1) property Bitset flags;
+}
+
 struct FixedContainers {
   property StaticArray<u32, 3> indices;
   property StaticArray<StaticArray<f32, 4>, 4> matrix;

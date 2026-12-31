@@ -44,7 +44,7 @@ constexpr HashValue kInvalidHashValue{kInvalidHashValue64};
   return static_cast<HashValue64>(value);
 }
 
-HashValue32 HashCrC32(const void* data, usize length);
+[[nodiscard]] HashValue32 HashCrC32(const void* data, usize length);
 
 constexpr auto kSha256DigestSize{picosha2::k_digest_size};
 
@@ -91,7 +91,7 @@ template <typename T, typename = enable_if_t<is_floating_point_v<T>>>
 
 template <typename Key>
 struct Hash {
-  HashValue operator()(const Key& key) const {
+  [[nodiscard]] HashValue operator()(const Key& key) const {
     if constexpr (is_integral_v<Key> || is_enum_v<Key>) {
       return static_cast<HashValue>(key);
     }

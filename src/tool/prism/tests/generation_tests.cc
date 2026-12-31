@@ -24,7 +24,6 @@
 #include <iterator>
 #include <limits>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
 
 #include "catch2/catch_message.hpp"
@@ -120,6 +119,34 @@ TEST_CASE("Prism generates native Comet containers", "[prism][generated]") {
   CHECK(value.flags.GetSize() == 0);
 }
 
+TEST_CASE(
+    "Prism counts entries, queued elements and bits", "[prism][generated]") {
+  using namespace comet;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  prism_test::generated::SizedContainers value{
+      .items = Map<u32, u32>{allocator},
+      .identifiers = HashSet<u32>{allocator},
+      .ordered = OrderedSet<u32>{allocator},
+      .queue = RingQueue<u32>{allocator, 8},
+      .flags = Bitset::WithSize(allocator, 1),
+  };
+  value.items.Set(u32{1}, u32{42});
+  value.identifiers.Add(u32{1});
+  value.ordered.Add(u32{1});
+  value.queue.Push(u32{1});
+  REQUIRE(ValidatePrism(value));
+
+  SECTION("map entries") { value.items.Set(u32{2}, u32{42}); }
+  SECTION("hash set entries") { value.identifiers.Add(u32{2}); }
+  SECTION("ordered set elements") { value.ordered.Add(u32{2}); }
+  SECTION("occupied queue slots") { value.queue.Push(u32{2}); }
+  SECTION("bit count, even when all bits are clear") {
+    value.flags = Bitset::WithSize(allocator, 2);
+  }
+
+  CHECK_FALSE(ValidatePrism(value));
+}
+
 TEST_CASE("Prism generates fixed-size Comet arrays", "[prism][generated]") {
   using T = prism_test::generated::FixedContainers;
   using Item = prism_test::generic::Item;
@@ -148,13 +175,13 @@ TEST_CASE("Prism generates Comet reflection traits", "[prism][generated]") {
   constexpr auto properties{
       comet::reflection::ReflectionTraits<T>::GetProperties()};
 
-  static_assert(std::tuple_size_v<decltype(properties)> == 4);
-  static_assert(std::get<0>(properties).member == &T::indices);
-  static_assert(std::get<1>(properties).member == &T::matrix);
-  static_assert(std::get<2>(properties).member == &T::items);
-  static_assert(std::get<3>(properties).member == &T::empty);
+  static_assert(properties.GetSize() == 4);
+  static_assert(properties.Get<0>().member == &T::indices);
+  static_assert(properties.Get<1>().member == &T::matrix);
+  static_assert(properties.Get<2>().member == &T::items);
+  static_assert(properties.Get<3>().member == &T::empty);
 
-  CHECK(std::string_view{std::get<0>(properties).name} == "indices");
+  CHECK(std::string_view{properties.Get<0>().name} == "indices");
 }
 
 TEST_CASE("Prism serializes nested reflected properties",
@@ -1294,11 +1321,11 @@ TEST_CASE(
   using prism_test::values::Record;
   constexpr auto properties{
       comet::reflection::ReflectionTraits<Record>::GetProperties()};
-  static_assert(std::string_view{std::get<2>(properties).name} == "id");
+  static_assert(std::string_view{properties.Get<2>().name} == "id");
   static_assert(
-      std::string_view{std::get<2>(properties).GetAuthoredName()} == "key");
-  static_assert(std::get<2>(properties).authoring.is_required);
-  static_assert(!std::get<0>(properties).authoring.is_required);
+      std::string_view{properties.Get<2>().GetAuthoredName()} == "key");
+  static_assert(properties.Get<2>().authoring.is_required);
+  static_assert(!properties.Get<0>().authoring.is_required);
 
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
   REQUIRE(input);

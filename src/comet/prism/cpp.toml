@@ -59,12 +59,12 @@ include = "comet/core/container/array.h"
 [native."comet".types]
 TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetUtf8ByteCount" }
 Array = { name = "::comet::Array", length = "GetSize", sequence = true }
-Map = { name = "::comet::Map", include = "comet/core/container/map.h" }
+Map = { name = "::comet::Map", include = "comet/core/container/map.h", length = "GetEntryCount" }
 Pair = { name = "::comet::Pair", include = "comet/core/container/map.h" }
-HashSet = { name = "::comet::HashSet", include = "comet/core/container/hash_set.h" }
-OrderedSet = { name = "::comet::OrderedSet", include = "comet/core/container/ordered_set.h" }
-RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_queue.h" }
-Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h" }
+HashSet = { name = "::comet::HashSet", include = "comet/core/container/hash_set.h", length = "GetEntryCount" }
+OrderedSet = { name = "::comet::OrderedSet", include = "comet/core/container/ordered_set.h", length = "GetSize" }
+RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_queue.h", length = "GetSize" }
+Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h", length = "GetSize" }
 StaticArray = { name = "::comet::StaticArray", length = "GetSize", sequence = true }
 
 [native."comet.geometry"]

@@ -31,13 +31,16 @@ struct DefaultSetHashLogic : public SetHashLogic<T, T> {
   using EntryValue = typename SetHashLogic<T, T>::Value;
   using EntryHashable = typename SetHashLogic<T, T>::Hashable;
 
-  static const EntryHashable& GetHashable(const EntryValue& obj) { return obj; }
+  [[nodiscard]] static const EntryHashable& GetHashable(const EntryValue& obj) {
+    return obj;
+  }
 
-  static HashValue Hash(const EntryHashable& hashable) {
+  [[nodiscard]] static HashValue Hash(const EntryHashable& hashable) {
     return GenerateHash(hashable);
   }
 
-  static bool AreEqual(const EntryHashable& a, const EntryHashable& b) {
+  [[nodiscard]] static bool AreEqual(
+      const EntryHashable& a, const EntryHashable& b) {
     return a == b;
   }
 };
@@ -47,11 +50,15 @@ struct DefaultSetHashLogic<const schar*> {
   using Value = const schar*;
   using Hashable = const schar*;
 
-  static const Hashable& GetHashable(const Value& obj) { return obj; }
+  [[nodiscard]] static const Hashable& GetHashable(const Value& obj) {
+    return obj;
+  }
 
-  static HashValue Hash(const Hashable& str) { return GenerateHash(str); }
+  [[nodiscard]] static HashValue Hash(const Hashable& str) {
+    return GenerateHash(str);
+  }
 
-  static bool AreEqual(const Hashable& a, const Hashable& b) {
+  [[nodiscard]] static bool AreEqual(const Hashable& a, const Hashable& b) {
     return AreStringsEqual(a, b);
   }
 };
@@ -64,11 +71,15 @@ struct DefaultSetHashLogic<const wchar*> {
   using Value = const wchar*;
   using Hashable = const wchar*;
 
-  static const Hashable& GetHashable(const Value& obj) { return obj; }
+  [[nodiscard]] static const Hashable& GetHashable(const Value& obj) {
+    return obj;
+  }
 
-  static HashValue Hash(const Hashable& str) { return GenerateHash(str); }
+  [[nodiscard]] static HashValue Hash(const Hashable& str) {
+    return GenerateHash(str);
+  }
 
-  static bool AreEqual(const Hashable& a, const Hashable& b) {
+  [[nodiscard]] static bool AreEqual(const Hashable& a, const Hashable& b) {
     return AreStringsEqual(a, b);
   }
 };
@@ -165,7 +176,8 @@ class HashSet {
 
   static constexpr usize kDefaultObjCount{16};
 
-  static HashSet WithCapacity(memory::Allocator* allocator, usize capacity) {
+  [[nodiscard]] static HashSet WithCapacity(
+      memory::Allocator* allocator, usize capacity) {
     return HashSet{allocator, WithCapacityTag{}, capacity};
   }
 
@@ -232,35 +244,35 @@ class HashSet {
 
   ~HashSet() { Release(); }
 
-  Iterator begin() {
+  [[nodiscard]] Iterator begin() {
     return Iterator{
         buckets_.begin(), buckets_.end(),
         buckets_.IsEmpty() ? typename Bucket::Iterator{} : buckets_[0].begin(),
         entry_count_};
   }
 
-  Iterator end() {
+  [[nodiscard]] Iterator end() {
     return Iterator{buckets_.end(), buckets_.end(), typename Bucket::Iterator{},
                     entry_count_};
   }
 
-  ConstIterator begin() const {
+  [[nodiscard]] ConstIterator begin() const {
     return ConstIterator{buckets_.begin(), buckets_.end(),
                          buckets_.IsEmpty() ? typename Bucket::ConstIterator{}
                                             : buckets_[0].begin(),
                          entry_count_};
   }
 
-  ConstIterator end() const {
+  [[nodiscard]] ConstIterator end() const {
     return ConstIterator{buckets_.end(), buckets_.end(),
                          typename Bucket::ConstIterator{}, entry_count_};
   }
 
-  ConstIterator cbegin() const { return begin(); }
+  [[nodiscard]] ConstIterator cbegin() const { return begin(); }
 
-  ConstIterator cend() const { return end(); }
+  [[nodiscard]] ConstIterator cend() const { return end(); }
 
-  bool operator==(const HashSet& other) const {
+  [[nodiscard]] bool operator==(const HashSet& other) const {
     if (entry_count_ != other.entry_count_) {
       return false;
     }
@@ -276,7 +288,9 @@ class HashSet {
     return true;
   }
 
-  bool operator!=(const HashSet& other) const { return !(*this == other); }
+  [[nodiscard]] bool operator!=(const HashSet& other) const {
+    return !(*this == other);
+  }
 
   void Release() {
     buckets_.Release();
@@ -403,7 +417,7 @@ class HashSet {
     entry_count_ = 0;
   }
 
-  T* Find(const Hashable& hashable) {
+  [[nodiscard]] T* Find(const Hashable& hashable) {
     const auto index{GetBucketIndex(hashable)};
 
     if (index == kInvalidIndex) {
@@ -419,7 +433,7 @@ class HashSet {
     return nullptr;
   }
 
-  const T* Find(const Hashable& hashable) const {
+  [[nodiscard]] const T* Find(const Hashable& hashable) const {
     const auto index{GetBucketIndex(hashable)};
 
     if (index == kInvalidIndex) {
@@ -435,7 +449,7 @@ class HashSet {
     return nullptr;
   }
 
-  T Pop(const Hashable& hashable) {
+  [[nodiscard]] T Pop(const Hashable& hashable) {
     T popped{};
 
     const auto index{GetBucketIndex(hashable)};
@@ -458,7 +472,7 @@ class HashSet {
     return popped;
   }
 
-  bool IsContained(const Hashable& hashable) const {
+  [[nodiscard]] bool IsContained(const Hashable& hashable) const {
     const auto index{GetBucketIndex(hashable)};
 
     if (index == kInvalidIndex) {
@@ -506,17 +520,23 @@ class HashSet {
     }
   }
 
-  usize GetEntryCount() const noexcept { return entry_count_; }
+  [[nodiscard]] usize GetEntryCount() const noexcept { return entry_count_; }
 
-  usize GetBucketCount() const noexcept { return bucket_count_; }
+  [[nodiscard]] usize GetBucketCount() const noexcept { return bucket_count_; }
 
-  bool IsEmpty() const noexcept { return entry_count_ == 0; }
+  [[nodiscard]] bool IsEmpty() const noexcept { return entry_count_ == 0; }
 
-  f32 GetMaxLoadFactor() const noexcept { return max_load_factor_; }
+  [[nodiscard]] f32 GetMaxLoadFactor() const noexcept {
+    return max_load_factor_;
+  }
 
-  memory::Allocator* GetAllocator() noexcept { return allocator_; }
+  [[nodiscard]] memory::Allocator* GetAllocator() noexcept {
+    return allocator_;
+  }
 
-  const memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+  [[nodiscard]] const memory::Allocator* GetAllocator() const noexcept {
+    return allocator_;
+  }
 
  private:
   HashSet(memory::Allocator* allocator, WithCapacityTag, usize capacity)
@@ -540,7 +560,7 @@ class HashSet {
     }
   }
 
-  usize GetBucketIndex(const Hashable& hashable) const {
+  [[nodiscard]] usize GetBucketIndex(const Hashable& hashable) const {
     if (bucket_count_ == 0) {
       return kInvalidIndex;
     }

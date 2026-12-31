@@ -10,11 +10,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <tuple>
 #include <type_traits>
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/container/tuple.h"
 #include "comet/core/string/c_string.h"
 
 namespace comet {
@@ -33,6 +33,11 @@ struct OtherObject {
 
 struct EmptyObject {};
 
+struct AliasedObject {
+  u32 id{0};
+  u32 hidden{0};
+};
+
 struct InvalidObject {};
 
 struct WrongObject {};
@@ -43,16 +48,26 @@ namespace reflection {
 template <>
 struct ReflectionTraits<comettests::TestObject> {
   static constexpr auto GetProperties() {
-    return MakeProperties(
-        MakeProperty("speed", &comettests::TestObject::speed),
-        MakeProperty("is_enabled", &comettests::TestObject::is_enabled),
-        MakeProperty("count", &comettests::TestObject::count));
+    return GenerateProperties(
+        GenerateProperty("speed", &comettests::TestObject::speed),
+        GenerateProperty("is_enabled", &comettests::TestObject::is_enabled),
+        GenerateProperty("count", &comettests::TestObject::count));
+  }
+};
+
+template <>
+struct ReflectionTraits<comettests::AliasedObject> {
+  static constexpr auto GetProperties() {
+    using T = comettests::AliasedObject;
+    return GenerateProperties(
+        GenerateProperty("id", &T::id, {.alias = "key"}),
+        GenerateProperty("second", &T::id));
   }
 };
 
 template <>
 struct ReflectionTraits<comettests::EmptyObject> {
-  static constexpr auto GetProperties() { return MakeProperties(); }
+  static constexpr auto GetProperties() { return GenerateProperties(); }
 };
 
 template <>
@@ -63,8 +78,8 @@ struct ReflectionTraits<comettests::InvalidObject> {
 template <>
 struct ReflectionTraits<comettests::WrongObject> {
   static constexpr auto GetProperties() {
-    return MakeProperties(
-        MakeProperty("value", &comettests::OtherObject::value));
+    return GenerateProperties(
+        GenerateProperty("value", &comettests::OtherObject::value));
   }
 };
 }  // namespace reflection
@@ -75,11 +90,15 @@ TEST_CASE(
     "Property predicates stop at the first rejection", "[comet][reflection]") {
   usize visits{0};
   const auto reject_second{[&](const auto&) { return ++visits != 2; }};
-  CHECK(reflection::AllProperties<EmptyObject>(reject_second));
+  CHECK(reflection::CheckAllProperties<EmptyObject>(reject_second));
   CHECK(visits == 0);
-  CHECK_FALSE(reflection::AllProperties<TestObject>(reject_second));
+  CHECK_FALSE(reflection::CheckAllProperties<TestObject>(reject_second));
   CHECK(visits == 2);
 }
+
+// A repeated member lets us observe whether lookup stops at the first match.
+static_assert(reflection::FindAuthoredName(&AliasedObject::id)[0] == 'k');
+static_assert(reflection::FindAuthoredName(&AliasedObject::hidden) == nullptr);
 
 using TestProperty = reflection::Property<TestObject, f32>;
 
@@ -95,7 +114,7 @@ static_assert(!reflection::PropertyDescriptor<TestObject>);
 static_assert(!reflection::PropertyDescriptor<TestProperty*>);
 
 constexpr auto speed_property{
-    reflection::MakeProperty("speed", &TestObject::speed)};
+    reflection::GenerateProperty("speed", &TestObject::speed)};
 
 static_assert(std::is_same_v<std::remove_cvref_t<decltype(speed_property)>,
                              TestProperty>);
@@ -104,17 +123,17 @@ static_assert(std::is_same_v<TestProperty::Object, TestObject>);
 static_assert(std::is_same_v<TestProperty::Value, f32>);
 static_assert(speed_property.member == &TestObject::speed);
 
-using ValidCollection = decltype(reflection::MakeProperties(
-    reflection::MakeProperty("speed", &TestObject::speed),
-    reflection::MakeProperty("is_enabled", &TestObject::is_enabled)));
+using ValidCollection = decltype(reflection::GenerateProperties(
+    reflection::GenerateProperty("speed", &TestObject::speed),
+    reflection::GenerateProperty("is_enabled", &TestObject::is_enabled)));
 
-using MixedCollection = decltype(reflection::MakeProperties(
-    reflection::MakeProperty("speed", &TestObject::speed),
-    reflection::MakeProperty("value", &OtherObject::value)));
+using MixedCollection = decltype(reflection::GenerateProperties(
+    reflection::GenerateProperty("speed", &TestObject::speed),
+    reflection::GenerateProperty("value", &OtherObject::value)));
 
-using InvalidCollection = std::tuple<f32, bool>;
+using InvalidCollection = Tuple<f32, bool>;
 
-using EmptyCollection = decltype(reflection::MakeProperties());
+using EmptyCollection = decltype(reflection::GenerateProperties());
 
 static_assert(reflection::PropertyCollection<ValidCollection, TestObject>);
 
@@ -162,7 +181,7 @@ static_assert(TestConstexprPropertyIteration());
 
 TEST_CASE("Reflection management", "[comet::reflection]") {
   SECTION("Property access.") {
-    constexpr auto property{comet::reflection::MakeProperty(
+    constexpr auto property{comet::reflection::GenerateProperty(
         "speed", &comet::comettests::TestObject::speed)};
 
     comet::comettests::TestObject first{};

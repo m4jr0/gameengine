@@ -37,21 +37,21 @@ class RingQueue {
   void Push(const T& element);
 
   [[nodiscard]] T* TryGet() noexcept;
-  const T* TryGet() const noexcept;
-  T& Get();
-  const T& Get() const;
+  [[nodiscard]] const T* TryGet() const noexcept;
+  [[nodiscard]] T& Get();
+  [[nodiscard]] const T& Get() const;
 
   void TryPop() noexcept;
   void Clear() noexcept;
-  bool IsEmpty() const noexcept;
+  [[nodiscard]] bool IsEmpty() const noexcept;
 
-  const T& Get(usize index) const {
+  [[nodiscard]] const T& Get(usize index) const {
     COMET_ASSERT(index < size_, "RingQueue::Get", "index out of bounds");
     return elements_[(head_ + index) % capacity_];
   }
 
-  usize GetCapacity() const noexcept;
-  usize GetSize() const noexcept;
+  [[nodiscard]] usize GetCapacity() const noexcept;
+  [[nodiscard]] usize GetSize() const noexcept;
 
  private:
   usize capacity_{0};
@@ -262,7 +262,7 @@ class LockFreeMPSCRingQueue {
   [[nodiscard]] bool TryPop(T& element);
   void Clear();
 
-  usize GetCapacity() const noexcept;
+  [[nodiscard]] usize GetCapacity() const noexcept;
 
  private:
   struct Slot {
@@ -514,7 +514,7 @@ class LockFreeMPMCRingQueue {
   [[nodiscard]] std::optional<T> TryPop();
   void Clear();
 
-  usize GetCapacity() const noexcept;
+  [[nodiscard]] usize GetCapacity() const noexcept;
 
  private:
   struct Node {

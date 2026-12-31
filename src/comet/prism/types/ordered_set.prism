@@ -4,4 +4,4 @@
 
 namespace comet;
 
-extern type OrderedSet<T>;
+@sized extern type OrderedSet<T>;

@@ -519,7 +519,7 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   const auto duplicate_light{document.lights[0]};
   document.lights.PushLast(duplicate_light);
   check_error(SceneValidationError::DuplicateLight);
-  document.lights.TakeLast();
+  document.lights.PopLast();
   auto& second{document.cameras.EmplaceLast()};
   second.entity_id = kRoot;
   second.data.is_main = true;

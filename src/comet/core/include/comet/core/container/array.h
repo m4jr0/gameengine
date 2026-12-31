@@ -25,22 +25,22 @@ class BaseArray {
  public:
   COMET_POPULATE_ITERATOR(T, this->data_, this->size_)
 
-  T& operator[](usize index) {
+  [[nodiscard]] T& operator[](usize index) {
     COMET_CASSERT(index < this->size_, "index out of bounds");
     return this->data_[index];
   }
 
-  const T& operator[](usize index) const {
+  [[nodiscard]] const T& operator[](usize index) const {
     COMET_CASSERT(index < this->size_, "index out of bounds");
     return this->data_[index];
   }
 
-  T& Get(usize index) {
+  [[nodiscard]] T& Get(usize index) {
     COMET_CASSERT(index < this->size_, "index out of bounds");
     return this->data_[index];
   }
 
-  const T& Get(usize index) const {
+  [[nodiscard]] const T& Get(usize index) const {
     COMET_CASSERT(index < this->size_, "index out of bounds");
     return this->data_[index];
   }
@@ -52,41 +52,41 @@ class BaseArray {
     return slot;
   }
 
-  bool IsContained(const T& value) const {
+  [[nodiscard]] bool IsContained(const T& value) const {
     return comet::IsContained(this->data_, this->size_, value);
   }
 
-  usize GetIndex(const T& value) const {
+  [[nodiscard]] usize GetIndex(const T& value) const {
     return comet::GetIndex(this->data_, this->size_, value);
   }
 
-  T& GetFirst() {
+  [[nodiscard]] T& GetFirst() {
     COMET_CASSERT(this->size_ > 0, "index out of bounds");
     return this->data_[0];
   }
 
-  const T& GetFirst() const {
+  [[nodiscard]] const T& GetFirst() const {
     COMET_CASSERT(this->size_ > 0, "index out of bounds");
     return this->data_[0];
   }
 
-  T& GetLast() {
+  [[nodiscard]] T& GetLast() {
     COMET_CASSERT(this->size_ > 0, "index out of bounds");
     return this->data_[this->size_ - 1];
   }
 
-  const T& GetLast() const {
+  [[nodiscard]] const T& GetLast() const {
     COMET_CASSERT(this->size_ > 0, "index out of bounds");
     return this->data_[this->size_ - 1];
   }
 
-  usize GetSize() const noexcept { return this->size_; }
+  [[nodiscard]] usize GetSize() const noexcept { return this->size_; }
 
-  T* GetData() noexcept { return this->data_; }
+  [[nodiscard]] T* GetData() noexcept { return this->data_; }
 
-  const T* GetData() const noexcept { return this->data_; }
+  [[nodiscard]] const T* GetData() const noexcept { return this->data_; }
 
-  bool IsEmpty() const noexcept { return this->size_ == 0; }
+  [[nodiscard]] bool IsEmpty() const noexcept { return this->size_ == 0; }
 
  protected:
   BaseArray(usize size = 0, T* data = nullptr) : size_{size}, data_{data} {}
@@ -102,12 +102,13 @@ class Array : public internal::BaseArray<T> {
   struct FromDataTag {};
 
  public:
-  static Array WithCapacity(memory::Allocator* allocator, usize capacity) {
+  [[nodiscard]] static Array WithCapacity(
+      memory::Allocator* allocator, usize capacity) {
     return Array{allocator, WithCapacityTag{}, capacity};
   }
 
-  static Array FromData(memory::Allocator* allocator, const T* data,
-                        usize count) {
+  [[nodiscard]] static Array FromData(
+      memory::Allocator* allocator, const T* data, usize count) {
     return Array{allocator, FromDataTag{}, data, count};
   }
 
@@ -220,7 +221,7 @@ class Array : public internal::BaseArray<T> {
 
   ~Array() { Release(); }
 
-  bool operator==(const Array& other) const {
+  [[nodiscard]] bool operator==(const Array& other) const {
     if (this->size_ != other.size_) {
       return false;
     }
@@ -234,7 +235,9 @@ class Array : public internal::BaseArray<T> {
     return true;
   }
 
-  bool operator!=(const Array& other) const { return !operator==(other); }
+  [[nodiscard]] bool operator!=(const Array& other) const {
+    return !operator==(other);
+  }
 
   void Release() {
     if (this->data_ != nullptr) {
@@ -344,7 +347,7 @@ class Array : public internal::BaseArray<T> {
     }
   }
 
-  T TakeLast() {
+  [[nodiscard]] T TakeLast() {
     COMET_ASSERT(this->size_ > 0, "Array::TakeLast", "array is empty");
 
     const auto index{this->size_ - 1};
@@ -499,11 +502,15 @@ class Array : public internal::BaseArray<T> {
     this->size_ = 0;
   }
 
-  usize GetCapacity() const noexcept { return capacity_; }
+  [[nodiscard]] usize GetCapacity() const noexcept { return capacity_; }
 
-  memory::Allocator* GetAllocator() noexcept { return allocator_; }
+  [[nodiscard]] memory::Allocator* GetAllocator() noexcept {
+    return allocator_;
+  }
 
-  const memory::Allocator* GetAllocator() const noexcept { return allocator_; }
+  [[nodiscard]] const memory::Allocator* GetAllocator() const noexcept {
+    return allocator_;
+  }
 
  private:
   Array(memory::Allocator* allocator, WithCapacityTag, usize capacity)
@@ -553,13 +560,17 @@ class StaticArray {
             typename = enable_if_t<(sizeof...(Targs) == N)>>
   constexpr StaticArray(Targs... args) : data_{static_cast<T>(args)...} {}
 
-  constexpr T& operator[](usize index) { return data_[index]; }
+  [[nodiscard]] constexpr T& operator[](usize index) { return data_[index]; }
 
-  constexpr const T& operator[](usize index) const { return data_[index]; }
+  [[nodiscard]] constexpr const T& operator[](usize index) const {
+    return data_[index];
+  }
 
-  constexpr T& Get(usize index) { return data_[index]; }
+  [[nodiscard]] constexpr T& Get(usize index) { return data_[index]; }
 
-  constexpr const T& Get(usize index) const { return data_[index]; }
+  [[nodiscard]] constexpr const T& Get(usize index) const {
+    return data_[index];
+  }
 
   template <typename U>
   constexpr T& Set(usize index, U&& value) {
@@ -567,7 +578,7 @@ class StaticArray {
     return data_[index];
   }
 
-  constexpr bool operator==(const StaticArray& other) const {
+  [[nodiscard]] constexpr bool operator==(const StaticArray& other) const {
     for (usize i{0}; i < N; ++i) {
       if (!(data_[i] == other.data_[i])) {
         return false;
@@ -577,11 +588,11 @@ class StaticArray {
     return true;
   }
 
-  constexpr bool operator!=(const StaticArray& other) const {
+  [[nodiscard]] constexpr bool operator!=(const StaticArray& other) const {
     return !operator==(other);
   }
 
-  constexpr bool IsContained(const T& value) const {
+  [[nodiscard]] constexpr bool IsContained(const T& value) const {
     for (usize i{0}; i < N; ++i) {
       if (data_[i] == value) {
         return true;
@@ -591,7 +602,7 @@ class StaticArray {
     return false;
   }
 
-  constexpr usize GetIndex(const T& value) const {
+  [[nodiscard]] constexpr usize GetIndex(const T& value) const {
     for (usize i{0}; i < N; ++i) {
       if (data_[i] == value) {
         return i;
@@ -601,21 +612,21 @@ class StaticArray {
     return kInvalidIndex;
   }
 
-  constexpr T* GetData() noexcept { return data_; }
+  [[nodiscard]] constexpr T* GetData() noexcept { return data_; }
 
-  constexpr const T* GetData() const noexcept { return data_; }
+  [[nodiscard]] constexpr const T* GetData() const noexcept { return data_; }
 
-  constexpr usize GetSize() const noexcept { return N; }
+  [[nodiscard]] constexpr usize GetSize() const noexcept { return N; }
 
-  constexpr bool IsEmpty() const noexcept { return N == 0; }
+  [[nodiscard]] constexpr bool IsEmpty() const noexcept { return N == 0; }
 
-  T& GetFirst() { return data_[0]; }
+  [[nodiscard]] T& GetFirst() { return data_[0]; }
 
-  const T& GetFirst() const { return data_[0]; }
+  [[nodiscard]] const T& GetFirst() const { return data_[0]; }
 
-  T& GetLast() { return data_[N - 1]; }
+  [[nodiscard]] T& GetLast() { return data_[N - 1]; }
 
-  const T& GetLast() const { return data_[N - 1]; }
+  [[nodiscard]] const T& GetLast() const { return data_[N - 1]; }
 
  private:
   T data_[N]{};
@@ -626,96 +637,106 @@ class StaticArray<T, 0> {
  public:
   static_assert(is_object_v<T>, "T must be an object type");
 
-  constexpr T* begin() noexcept { return nullptr; }
+  [[nodiscard]] constexpr T* begin() noexcept { return nullptr; }
 
-  constexpr T* end() noexcept { return nullptr; }
+  [[nodiscard]] constexpr T* end() noexcept { return nullptr; }
 
-  constexpr const T* begin() const noexcept { return nullptr; }
+  [[nodiscard]] constexpr const T* begin() const noexcept { return nullptr; }
 
-  constexpr const T* end() const noexcept { return nullptr; }
+  [[nodiscard]] constexpr const T* end() const noexcept { return nullptr; }
 
-  constexpr const T* cbegin() const noexcept { return nullptr; }
+  [[nodiscard]] constexpr const T* cbegin() const noexcept { return nullptr; }
 
-  constexpr const T* cend() const noexcept { return nullptr; }
+  [[nodiscard]] constexpr const T* cend() const noexcept { return nullptr; }
 
-  constexpr std::reverse_iterator<T*> rbegin() noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<T*> rbegin() noexcept {
     return std::reverse_iterator<T*>(end());
   }
 
-  constexpr std::reverse_iterator<T*> rend() noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<T*> rend() noexcept {
     return std::reverse_iterator<T*>(begin());
   }
 
-  constexpr std::reverse_iterator<const T*> rbegin() const noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<const T*> rbegin()
+      const noexcept {
     return std::reverse_iterator<const T*>(end());
   }
 
-  constexpr std::reverse_iterator<const T*> rend() const noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<const T*> rend()
+      const noexcept {
     return std::reverse_iterator<const T*>(begin());
   }
 
-  constexpr std::reverse_iterator<const T*> crbegin() const noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<const T*> crbegin()
+      const noexcept {
     return std::reverse_iterator<const T*>(end());
   }
 
-  constexpr std::reverse_iterator<const T*> crend() const noexcept {
+  [[nodiscard]] constexpr std::reverse_iterator<const T*> crend()
+      const noexcept {
     return std::reverse_iterator<const T*>(begin());
   }
 
   constexpr StaticArray() {}
 
-  constexpr bool operator==(const StaticArray&) const { return true; }
+  [[nodiscard]] constexpr bool operator==(const StaticArray&) const {
+    return true;
+  }
 
-  constexpr bool operator!=(const StaticArray&) const { return false; }
+  [[nodiscard]] constexpr bool operator!=(const StaticArray&) const {
+    return false;
+  }
 
-  constexpr bool IsContained(const T&) const { return false; }
+  [[nodiscard]] constexpr bool IsContained(const T&) const { return false; }
 
-  constexpr usize GetIndex(const T&) const { return kInvalidIndex; }
+  [[nodiscard]] constexpr usize GetIndex(const T&) const {
+    return kInvalidIndex;
+  }
 
-  constexpr usize GetSize() const noexcept { return 0; }
+  [[nodiscard]] constexpr usize GetSize() const noexcept { return 0; }
 
-  constexpr bool IsEmpty() const noexcept { return true; }
+  [[nodiscard]] constexpr bool IsEmpty() const noexcept { return true; }
 
-  constexpr T* GetData() noexcept { return nullptr; }
+  [[nodiscard]] constexpr T* GetData() noexcept { return nullptr; }
 
-  constexpr const T* GetData() const noexcept { return nullptr; }
+  [[nodiscard]] constexpr const T* GetData() const noexcept { return nullptr; }
 
-  T& GetFirst() {
+  [[nodiscard]] T& GetFirst() {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{};
   }
 
-  const T& GetFirst() const {
+  [[nodiscard]] const T& GetFirst() const {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{};
   }
 
-  T& GetLast() {
+  [[nodiscard]] T& GetLast() {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{};
   }
 
-  const T& GetLast() const {
+  [[nodiscard]] const T& GetLast() const {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{};
   }
 
-  constexpr T& operator[](usize) {
+  [[nodiscard]] constexpr T& operator[](usize) {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{"index"};
   }
 
-  constexpr const T& operator[](usize) const {
+  [[nodiscard]] constexpr const T& operator[](usize) const {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{"index"};
   }
 
-  constexpr T& Get(usize) {
+  [[nodiscard]] constexpr T& Get(usize) {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{"index"};
   }
 
-  constexpr const T& Get(usize) const {
+  [[nodiscard]] constexpr const T& Get(usize) const {
     COMET_CASSERT(false, "index out of bounds");
     throw std::out_of_range{"index"};
   }

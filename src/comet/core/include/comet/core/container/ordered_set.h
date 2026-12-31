@@ -27,7 +27,8 @@ class OrderedSet {
 
   COMET_POPULATE_ITERATOR(T, elements_.GetData(), elements_.GetSize())
 
-  static OrderedSet WithCapacity(memory::Allocator* allocator, usize capacity) {
+  [[nodiscard]] static OrderedSet WithCapacity(
+      memory::Allocator* allocator, usize capacity) {
     return OrderedSet{allocator, WithCapacityTag{}, capacity};
   }
 
@@ -139,21 +140,23 @@ class OrderedSet {
     return false;
   }
 
-  T& operator[](usize index) { return elements_.Get(index); }
+  [[nodiscard]] T& operator[](usize index) { return elements_.Get(index); }
 
-  const T& operator[](usize index) const { return elements_.Get(index); }
+  [[nodiscard]] const T& operator[](usize index) const {
+    return elements_.Get(index);
+  }
 
-  T& Get(usize index) { return elements_.Get(index); }
+  [[nodiscard]] T& Get(usize index) { return elements_.Get(index); }
 
-  const T& Get(usize index) const { return elements_.Get(index); }
+  [[nodiscard]] const T& Get(usize index) const { return elements_.Get(index); }
 
-  T& GetFirst() { return elements_.GetFirst(); }
+  [[nodiscard]] T& GetFirst() { return elements_.GetFirst(); }
 
-  const T& GetFirst() const { return elements_.GetFirst(); }
+  [[nodiscard]] const T& GetFirst() const { return elements_.GetFirst(); }
 
-  T& GetLast() { return elements_.GetLast(); }
+  [[nodiscard]] T& GetLast() { return elements_.GetLast(); }
 
-  const T& GetLast() const { return elements_.GetLast(); }
+  [[nodiscard]] const T& GetLast() const { return elements_.GetLast(); }
 
   void Reserve(usize capacity) {
     elements_.Reserve(capacity);
@@ -170,23 +173,29 @@ class OrderedSet {
     lookup_.Clear();
   }
 
-  bool IsContained(const T& value) const {
+  [[nodiscard]] bool IsContained(const T& value) const {
     return FindIndex(value) != kInvalidIndex;
   }
 
-  bool Contains(const T& value) const { return IsContained(value); }
+  [[nodiscard]] bool Contains(const T& value) const {
+    return IsContained(value);
+  }
 
   void SetMaxLoadFactor(f32 max_load_factor) {
     lookup_.SetMaxLoadFactor(max_load_factor);
   }
 
-  usize GetSize() const noexcept { return elements_.GetSize(); }
+  [[nodiscard]] usize GetSize() const noexcept { return elements_.GetSize(); }
 
-  bool IsEmpty() const noexcept { return elements_.IsEmpty(); }
+  [[nodiscard]] bool IsEmpty() const noexcept { return elements_.IsEmpty(); }
 
-  usize GetCapacity() const noexcept { return elements_.GetCapacity(); }
+  [[nodiscard]] usize GetCapacity() const noexcept {
+    return elements_.GetCapacity();
+  }
 
-  f32 GetMaxLoadFactor() const noexcept { return lookup_.GetMaxLoadFactor(); }
+  [[nodiscard]] f32 GetMaxLoadFactor() const noexcept {
+    return lookup_.GetMaxLoadFactor();
+  }
 
  private:
   OrderedSet(memory::Allocator* allocator, WithCapacityTag, usize capacity)
@@ -208,7 +217,7 @@ class OrderedSet {
     return lookup_.Get(hash);
   }
 
-  usize FindIndex(const T& value) const {
+  [[nodiscard]] usize FindIndex(const T& value) const {
     const auto hash{HashLogic::Hash(HashLogic::GetHashable(value))};
     const auto* bucket{lookup_.TryGet(hash)};
 

@@ -461,14 +461,14 @@ void WriteAuthoringOptions(
 void WriteReflectedProperties(
     const Structure& structure, std::string_view name, std::ostream& output) {
   output << "  static constexpr auto GetProperties() {\n"
-         << "    return MakeProperties(";
+         << "    return GenerateProperties(";
 
   for (std::size_t i{0}; i < structure.properties.size(); ++i) {
     const auto& property{structure.properties[i]};
     if (i != 0) output << ',';
 
-    output << "\n        MakeProperty(\"" << property.name << "\", &" << name
-           << "::" << property.name;
+    output << "\n        GenerateProperty(\"" << property.name << "\", &"
+           << name << "::" << property.name;
 
     WriteAuthoringOptions(property.authoring, output);
     output << ')';

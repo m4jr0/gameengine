@@ -218,9 +218,10 @@ TEST_CASE("Prism optionally generates reflection traits",
       result.model, "item.generated.h", output, error));
   CHECK(output.str().find("ReflectionTraits<::game::Empty>") !=
         std::string::npos);
-  CHECK(output.str().find("MakeProperties();") != std::string::npos);
-  CHECK(output.str().find("MakeProperty(\"id\", &::game::Item::id)") !=
-        std::string::npos);
+  CHECK(output.str().find("GenerateProperties();") != std::string::npos);
+  CHECK(
+      output.str().find("GenerateProperty(\"id\", &::game::Item::id)") !=
+      std::string::npos);
 }
 
 TEST_CASE(

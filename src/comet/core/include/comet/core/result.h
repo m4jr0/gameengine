@@ -108,7 +108,7 @@ class [[nodiscard]] Result {
   explicit constexpr Result(std::in_place_index_t<Index> tag, Args&&... args)
       : storage_{tag, std::forward<Args>(args)...} {}
 
-  Storage storage_;
+  Storage storage_{};
 };
 }  // namespace comet
 

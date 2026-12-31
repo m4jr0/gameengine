@@ -18,7 +18,7 @@ namespace internal {
 // The entity list and game tables have their own storage and ownership rules.
 template <typename Scene, typename Visit>
 bool VisitSceneComponentTables(Scene& scene, Visit visit) {
-  return reflection::AllProperties<SceneResourceData>(
+  return reflection::CheckAllProperties<SceneResourceData>(
       [&](const auto& property) {
         auto& table{scene.*property.member};
         if constexpr (requires { table[0].entity_index; }) {

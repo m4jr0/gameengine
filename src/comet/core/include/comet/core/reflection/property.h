@@ -39,7 +39,7 @@ template <typename T>
 concept PropertyDescriptor = IsProperty<remove_cvref_t<T>>::value;
 
 template <typename ObjectType, typename PropertyType>
-constexpr auto MakeProperty(
+[[nodiscard]] constexpr auto GenerateProperty(
     const schar* name, PropertyType ObjectType::* member,
     PropertyAuthoring authoring = {}) {
   return Property<ObjectType, PropertyType>{name, member, authoring};
