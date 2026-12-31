@@ -70,6 +70,7 @@ struct Enumeration {
     for (const auto& member : members) {
       if (!member.is_reserved) mask |= std::get<std::uint64_t>(member.value);
     }
+
     return mask;
   }
 

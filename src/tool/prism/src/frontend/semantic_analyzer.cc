@@ -336,8 +336,8 @@ bool AnalyzeEnumDefault(
     const PropertyDeclaration& field, const DeclaredType& type,
     DefaultValue& value, std::vector<Diagnostic>& diagnostics) {
   const auto& definition{*type.enumeration};
-  // A required mask without an explicit default starts empty. Selecting the
-  // first bit implicitly would silently enable a stage or permission.
+
+  // A required mask without an explicit default starts empty.
   if (definition.is_flags &&
       field.authoring.is_required &&
       field.default_value.empty()) {
@@ -367,9 +367,11 @@ bool AnalyzeConstantDefault(
     Property& property, std::vector<Diagnostic>& diagnostics) {
   const auto* constant{symbols.FindConstant(field.default_value)};
   const auto* type{std::get_if<PrimitiveType>(&property.type)};
+
   if (!constant && type && IsUnsignedInteger(*type)) {
     const auto value{
         semantic_detail::FindBoundConstant<std::uint64_t>(field.default_value)};
+
     if (value && *value <= GetIntegerRange<std::uint64_t>(*type).highest) {
       property.default_value = *value;
       return true;

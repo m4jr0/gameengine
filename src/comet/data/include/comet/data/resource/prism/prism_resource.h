@@ -113,6 +113,7 @@ template <PrismRecord T>
   } else if constexpr (requires { ValidatePrism(value); }) {
     return ValidatePrism(value);
   }
+
   return true;
 }
 
@@ -159,8 +160,6 @@ template <typename R, PrismRecord T>
 
 }  // namespace internal
 
-// Validate the record before encoding it. Resource-specific relationships
-// (e.g. mesh indices) are checked by the corresponding resource packer.
 template <typename R, PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismValue(
     const R& resource, const T& value, CompressionMode mode,
@@ -198,8 +197,6 @@ template <PrismRecord T>
   return memory::CompareMemory(bytes, name.data(), name.size()) == 0;
 }
 
-// Only decode here. Callers must validate the staged record, including
-// domain-specific relationships, before publishing it.
 template <typename R, PrismRecord T>
 [[nodiscard]] bool TryReadPrismValue(
     const ResourceFile& file, memory::Allocator* scratch,

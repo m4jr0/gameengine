@@ -367,25 +367,32 @@ struct Builder {
   static const PrimitiveValue& ParseMember(
       const Enumeration& definition, const Json& item) {
     const auto& spelling{detail::Text(item)};
+
     for (const auto& member : definition.members) {
       if (!member.is_reserved && member.GetAuthoredName() == spelling) {
         return member.value;
       }
     }
+
     throw std::runtime_error(Concatenate("unknown enum spelling ", spelling));
   }
 
   static std::uint64_t ParseFlags(
       const Enumeration& definition, const Json& list) {
     if (!list.is_array()) throw std::runtime_error("expected flag array");
+
     std::uint64_t bits{0};
+
     for (const auto& item : list) {
       const auto flag{std::get<std::uint64_t>(ParseMember(definition, item))};
+
       if ((bits & flag) != 0 || (flag == 0 && list.size() != 1)) {
         throw std::runtime_error("duplicate or conflicting flags");
       }
+
       bits |= flag;
     }
+
     return bits;
   }
 
@@ -730,11 +737,13 @@ class Traversal {
             [&](auto actual, auto bound) {
               Violation violation{
                   relation.kind->rule, actual, bound, relation.other};
+
               if (relation.ChecksEquality()) {
                 violation.expected = std::visit(
                     [](auto number) { return Violation::Number(number); },
                     relation.expected);
               }
+
               throw detail::ConstraintError(violation, relation.message);
             },
             value, reference);

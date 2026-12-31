@@ -292,10 +292,12 @@ bool Parser::ParseDeclaration(
   if (Match(TokenType::kAt)) {
     if (current_.lexeme == spelling::kFlags) {
       Advance();
+
       if (!Expect(
               TokenType::kEnum, "expected enum after @flags", diagnostics)) {
         return false;
       }
+
       return ParseEnum(unit, diagnostics, true);
     }
 

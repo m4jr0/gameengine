@@ -97,16 +97,19 @@ struct PropertyRelation {
   [[nodiscard]] bool ConflictsWith(
       const PropertyConstraints& constraints, bool required) const {
     if (ChecksPresence()) return required;
+
     if (ChecksEquality()) {
       return std::visit(
           [&constraints](auto value) {
             if constexpr (!std::is_same_v<decltype(value), bool>) {
               using Bounds = NumericConstraints<decltype(value)>;
+
               if (const auto* bounds{std::get_if<Bounds>(&constraints)}) {
                 return !bounds->AcceptsMinimum(value) ||
                        !bounds->AcceptsMaximum(value);
               }
             }
+
             return false;
           },
           expected);

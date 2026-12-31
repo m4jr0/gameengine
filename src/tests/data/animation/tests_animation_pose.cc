@@ -17,8 +17,8 @@
 #include "comet/data/resource/model/model_resource.h"
 #include "comet/data/resource/prism/prism_resource.h"
 
-TEST_CASE("Half floats preserve the cooked pose encoding",
-          "[comet][animation]") {
+TEST_CASE(
+    "Half floats preserve the cooked pose encoding", "[comet][animation]") {
   using namespace comet;
   STATIC_REQUIRE(Binary16::kSignMask == 0x8000u);
   STATIC_REQUIRE(Binary32::kFractionMask == 0x7fffffu);
@@ -66,15 +66,18 @@ TEST_CASE("Half-float midpoints round away from zero", "[comet][animation]") {
   }
 }
 
-TEST_CASE("Compressed joint poses preserve quaternion hemisphere and scale",
-          "[comet][animation]") {
+TEST_CASE(
+    "Compressed joint poses preserve quaternion hemisphere and scale",
+    "[comet][animation]") {
   using namespace comet;
   const math::Quat rotation{-.5f, .5f, .5f, .5f};
   for (const auto scale : {.01f, 1.0f, 2.0f, 100.0f}) {
     const auto pose{animation::JointPose{rotation, {1.0f, -2.0f, 3.0f}, scale}};
-    const auto a{animation::DecompressJointPose(animation::CompressJointPose(pose))};
-    const auto b{animation::DecompressJointPose(animation::CompressJointPose(
-        animation::JointPose{-rotation, pose.translation, scale}))};
+    const auto a{
+        animation::DecompressJointPose(animation::CompressJointPose(pose))};
+    const auto b{animation::DecompressJointPose(
+        animation::CompressJointPose(
+            animation::JointPose{-rotation, pose.translation, scale}))};
     CHECK(std::abs(a.scale - scale) < scale * .001f);
     CHECK(a.rotation == b.rotation);
     // This rotation maps +X to +Z, not +Y (the opposite rotation).
@@ -128,6 +131,7 @@ TEST_CASE(
       file->data.Resize(--file->packed_data_size);
       if (compression == CompressionMode::None) --file->data_size;
     }
+
     CHECK_FALSE(TryUnpackSkeletonResource(
         packed_skeleton, &allocator, &allocator, &decoded_skeleton));
     CHECK_FALSE(TryUnpackAnimationClipResource(
@@ -141,6 +145,7 @@ TEST_CASE(
         PackAnimationClipResource(animation, compression, &allocator);
     CHECK(packed_skeleton.data_size == GetSkeletonSize(skeleton));
     CHECK(packed_animation.data_size == GetAnimationClipSize(animation));
+
     packed_skeleton.resource_id = animation.id;
     packed_animation.resource_id = skeleton.id;
     CHECK_FALSE(TryUnpackSkeletonResource(
@@ -150,13 +155,16 @@ TEST_CASE(
     CHECK(decoded_skeleton.id == skeleton.id);
     CHECK(decoded_animation.id == animation.id);
   }
+
   animation.clip.frames_per_second = 0;
   CHECK_FALSE(ValidatePrism(animation.clip));
   CHECK(PackAnimationClipResource(animation, CompressionMode::None, &allocator)
             .data.IsEmpty());
+
   animation.clip.frames_per_second = 30;
   animation.clip.frame_count = 0;
   CHECK_FALSE(ValidatePrism(animation.clip));
+
   animation.clip.frame_count = 2;
   // Only the resource validator can compare the declared count to the samples.
   CHECK(ValidatePrism(animation.clip));
@@ -164,18 +172,21 @@ TEST_CASE(
             .data.IsEmpty());
   animation.clip.frame_count = 1;
 
-  const auto valid{PackSkeletonResource(skeleton, CompressionMode::None, &allocator)};
+  const auto valid{
+      PackSkeletonResource(skeleton, CompressionMode::None, &allocator)};
   SkeletonResource loaded{};
   REQUIRE(TryUnpackSkeletonResource(valid, &allocator, &allocator, &loaded));
+
   const auto* previous{loaded.skeleton.joints.GetData()};
   skeleton.skeleton.joints[0].bind_pose_inv[1][2] =
       std::numeric_limits<f32>::infinity();
   CHECK(PackSkeletonResource(skeleton, CompressionMode::None, &allocator)
             .data.IsEmpty());
-  const auto invalid{resource::PackPrismValue(
-      skeleton, skeleton.skeleton, &allocator)};
+  const auto invalid{
+      resource::PackPrismValue(skeleton, skeleton.skeleton, &allocator)};
   REQUIRE_FALSE(invalid.data.IsEmpty());
-  CHECK_FALSE(TryUnpackSkeletonResource(invalid, &allocator, &allocator, &loaded));
+  CHECK_FALSE(
+      TryUnpackSkeletonResource(invalid, &allocator, &allocator, &loaded));
   CHECK(loaded.skeleton.joints.GetData() == previous);
 
   skeleton.skeleton.joints[0].bind_pose_inv = math::Mat4{1.0f};

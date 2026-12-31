@@ -4,6 +4,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <limits>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,8 +55,9 @@ SceneDocument MakeDocument(memory::Allocator* allocator) {
 }
 }  // namespace
 
-TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene cooking resolves hierarchy and persistent model IDs",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   const auto document{MakeDocument(&allocator)};
   SceneResource cooked{};
@@ -67,17 +69,23 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   CHECK(cooked.entities[0].transform.position == math::Vec3{0.0f});
   CHECK(cooked.entities[1].id == kChild);
   CHECK(cooked.entities[1].parent_index == 0);
-  CHECK(cooked.entities[1].transform.position == document.transforms[0].data.position);
-  CHECK(cooked.entities[1].transform.rotation == document.transforms[0].data.rotation);
-  CHECK(cooked.entities[1].transform.scale == document.transforms[0].data.scale);
+  CHECK(
+      cooked.entities[1].transform.position ==
+      document.transforms[0].data.position);
+  CHECK(
+      cooked.entities[1].transform.rotation ==
+      document.transforms[0].data.rotation);
+  CHECK(
+      cooked.entities[1].transform.scale == document.transforms[0].data.scale);
   CHECK(cooked.entities[2].id == kGrandchild);
   CHECK(cooked.entities[2].parent_index == 1);
   REQUIRE(cooked.static_models.GetSize() == 1);
   REQUIRE(cooked.meshes.GetSize() == 1);
   CHECK(cooked.static_models[0].entity_index == 2);
-  CHECK(cooked.static_models[0].model_id ==
-        GenerateResourceIdFromPath<StaticModelResource>(
-            COMET_TCHAR("models/box.obj")));
+  CHECK(
+      cooked.static_models[0].model_id ==
+      GenerateResourceIdFromPath<StaticModelResource>(
+          COMET_TCHAR("models/box.obj")));
   CHECK(cooked.meshes[0].entity_index == 1);
   CHECK(cooked.meshes[0].model_id == cooked.static_models[0].model_id);
   CHECK(cooked.meshes[0].mesh_id == 7);
@@ -85,8 +93,10 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   auto file{PackSceneResource(cooked, &allocator)};
   auto same_file{PackSceneResource(cooked, &allocator)};
   CHECK(file.data.GetSize() == same_file.data.GetSize());
-  CHECK(memory::CompareMemory(file.data.GetData(), same_file.data.GetData(),
-                              file.data.GetSize()) == 0);
+  CHECK(
+      memory::CompareMemory(
+          file.data.GetData(), same_file.data.GetData(), file.data.GetSize()) ==
+      0);
   // The ResourceFile header on disk does not contain the ID.
   file.resource_id = kInvalidRawResourceId;
   SceneResource decoded{};
@@ -96,9 +106,15 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   for (usize i{0}; i < decoded.entities.GetSize(); ++i) {
     CHECK(decoded.entities[i].id == cooked.entities[i].id);
     CHECK(decoded.entities[i].parent_index == cooked.entities[i].parent_index);
-    CHECK(decoded.entities[i].transform.position == cooked.entities[i].transform.position);
-    CHECK(decoded.entities[i].transform.rotation == cooked.entities[i].transform.rotation);
-    CHECK(decoded.entities[i].transform.scale == cooked.entities[i].transform.scale);
+    CHECK(
+        decoded.entities[i].transform.position ==
+        cooked.entities[i].transform.position);
+    CHECK(
+        decoded.entities[i].transform.rotation ==
+        cooked.entities[i].transform.rotation);
+    CHECK(
+        decoded.entities[i].transform.scale ==
+        cooked.entities[i].transform.scale);
   }
   REQUIRE(decoded.static_models.GetSize() == 1);
   REQUIRE(decoded.meshes.GetSize() == 1);
@@ -107,11 +123,13 @@ TEST_CASE("Scene cooking resolves hierarchy and persistent model IDs",
   CHECK(decoded.meshes[0].mesh_id == cooked.meshes[0].mesh_id);
 }
 
-TEST_CASE("Scene resource rejects malformed binary data without publishing it",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene resource rejects malformed binary data without publishing it",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   SceneResource cooked{};
-  REQUIRE(CookSceneResource(MakeDocument(&allocator), kSceneId, &allocator, cooked));
+  REQUIRE(CookSceneResource(
+      MakeDocument(&allocator), kSceneId, &allocator, cooked));
   const auto original{PackSceneResource(cooked, &allocator)};
   REQUIRE(original.resource_id == GetRaw(kSceneId));
   SceneResource decoded{};
@@ -156,21 +174,24 @@ TEST_CASE("Scene resource rejects malformed binary data without publishing it",
   CHECK_FALSE(TryUnpackSceneResource(file, &allocator, decoded));
 }
 
-TEST_CASE("Prism scene values are validated before publication",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Prism scene values are validated before publication",
+    "[comet][scene][resource]") {
   memory::SystemAllocator scratch{};
   memory::SystemAllocator payload{};
   SceneResource cooked{};
-  REQUIRE(CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
+  REQUIRE(
+      CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
   SceneResource decoded{};
-  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
-                                 &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(
+      PackSceneResource(cooked, &scratch), &scratch, &payload, decoded));
   const auto* previous{decoded.meshes.GetData()};
   REQUIRE(decoded.meshes.GetSize() == 1);
 
   SECTION("Self parent") { cooked.entities[0].parent_index = 0; }
   SECTION("Non-finite position") {
-    cooked.entities[0].transform.position.x = std::numeric_limits<f32>::infinity();
+    cooked.entities[0].transform.position.x =
+        std::numeric_limits<f32>::infinity();
   }
   SECTION("Duplicate entity") { cooked.entities[1].id = cooked.entities[0].id; }
   SECTION("Invalid mesh") { cooked.meshes[0].mesh_id = kInvalidMeshSubassetId; }
@@ -181,8 +202,10 @@ TEST_CASE("Prism scene values are validated before publication",
     cooked.meshes.PushLast(duplicate);
   }
 
-  CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
-  // Bypass the scene cooker to simulate structurally valid but inconsistent data.
+  CHECK(
+      PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
+  // Bypass the scene cooker to simulate structurally valid but inconsistent
+  // data.
   const auto file{resource::internal::PackValidatedPrismValue(
       cooked, static_cast<const SceneResourceData&>(cooked),
       CompressionMode::None, &scratch)};
@@ -193,8 +216,9 @@ TEST_CASE("Prism scene values are validated before publication",
   CHECK(decoded.meshes.GetAllocator() == &payload);
 }
 
-TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene cooking reuses ancestors across interleaved roots",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   auto document{GenerateSceneDocument(&allocator)};
   constexpr SceneEntityId kOtherRoot{1, 4};
@@ -213,7 +237,8 @@ TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
 
   SceneResource cooked{};
   auto validation{SceneValidationResult::Ok()};
-  REQUIRE(CookSceneResource(document, kSceneId, &allocator, cooked, &validation));
+  REQUIRE(
+      CookSceneResource(document, kSceneId, &allocator, cooked, &validation));
   REQUIRE(validation.HasValue());
   REQUIRE(cooked.entities.GetSize() == 5);
   CHECK(cooked.entities[0].id == kRoot);
@@ -228,8 +253,8 @@ TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
   CHECK(cooked.entities[4].transform.position.x == 5.0f);
 
   document.entities[4].parent_id = kGrandchild;
-  CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked,
-                                &validation));
+  CHECK_FALSE(
+      CookSceneResource(document, kSceneId, &allocator, cooked, &validation));
   REQUIRE(validation.HasError());
   CHECK(validation.GetError().error == SceneValidationError::CyclicHierarchy);
   CHECK(validation.GetError().entity_id == kGrandchild);
@@ -237,8 +262,9 @@ TEST_CASE("Scene cooking reuses ancestors across interleaved roots",
   CHECK(cooked.entities[0].parent_index == kSceneRootIndex);
 }
 
-TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Empty scenes and deep unordered hierarchies cook iteratively",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   SceneResource cooked{};
   auto document{GenerateSceneDocument(&allocator)};
@@ -265,9 +291,10 @@ TEST_CASE("Empty scenes and deep unordered hierarchies cook iteratively",
   CHECK(cooked.entities.GetSize() == kCount);
 }
 
-TEST_CASE("Scene unpack supports empty and partial sparse tables with "
-          "separate allocators",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene unpack supports empty and partial sparse tables with "
+    "separate allocators",
+    "[comet][scene][resource]") {
   memory::SystemAllocator scratch{};
   memory::SystemAllocator payload{};
   SceneResource decoded{};
@@ -284,8 +311,8 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
     }
     SceneResource cooked{};
     REQUIRE(CookSceneResource(document, kSceneId, &scratch, cooked));
-    REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
-                                   &scratch, &payload, decoded));
+    REQUIRE(TryUnpackSceneResource(
+        PackSceneResource(cooked, &scratch), &scratch, &payload, decoded));
     CHECK(decoded.entities.GetSize() == 3);
     CHECK(decoded.lights.GetSize() == ((mask & 1u) ? 1u : 0u));
     CHECK(decoded.cameras.GetSize() == ((mask & 2u) ? 1u : 0u));
@@ -297,8 +324,8 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
   auto empty{GenerateSceneDocument(&scratch)};
   SceneResource cooked{};
   REQUIRE(CookSceneResource(empty, kSceneId, &scratch, cooked));
-  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch), &scratch,
-                                 &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(
+      PackSceneResource(cooked, &scratch), &scratch, &payload, decoded));
   CHECK(decoded.entities.IsEmpty());
   CHECK(decoded.meshes.IsEmpty());
   CHECK(decoded.static_models.IsEmpty());
@@ -307,8 +334,9 @@ TEST_CASE("Scene unpack supports empty and partial sparse tables with "
   CHECK(decoded.cameras.IsEmpty());
 }
 
-TEST_CASE("Scene skinning resolves forward references independently of hierarchy",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene skinning resolves forward references independently of hierarchy",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   auto document{GenerateSceneDocument(&allocator)};
   constexpr auto path{COMET_TCHAR("models/rig.gltf")};
@@ -343,27 +371,34 @@ TEST_CASE("Scene skinning resolves forward references independently of hierarchy
   CHECK(cooked.skinned_meshes[0].skeleton_index == 2);
   CHECK(cooked.skinned_meshes[1].skeleton_index == 2);
   CHECK(cooked.entities[1].parent_index == 0);
-  CHECK(cooked.skeletons[0].skeleton_id ==
-        GenerateResourceIdFromPath<SkeletonResource>(path));
+  CHECK(
+      cooked.skeletons[0].skeleton_id ==
+      GenerateResourceIdFromPath<SkeletonResource>(path));
   CHECK(
       cooked.animations[0].clip_id ==
       animation::GenerateAnimationClipId(COMET_TCHAR("models/rig.gltf|Walk")));
   SceneResource decoded{};
-  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &allocator),
-                                 &allocator, decoded));
+  REQUIRE(TryUnpackSceneResource(
+      PackSceneResource(cooked, &allocator), &allocator, decoded));
   CHECK(decoded.skinned_meshes[0].mesh_id == 1);
   CHECK(decoded.skinned_meshes[1].skeleton_index == 2);
   CHECK(decoded.animations[0].speed == 2.0f);
   cooked.skinned_meshes[1].skeleton_index = 0;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(cooked, &allocator).resource_id ==
+      kInvalidRawResourceId);
   document.skinned_meshes[0].data.skeleton_entity_id = kChild;
   CHECK_FALSE(CookSceneResource(document, kSceneId, &allocator, cooked));
   document.skinned_meshes[0].data.skeleton_entity_id = kRoot;
   decoded.animations[0].loop_mode = static_cast<SceneLoopMode>(3);
-  CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(decoded, &allocator).resource_id ==
+      kInvalidRawResourceId);
   decoded.animations[0].loop_mode = SceneLoopMode::Loop;
   decoded.animations[0].speed = std::numeric_limits<f32>::infinity();
-  CHECK(PackSceneResource(decoded, &allocator).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(decoded, &allocator).resource_id ==
+      kInvalidRawResourceId);
 
   cooked.skinned_meshes[1].skeleton_index = 2;
   document.animations[0].data.clip = TString{};
@@ -407,6 +442,7 @@ TEST_CASE(
       kInvalidRawResourceId);
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
   CHECK(PackPrismValue(camera, camera.value, &allocator).data.IsEmpty());
+
   // Bypass validation to exercise rejection of malformed input on disk.
   const auto invalid{resource::internal::PackValidatedPrismValue(
       camera, camera.value, CompressionMode::None, &allocator)};
@@ -416,13 +452,15 @@ TEST_CASE(
       TryUnpackPrismResource(invalid, &allocator, camera, {}, &diagnostic));
   CHECK(camera.value.fov == 60.0f);
   CHECK(diagnostic.GetPath() == "comet.scene.SceneCamera.fov");
+
   const auto valid{PackPrismResource(camera, &allocator, &diagnostic)};
   CHECK(diagnostic.GetPath().empty());
   CHECK(TryUnpackPrismResource(valid, &allocator, camera, {}, &diagnostic));
 }
 
-TEST_CASE("Scene property bounds compose with dependent view checks",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene property bounds compose with dependent view checks",
+    "[comet][scene][resource]") {
   SceneCamera camera{};
   camera.fov = 179.0f;
   camera.near_plane = .001f;
@@ -470,8 +508,9 @@ TEST_CASE("Scene property bounds compose with dependent view checks",
   CHECK_FALSE(IsValidSceneLight(light));
 }
 
-TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Scene views are sparse, validated and remapped with the hierarchy",
+    "[comet][scene][resource]") {
   memory::SystemAllocator allocator{};
   auto document{MakeDocument(&allocator)};
   auto& light{document.lights.EmplaceLast()};
@@ -506,10 +545,14 @@ TEST_CASE("Scene views are sparse, validated and remapped with the hierarchy",
   CHECK(decoded.cameras[0].data.is_main);
   CHECK(decoded.cameras[0].data.far_plane == 200.0f);
   cooked.lights[0].entity_index = 3;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(cooked, &allocator).resource_id ==
+      kInvalidRawResourceId);
   cooked.lights[0].entity_index = 2;
   cooked.cameras[0].data.near_plane = 0.0f;
-  CHECK(PackSceneResource(cooked, &allocator).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(cooked, &allocator).resource_id ==
+      kInvalidRawResourceId);
 
   const auto check_error{[&](SceneValidationError expected) {
     const auto result{ValidateSceneDocument(document, &allocator)};
@@ -591,12 +634,14 @@ TEST_CASE(
       kInvalidRawResourceId);
 }
 
-TEST_CASE("Game component tables retain their payload and reject invalid owners",
-          "[comet][scene][resource]") {
+TEST_CASE(
+    "Game component tables retain their payload and reject invalid owners",
+    "[comet][scene][resource]") {
   memory::SystemAllocator scratch{};
   memory::SystemAllocator payload{};
   SceneResource cooked{};
-  REQUIRE(CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
+  REQUIRE(
+      CookSceneResource(MakeDocument(&scratch), kSceneId, &scratch, cooked));
   auto& table{cooked.components.EmplaceLast()};
   constexpr schar kName[]{"game.Stats"};
   table.type_name = Array<u8>::FromData(
@@ -608,8 +653,8 @@ TEST_CASE("Game component tables retain their payload and reject invalid owners"
   table.data.PushLast(u8{0});
 
   SceneResource decoded{};
-  REQUIRE(TryUnpackSceneResource(PackSceneResource(cooked, &scratch),
-                                 &scratch, &payload, decoded));
+  REQUIRE(TryUnpackSceneResource(
+      PackSceneResource(cooked, &scratch), &scratch, &payload, decoded));
   REQUIRE(decoded.components.GetSize() == 1);
   const auto& row{decoded.components[0]};
   CHECK(GetComponentName(row) == kName);
@@ -630,7 +675,8 @@ TEST_CASE("Game component tables retain their payload and reject invalid owners"
         sizeof(kReserved) - 1);
   }
 
-  CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
+  CHECK(
+      PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
   const auto file{resource::internal::PackValidatedPrismValue(
       cooked, static_cast<const SceneResourceData&>(cooked),
       CompressionMode::None, &scratch)};

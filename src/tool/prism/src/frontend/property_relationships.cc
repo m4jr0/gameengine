@@ -92,17 +92,21 @@ bool ResolveOperands(
   }
 
   if (!relation.IsConditional()) return true;
+
   if (relation.ChecksEquality()) {
     DefaultValue value{};
+
     const auto expected{
         AnalyzeDefault(annotation.arguments[2], *source, value)
             ? GetLiteral(value)
             : std::nullopt};
+
     if (!expected) {
       return ReportError(
           diagnostics, annotation.span,
           "expected a numeric literal of the property type");
     }
+
     relation.expected = *expected;
   }
 

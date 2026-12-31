@@ -18,8 +18,9 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-// A flag list uses the authored spelling of each bit. Never publish a
-// partial mask when an element is unknown, repeated or incompatible.
+// A flag list uses the authored spelling of each bit.
+// Never publish a partial mask when an element is unknown, repeated or
+// incompatible.
 template <typename T>
 concept PrismFlags =
     requires(const schar* name, T& flag) { TryParsePrismFlag(name, flag); };
@@ -27,9 +28,12 @@ concept PrismFlags =
 template <PrismFlags T>
 [[nodiscard]] bool ReadJsonFlags(const nlohmann::json& value, T& out) {
   if (!value.is_array()) return false;
+
   T mask{};
+
   for (const auto& item : value) {
     if (!item.is_string()) return false;
+
     T bit{};
     const auto& name{item.get_ref<const nlohmann::json::string_t&>()};
     if (!TryParsePrismFlag(name, bit) ||

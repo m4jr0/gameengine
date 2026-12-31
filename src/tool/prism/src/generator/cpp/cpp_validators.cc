@@ -236,9 +236,12 @@ struct FieldCheck {
         const auto expected{std::visit(
             [this](auto number) { return Literal(number); },
             relation.expected)};
+
         out << " && " << value << " != " << expected << ")\n";
+
         WriteFailure(
             relation.message, rule, value, other, relation.other, expected);
+
         return;
       }
 

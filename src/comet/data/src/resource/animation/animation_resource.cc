@@ -25,6 +25,7 @@ namespace {
 bool ValidateClip(const AnimationClipResource& resource) {
   const auto& clip{resource.clip};
   if (!ValidatePrism(clip)) return false;
+
   if (!clip.id ||
       clip.id.GetValue() != resource.id ||
       clip.samples.GetSize() != clip.frame_count) {

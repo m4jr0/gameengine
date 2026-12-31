@@ -63,6 +63,7 @@ TEST_CASE(
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures[0].properties};
   CHECK(std::get<std::uint64_t>(fields[0].default_value) == 254);
   CHECK(std::get<std::int64_t>(fields[1].default_value) == -128);
@@ -137,9 +138,9 @@ TEST_CASE(
 }
 
 TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
-  const auto valid{
-      prism::Compile("// Foobar. \nstruct Foo { property f32 bar; "
-                     "property bool foo; } struct Empty {}")};
+  const auto valid{prism::Compile(
+      "// Foobar. \nstruct Foo { property f32 bar; "
+      "property bool foo; } struct Empty {}")};
 
   REQUIRE(valid.Succeeded());
   REQUIRE(valid.model.structures.size() == 2);
@@ -148,13 +149,15 @@ TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
   REQUIRE(valid.model.structures[0].properties.size() == 2);
   CHECK(valid.model.structures[0].properties[0].name == "bar");
 
-  CHECK(std::get<prism::PrimitiveType>(
-            valid.model.structures[0].properties[0].type) ==
-        prism::PrimitiveType::kF32);
+  CHECK(
+      std::get<prism::PrimitiveType>(
+          valid.model.structures[0].properties[0].type) ==
+      prism::PrimitiveType::kF32);
 
-  CHECK(std::get<prism::PrimitiveType>(
-            valid.model.structures[0].properties[1].type) ==
-        prism::PrimitiveType::kBool);
+  CHECK(
+      std::get<prism::PrimitiveType>(
+          valid.model.structures[0].properties[1].type) ==
+      prism::PrimitiveType::kBool);
 
   CHECK(valid.model.structures[1].properties.empty());
 }
@@ -196,9 +199,9 @@ TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
 
   for (std::size_t i{0}; i < 11; ++i) {
     CAPTURE(i);
-    CHECK(std::get<prism::PrimitiveType>(
-              primitives.model.structures[0].properties[i].type) ==
-          expected[i]);
+    CHECK(
+        std::get<prism::PrimitiveType>(
+            primitives.model.structures[0].properties[i].type) == expected[i]);
   }
 }
 
@@ -247,15 +250,17 @@ TEST_CASE("Prism validates primitive defaults", "[prism][compiler]") {
 
   CHECK(std::get<bool>(properties[0].default_value));
   CHECK(std::get<std::int64_t>(properties[1].default_value) == -128);
-  CHECK(std::get<std::uint64_t>(properties[2].default_value) ==
-        18446744073709551615ULL);
+  CHECK(
+      std::get<std::uint64_t>(properties[2].default_value) ==
+      18446744073709551615ULL);
   CHECK(std::get<float>(properties[3].default_value) == 12.5f);
   CHECK(std::get<double>(properties[4].default_value) == -0.5);
   CHECK(std::holds_alternative<std::monostate>(properties[5].default_value));
 }
 
-TEST_CASE("Prism resolves Boolean defaults and constructor arguments",
-          "[prism][compiler]") {
+TEST_CASE(
+    "Prism resolves Boolean defaults and constructor arguments",
+    "[prism][compiler]") {
   const auto result{prism::Compile(R"(
     extern type Flags { constructor(bool, bool); }
     struct Options {
@@ -323,16 +328,17 @@ TEST_CASE("Prism checks numeric conversions", "[prism][compiler]") {
   CHECK_FALSE(
       prism::Compile("struct X { property f32 x = 16777217; }").Succeeded());
 
-  CHECK_FALSE(prism::Compile("struct X { property f64 x = 9007199254740993; }")
-                  .Succeeded());
+  CHECK_FALSE(
+      prism::Compile("struct X { property f64 x = 9007199254740993; }")
+          .Succeeded());
 
   CHECK(prism::Compile("struct X { property f32 x = 0.1; }").Succeeded());
 }
 
 TEST_CASE("Prism resolves declared types", "[prism][compiler]") {
-  const auto result{
-      prism::Compile("struct Transform { property Position position; } "
-                     "struct Position { property f32 x; }")};
+  const auto result{prism::Compile(
+      "struct Transform { property Position position; } "
+      "struct Position { property f32 x; }")};
   REQUIRE(result.Succeeded());
 
   REQUIRE(result.model.structures.size() == 2);
@@ -340,9 +346,10 @@ TEST_CASE("Prism resolves declared types", "[prism][compiler]") {
   CHECK(result.model.structures[1].name == "Transform");
   REQUIRE(result.model.structures[1].properties.size() == 1);
 
-  CHECK(std::get<prism::DeclaredType>(
-            result.model.structures[1].properties[0].type)
-            .name == "Position");
+  CHECK(
+      std::get<prism::DeclaredType>(
+          result.model.structures[1].properties[0].type)
+          .name == "Position");
 }
 
 TEST_CASE("Prism rejects invalid declared types", "[prism][compiler]") {
@@ -367,8 +374,9 @@ TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
   prism::SymbolTable symbols{};
   CHECK(symbols.Register(prism::DeclaredType{.name = "Id"}));
 
-  CHECK(symbols.Register(prism::DeclaredConstant{
-      .name = "InvalidId", .type = prism::DeclaredType{.name = "Id"}}));
+  CHECK(symbols.Register(
+      prism::DeclaredConstant{
+          .name = "InvalidId", .type = prism::DeclaredType{.name = "Id"}}));
 
   CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "InvalidId"}));
   CHECK_FALSE(symbols.Register(prism::DeclaredType{.name = "u32"}));
@@ -380,26 +388,30 @@ TEST_CASE("Prism symbol table distinguishes types and constants", "[prism]") {
 }
 
 TEST_CASE("Prism validates external constant defaults", "[prism][compiler]") {
-  const auto valid{
-      prism::Compile("extern type Id; extern const Id Invalid; "
-                     "struct Data { property Id id = Invalid; }")};
+  const auto valid{prism::Compile(
+      "extern type Id; extern const Id Invalid; "
+      "struct Data { property Id id = Invalid; }")};
   REQUIRE(valid.Succeeded());
 
-  CHECK(std::holds_alternative<prism::DeclaredConstant>(
-      valid.model.structures[0].properties[0].default_value));
+  CHECK(
+      std::holds_alternative<prism::DeclaredConstant>(
+          valid.model.structures[0].properties[0].default_value));
 
-  CHECK_FALSE(prism::Compile("extern type Id; extern const Id Invalid; "
-                             "struct Data { property u64 id = Invalid; }")
-                  .Succeeded());
-  CHECK_FALSE(prism::Compile(
-                  "extern const u32 Value; struct Data { property Value id; }")
-                  .Succeeded());
+  CHECK_FALSE(
+      prism::Compile(
+          "extern type Id; extern const Id Invalid; "
+          "struct Data { property u64 id = Invalid; }")
+          .Succeeded());
+  CHECK_FALSE(
+      prism::Compile(
+          "extern const u32 Value; struct Data { property Value id; }")
+          .Succeeded());
 }
 
 TEST_CASE("Prism validates typed native constructors", "[prism][compiler]") {
-  const auto valid{
-      prism::Compile("extern type Mat { constructor(f32); } "
-                     "struct Data { property Mat local = Mat(1.0); }")};
+  const auto valid{prism::Compile(
+      "extern type Mat { constructor(f32); } "
+      "struct Data { property Mat local = Mat(1.0); }")};
 
   REQUIRE(valid.Succeeded());
 
@@ -409,13 +421,16 @@ TEST_CASE("Prism validates typed native constructors", "[prism][compiler]") {
   REQUIRE(value.arguments.size() == 1);
   CHECK(std::get<float>(value.arguments[0]) == 1.0f);
 
-  CHECK_FALSE(prism::Compile("extern type Mat { constructor(f32); } "
-                             "struct Data { property Mat local = Mat(true); }")
-                  .Succeeded());
+  CHECK_FALSE(
+      prism::Compile(
+          "extern type Mat { constructor(f32); } "
+          "struct Data { property Mat local = Mat(true); }")
+          .Succeeded());
 
   CHECK_FALSE(
-      prism::Compile("extern type Mat { constructor(f32); constructor(f64); } "
-                     "struct Data { property Mat local = Mat(1.0); }")
+      prism::Compile(
+          "extern type Mat { constructor(f32); constructor(f64); } "
+          "struct Data { property Mat local = Mat(1.0); }")
           .Succeeded());
 
   CHECK_FALSE(
@@ -462,14 +477,16 @@ TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
       result.model.structures[1].properties[0].type)};
   CHECK(map.name == "Map");
   REQUIRE(map.type_arguments.size() == 2);
-  CHECK(std::get<prism::PrimitiveType>(map.type_arguments[0].type) ==
-        prism::PrimitiveType::kU32);
+  CHECK(
+      std::get<prism::PrimitiveType>(map.type_arguments[0].type) ==
+      prism::PrimitiveType::kU32);
 
   const auto& array{std::get<prism::DeclaredType>(map.type_arguments[1].type)};
   CHECK(array.name == "Array");
   REQUIRE(array.type_arguments.size() == 1);
-  CHECK(std::get<prism::DeclaredType>(array.type_arguments[0].type).name ==
-        "Position");
+  CHECK(
+      std::get<prism::DeclaredType>(array.type_arguments[0].type).name ==
+      "Position");
 }
 
 TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
@@ -490,10 +507,10 @@ TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
 }
 
 TEST_CASE("Prism resolves integer generic arguments", "[prism][compiler]") {
-  const auto result{
-      prism::Compile("extern type Fixed<T, u8 N>; extern type Signed<s8 N>; "
-                     "struct X { property Fixed<Fixed<u32, 0>, 255> values; "
-                     "property Signed<-128> negative; }")};
+  const auto result{prism::Compile(
+      "extern type Fixed<T, u8 N>; extern type Signed<s8 N>; "
+      "struct X { property Fixed<Fixed<u32, 0>, 255> values; "
+      "property Signed<-128> negative; }")};
   REQUIRE(result.Succeeded());
 
   const auto& fixed{std::get<prism::DeclaredType>(
@@ -519,8 +536,9 @@ TEST_CASE("Prism resolves integer generic arguments", "[prism][compiler]") {
   }
 }
 
-TEST_CASE("Prism preserves typed inclusive property constraints",
-          "[prism][validation]") {
+TEST_CASE(
+    "Prism preserves typed inclusive property constraints",
+    "[prism][validation]") {
   const auto result{prism::Compile(R"(
     struct Settings {
       @finite @range(-180.0, 180) property f32 angle = -180;
@@ -551,8 +569,9 @@ TEST_CASE("Prism preserves typed inclusive property constraints",
   CHECK(delta.minimum == std::numeric_limits<std::int64_t>::min());
   CHECK(delta.maximum == 0);
 
-  CHECK(std::get<NumericConstraints<double>>(fields[3].constraints).minimum ==
-        0.125);
+  CHECK(
+      std::get<NumericConstraints<double>>(fields[3].constraints).minimum ==
+      0.125);
   CHECK(std::holds_alternative<std::monostate>(fields[4].constraints));
 }
 
@@ -573,8 +592,9 @@ TEST_CASE(
           .minimum == std::numbers::pi / 2);
 }
 
-TEST_CASE("Named bounds apply to scalar ranges and vector components",
-          "[prism][validation]") {
+TEST_CASE(
+    "Named bounds apply to scalar ranges and vector components",
+    "[prism][validation]") {
   const auto result{prism::Compile(R"(
     @components(f32, x, y) extern type Pair;
     struct Angles {
@@ -597,22 +617,25 @@ TEST_CASE("Named bounds apply to scalar ranges and vector components",
   CHECK(limits.maximum == 2 * std::numbers::pi_v<float>);
 }
 
-TEST_CASE("Bound names preserve native constant lookup in defaults",
-          "[prism][validation]") {
+TEST_CASE(
+    "Bound names preserve native constant lookup in defaults",
+    "[prism][validation]") {
   const auto result{prism::Compile(
       "extern const f32 pi; struct S { @max(pi) property f32 x = pi; }")};
   REQUIRE(result.Succeeded());
 
   const auto& field{result.model.structures.at(0).properties.at(0)};
   CHECK(std::get<prism::DeclaredConstant>(field.default_value).name == "pi");
-  CHECK(std::get<prism::NumericConstraints<float>>(field.constraints).maximum ==
-        std::numbers::pi_v<float>);
+  CHECK(
+      std::get<prism::NumericConstraints<float>>(field.constraints).maximum ==
+      std::numbers::pi_v<float>);
 }
 
-TEST_CASE("Length constraints follow imported sized declarations",
-          "[prism][validation]") {
-  const auto native{prism::Compile(
-      "namespace game; @sized extern type Inventory<T>;")};
+TEST_CASE(
+    "Length constraints follow imported sized declarations",
+    "[prism][validation]") {
+  const auto native{
+      prism::Compile("namespace game; @sized extern type Inventory<T>;")};
   REQUIRE(native.Succeeded());
   const auto result{prism::Compile(
       "import game.Inventory; struct Player {"
@@ -629,8 +652,9 @@ TEST_CASE("Length constraints follow imported sized declarations",
   CHECK(length.max_length == 8);
 }
 
-TEST_CASE("Prism rejects malformed and incompatible constraints",
-          "[prism][validation]") {
+TEST_CASE(
+    "Prism rejects malformed and incompatible constraints",
+    "[prism][validation]") {
   for (const auto* field :
        {"@negative property u8 id;",
         "@positive @min(0) property s8 id;",
@@ -681,7 +705,8 @@ TEST_CASE("Prism rejects malformed and incompatible constraints",
     CHECK(result.model.structures.empty());
   }
 
-  const auto invalid{prism::Compile("struct S {\n @max(300) property u8 id; }")};
+  const auto invalid{
+      prism::Compile("struct S {\n @max(300) property u8 id; }")};
   REQUIRE_FALSE(invalid.diagnostics.empty());
   CHECK(invalid.diagnostics[0].span.start.line == 2);
   CHECK(invalid.diagnostics[0].span.start.column == 2);
@@ -713,6 +738,7 @@ TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
     }
   )")};
   REQUIRE(result.Succeeded());
+
   const auto& fields{result.model.structures[0].properties};
   CHECK(
       std::get<prism::LengthConstraints>(fields[0].constraints).max_length ==

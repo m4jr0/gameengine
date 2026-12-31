@@ -29,14 +29,10 @@ struct Keyword {
 };
 
 constexpr Keyword kKeywords[]{
-    {spelling::kTrue, TokenType::kTrue},
-    {spelling::kFalse, TokenType::kFalse},
-    {"extern", TokenType::kExtern},
-    {"import", TokenType::kImport},
-    {"namespace", TokenType::kNamespace},
-    {"enum", TokenType::kEnum},
-    {"struct", TokenType::kStruct},
-    {"property", TokenType::kProperty},
+    {spelling::kTrue, TokenType::kTrue},  {spelling::kFalse, TokenType::kFalse},
+    {"extern", TokenType::kExtern},       {"import", TokenType::kImport},
+    {"namespace", TokenType::kNamespace}, {"enum", TokenType::kEnum},
+    {"struct", TokenType::kStruct},       {"property", TokenType::kProperty},
 };
 
 bool IsWhitespace(char value) {
@@ -163,6 +159,7 @@ Token Lexer::ScanNumber(SourceLocation start) {
   if (spelling::HasHexPrefix(source_.substr(position_))) {
     Advance();
     Advance();
+
     if (!ascii::IsHexDigit(Peek())) {
       return MakeToken(TokenType::kInvalid, start);
     }

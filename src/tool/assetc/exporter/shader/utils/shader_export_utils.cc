@@ -62,7 +62,9 @@ struct ShaderReader {
     requires(is_enum_v<T> && !PrismFlags<T>)
   bool Read(const Json& value, T& out) const {
     if (!value.is_string()) return false;
+
     std::string_view name{value.get_ref<const Json::string_t&>()};
+
     if constexpr (is_same_v<T, render::ShaderVariableType>) {
       name = CanonicalVariableType(name);
     }

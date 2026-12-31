@@ -46,14 +46,13 @@ bool ValidateTexture(const TextureResource& texture) {
   if (!ValidatePrism(static_cast<const TextureResourceData&>(texture))) {
     return false;
   }
+
   if (descr.size != texture.data.GetSize()) return false;
 
-  // The backend uploads a tightly packed 2D image using the format's
-  // channel count. Check the expected byte count without overflowing.
   const auto channels{descr.channel_count};
-
   const auto width{descr.resolution[0]};
   const auto height{descr.resolution[1]};
+
   if (descr.resolution[2] > 1) return false;
 
   const auto pixels{static_cast<u64>(width) * height};

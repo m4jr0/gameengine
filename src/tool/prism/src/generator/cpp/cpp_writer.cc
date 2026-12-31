@@ -321,11 +321,14 @@ void WriteEnum(
   output << "    default: return nullptr;\n  }\n}\n\n"
          << "[[nodiscard]] constexpr bool ValidatePrism(" << name
          << " value) noexcept {\n";
+
   if (definition.is_flags) {
     output << "  const auto bits{static_cast<"
            << bindings.types.at(definition.underlying) << ">(value)};\n"
            << "  return ";
+
     if (!definition.AcceptsValue(std::uint64_t{0})) output << "bits != 0 && ";
+
     output << "(bits & ~" << definition.AllowedBits() << "ULL) == 0;\n";
   } else {
     output << "  return GetPrismEnumName(value) != nullptr;\n";
