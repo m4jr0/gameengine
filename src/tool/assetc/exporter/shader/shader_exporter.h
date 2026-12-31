@@ -35,18 +35,6 @@ class ShaderExporter : public AssetExporter {
     const tchar* asset_abs_path{nullptr};
   };
 
-  static void DumpShaderModules(const nlohmann::json& shader_file,
-                                resource::ShaderResource& shader);
-  static void DumpDefines(const nlohmann::json& shader_file,
-                          memory::Allocator* allocator,
-                          resource::ShaderResource& shader);
-  static void DumpBindings(const nlohmann::json& shader_file,
-                           memory::Allocator* allocator,
-                           resource::ShaderResource& shader);
-  static void DumpPushConstants(const nlohmann::json& shader_file,
-                                memory::Allocator* allocator,
-                                resource::ShaderResource& shader);
-
   static void OnShaderSizeRequest(job::IOJobParamsHandle params_handle);
   static void OnShaderLoading(job::IOJobParamsHandle params_handle);
 };

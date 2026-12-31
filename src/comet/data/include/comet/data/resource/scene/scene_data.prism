@@ -69,7 +69,7 @@ struct SceneResourceCamera {
 // One qualified Prism name per sparse table. Values follow entity index
 // order and use the registered record's binary encoding.
 struct SceneComponentTable {
-  property Array<u8> type_name;
+  @nonempty property Array<u8> type_name;
   @nonempty property Array<u32> entity_indices;
   property Array<u8> data;
 }

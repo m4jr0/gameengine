@@ -15,5 +15,5 @@ struct ShaderModuleResourceDescr {
 
 struct ShaderModuleResourceData {
   property ShaderModuleResourceDescr descr;
-  property Array<u8> data;
+  @nonempty property Array<u8> data;
 }

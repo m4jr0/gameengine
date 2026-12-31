@@ -24,16 +24,12 @@ ShaderModuleResource::Id ShaderModuleResource::GetId() const noexcept {
 
 namespace {
 bool ValidateShaderModule(const ShaderModuleResource& module) {
-  const auto stage{module.descr.stage};
-  if (stage != render::ShaderStage::Compute &&
-      stage != render::ShaderStage::Vertex &&
-      stage != render::ShaderStage::Fragment) {
+  if (!ValidatePrism(static_cast<const ShaderModuleResourceData&>(module))) {
     return false;
   }
 
+  // Vulkan consumes SPIR-V words. OpenGL takes a signed source length.
   const auto size{module.data.GetSize()};
-  if (!size) return false;
-
   switch (module.descr.driver_type) {
     case render::DriverType::Vulkan:
       return size % sizeof(u32) == 0;
@@ -54,7 +50,7 @@ ResourceFile PackShaderModuleResource(
     const ShaderModuleResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
   if (!ValidateShaderModule(resource)) return {};
-  return PackPrismValue(
+  return internal::PackValidatedPrismValue(
       resource, static_cast<const ShaderModuleResourceData&>(resource),
       compression_mode, allocator);
 }

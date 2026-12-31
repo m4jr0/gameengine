@@ -16,6 +16,8 @@
 #include "comet/core/serialization/serialization.h"
 #include "comet/data/geometry/skeleton.h"
 
+#include "comet/data/geometry/mesh_type.h"
+
 namespace comet {
 namespace geometry {
 struct Vertex {
@@ -42,8 +44,6 @@ using Index = u32;
 
 using MeshId = u64;
 constexpr auto kInvalidMeshId{static_cast<MeshId>(-1)};
-
-enum class MeshType : u8 { Unknown = 0, Static, Skinned };
 }  // namespace geometry
 
 namespace serialization {

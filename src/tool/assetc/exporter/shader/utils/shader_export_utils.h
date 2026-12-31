@@ -6,46 +6,18 @@
 #define COMET_TOOL_ASSETC_EXPORTER_SHADER_UTILS_SHADER_EXPORT_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
-#include "nlohmann/json.hpp"
+#include "nlohmann/json_fwd.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "comet/core.h"
-#include "comet/core/essentials.h"
-#include "comet/data.h"
+#include "comet/core/memory/memory.h"
+#include "comet/data/resource/shader/shader_resource.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
-render::CullMode GetCullMode(std::string_view raw_cull_mode);
-
-render::RasterizerDescr GetRasterizerDescr(const nlohmann::json& shader_file);
-
-render::CompareOp GetCompareOp(std::string_view raw_compare_op);
-
-render::DepthStencilDescr GetDepthStencilDescr(
-    const nlohmann::json& shader_file);
-
-render::PrimitiveTopology GetPrimitiveTopology(std::string_view raw_topology);
-
-render::ShaderVertexLayout GetShaderVertexLayout(
-    std::string_view raw_vertex_layout);
-
-render::ShaderVariableType GetShaderVariableType(
-    std::string_view raw_data_type);
-
-render::ShaderBindingType GetShaderBindingType(
-    std::string_view raw_binding_type);
-
-render::ShaderBindingScope GetShaderBindingScope(
-    std::string_view raw_binding_scope);
-
-render::ShaderMemoryLayout GetShaderMemoryLayout(std::string_view raw_layout);
-
-render::ShaderStageFlags GetShaderStageFlags(const nlohmann::json& raw_stages,
-                                             memory::Allocator* allocator);
-
-render::ShaderImageBindingSemantic GetShaderImageBindingSemantic(
-    std::string_view raw_semantic);
+[[nodiscard]] bool ReadShaderDescr(
+    const nlohmann::json& value, memory::Allocator* allocator,
+    resource::ShaderResourceDescr& descr);
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

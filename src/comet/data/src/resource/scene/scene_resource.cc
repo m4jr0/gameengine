@@ -254,8 +254,9 @@ ResourceFile PackSceneResource(
     return {};
   }
 
-  return PackPrismValue(
-      resource, static_cast<const SceneResourceData&>(resource), allocator);
+  return internal::PackValidatedPrismValue(
+      resource, static_cast<const SceneResourceData&>(resource),
+      CompressionMode::None, allocator);
 }
 
 bool TryUnpackSceneResource(

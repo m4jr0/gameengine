@@ -9,13 +9,13 @@ import comet.StaticArray;
 import comet.render.TextureFormat;
 
 struct TextureResourceDescr {
-  property u64 size;
+  @positive property u64 size;
   property TextureFormat format;
   property StaticArray<u32, 3> resolution;
-  property u8 channel_count;
+  @range(3, 4) property u8 channel_count;
 }
 
 struct TextureResourceData {
   property TextureResourceDescr descr;
-  property Array<u8> data;
+  @nonempty property Array<u8> data;
 }

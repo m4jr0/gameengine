@@ -1,0 +1,11 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.geometry;
+
+enum MeshType : u8 {
+  @reserved Unknown = 0;
+  Static = 1;
+  Skinned = 2;
+}

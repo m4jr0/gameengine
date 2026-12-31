@@ -7,31 +7,10 @@
 
 #include "comet/core/essentials.h"
 
+#include "comet/data/render/pipeline_enums.h"
+
 namespace comet {
 namespace render {
-enum class CullMode : s32 { Unknown = 0, None, Front, Back, FrontAndBack };
-
-enum class CompareOp : u8 {
-  Unknown = 0,
-  Never,
-  Less,
-  Equal,
-  LessOrEqual,
-  Greater,
-  NotEqual,
-  GreaterOrEqual,
-  Always
-};
-
-enum class PrimitiveTopology : s32 {
-  Unknown = 0,
-  Points,
-  Lines,
-  LineStrip,
-  Triangles,
-  TriangleStrip
-};
-
 enum class PipelineBindType : u8 { Unknown = 0, Graphics, Compute };
 }  // namespace render
 }  // namespace comet

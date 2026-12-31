@@ -183,8 +183,9 @@ TEST_CASE("Prism scene values are validated before publication",
 
   CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
   // Bypass the scene cooker to simulate structurally valid but inconsistent data.
-  const auto file{resource::PackPrismValue(
-      cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
+  const auto file{resource::internal::PackValidatedPrismValue(
+      cooked, static_cast<const SceneResourceData&>(cooked),
+      CompressionMode::None, &scratch)};
   REQUIRE(file.resource_id == GetRaw(kSceneId));
   CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
   REQUIRE(decoded.meshes.GetData() == previous);
@@ -405,7 +406,10 @@ TEST_CASE(
       PackPrismResource(camera, &allocator, &diagnostic).resource_id ==
       kInvalidRawResourceId);
   CHECK(diagnostic.violation.rule == prism::ValidationRule::Maximum);
-  const auto invalid{PackPrismValue(camera, camera.value, &allocator)};
+  CHECK(PackPrismValue(camera, camera.value, &allocator).data.IsEmpty());
+  // Bypass validation to exercise rejection of malformed input on disk.
+  const auto invalid{resource::internal::PackValidatedPrismValue(
+      camera, camera.value, CompressionMode::None, &allocator)};
   REQUIRE(invalid.resource_id == camera.id);
   camera.value.fov = 60.0f;
   CHECK_FALSE(
@@ -627,8 +631,9 @@ TEST_CASE("Game component tables retain their payload and reject invalid owners"
   }
 
   CHECK(PackSceneResource(cooked, &scratch).resource_id == kInvalidRawResourceId);
-  const auto file{resource::PackPrismValue(
-      cooked, static_cast<const SceneResourceData&>(cooked), &scratch)};
+  const auto file{resource::internal::PackValidatedPrismValue(
+      cooked, static_cast<const SceneResourceData&>(cooked),
+      CompressionMode::None, &scratch)};
   CHECK_FALSE(TryUnpackSceneResource(file, &scratch, &payload, decoded));
   REQUIRE(decoded.components[0].data.GetData() == previous);
   CHECK(decoded.components[0].data[0] == 42);

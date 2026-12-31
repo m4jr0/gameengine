@@ -17,9 +17,14 @@ import comet.resource.ShaderModuleResourceId;
 struct ShaderResourceDescr {
   property RasterizerDescr rasterizer;
   property DepthStencilDescr depth_stencil;
-  property PrimitiveTopology topology;
+  property PrimitiveTopology topology = PrimitiveTopology.Triangles;
   property ShaderVertexLayout vertex_layout;
+
+  @alias("shader_module_paths")
+  @required
+  @nonempty
   property Array<ShaderModuleResourceId> shader_module_resource_ids;
+
   property Array<ShaderDefineDescr> defines;
   property Array<ShaderBindingDescr> bindings;
   property Array<ShaderPushConstantDescr> push_constants;

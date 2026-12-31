@@ -412,6 +412,17 @@ TEST_CASE(
   CHECK_FALSE(TryUnpackStaticModelResource(
       compressed, &allocator, &allocator, &decoded));
 
+  auto& mesh{model.meshes[0]};
+  mesh.type = geometry::MeshType::Unknown;
+  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
+            .data.IsEmpty());
+  mesh.type = geometry::MeshType::Static;
+  const auto extents{mesh.local_max_extents};
+  mesh.local_max_extents.y = -1.0f;
+  CHECK(PackStaticModelResource(model, CompressionMode::None, &allocator)
+            .data.IsEmpty());
+  mesh.local_max_extents = extents;
+
   model.nodes[1].parent_index = 1;
   CHECK(
       PackStaticModelResource(model, CompressionMode::None, &allocator)

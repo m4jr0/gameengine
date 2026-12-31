@@ -15,31 +15,37 @@ import comet.render.ShaderName;
 import comet.render.ShaderVariableType;
 
 struct ShaderDefineDescr {
-  property ShaderDefineName name;
+  @required @nonempty property ShaderDefineName name;
   property ShaderDefineValue value;
 }
 
 struct ShaderFieldDescr {
-  property ShaderName name;
-  property ShaderVariableType type;
-  property u32 array_count = 1;
+  @required @nonempty property ShaderName name;
+  @required property ShaderVariableType type;
+  @positive property u32 array_count = 1;
 }
 
 struct ShaderBindingDescr {
-  property ShaderName name;
-  property ShaderBindingType type;
-  property ShaderBindingScope scope;
+  @required @nonempty property ShaderName name;
+  @required property ShaderBindingType type;
+  @required property ShaderBindingScope scope;
   property ShaderMemoryLayout layout;
-  property u8 stages;
+
+  // Compute, vertex and fragment flags occupy the three low bits.
+  @required @range(1, 7) property u8 stages;
+
   property u32 set;
   property u32 binding;
-  property u32 descriptor_count = 1;
+  @positive property u32 descriptor_count = 1;
   property ShaderImageBindingSemantic image_semantic;
   property Array<ShaderFieldDescr> fields;
 }
 
 struct ShaderPushConstantDescr {
-  property ShaderName name;
-  property u8 stages;
+  @required @nonempty property ShaderName name;
+
+  // Compute, vertex and fragment flags occupy the three low bits.
+  @required @range(1, 7) property u8 stages;
+
   property Array<ShaderFieldDescr> fields;
 }

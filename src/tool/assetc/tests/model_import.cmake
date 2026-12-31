@@ -50,14 +50,14 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
 # recook even when its source and all listed resources still exist.
 set(model_metadata "${test_dir}/metadata/hierarchy.gltf.meta")
 file(READ "${model_metadata}" original_metadata)
-string(JSON legacy_metadata SET "${original_metadata}" resource_layout 1)
+string(JSON legacy_metadata SET "${original_metadata}" resource_layout 2)
 file(WRITE "${model_metadata}" "${legacy_metadata}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
             --metadata "${test_dir}/metadata")
 file(READ "${model_metadata}" updated_metadata)
 string(JSON migrated_version GET "${updated_metadata}" resource_layout)
-if(NOT migrated_version EQUAL 2)
+if(NOT migrated_version EQUAL 1)
   message(FATAL_ERROR "Outdated model metadata was not migrated")
 endif()
 # Stale scenes must be recooked even if their source timestamp is unchanged.
@@ -70,7 +70,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${scene_metadata}" updated_scene_metadata)
 string(JSON cooked_layout GET "${updated_scene_metadata}" resource_layout)
-if(NOT cooked_layout EQUAL 2)
+if(NOT cooked_layout EQUAL 1)
   message(FATAL_ERROR "Outdated scene metadata was not migrated")
 endif()
 # Prefabs are authoring inputs and must not emit runtime resources.
@@ -143,7 +143,7 @@ run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --metadata "${test_dir}/metadata")
 file(READ "${prefab_scene_meta}" current_prefab_metadata)
 string(JSON compiler_version GET "${current_prefab_metadata}" scene_compiler_version)
-if(NOT compiler_version EQUAL 4)
+if(NOT compiler_version EQUAL 1)
   message(FATAL_ERROR "Prefab source compiler metadata was not migrated")
 endif()
 run_checked("${IMPORT_TEST}")

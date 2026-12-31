@@ -15,5 +15,5 @@ struct SkeletonJoint {
 
 struct Skeleton {
   property u32 id = 4294967295;
-  property Array<SkeletonJoint> joints;
+  @max_length(65535) property Array<SkeletonJoint> joints;
 }

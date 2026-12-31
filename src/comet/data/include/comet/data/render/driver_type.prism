@@ -4,9 +4,10 @@
 
 namespace comet.render;
 
-extern type ShaderStage;
-extern type DriverType;
-extern type TextureFormat;
-extern type TextureType;
-extern type TextureRepeatMode;
-extern type TextureFilterMode;
+enum DriverType : u8 {
+  @reserved Unknown = 0;
+  Empty = 1;
+  OpenGl = 2;
+  Vulkan = 3;
+  Direct3d12 = 4;
+}

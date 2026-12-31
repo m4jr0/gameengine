@@ -1,0 +1,99 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.render;
+
+enum ShaderStage : u8 {
+  @reserved Unknown = 0;
+  @alias("compute") Compute = 1;
+  @alias("vertex") Vertex = 2;
+  @alias("fragment") Fragment = 3;
+}
+
+enum ShaderVariableType : u8 {
+  @reserved Unknown = 0;
+  @alias("b32") B32 = 1;
+  @alias("s32") S32 = 2;
+  @alias("u32") U32 = 3;
+  @alias("f32") F32 = 4;
+  @alias("f64") F64 = 5;
+  @alias("b32vec2") B32Vec2 = 6;
+  @alias("b32vec3") B32Vec3 = 7;
+  @alias("b32vec4") B32Vec4 = 8;
+  @alias("s32vec2") S32Vec2 = 9;
+  @alias("s32vec3") S32Vec3 = 10;
+  @alias("s32vec4") S32Vec4 = 11;
+  @alias("u32vec2") U32Vec2 = 12;
+  @alias("u32vec3") U32Vec3 = 13;
+  @alias("u32vec4") U32Vec4 = 14;
+  @alias("vec2") Vec2 = 15;
+  @alias("vec3") Vec3 = 16;
+  @alias("vec4") Vec4 = 17;
+  @alias("f64vec2") F64Vec2 = 18;
+  @alias("f64vec3") F64Vec3 = 19;
+  @alias("f64vec4") F64Vec4 = 20;
+  @alias("mat2x2") Mat2x2 = 21;
+  @alias("mat2x3") Mat2x3 = 22;
+  @alias("mat2x4") Mat2x4 = 23;
+  @alias("mat3x2") Mat3x2 = 24;
+  @alias("mat3x3") Mat3x3 = 25;
+  @alias("mat3x4") Mat3x4 = 26;
+  @alias("mat4x2") Mat4x2 = 27;
+  @alias("mat4x3") Mat4x3 = 28;
+  @alias("mat4x4") Mat4x4 = 29;
+  @alias("sampler") Sampler = 30;
+  @alias("image") Image = 31;
+  @alias("atomic") Atomic = 32;
+}
+
+enum ShaderBindingType : u8 {
+  @reserved Unknown = 0;
+  @alias("uniform_buffer") UniformBuffer = 1;
+  @alias("storage_buffer") StorageBuffer = 2;
+  @alias("combined_image_sampler") CombinedImageSampler = 3;
+  @alias("sampled_image") SampledImage = 4;
+  @alias("sampler") Sampler = 5;
+  @alias("storage_image") StorageImage = 6;
+}
+
+enum ShaderBindingScope : u8 {
+  @reserved Unknown = 0;
+  @alias("global") Global = 1;
+  @alias("material") Material = 2;
+  @alias("pass") Pass = 3;
+  @alias("draw") Draw = 4;
+}
+
+enum ShaderMemoryLayout : u8 {
+  // A binding may omit this setting.
+  Unknown = 0;
+  @alias("std140") Std140 = 1;
+  @alias("std430") Std430 = 2;
+  @alias("packed") Packed = 3;
+}
+
+enum ShaderVertexLayout : u8 {
+  @alias("none") None = 0;
+  // Static meshes currently bind to the skinned layout too.
+  // Joint indices / weights are simply unused by static shaders.
+  @alias("skinned_vertex") SkinnedVertex = 1;
+  @alias("debug_line") DebugLine = 2;
+}
+
+enum ShaderImageBindingSemantic : u8 {
+  // A binding may omit this setting.
+  Unknown = 0;
+  // Material.
+  @alias("material_diffuse") MaterialDiffuse = 1;
+  @alias("material_specular") MaterialSpecular = 2;
+  @alias("material_normal") MaterialNormal = 3;
+  @alias("material_textures") MaterialTextures = 4;
+  // Global / shadowing.
+  @alias("main_shadow_map") MainShadowMap = 5;
+  @alias("shadow_maps") ShadowMaps = 6;
+  // Future deferred / generic.
+  @alias("gbuffer_albedo") GbufferAlbedo = 7;
+  @alias("gbuffer_normal") GbufferNormal = 8;
+  @alias("gbuffer_depth") GbufferDepth = 9;
+}

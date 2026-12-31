@@ -17,6 +17,8 @@ struct BasicFixedText {
   Char data[MaxLength + 1]{};
   usize length{0};
 
+  [[nodiscard]] constexpr usize GetLength() const noexcept { return length; }
+
   // A truncated assignment keeps the prefix and reports the loss.
   [[nodiscard]] constexpr bool Assign(
       const Char* source, usize count) noexcept {

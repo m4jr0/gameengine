@@ -1,0 +1,34 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet.render;
+
+enum CullMode : s32 {
+  @reserved Unknown = 0;
+  @alias("none") None = 1;
+  @alias("front") Front = 2;
+  @alias("back") Back = 3;
+  @alias("front_and_back") FrontAndBack = 4;
+}
+
+enum CompareOp : u8 {
+  @reserved Unknown = 0;
+  @alias("never") Never = 1;
+  @alias("less") Less = 2;
+  @alias("equal") Equal = 3;
+  @alias("less_or_equal") LessOrEqual = 4;
+  @alias("greater") Greater = 5;
+  @alias("not_equal") NotEqual = 6;
+  @alias("greater_or_equal") GreaterOrEqual = 7;
+  @alias("always") Always = 8;
+}
+
+enum PrimitiveTopology : s32 {
+  @reserved Unknown = 0;
+  @alias("points") Points = 1;
+  @alias("lines") Lines = 2;
+  @alias("line_strip") LineStrip = 3;
+  @alias("triangles") Triangles = 4;
+  @alias("triangle_strip") TriangleStrip = 5;
+}

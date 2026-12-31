@@ -94,7 +94,7 @@
                 {
                     "name": "corners",
                     "type": "vec4",
-                    "count": 8
+                    "array_count": 8
                 }
             ]
         }

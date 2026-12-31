@@ -3,6 +3,8 @@
 // license that can be found in the LICENSE file.
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <limits>
+
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,6 +61,37 @@ TEST_CASE(
     CHECK(loaded.descr.normal_map.type == render::TextureType::Normal);
     CHECK(loaded.descr.normal_map.texture_resource_id == texture.GetId());
 
+    const auto reject_material{[&] {
+      CHECK(PackMaterialResource(material, mode, &scratch).data.IsEmpty());
+      const auto malformed{resource::internal::PackValidatedPrismValue(
+          material, material.descr, mode, &scratch)};
+      REQUIRE_FALSE(malformed.data.IsEmpty());
+      CHECK_FALSE(
+          TryUnpackMaterialResource(malformed, &scratch, &payload, &loaded));
+      CHECK(loaded.descr.normal_map.texture_resource_id == texture.GetId());
+      CHECK(loaded.descr.shininess == 0.0f);
+      material.descr = loaded.descr;
+    }};
+
+    material.descr.shininess = -1.0f;
+    reject_material();
+    material.descr.diffuse_color.z = std::numeric_limits<f32>::infinity();
+    reject_material();
+    material.descr.normal_map.type = render::TextureType::Unknown;
+    reject_material();
+    material.descr.specular_map.u_repeat_mode =
+        static_cast<render::TextureRepeatMode>(255);
+    reject_material();
+
+    material.descr.diffuse_map.min_filter_mode =
+        render::TextureFilterMode::Unknown;
+    prism::ValidationDiagnostic diagnostic{};
+    CHECK_FALSE(ValidatePrism(material.descr, diagnostic));
+    CHECK(diagnostic.violation.rule == prism::ValidationRule::EnumMember);
+    CHECK(diagnostic.GetPath() ==
+          "comet.resource.MaterialResourceDescr.diffuse_map.min_filter_mode");
+    reject_material();
+
     file = PackTextureResource(texture, mode, &scratch);
     CHECK(file.data_size == GetTextureResourceSize(texture));
     TextureResource pixels{};
@@ -85,7 +118,7 @@ TEST_CASE(
 
     const auto reject_texture{[&] {
       CHECK(PackTextureResource(texture, mode, &scratch).data.IsEmpty());
-      const auto malformed{resource::PackPrismValue(
+      const auto malformed{resource::internal::PackValidatedPrismValue(
           texture, static_cast<const TextureResourceData&>(texture), mode,
           &scratch)};
       REQUIRE_FALSE(malformed.data.IsEmpty());
@@ -101,14 +134,23 @@ TEST_CASE(
     reject_texture();
     texture.descr.resolution[0] = 2;
     reject_texture();
+    texture.descr.channel_count = 0;
+    reject_texture();
+    // In range, but incompatible with RGBA8.
     texture.descr.channel_count = 3;
     reject_texture();
     texture.descr.format = render::TextureFormat::Unknown;
     reject_texture();
 
+    module.descr.stage = render::ShaderStage::Unknown;
+    CHECK(PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
+    module.descr.stage = render::ShaderStage::Vertex;
+    module.descr.driver_type = static_cast<render::DriverType>(255);
+    CHECK(PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
+    module.descr.driver_type = render::DriverType::Vulkan;
     module.data.Resize(15);
     CHECK(PackShaderModuleResource(module, mode, &scratch).data.IsEmpty());
-    const auto malformed{resource::PackPrismValue(
+    const auto malformed{resource::internal::PackValidatedPrismValue(
         module, static_cast<const ShaderModuleResourceData&>(module), mode,
         &scratch)};
     REQUIRE_FALSE(malformed.data.IsEmpty());

@@ -104,12 +104,22 @@ template <typename Write>
 
   return file;
 }
-}  // namespace internal
 
-// Encode the selected Prism payload and resource identity.
-// Caller owns any domain-specific validation required before packing.
+template <PrismRecord T>
+[[nodiscard]] bool ValidateRecord(
+    const T& value, prism::ValidationDiagnostic* diagnostic) {
+  if constexpr (requires { ValidatePrism(value, nullptr, diagnostic); }) {
+    return ValidatePrism(value, nullptr, diagnostic);
+  } else if constexpr (requires { ValidatePrism(value); }) {
+    return ValidatePrism(value);
+  }
+  return true;
+}
+
+// Used after a domain validator has already checked the complete record.
+// Keep this separate so scene tables only need one validation pass.
 template <typename R, PrismRecord T>
-[[nodiscard]] ResourceFile PackPrismValue(
+[[nodiscard]] ResourceFile PackValidatedPrismValue(
     const R& resource, const T& value, CompressionMode mode,
     memory::Allocator* allocator) {
   if (resource.type_id != R::kResourceTypeId) return {};
@@ -147,6 +157,20 @@ template <typename R, PrismRecord T>
   return packed;
 }
 
+}  // namespace internal
+
+// Validate the record before encoding it. Resource-specific relationships
+// (e.g. mesh indices) are checked by the corresponding resource packer.
+template <typename R, PrismRecord T>
+[[nodiscard]] ResourceFile PackPrismValue(
+    const R& resource, const T& value, CompressionMode mode,
+    memory::Allocator* allocator,
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  if (diagnostic) diagnostic->Clear();
+  if (!internal::ValidateRecord(value, diagnostic)) return {};
+  return internal::PackValidatedPrismValue(resource, value, mode, allocator);
+}
+
 template <typename R, PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismValue(
     const R& resource, const T& value, memory::Allocator* allocator) {
@@ -174,6 +198,8 @@ template <PrismRecord T>
   return memory::CompareMemory(bytes, name.data(), name.size()) == 0;
 }
 
+// Only decode here. Callers must validate the staged record, including
+// domain-specific relationships, before publishing it.
 template <typename R, PrismRecord T>
 [[nodiscard]] bool TryReadPrismValue(
     const ResourceFile& file, memory::Allocator* scratch,
@@ -207,7 +233,9 @@ template <typename R, PrismRecord T>
 [[nodiscard]] bool TryUnpackPrismValue(
     const ResourceFile& file, memory::Allocator* scratch,
     memory::Allocator* allocator, T R::* member, R& out,
-    PrismReadLimits limits = {}) {
+    PrismReadLimits limits = {},
+    prism::ValidationDiagnostic* diagnostic = nullptr) {
+  if (diagnostic) diagnostic->Clear();
   if (!member) return false;
 
   R decoded{};
@@ -216,6 +244,7 @@ template <typename R, PrismRecord T>
     return false;
   }
 
+  if (!internal::ValidateRecord(decoded.*member, diagnostic)) return false;
   out = std::move(decoded);
   return true;
 }
@@ -238,27 +267,12 @@ struct PrismResource final : Resource {
   T value{};
 };
 
-namespace internal {
-template <PrismRecord T>
-[[nodiscard]] bool ValidateRecord(
-    const T& value, prism::ValidationDiagnostic* diagnostic) {
-  if constexpr (requires { ValidatePrism(value, nullptr, diagnostic); }) {
-    return ValidatePrism(value, nullptr, diagnostic);
-  } else if constexpr (requires { ValidatePrism(value); }) {
-    return ValidatePrism(value);
-  }
-  return true;
-}
-}  // namespace internal
-
 template <PrismRecord T>
 [[nodiscard]] ResourceFile PackPrismResource(
     const PrismResource<T>& resource, CompressionMode mode,
     memory::Allocator* allocator,
     prism::ValidationDiagnostic* diagnostic = nullptr) {
-  if (diagnostic) diagnostic->Clear();
-  if (!internal::ValidateRecord(resource.value, diagnostic)) return {};
-  return PackPrismValue(resource, resource.value, mode, allocator);
+  return PackPrismValue(resource, resource.value, mode, allocator, diagnostic);
 }
 
 template <PrismRecord T>
@@ -275,18 +289,9 @@ template <PrismRecord T>
     memory::Allocator* allocator, PrismResource<T>& out,
     PrismReadLimits limits = {},
     prism::ValidationDiagnostic* diagnostic = nullptr) {
-  if (diagnostic) diagnostic->Clear();
-
-  PrismResource<T> decoded{};
-  if (!internal::TryReadPrismValue(
-          file, scratch, allocator, decoded, decoded.value, limits)) {
-    return false;
-  }
-
-  if (!internal::ValidateRecord(decoded.value, diagnostic)) return false;
-
-  out = std::move(decoded);
-  return true;
+  return TryUnpackPrismValue(
+      file, scratch, allocator, &PrismResource<T>::value, out, limits,
+      diagnostic);
 }
 
 template <PrismRecord T>

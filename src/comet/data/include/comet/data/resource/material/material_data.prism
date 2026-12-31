@@ -17,14 +17,14 @@ struct TextureMapResource {
   property TextureRepeatMode u_repeat_mode;
   property TextureRepeatMode v_repeat_mode;
   property TextureRepeatMode w_repeat_mode;
-  property TextureFilterMode min_filter_mode;
-  property TextureFilterMode mag_filter_mode;
+  property TextureFilterMode min_filter_mode = TextureFilterMode.Linear;
+  property TextureFilterMode mag_filter_mode = TextureFilterMode.Linear;
 }
 
 struct MaterialResourceDescr {
-  property f32 shininess;
+  @finite @min(0) property f32 shininess;
   property ShaderResourceId shader_resource_id;
-  property Vec4 diffuse_color;
+  @finite property Vec4 diffuse_color;
   property TextureMapResource diffuse_map;
   property TextureMapResource specular_map;
   property TextureMapResource normal_map;

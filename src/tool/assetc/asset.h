@@ -36,13 +36,13 @@ static constexpr auto kCometEditorAssetMetadataKeyUpdateTime{"update_time"sv};
 static constexpr auto kCometEditorAssetMetadataKeyCompressionMode{
     "compression_mode"sv};
 inline constexpr auto kResourceFileVersionKey{"resource_file_version"};
-inline constexpr u32 kResourceLayoutRevision{2};
+inline constexpr u32 kResourceLayoutRevision{1};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
 inline constexpr auto kAssetInputsKey{"asset_inputs"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
-inline constexpr u32 kSceneSourceCompilerVersion{4};
+inline constexpr u32 kSceneSourceCompilerVersion{1};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyScenePrefabAssets{

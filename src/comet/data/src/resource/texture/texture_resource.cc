@@ -44,18 +44,19 @@ TextureResourceId GetDefaultTextureFromType(render::TextureType texture_type) {
 namespace {
 bool ValidateTexture(const TextureResource& texture) {
   const auto& descr{texture.descr};
-  if (texture.data.IsEmpty() || descr.size != texture.data.GetSize()) {
+  if (!ValidatePrism(static_cast<const TextureResourceData&>(texture))) {
     return false;
   }
+  if (descr.size != texture.data.GetSize()) return false;
 
   // The backend uploads a tightly packed 2D image using the format's
   // channel count. Check the expected byte count without overflowing.
   const auto channels{render::GetResolvedChannelCount(descr.format, 0)};
-  if (!channels || channels != descr.channel_count) return false;
+  if (channels != descr.channel_count) return false;
 
   const auto width{descr.resolution[0]};
   const auto height{descr.resolution[1]};
-  if (!width || !height || descr.resolution[2] > 1) return false;
+  if (descr.resolution[2] > 1) return false;
 
   const auto pixels{static_cast<u64>(width) * height};
   return descr.size % channels == 0 && pixels == descr.size / channels;
@@ -71,7 +72,7 @@ ResourceFile PackTextureResource(
     const TextureResource& resource, CompressionMode compression_mode,
     memory::Allocator* allocator) {
   if (!ValidateTexture(resource)) return {};
-  return PackPrismValue(
+  return internal::PackValidatedPrismValue(
       resource, static_cast<const TextureResourceData&>(resource),
       compression_mode, allocator);
 }

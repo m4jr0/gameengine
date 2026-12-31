@@ -4,16 +4,6 @@
 
 namespace comet.render;
 
-extern type ShaderName;
-extern type ShaderDefineName;
-extern type ShaderDefineValue;
-extern type ShaderVariableType;
-extern type ShaderBindingType;
-extern type ShaderBindingScope;
-extern type ShaderMemoryLayout;
-extern type ShaderImageBindingSemantic;
-extern type ShaderVertexLayout;
-extern type CullMode;
-extern type CompareOp;
-extern const CompareOp kDefaultCompareOp;
-extern type PrimitiveTopology;
+@sized extern type ShaderName;
+@sized extern type ShaderDefineName;
+@sized extern type ShaderDefineValue;

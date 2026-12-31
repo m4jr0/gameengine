@@ -150,6 +150,20 @@ TEST_CASE(
     CHECK(decoded_skeleton.id == skeleton.id);
     CHECK(decoded_animation.id == animation.id);
   }
+  animation.clip.frames_per_second = 0;
+  CHECK_FALSE(ValidatePrism(animation.clip));
+  CHECK(PackAnimationClipResource(animation, CompressionMode::None, &allocator)
+            .data.IsEmpty());
+  animation.clip.frames_per_second = 30;
+  animation.clip.frame_count = 0;
+  CHECK_FALSE(ValidatePrism(animation.clip));
+  animation.clip.frame_count = 2;
+  // Only the resource validator can compare the declared count to the samples.
+  CHECK(ValidatePrism(animation.clip));
+  CHECK(PackAnimationClipResource(animation, CompressionMode::None, &allocator)
+            .data.IsEmpty());
+  animation.clip.frame_count = 1;
+
   const auto valid{PackSkeletonResource(skeleton, CompressionMode::None, &allocator)};
   SkeletonResource loaded{};
   REQUIRE(TryUnpackSkeletonResource(valid, &allocator, &allocator, &loaded));

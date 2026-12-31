@@ -23,8 +23,8 @@ struct CompressedAnimationSample {
 
 struct CompressedAnimationClip {
   property AnimationClipId id;
-  property u32 frames_per_second;
-  property u32 frame_count;
+  @positive property u32 frames_per_second;
+  @positive property u32 frame_count;
   property Array<CompressedAnimationSample> samples;
   property bool is_loop;
 }

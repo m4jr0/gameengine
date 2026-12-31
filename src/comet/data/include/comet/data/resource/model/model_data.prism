@@ -24,14 +24,14 @@ struct ModelMeshReference {
 }
 
 struct StaticModelData {
-  property Array<StaticMeshResource> meshes;
-  property Array<ModelNode> nodes;
-  property Array<ModelMeshReference> mesh_references;
+  @max_length(4294967295) property Array<StaticMeshResource> meshes;
+  @max_length(4294967295) property Array<ModelNode> nodes;
+  @max_length(4294967295) property Array<ModelMeshReference> mesh_references;
 }
 
 struct SkeletalModelData {
   property u32 skeleton_id = 4294967295;
-  property Array<SkinnedMeshResource> meshes;
-  property Array<ModelNode> nodes;
-  property Array<ModelMeshReference> mesh_references;
+  @max_length(4294967295) property Array<SkinnedMeshResource> meshes;
+  @max_length(4294967295) property Array<ModelNode> nodes;
+  @max_length(4294967295) property Array<ModelMeshReference> mesh_references;
 }

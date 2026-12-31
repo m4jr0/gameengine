@@ -42,15 +42,8 @@ using namespace serialization;
 
 template <typename Model>
 bool ValidateModelHeader(const Model& model) {
-  if (!model.GetId() ||
-      model.type_id != Model::kResourceTypeId ||
-      model.nodes.GetSize() > kU32Max ||
-      model.meshes.GetSize() > kU32Max ||
-      model.mesh_references.GetSize() > kU32Max) {
-    return false;
-  }
-
-  return true;
+  if (!model.GetId() || model.type_id != Model::kResourceTypeId) return false;
+  return ValidatePrism(static_cast<const typename Model::Data&>(model));
 }
 
 bool ValidateModelNodes(const Array<ModelNode>& nodes) {
@@ -69,12 +62,15 @@ bool ValidateModelGeometry(const Model& model) {
   for (usize i{0}; i < model.meshes.GetSize(); ++i) {
     const auto& mesh{model.meshes[i]};
 
+    // The native mesh wrapper carries ownership outside its Prism record.
+    if (!ValidatePrism(static_cast<const MeshData&>(mesh))) return false;
     if (mesh.resource_id != model.id ||
-        !IsValidMeshSubassetId(mesh.internal_id) ||
-        (mesh.type != geometry::MeshType::Static &&
-         (is_static || mesh.type != geometry::MeshType::Skinned))) {
+        !IsValidMeshSubassetId(mesh.internal_id)) {
       return false;
     }
+
+    // Rigs can contain both rigid and skinned geometry.
+    if (is_static && mesh.type != geometry::MeshType::Static) return false;
 
     for (const auto index : mesh.indices) {
       if (index >= mesh.vertices.GetSize()) return false;
@@ -137,7 +133,7 @@ ResourceFile PackModel(
   ModelMeshLookup lookup{};
   if (!BuildMeshLookup(model, allocator, lookup)) return {};
 
-  return PackPrismValue(
+  return internal::PackValidatedPrismValue(
       model, static_cast<const typename Model::Data&>(model), compression_mode,
       allocator);
 }
@@ -253,7 +249,7 @@ bool ValidateSkeleton(const SkeletonResource& resource) {
   if (resource.skeleton.id != resource.id) return false;
 
   const auto& joints{resource.skeleton.joints};
-  if (joints.GetSize() > geometry::kInvalidSkeletonJointIndex) return false;
+  if (!ValidatePrism(resource.skeleton)) return false;
 
   for (usize i{0}; i < joints.GetSize(); ++i) {
     if (!math::IsFinite(joints[i].bind_pose_inv)) return false;
@@ -272,7 +268,8 @@ ResourceFile PackSkeletonResource(
     const SkeletonResource& resource, CompressionMode mode,
     memory::Allocator* allocator) {
   if (!ValidateSkeleton(resource)) return {};
-  return PackPrismValue(resource, resource.skeleton, mode, allocator);
+  return internal::PackValidatedPrismValue(
+      resource, resource.skeleton, mode, allocator);
 }
 
 bool TryUnpackStaticModelResource(

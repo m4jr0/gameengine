@@ -10,6 +10,7 @@
 #include "comet/core/serialization/string_serialization.h"
 #include "comet/core/string/fixed_text.h"
 #include "comet/data/render/utils/shader_utils.h"
+#include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/shader/shader_resource.h"
 
 TEST_CASE(
@@ -71,11 +72,19 @@ TEST_CASE(
   binding.stages = render::kShaderStageFlagBitsVertex;
   binding.set = 3;
   binding.fields = Array<render::ShaderFieldDescr>{&allocator};
-  binding.fields.EmplaceLast().array_count = 3;
+  auto& field{binding.fields.EmplaceLast()};
+  render::SetName(field, "view", 4);
+  field.type = render::ShaderVariableType::Mat4x4;
+  field.array_count = 3;
   descr.push_constants = Array<render::ShaderPushConstantDescr>{&allocator};
   auto& push{descr.push_constants.EmplaceLast()};
+  render::SetName(push, "draw", 4);
+  push.stages = render::kShaderStageFlagBitsVertex;
   push.fields = Array<render::ShaderFieldDescr>{&allocator};
-  push.fields.EmplaceLast().array_count = 9;
+  auto& push_field{push.fields.EmplaceLast()};
+  render::SetName(push_field, "index", 5);
+  push_field.type = render::ShaderVariableType::U32;
+  push_field.array_count = 9;
 
   for (const auto mode : {CompressionMode::None, CompressionMode::Lz4}) {
     auto file{PackShaderResource(shader, mode, &allocator)};
@@ -92,6 +101,35 @@ TEST_CASE(
     CHECK(decoded.descr.bindings[0].name.data[6] == '\0');
     CHECK(decoded.descr.bindings[0].fields[0].array_count == 3);
     CHECK(decoded.descr.push_constants[0].fields[0].array_count == 9);
+    // A sampler can omit its memory layout. Unknown field types are invalid.
+    field.type = render::ShaderVariableType::Unknown;
+    prism::ValidationDiagnostic diagnostic{};
+    CHECK_FALSE(ValidatePrism(descr, diagnostic));
+    CHECK(diagnostic.GetPath() ==
+          "comet.resource.ShaderResourceDescr.bindings[0].fields[0].type");
+    CHECK(PackShaderResource(shader, mode, &allocator).data.IsEmpty());
+    const auto invalid{resource::internal::PackValidatedPrismValue(
+        shader, descr, mode, &allocator)};
+    REQUIRE_FALSE(invalid.data.IsEmpty());
+    const auto* previous{decoded.descr.bindings.GetData()};
+    CHECK_FALSE(TryUnpackShaderResource(invalid, &allocator, &decoded));
+    CHECK(decoded.descr.bindings.GetData() == previous);
+    field.type = render::ShaderVariableType::Mat4x4;
+
+    binding.descriptor_count = 0;
+    CHECK_FALSE(ValidatePrism(descr));
+    binding.descriptor_count = 1;
+    push.stages = 8;
+    CHECK_FALSE(ValidatePrism(descr));
+    push.stages = render::kShaderStageFlagBitsVertex;
+    push_field.array_count = 0;
+    CHECK_FALSE(ValidatePrism(descr));
+    push_field.array_count = 9;
+    descr.depth_stencil.compare_op = render::CompareOp::Unknown;
+    CHECK_FALSE(ValidatePrism(descr));
+    descr.depth_stencil.compare_op = render::CompareOp::Less;
+    REQUIRE(ValidatePrism(descr));
+
     file.descr.Resize(--file.packed_descr_size);
     if (mode == CompressionMode::None) --file.descr_size;
     CHECK_FALSE(TryUnpackShaderResource(file, &allocator, &decoded));

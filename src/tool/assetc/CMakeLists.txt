@@ -70,7 +70,6 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/utils/model_exporter_utils.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/model/utils/model_exporter_utils.h"
 
-  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/shader/data/shader_export_keys.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/shader/shader_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/shader/shader_exporter.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/shader/shader_module_exporter.cc"

@@ -8,10 +8,10 @@
 #include "comet/core/debug/debug_label.h"
 #include "comet/core/essentials.h"
 
+#include "comet/data/render/driver_type.h"
+
 namespace comet {
 namespace render {
-enum class DriverType : u8 { Unknown = 0, Empty, OpenGl, Vulkan, Direct3d12 };
-
 inline const schar* GetDriverTypeLabel(DriverType type) {
   switch (type) {
     case DriverType::Unknown:

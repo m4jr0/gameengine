@@ -12,8 +12,8 @@ import comet.math.Vec3;
 struct MeshData {
   property u32 internal_id = 4294967295;
   property MeshType type;
-  property Vec3 local_center = Vec3(0.0);
-  property Vec3 local_max_extents = Vec3(0.0);
+  @finite property Vec3 local_center = Vec3(0.0);
+  @finite @min(0) property Vec3 local_max_extents = Vec3(0.0);
   property Array<u32> indices;
   property Array<SkinnedVertex> vertices;
 }

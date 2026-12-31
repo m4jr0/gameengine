@@ -15,7 +15,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/essentials.h"
-#include "comet/data/render/pipeline_types.h"
 #include "comet/data/render/shader_types.h"
 #include "comet/data/resource/common.h"
 
@@ -102,11 +101,6 @@ Value ResolveDefault(const prism::schema::Property& property) {
         (*constant)->type->name == "comet.animation.AnimationOverrideFlags") {
       return Value{prism::PrimitiveValue{u64{0}}};
     }
-    if ((*constant)->name == "comet.render.kDefaultCompareOp" &&
-        (*constant)->type->name == "comet.render.CompareOp") {
-      return Value{
-          prism::PrimitiveValue{static_cast<u64>(render::CompareOp::Less)}};
-    }
     throw std::runtime_error("unbound constant " + (*constant)->name);
   }
 
@@ -129,24 +123,11 @@ ValueCodec MakeCodec() {
       prism::schema::BoundedUtf8{render::kMaxShaderDefineNameLen};
   codec.layouts["comet.render.ShaderDefineValue"] =
       prism::schema::BoundedUtf8{render::kMaxShaderDefineValueLen};
-  codec.layouts["comet.render.CullMode"] = PrimitiveType::kS32;
-  codec.layouts["comet.render.PrimitiveTopology"] = PrimitiveType::kS32;
   codec.layouts["comet.Array"] = Container::Array;
   codec.layouts["comet.StaticArray"] = Container::FixedArray;
   codec.layouts["comet.entity.EntityId"] = PrimitiveType::kU64;
   codec.layouts["comet.animation.FrameIndex"] = PrimitiveType::kU32;
   codec.layouts["comet.animation.AnimationOverrideFlags"] = PrimitiveType::kU8;
-  codec.layouts["comet.render.TextureFormat"] = PrimitiveType::kU32;
-  for (const auto* name :
-       {"comet.render.ShaderStage", "comet.render.DriverType",
-        "comet.render.ShaderVertexLayout", "comet.render.CompareOp",
-        "comet.render.ShaderVariableType", "comet.render.ShaderBindingType",
-        "comet.render.ShaderBindingScope", "comet.render.ShaderMemoryLayout",
-        "comet.render.ShaderImageBindingSemantic", "comet.geometry.MeshType",
-        "comet.render.TextureType", "comet.render.TextureRepeatMode",
-        "comet.render.TextureFilterMode"}) {
-    codec.layouts[name] = PrimitiveType::kU8;
-  }
   for (const auto* name :
        {"comet.resource.MaterialResourceId", "comet.resource.ShaderResourceId",
         "comet.resource.TextureResourceId",

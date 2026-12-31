@@ -174,7 +174,7 @@ file(WRITE "${scene_meta}" "${legacy_scene_metadata}")
 run_assetc(TRUE ${asset_args})
 file(READ "${scene_meta}" migrated_scene_metadata)
 string(JSON cooked_layout GET "${migrated_scene_metadata}" resource_layout)
-if(NOT cooked_layout EQUAL 2)
+if(NOT cooked_layout EQUAL 1)
   message(FATAL_ERROR "outdated scene metadata was not migrated")
 endif()
 file(REMOVE "${resources}/${scene_id}")
@@ -313,6 +313,41 @@ file(WRITE "${bad_scene}" [=[{"version":1,"version":1,"entities":[]}]=])
 run_assetc(FALSE ${asset_args})
 file(REMOVE "${bad_scene}")
 
+# Shader fields and enum spellings come from Prism. Keep the existing
+# shorthand spellings for vector and square matrix types.
+set(shader "${assets}/shaders/test.cshader")
+set(valid_shader [=[
+{
+  "shader_module_paths": ["shaders/smoke.vk.vert"],
+  "bindings": [{
+    "name": "Frame", "type": "uniform_buffer", "scope": "global",
+    "stages": ["vertex"], "layout": "std140",
+    "fields": [
+      {"name": "view", "type": "mat4"},
+      {"name": "ids", "type": "svec3", "array_count": 8}
+    ]
+  }]
+}
+]=])
+file(WRITE "${shader}" "${valid_shader}")
+run_assetc(TRUE ${asset_args})
+
+function(reject_shader_binding key value)
+  string(JSON invalid SET "${valid_shader}" bindings 0 "${key}" "${value}")
+  file(WRITE "${shader}" "${invalid}")
+  run_assetc(FALSE ${asset_args})
+endfunction()
+
+reject_shader_binding(type [=["unsupported"]=])
+reject_shader_binding(layout [=["typo"]=])
+reject_shader_binding(stages [=[["vertex","invalid"]]=])
+reject_shader_binding(stages "[]")
+reject_shader_binding(descriptor_count 0)
+reject_shader_binding(fields [=[[{"name":"x","type":"vec4","count":8}]]=])
+reject_shader_binding(fields [=[[{"name":"x","type":"vec4","array_count":0}]]=])
+reject_shader_binding(fields [=[[{"name":"x"}]]=])
+
+file(REMOVE "${shader}")
 file(WRITE "${assets}/shaders/bad.cshader" "not JSON")
 
 run_assetc(FALSE ${asset_args})

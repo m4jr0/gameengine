@@ -24,10 +24,9 @@ AnimationClipResource::Id AnimationClipResource::GetId() const noexcept {
 namespace {
 bool ValidateClip(const AnimationClipResource& resource) {
   const auto& clip{resource.clip};
+  if (!ValidatePrism(clip)) return false;
   if (!clip.id ||
       clip.id.GetValue() != resource.id ||
-      !clip.frames_per_second ||
-      !clip.frame_count ||
       clip.samples.GetSize() != clip.frame_count) {
     return false;
   }
@@ -49,7 +48,8 @@ ResourceFile PackAnimationClipResource(
     const AnimationClipResource& resource, CompressionMode mode,
     memory::Allocator* allocator) {
   if (!ValidateClip(resource)) return {};
-  return PackPrismValue(resource, resource.clip, mode, allocator);
+  return internal::PackValidatedPrismValue(
+      resource, resource.clip, mode, allocator);
 }
 
 bool TryUnpackAnimationClipResource(

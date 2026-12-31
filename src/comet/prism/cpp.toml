@@ -72,7 +72,6 @@ include = "comet/runtime/geometry/mesh.h"
 
 [native."comet.geometry".types]
 SkinnedVertex = { name = "::comet::geometry::SkinnedVertex", include = "comet/data/geometry/mesh.h" }
-MeshType = { name = "::comet::geometry::MeshType", include = "comet/data/geometry/mesh.h" }
 MeshHandle = "::comet::geometry::MeshHandle"
 
 [native."comet.resource"]
@@ -109,27 +108,9 @@ kAnimationOverrideFlagBitsNone = "::comet::animation::kAnimationOverrideFlagBits
 include = "comet/data/render/texture.h"
 
 [native."comet.render".types]
-ShaderName = { name = "::comet::render::ShaderName", include = "comet/data/render/shader_types.h" }
-ShaderDefineName = { name = "::comet::render::ShaderDefineName", include = "comet/data/render/shader_types.h" }
-ShaderDefineValue = { name = "::comet::render::ShaderDefineValue", include = "comet/data/render/shader_types.h" }
-ShaderVariableType = { name = "::comet::render::ShaderVariableType", include = "comet/data/render/shader_types.h" }
-ShaderBindingType = { name = "::comet::render::ShaderBindingType", include = "comet/data/render/shader_types.h" }
-ShaderBindingScope = { name = "::comet::render::ShaderBindingScope", include = "comet/data/render/shader_types.h" }
-ShaderMemoryLayout = { name = "::comet::render::ShaderMemoryLayout", include = "comet/data/render/shader_types.h" }
-ShaderImageBindingSemantic = { name = "::comet::render::ShaderImageBindingSemantic", include = "comet/data/render/shader_types.h" }
-ShaderVertexLayout = { name = "::comet::render::ShaderVertexLayout", include = "comet/data/render/shader_types.h" }
-CullMode = { name = "::comet::render::CullMode", include = "comet/data/render/pipeline_types.h" }
-CompareOp = { name = "::comet::render::CompareOp", include = "comet/data/render/pipeline_types.h" }
-PrimitiveTopology = { name = "::comet::render::PrimitiveTopology", include = "comet/data/render/pipeline_types.h" }
-ShaderStage = { name = "::comet::render::ShaderStage", include = "comet/data/render/shader_types.h" }
-DriverType = { name = "::comet::render::DriverType", include = "comet/data/render/driver.h" }
-TextureFormat = { name = "::comet::render::TextureFormat", include = "comet/data/render/texture.h" }
-TextureType = { name = "::comet::render::TextureType", include = "comet/data/render/texture.h" }
-TextureRepeatMode = { name = "::comet::render::TextureRepeatMode", include = "comet/data/render/texture.h" }
-TextureFilterMode = { name = "::comet::render::TextureFilterMode", include = "comet/data/render/texture.h" }
-
-[native."comet.render".constants]
-kDefaultCompareOp = "::comet::render::CompareOp::Less"
+ShaderName = { name = "::comet::render::ShaderName", include = "comet/data/render/shader_types.h", length = "GetLength" }
+ShaderDefineName = { name = "::comet::render::ShaderDefineName", include = "comet/data/render/shader_types.h", length = "GetLength" }
+ShaderDefineValue = { name = "::comet::render::ShaderDefineValue", include = "comet/data/render/shader_types.h", length = "GetLength" }
 
 [reflection]
 backend = "comet"

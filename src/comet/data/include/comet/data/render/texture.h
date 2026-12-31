@@ -8,6 +8,8 @@
 #include "comet/core/essentials.h"
 #include "comet/core/math/vector.h"
 
+#include "comet/data/render/texture_types.h"
+
 namespace comet {
 namespace render {
 constexpr math::Vec3 kColorBlackRgb{.0f, .0f, .0f};
@@ -28,26 +30,6 @@ constexpr math::Vec4 kColorYellowRgba{kColorYellowRgb, 1.0f};
 constexpr math::Vec4 kColorCyanRgba{kColorCyanRgb, 1.0f};
 constexpr math::Vec4 kColorMagentaRgba{kColorMagentaRgb, 1.0f};
 
-enum class TextureType : u8 {
-  Unknown = 0,
-  Ambient,
-  Diffuse,
-  Specular,
-  Normal,
-  Color
-};
-
-enum class TextureRepeatMode : u8 {
-  Unknown = 0,
-  Repeat,
-  MirroredRepeat,
-  ClampToEdge,
-  ClampToBorder
-};
-
-enum class TextureFilterMode : u8 { Unknown = 0, Nearest, Linear };
-
-enum class TextureFormat : u32 { Unknown = 0, Rgba8, Rgb8 };
 }  // namespace render
 }  // namespace comet
 
