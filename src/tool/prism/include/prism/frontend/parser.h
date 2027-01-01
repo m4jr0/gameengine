@@ -87,12 +87,13 @@ class Parser {
   bool ParseMessage(
       ConstraintMessage& message, std::vector<Diagnostic>& diagnostics);
   bool ParseEnumTrigger(
-      const Token& qualifier, PropertyAnnotation& annotation,
+      const Token& qualifier, ConstraintAnnotation& annotation,
       std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotationArgument(
-      PropertyAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
+      ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
   bool ParseConstraint(
-      PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
+      std::vector<ConstraintAnnotation>& constraints,
+      std::vector<Diagnostic>& diagnostics);
   bool ParsePropertyAnnotations(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
   bool ParsePropertyDefault(

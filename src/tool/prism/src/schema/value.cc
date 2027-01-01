@@ -558,9 +558,9 @@ class Traversal {
 
   template <typename Cursor>
   void Visit(
-      const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
-      const LengthConstraints* length = nullptr) {
+      const TypeReference& reference, Cursor cursor, std::size_t depth = 0) {
     budget_.Enter(depth);
+    const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
 
     const auto& type{*reference.definition};
     if (type.enumeration) {
@@ -810,22 +810,21 @@ class Traversal {
     }
   }
 
-  void CheckNumber(const Property& property, const Value& value) {
-    if (std::holds_alternative<std::monostate>(property.constraints)) {
+  void CheckNumber(const TypeReference& reference, const Value& value) {
+    if (std::holds_alternative<std::monostate>(reference.constraints)) {
       return;
     }
 
-    const auto& components{property.type.definition->components};
+    const auto& components{reference.definition->components};
     if (!components) {
       if (const auto* number{std::get_if<PrimitiveValue>(&value.data)}) {
-        detail::CheckNumeric(property.constraints, *number);
+        detail::CheckNumeric(reference.constraints, *number);
       }
 
       return;
     }
 
-    const auto tuple{
-        std::get<ScalarTuple>(Resolve(budget_.codec, property.type))};
+    const auto tuple{std::get<ScalarTuple>(Resolve(budget_.codec, reference))};
     const auto& values{std::get<Value::Array>(value.data)};
     if (values.size() != tuple.count) {
       throw std::runtime_error("incorrect component count");
@@ -834,7 +833,7 @@ class Traversal {
     for (std::size_t i{0}; i < tuple.count; ++i) {
       try {
         detail::CheckNumeric(
-            property.constraints, std::get<PrimitiveValue>(values[i].data));
+            reference.constraints, std::get<PrimitiveValue>(values[i].data));
       } catch (...) {
         const auto member{tuple.json_index ? tuple.json_index(i) : i};
         suffix_.insert(0, Concatenate(".", components->names.at(member)));
@@ -848,10 +847,8 @@ class Traversal {
     const auto it{fields.find(property.name)};
     if (it == fields.end()) throw std::runtime_error("missing property");
 
-    CheckNumber(property, it->second);
-    Visit(
-        property.type, Encoder{it->second, cursor.writer}, depth,
-        std::get_if<LengthConstraints>(&property.constraints));
+    CheckNumber(property.type, it->second);
+    Visit(property.type, Encoder{it->second, cursor.writer}, depth);
   }
 
   void Field(const Property& property, Builder cursor, std::size_t depth) {
@@ -869,12 +866,11 @@ class Traversal {
     }
 
     const auto& initial{property.default_value};
-    const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
 
     if (cursor.binary ||
         field ||
         std::holds_alternative<std::monostate>(initial)) {
-      Visit(property.type, Builder{child, cursor.binary, field}, depth, length);
+      Visit(property.type, Builder{child, cursor.binary, field}, depth);
     } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
       budget_.Enter(depth);
       child.data = *literal;
@@ -898,10 +894,10 @@ class Traversal {
               .value = child,
               .writer = check,
           },
-          depth, length);
+          depth);
     }
 
-    CheckNumber(property, child);
+    CheckNumber(property.type, child);
   }
 
   Budget budget_;

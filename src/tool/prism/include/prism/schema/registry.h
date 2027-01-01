@@ -15,11 +15,11 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/semantic/constraints.h"
 #include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
 #include "prism/semantic/property_relation.h"
 #include "prism/semantic/symbol.h"
+#include "prism/semantic/type_reference.h"
 
 namespace prism {
 namespace schema {
@@ -30,12 +30,7 @@ struct Source {
 
 struct Type;
 
-struct TypeReference {
-  const Type* definition{nullptr};
-  std::vector<TypeReference> arguments{};
-  // Only integer generic arguments carry a value.
-  std::optional<std::variant<std::int64_t, std::uint64_t>> value{};
-};
+using TypeReference = BasicTypeReference<const Type*>;
 
 struct Constant {
   std::string name{};
@@ -56,7 +51,6 @@ struct Property {
   std::string name{};
   TypeReference type{};
   Default default_value{};
-  PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
   PropertyAuthoring authoring{};
   Metadata metadata{};

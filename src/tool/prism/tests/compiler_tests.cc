@@ -161,12 +161,12 @@ TEST_CASE("Prism compiles valid structures", "[prism][compiler]") {
 
   CHECK(
       std::get<prism::PrimitiveType>(
-          valid.model.structures[0].properties[0].type) ==
+          valid.model.structures[0].properties[0].type.definition) ==
       prism::PrimitiveType::kF32);
 
   CHECK(
       std::get<prism::PrimitiveType>(
-          valid.model.structures[0].properties[1].type) ==
+          valid.model.structures[0].properties[1].type.definition) ==
       prism::PrimitiveType::kBool);
 
   CHECK(valid.model.structures[1].properties.empty());
@@ -211,7 +211,8 @@ TEST_CASE("Prism resolves primitive types", "[prism][compiler]") {
     CAPTURE(i);
     CHECK(
         std::get<prism::PrimitiveType>(
-            primitives.model.structures[0].properties[i].type) == expected[i]);
+            primitives.model.structures[0].properties[i].type.definition) ==
+        expected[i]);
   }
 }
 
@@ -358,7 +359,7 @@ TEST_CASE("Prism resolves declared types", "[prism][compiler]") {
 
   CHECK(
       std::get<prism::DeclaredType>(
-          result.model.structures[1].properties[0].type)
+          result.model.structures[1].properties[0].type.definition)
           .name == "Position");
 }
 
@@ -483,19 +484,18 @@ TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
   REQUIRE(result.model.structures.size() == 2);
   CHECK(result.model.structures[0].name == "Position");
 
-  const auto& map{std::get<prism::DeclaredType>(
-      result.model.structures[1].properties[0].type)};
-  CHECK(map.name == "Map");
-  REQUIRE(map.type_arguments.size() == 2);
+  const auto& map{result.model.structures[1].properties[0].type};
+  CHECK(std::get<prism::DeclaredType>(map.definition).name == "Map");
+  REQUIRE(map.arguments.size() == 2);
   CHECK(
-      std::get<prism::PrimitiveType>(map.type_arguments[0].type) ==
+      std::get<prism::PrimitiveType>(map.arguments[0].definition) ==
       prism::PrimitiveType::kU32);
 
-  const auto& array{std::get<prism::DeclaredType>(map.type_arguments[1].type)};
-  CHECK(array.name == "Array");
-  REQUIRE(array.type_arguments.size() == 1);
+  const auto& array{map.arguments[1]};
+  CHECK(std::get<prism::DeclaredType>(array.definition).name == "Array");
+  REQUIRE(array.arguments.size() == 1);
   CHECK(
-      std::get<prism::DeclaredType>(array.type_arguments[0].type).name ==
+      std::get<prism::DeclaredType>(array.arguments[0].definition).name ==
       "Position");
 }
 
@@ -523,15 +523,13 @@ TEST_CASE("Prism resolves integer generic arguments", "[prism][compiler]") {
       "property Signed<-128> negative; }")};
   REQUIRE(result.Succeeded());
 
-  const auto& fixed{std::get<prism::DeclaredType>(
-      result.model.structures[0].properties[0].type)};
-  REQUIRE(fixed.type_arguments[1].value.has_value());
-  CHECK(std::get<std::uint64_t>(*fixed.type_arguments[1].value) == 255);
+  const auto& fixed{result.model.structures[0].properties[0].type};
+  REQUIRE(fixed.arguments[1].value.has_value());
+  CHECK(std::get<std::uint64_t>(*fixed.arguments[1].value) == 255);
 
-  const auto& negative{std::get<prism::DeclaredType>(
-      result.model.structures[0].properties[1].type)};
-  REQUIRE(negative.type_arguments[0].value.has_value());
-  CHECK(std::get<std::int64_t>(*negative.type_arguments[0].value) == -128);
+  const auto& negative{result.model.structures[0].properties[1].type};
+  REQUIRE(negative.arguments[0].value.has_value());
+  CHECK(std::get<std::int64_t>(*negative.arguments[0].value) == -128);
 
   for (const auto* source :
        {"extern type Fixed<T, u8 N>; struct X { property Fixed<u32, 256> x; }",
@@ -564,25 +562,26 @@ TEST_CASE(
   REQUIRE(fields.size() == 5);
 
   using namespace prism;
-  const auto& angle{std::get<NumericConstraints<float>>(fields[0].constraints)};
+  const auto& angle{
+      std::get<NumericConstraints<float>>(fields[0].type.constraints)};
   CHECK(angle.finite);
   CHECK(angle.minimum == -180.0f);
   CHECK(angle.maximum == 180.0f);
 
   const auto& count{
-      std::get<NumericConstraints<std::uint64_t>>(fields[1].constraints)};
+      std::get<NumericConstraints<std::uint64_t>>(fields[1].type.constraints)};
   CHECK(count.maximum == std::numeric_limits<std::uint64_t>::max());
   CHECK_FALSE(count.minimum.has_value());
 
   const auto& delta{
-      std::get<NumericConstraints<std::int64_t>>(fields[2].constraints)};
+      std::get<NumericConstraints<std::int64_t>>(fields[2].type.constraints)};
   CHECK(delta.minimum == std::numeric_limits<std::int64_t>::min());
   CHECK(delta.maximum == 0);
 
   CHECK(
-      std::get<NumericConstraints<double>>(fields[3].constraints).minimum ==
-      0.125);
-  CHECK(std::holds_alternative<std::monostate>(fields[4].constraints));
+      std::get<NumericConstraints<double>>(fields[3].type.constraints)
+          .minimum == 0.125);
+  CHECK(std::holds_alternative<std::monostate>(fields[4].type.constraints));
 }
 
 TEST_CASE(
@@ -595,10 +594,10 @@ TEST_CASE(
 
   const auto& fields{result.model.structures.at(0).properties};
   CHECK(
-      std::get<prism::NumericConstraints<float>>(fields[0].constraints)
+      std::get<prism::NumericConstraints<float>>(fields[0].type.constraints)
           .maximum == std::numbers::pi_v<float> / 2);
   CHECK(
-      std::get<prism::NumericConstraints<double>>(fields[1].constraints)
+      std::get<prism::NumericConstraints<double>>(fields[1].type.constraints)
           .minimum == std::numbers::pi / 2);
 }
 
@@ -615,13 +614,13 @@ TEST_CASE(
   REQUIRE(result.Succeeded());
 
   const auto& fields{result.model.structures.at(0).properties};
-  const auto& rotation{
-      std::get<prism::NumericConstraints<double>>(fields.at(0).constraints)};
+  const auto& rotation{std::get<prism::NumericConstraints<double>>(
+      fields.at(0).type.constraints)};
   CHECK(rotation.minimum == std::numbers::pi);
   CHECK(rotation.maximum == 2 * std::numbers::pi);
 
-  const auto& limits{
-      std::get<prism::NumericConstraints<float>>(fields.at(1).constraints)};
+  const auto& limits{std::get<prism::NumericConstraints<float>>(
+      fields.at(1).type.constraints)};
   CHECK(limits.minimum == std::numbers::pi_v<float>);
   CHECK(limits.exclusive_min);
   CHECK(limits.maximum == 2 * std::numbers::pi_v<float>);
@@ -637,8 +636,8 @@ TEST_CASE(
   const auto& field{result.model.structures.at(0).properties.at(0)};
   CHECK(std::get<prism::DeclaredConstant>(field.default_value).name == "pi");
   CHECK(
-      std::get<prism::NumericConstraints<float>>(field.constraints).maximum ==
-      std::numbers::pi_v<float>);
+      std::get<prism::NumericConstraints<float>>(field.type.constraints)
+          .maximum == std::numbers::pi_v<float>);
 }
 
 TEST_CASE(
@@ -658,7 +657,8 @@ TEST_CASE(
   REQUIRE(result.Succeeded());
 
   const auto& field{result.model.structures.at(0).properties.at(0)};
-  const auto& length{std::get<prism::LengthConstraints>(field.constraints)};
+  const auto& length{
+      std::get<prism::LengthConstraints>(field.type.constraints)};
   CHECK(length.nonempty);
   CHECK(length.max_length == 8);
   CHECK(length.max_length_bytes == 65535);
@@ -815,11 +815,11 @@ TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
 
   const auto& fields{result.model.structures[0].properties};
   CHECK(
-      std::get<prism::LengthConstraints>(fields[0].constraints).max_length ==
-      65535);
+      std::get<prism::LengthConstraints>(fields[0].type.constraints)
+          .max_length == 65535);
   CHECK(
-      std::get<prism::LengthConstraints>(fields[1].constraints).max_length ==
-      4294967295ULL);
+      std::get<prism::LengthConstraints>(fields[1].type.constraints)
+          .max_length == 4294967295ULL);
 
   CHECK_FALSE(
       prism::Compile("struct S { @max(u16_max) property u8 x; }").Succeeded());

@@ -115,12 +115,13 @@ struct FieldCheck {
 
   template <typename T>
   void operator()(const NumericConstraints<T>& bounds) const {
-    if (const auto* type{std::get_if<PrimitiveType>(&field.type)}) {
+    if (const auto* type{std::get_if<PrimitiveType>(&field.type.definition)}) {
       WriteNumber(bounds, *type);
       return;
     }
 
-    const auto& components{*std::get<DeclaredType>(field.type).components};
+    const auto& components{
+        *std::get<DeclaredType>(field.type.definition).components};
 
     for (const auto& member : components.names) {
       FieldCheck{field, bindings, record, out, Concatenate(".", member)}
@@ -163,7 +164,7 @@ struct FieldCheck {
   }
 
   const CppNativeBinding& Binding() const {
-    const auto& type{std::get<DeclaredType>(field.type)};
+    const auto& type{std::get<DeclaredType>(field.type.definition)};
     return bindings.native_types.at(QualifiedName(type));
   }
 
@@ -346,16 +347,16 @@ void WriteRelations(
 
 const DeclaredType* FindNestedRecord(
     const Property& field, const CppBindings& bindings, std::size_t& depth) {
-  const auto* record{std::get_if<DeclaredType>(&field.type)};
+  const auto* reference{&field.type};
+  auto* record{std::get_if<DeclaredType>(&reference->definition)};
   depth = 0;
 
   while (record && record->is_external) {
     const auto& binding{bindings.native_types.at(QualifiedName(*record))};
-    if (!binding.sequence || record->type_arguments.empty()) {
-      return nullptr;
-    }
+    if (!binding.sequence || reference->arguments.empty()) return nullptr;
 
-    record = std::get_if<DeclaredType>(&record->type_arguments[0].type);
+    reference = &reference->arguments.front();
+    record = std::get_if<DeclaredType>(&reference->definition);
     ++depth;
   }
 
@@ -449,7 +450,8 @@ void WriteValueChecks(
          << "& value, [[maybe_unused]] ::prism::ValidationContext context) {\n";
 
   for (const auto& field : structure.properties) {
-    std::visit(FieldCheck{field, bindings, record, output}, field.constraints);
+    std::visit(
+        FieldCheck{field, bindings, record, output}, field.type.constraints);
 
     WriteNestedCheck(field, bindings, record, output);
   }
@@ -482,7 +484,7 @@ bool NeedsMathHeader(const Structure& structure) {
   return std::ranges::any_of(structure.properties, [](const Property& field) {
     return std::visit(
         [](const auto& rules) { return NeedsFinite(rules); },
-        field.constraints);
+        field.type.constraints);
   });
 }
 }  // namespace
@@ -497,9 +499,10 @@ void WriteValidationIncludes(
   const auto needs_serialization{[&](const Structure& structure) {
     return std::ranges::any_of(
         structure.properties, [&](const Property& field) {
-          const auto* rules{std::get_if<LengthConstraints>(&field.constraints)};
+          const auto* rules{
+              std::get_if<LengthConstraints>(&field.type.constraints)};
           if (!rules || !rules->max_length_bytes) return false;
-          const auto& type{std::get<DeclaredType>(field.type)};
+          const auto& type{std::get<DeclaredType>(field.type.definition)};
           return bindings.native_types.at(QualifiedName(type))
               .serialized_elements;
         });

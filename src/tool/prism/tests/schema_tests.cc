@@ -30,6 +30,54 @@ std::string Generate(const prism::CompileResult& result) {
 }
 
 TEST_CASE(
+    "Constraints belong to each type reference across a schema round trip",
+    "[prism][schema]") {
+  const auto result{prism::Compile(R"(
+    namespace game;
+    @sized extern type List<T>;
+    struct Loadout {
+      @max_length(1) @nonempty_if(active, 1) property List<u8> primary;
+      @max_length(3) property List<u8> reserve;
+      property List<u8> extra;
+      property u8 active = 0;
+    }
+  )")};
+  const auto json{Generate(result)};
+  const Source sources[]{{"game", json}};
+  Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* loadout{registry.FindType("game.Loadout")};
+  REQUIRE(loadout != nullptr);
+
+  // The lists share a declaration. Neither their elements nor the third
+  // list inherit the limits on the first two fields.
+  const auto check{[](const auto& fields) {
+    REQUIRE(fields.size() == 4);
+    CHECK(
+        std::get<prism::LengthConstraints>(fields[0].type.constraints)
+            .max_length == 1);
+    CHECK(
+        std::get<prism::LengthConstraints>(fields[1].type.constraints)
+            .max_length == 3);
+    CHECK(std::holds_alternative<std::monostate>(fields[2].type.constraints));
+    REQUIRE(fields[0].type.arguments.size() == 1);
+    CHECK(
+        std::holds_alternative<std::monostate>(
+            fields[0].type.arguments.front().constraints));
+    REQUIRE(fields[0].relations.size() == 1);
+    CHECK(fields[0].relations.front().other == "active");
+    CHECK(fields[1].relations.empty());
+  }};
+
+  check(result.model.structures.at(0).properties);
+  check(loadout->properties);
+  CHECK(
+      loadout->properties[0].type.definition ==
+      loadout->properties[1].type.definition);
+}
+
+TEST_CASE(
     "Schema ownership and version compatibility are independent",
     "[prism][schema]") {
   auto json{Generate(prism::Compile("struct Item {}"))};

@@ -21,8 +21,6 @@ namespace prism {
 using PrimitiveValue =
     std::variant<bool, std::int64_t, std::uint64_t, float, double>;
 
-struct TypeArgument;
-
 struct GenericParameter {
   std::string name{};
   std::optional<PrimitiveType> value_type{};
@@ -149,7 +147,6 @@ struct DeclaredType {
   std::string header_path{};
   std::vector<std::vector<PrimitiveType>> constructors{};
   std::vector<GenericParameter> type_parameters{};
-  std::vector<TypeArgument> type_arguments{};
   bool is_external{false};
   bool is_sized{false};
   std::optional<Components> components{};
@@ -157,11 +154,6 @@ struct DeclaredType {
 };
 
 using Type = std::variant<PrimitiveType, DeclaredType>;
-
-struct TypeArgument {
-  Type type{};
-  std::optional<std::variant<std::int64_t, std::uint64_t>> value{};
-};
 
 struct DeclaredConstant {
   std::string name{};

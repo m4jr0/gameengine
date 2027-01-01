@@ -35,7 +35,7 @@ const Property* FindSibling(
 }
 
 bool ResolveEnumTrigger(
-    const PropertyAnnotation& annotation, const DeclaredType& type,
+    const ConstraintAnnotation& annotation, const DeclaredType& type,
     PropertyRelation& relation, std::vector<Diagnostic>& diagnostics) {
   const auto* member{type.enumeration->FindMember(annotation.arguments[1])};
   if (!member || annotation.enum_qualifier != type.name) {
@@ -52,7 +52,7 @@ bool ResolveEnumTrigger(
 }
 
 bool ResolveIntegerTrigger(
-    const PropertyAnnotation& annotation, PrimitiveType type,
+    const ConstraintAnnotation& annotation, PrimitiveType type,
     PropertyRelation& relation, std::vector<Diagnostic>& diagnostics) {
   if (!annotation.enum_qualifier.empty()) {
     return ReportError(
@@ -74,13 +74,13 @@ bool ResolveIntegerTrigger(
 }
 
 bool ResolveOperands(
-    const PropertyAnnotation& annotation, const Property& field,
+    const ConstraintAnnotation& annotation, const Property& field,
     const Property& other, PropertyRelation& relation,
     std::vector<Diagnostic>& diagnostics) {
-  const auto* source{std::get_if<PrimitiveType>(&field.type)};
-  const auto* owner{std::get_if<DeclaredType>(&field.type)};
-  const auto* target{std::get_if<PrimitiveType>(&other.type)};
-  const auto* declared{std::get_if<DeclaredType>(&other.type)};
+  const auto* source{std::get_if<PrimitiveType>(&field.type.definition)};
+  const auto* owner{std::get_if<DeclaredType>(&field.type.definition)};
+  const auto* target{std::get_if<PrimitiveType>(&other.type.definition)};
+  const auto* declared{std::get_if<DeclaredType>(&other.type.definition)};
 
   // Conditional rules may test an enum member using its underlying integer.
   // Ordinary comparisons require two properties of the same primitive type.
@@ -123,7 +123,8 @@ bool ResolveOperands(
 bool CheckConflicts(
     const Property& field, const PropertyRelation& relation, SourceSpan span,
     std::vector<Diagnostic>& diagnostics) {
-  if (relation.ConflictsWith(field.constraints, field.authoring.is_required)) {
+  if (relation.ConflictsWith(
+          field.type.constraints, field.authoring.is_required)) {
     return ReportError(diagnostics, span, "conflicting property constraint");
   }
 
@@ -155,7 +156,7 @@ bool CheckDefaults(
 }
 
 bool AnalyzeRelationship(
-    const PropertyAnnotation& annotation, const RelationKind& kind,
+    const ConstraintAnnotation& annotation, const RelationKind& kind,
     const Structure& record, Property& field,
     std::vector<Diagnostic>& diagnostics) {
   PropertyRelation relation{.kind = &kind, .message = annotation.message};
@@ -194,7 +195,7 @@ bool AnalyzeRelationships(
     std::vector<Diagnostic>& diagnostics) {
   // All fields now exist, including references to later declarations.
   for (std::size_t i{0}; i < record.properties.size(); ++i) {
-    for (const auto& annotation : declaration.properties[i].annotations) {
+    for (const auto& annotation : declaration.properties[i].relations) {
       const auto* kind{FindRelation(annotation.name)};
       if (!kind) continue;
 

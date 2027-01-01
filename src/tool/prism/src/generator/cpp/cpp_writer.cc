@@ -229,13 +229,14 @@ void WriteDefault(
 
 namespace {
 void WriteType(
-    const Type& type, const CppBindings& bindings, std::ostream& output) {
-  if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
+    const TypeReference& type, const CppBindings& bindings,
+    std::ostream& output) {
+  if (const auto* primitive{std::get_if<PrimitiveType>(&type.definition)}) {
     output << bindings.types.at(*primitive);
     return;
   }
 
-  const auto& declared{std::get<DeclaredType>(type)};
+  const auto& declared{std::get<DeclaredType>(type.definition)};
   if (declared.is_external) {
     output << bindings.native_types.at(QualifiedName(declared)).type;
   } else {
@@ -248,12 +249,12 @@ void WriteType(
     output << declared.name;
   }
 
-  if (!declared.type_arguments.empty()) {
+  if (!type.arguments.empty()) {
     output << '<';
 
-    for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
+    for (std::size_t i{0}; i < type.arguments.size(); ++i) {
       if (i != 0) output << ", ";
-      const auto& argument{declared.type_arguments[i]};
+      const auto& argument{type.arguments[i]};
 
       if (argument.value) {
         std::visit(
@@ -262,7 +263,7 @@ void WriteType(
             },
             *argument.value);
       } else {
-        WriteType(argument.type, bindings, output);
+        WriteType(argument, bindings, output);
       }
     }
 
@@ -389,9 +390,9 @@ void WriteStructures(
 
 namespace {
 void CollectTypeHeaders(
-    const Type& type, const CppBindings& bindings,
+    const TypeReference& type, const CppBindings& bindings,
     std::set<std::string>& headers) {
-  const auto* declared{std::get_if<DeclaredType>(&type)};
+  const auto* declared{std::get_if<DeclaredType>(&type.definition)};
   if (!declared) return;
 
   if (declared->is_external) {
@@ -400,8 +401,8 @@ void CollectTypeHeaders(
     headers.insert(declared->header_path);
   }
 
-  for (const auto& argument : declared->type_arguments) {
-    CollectTypeHeaders(argument.type, bindings, headers);
+  for (const auto& argument : type.arguments) {
+    CollectTypeHeaders(argument, bindings, headers);
   }
 }
 
@@ -496,7 +497,7 @@ void WriteReflectedProperties(
     if (i != 0) output << ',';
 
     output << "\n        ";
-    const auto* declared{std::get_if<DeclaredType>(&property.type)};
+    const auto* declared{std::get_if<DeclaredType>(&property.type.definition)};
 
     if (declared && declared->enumeration && declared->enumeration->is_flags) {
       output << "GenerateFlagProperty<"

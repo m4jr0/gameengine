@@ -411,7 +411,7 @@ class Loader {
     CheckReference(module, owner, property.type);
 
     if (field.contains(keys::kConstraints)) {
-      property.constraints = detail::DecodeConstraints(
+      property.type.constraints = detail::DecodeConstraints(
           field.at(keys::kConstraints), *property.type.definition);
     }
   }
@@ -428,7 +428,7 @@ class Loader {
       module.RequireVisible((*constant)->name);
     } else if (const auto* literal{
                    std::get_if<PrimitiveValue>(&property.default_value)}) {
-      detail::CheckNumeric(property.constraints, *literal);
+      detail::CheckNumeric(property.type.constraints, *literal);
     }
   }
 

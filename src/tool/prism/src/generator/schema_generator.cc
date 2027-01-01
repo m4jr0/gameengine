@@ -53,20 +53,24 @@ Json EncodeLiteral(const auto& literal) {
   return std::visit([](auto value) -> Json { return value; }, literal);
 }
 
-Json EncodeType(const Type& type) {
+std::string EncodeTypeName(const Type& type) {
   if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
-    return PrimitiveName(*primitive);
+    return std::string{PrimitiveName(*primitive)};
   }
 
   const auto& declared{std::get<DeclaredType>(type)};
-  const auto name{QualifiedName(declared.namespace_segments, declared.name)};
-  if (declared.type_arguments.empty()) return name;
+  return QualifiedName(declared.namespace_segments, declared.name);
+}
+
+Json EncodeType(const TypeReference& reference) {
+  const auto name{EncodeTypeName(reference.definition)};
+  if (reference.arguments.empty()) return name;
 
   auto arguments = EncodeArray(
-      declared.type_arguments, [](const TypeArgument& argument) -> Json {
-        if (!argument.value) return EncodeType(argument.type);
+      reference.arguments, [](const TypeReference& argument) -> Json {
+        if (!argument.value) return EncodeType(argument);
         return {
-            {keys::kType, EncodeType(argument.type)},
+            {keys::kType, EncodeType(argument)},
             {keys::kValue, EncodeLiteral(*argument.value)}};
       });
 
@@ -130,7 +134,7 @@ Json EncodeDeclaration(const DeclaredType& type) {
 Json EncodeConstant(const DeclaredConstant& constant) {
   return {
       {keys::kName, QualifiedName(constant.namespace_segments, constant.name)},
-      {keys::kType, EncodeType(constant.type)}};
+      {keys::kType, EncodeTypeName(constant.type)}};
 }
 
 void EncodeMessage(Json& rule, const ConstraintMessage& message) {
@@ -237,7 +241,7 @@ void EncodePropertyConstraints(const Property& property, Json& result) {
           result[keys::kConstraints] = EncodeConstraints(rules);
         }
       },
-      property.constraints);
+      property.type.constraints);
 
   if (!property.relations.empty()) {
     result[keys::kConstraints][keys::kRelations] =

@@ -64,19 +64,19 @@ bool ResolveType(
 }
 
 bool ResolveType(
-    const TypeExpression& expression, const SymbolTable& symbols, Type& type,
-    std::vector<Diagnostic>& diagnostics);
+    const TypeExpression& expression, const SymbolTable& symbols,
+    TypeReference& reference, std::vector<Diagnostic>& diagnostics);
 
 bool ResolveTypeArgument(
     const TypeExpression& argument, const GenericParameter& parameter,
-    const SymbolTable& symbols, TypeArgument& value,
+    const SymbolTable& symbols, TypeReference& value,
     std::vector<Diagnostic>& diagnostics) {
   if (!parameter.value_type) {
     if (argument.is_value) {
       return ReportError(diagnostics, argument.span, "expected type argument");
     }
 
-    return ResolveType(argument, symbols, value.type, diagnostics);
+    return ResolveType(argument, symbols, value, diagnostics);
   }
 
   DefaultValue literal{};
@@ -87,7 +87,7 @@ bool ResolveTypeArgument(
         "invalid or out-of-range integer type argument");
   }
 
-  value.type = *parameter.value_type;
+  value.definition = *parameter.value_type;
 
   if (const auto* integer{std::get_if<std::int64_t>(&literal)}) {
     value.value = *integer;
@@ -99,8 +99,8 @@ bool ResolveTypeArgument(
 }
 
 bool ResolveType(
-    const TypeExpression& expression, const SymbolTable& symbols, Type& type,
-    std::vector<Diagnostic>& diagnostics) {
+    const TypeExpression& expression, const SymbolTable& symbols,
+    TypeReference& reference, std::vector<Diagnostic>& diagnostics) {
   PrimitiveType primitive{};
   if (ResolvePrimitive(expression.name, primitive)) {
     if (!expression.arguments.empty()) {
@@ -109,8 +109,9 @@ bool ResolveType(
           "non-generic type cannot have type arguments");
     }
 
-    type = primitive;
-    return true;
+    reference.definition = primitive;
+    return semantic_detail::AnalyzeTypeConstraints(
+        expression, reference, diagnostics);
   }
 
   const auto* declared{symbols.FindType(expression.name)};
@@ -126,51 +127,42 @@ bool ResolveType(
             : "incorrect number of type arguments");
   }
 
-  auto resolved{*declared};
-  resolved.type_arguments.reserve(expression.arguments.size());
+  reference.definition = *declared;
+  reference.arguments.reserve(expression.arguments.size());
 
   for (std::size_t i{0}; i < expression.arguments.size(); ++i) {
     const auto& argument{expression.arguments[i]};
     const auto& parameter{declared->type_parameters[i]};
-    TypeArgument value{};
+    TypeReference value{};
 
     if (!ResolveTypeArgument(
             argument, parameter, symbols, value, diagnostics)) {
       return false;
     }
 
-    resolved.type_arguments.push_back(std::move(value));
+    reference.arguments.push_back(std::move(value));
   }
 
-  type = std::move(resolved);
-  return true;
+  return semantic_detail::AnalyzeTypeConstraints(
+      expression, reference, diagnostics);
 }
 
-bool SameType(const Type& left, const Type& right) {
-  if (left.index() != right.index()) return false;
+// A named constant or constructor can only supply a non-generic default.
+// Bounds belong to the use site and do not change the declared type.
+bool MatchesDefaultType(const TypeReference& reference, const Type& type) {
+  if (!reference.arguments.empty()) return false;
+  const auto& definition{reference.definition};
+  if (definition.index() != type.index()) return false;
 
-  if (const auto* primitive{std::get_if<PrimitiveType>(&left)}) {
-    return *primitive == std::get<PrimitiveType>(right);
+  if (const auto* primitive{std::get_if<PrimitiveType>(&definition)}) {
+    return *primitive == std::get<PrimitiveType>(type);
   }
 
-  const auto& a{std::get<DeclaredType>(left)};
-  const auto& b{std::get<DeclaredType>(right)};
-
-  if (a.name != b.name ||
-      a.namespace_segments != b.namespace_segments ||
-      a.is_external != b.is_external ||
-      a.type_arguments.size() != b.type_arguments.size()) {
-    return false;
-  }
-
-  for (std::size_t i{0}; i < a.type_arguments.size(); ++i) {
-    if (a.type_arguments[i].value != b.type_arguments[i].value ||
-        !SameType(a.type_arguments[i].type, b.type_arguments[i].type)) {
-      return false;
-    }
-  }
-
-  return true;
+  const auto& a{std::get<DeclaredType>(definition)};
+  const auto& b{std::get<DeclaredType>(type)};
+  return a.name == b.name &&
+         a.namespace_segments == b.namespace_segments &&
+         a.is_external == b.is_external;
 }
 
 bool ParseConstructorArguments(
@@ -194,10 +186,12 @@ bool ParseConstructorArguments(
 }
 
 bool AnalyzeConstructor(
-    const PropertyDeclaration& field, const Type& type,
+    const PropertyDeclaration& field, const TypeReference& type,
     const SymbolTable& symbols, DefaultValue& value) {
   const auto* declared{symbols.FindType(field.default_value)};
-  if (!declared || !declared->is_external || !SameType(type, Type{*declared})) {
+  if (!declared ||
+      !declared->is_external ||
+      !MatchesDefaultType(type, Type{*declared})) {
     return false;
   }
 
@@ -400,7 +394,7 @@ bool AnalyzeConstantDefault(
     const PropertyDeclaration& field, const SymbolTable& symbols,
     Property& property, std::vector<Diagnostic>& diagnostics) {
   const auto* constant{symbols.FindConstant(field.default_value)};
-  const auto* type{std::get_if<PrimitiveType>(&property.type)};
+  const auto* type{std::get_if<PrimitiveType>(&property.type.definition)};
 
   if (!constant &&
       type &&
@@ -408,7 +402,7 @@ bool AnalyzeConstantDefault(
     return true;
   }
 
-  if (!constant || !SameType(property.type, constant->type)) {
+  if (!constant || !MatchesDefaultType(property.type, constant->type)) {
     return ReportError(
         diagnostics, field.default_span,
         "unknown constant or incompatible constant type");
@@ -422,7 +416,7 @@ bool AnalyzePropertyDefault(
     const PropertyDeclaration& field, const SymbolTable& symbols,
     Property& property, std::vector<Diagnostic>& diagnostics) {
   auto& value{property.default_value};
-  const auto* declared{std::get_if<DeclaredType>(&property.type)};
+  const auto* declared{std::get_if<DeclaredType>(&property.type.definition)};
 
   // Enums also need a member when the author omits the default.
   if (declared && declared->enumeration) {
@@ -450,7 +444,7 @@ bool AnalyzePropertyDefault(
     return AnalyzeConstantDefault(field, symbols, property, diagnostics);
   }
 
-  const auto* primitive{std::get_if<PrimitiveType>(&property.type)};
+  const auto* primitive{std::get_if<PrimitiveType>(&property.type.definition)};
   if (!primitive) {
     return ReportError(
         diagnostics, field.default_span,
@@ -464,6 +458,28 @@ bool AnalyzePropertyDefault(
   }
 
   return true;
+}
+
+// Only literal defaults are known here. Bindings supply native constants.
+template <typename T>
+bool AcceptsDefault(
+    const NumericConstraints<T>& bounds, const DefaultValue& value) {
+  const auto* number{std::get_if<T>(&value)};
+  return !number ||
+         (bounds.AcceptsMinimum(*number) && bounds.AcceptsMaximum(*number));
+}
+
+bool ValidateDefault(const Property& property) {
+  return std::visit(
+      [&](const auto& rules) {
+        if constexpr (requires {
+                        AcceptsDefault(rules, property.default_value);
+                      }) {
+          return AcceptsDefault(rules, property.default_value);
+        }
+        return true;
+      },
+      property.type.constraints);
 }
 
 bool AnalyzeProperty(
@@ -485,8 +501,10 @@ bool AnalyzeProperty(
   property.authoring = field.authoring;
   property.metadata = field.metadata;
 
-  if (!semantic_detail::AnalyzeConstraints(field, property, diagnostics)) {
-    return false;
+  if (!ValidateDefault(property)) {
+    return ReportError(
+        diagnostics, field.default_span,
+        "default value violates validation bounds");
   }
 
   structure.properties.push_back(std::move(property));
@@ -535,15 +553,15 @@ bool NeedsLocalOrdering(const DeclaredType& type) {
 }
 
 bool VisitType(
-    const Type& type, const CompilationUnit& unit, const SemanticModel& model,
-    std::vector<VisitState>& states, std::vector<std::size_t>& order,
-    std::vector<Diagnostic>& diagnostics) {
-  const auto* declared{std::get_if<DeclaredType>(&type)};
+    const TypeReference& reference, const CompilationUnit& unit,
+    const SemanticModel& model, std::vector<VisitState>& states,
+    std::vector<std::size_t>& order, std::vector<Diagnostic>& diagnostics) {
+  const auto* declared{std::get_if<DeclaredType>(&reference.definition)};
   if (!declared) return true;
 
   // Conservatively require complete types for native generic arguments.
-  for (const auto& argument : declared->type_arguments) {
-    if (!VisitType(argument.type, unit, model, states, order, diagnostics)) {
+  for (const auto& argument : reference.arguments) {
+    if (!VisitType(argument, unit, model, states, order, diagnostics)) {
       return false;
     }
   }

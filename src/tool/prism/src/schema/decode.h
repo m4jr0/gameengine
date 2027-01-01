@@ -38,13 +38,12 @@ struct ConstraintError final : std::runtime_error {
 
 void ValidateIdentifier(std::string_view name, bool allow_primitive = false);
 
-[[nodiscard]] PropertyConstraints DecodeConstraints(
+[[nodiscard]] TypeConstraints DecodeConstraints(
     const Json& rules, const Type& type);
 void DecodeRelationships(
     const Json& rules, const Type& record, Property& field);
 
-void CheckNumeric(
-    const PropertyConstraints& rules, const PrimitiveValue& value);
+void CheckNumeric(const TypeConstraints& rules, const PrimitiveValue& value);
 
 void DecodeEnum(const Json& declaration, Type& type);
 void DecodeExternal(const Json& declaration, Type& type);

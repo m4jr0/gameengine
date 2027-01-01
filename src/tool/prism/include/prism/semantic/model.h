@@ -13,11 +13,11 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/semantic/constraints.h"
 #include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
 #include "prism/semantic/property_relation.h"
 #include "prism/semantic/symbol.h"
+#include "prism/semantic/type_reference.h"
 
 namespace prism {
 using ConstructorArgument = PrimitiveValue;
@@ -32,11 +32,12 @@ using DefaultValue = std::variant<
     std::monostate, bool, std::int64_t, std::uint64_t, float, double,
     DeclaredConstant, ConstructorDefault>;
 
+using TypeReference = BasicTypeReference<Type>;
+
 struct Property {
   std::string name{};
-  Type type{};
+  TypeReference type{};
   DefaultValue default_value{};
-  PropertyConstraints constraints{};
   std::vector<PropertyRelation> relations{};
   PropertyAuthoring authoring{};
   Metadata metadata{};

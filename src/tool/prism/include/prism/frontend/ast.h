@@ -17,9 +17,18 @@
 #include "prism/semantic/property_authoring.h"
 
 namespace prism {
+struct ConstraintAnnotation {
+  std::string_view name{};
+  std::string_view enum_qualifier{};
+  std::vector<std::string_view> arguments{};
+  ConstraintMessage message{};
+  SourceSpan span{};
+};
+
 struct TypeExpression {
   std::string_view name{};
   std::vector<TypeExpression> arguments{};
+  std::vector<ConstraintAnnotation> constraints{};
   SourceSpan span{};
   bool is_value{false};
 };
@@ -27,14 +36,6 @@ struct TypeExpression {
 struct GenericParameterDeclaration {
   std::string_view name{};
   std::string_view value_type{};
-  SourceSpan span{};
-};
-
-struct PropertyAnnotation {
-  std::string_view name{};
-  std::string_view enum_qualifier{};
-  std::vector<std::string_view> arguments{};
-  ConstraintMessage message{};
   SourceSpan span{};
 };
 
@@ -52,7 +53,7 @@ struct PropertyDeclaration {
 
   bool default_is_identifier{false};
   bool default_is_constructor{false};
-  std::vector<PropertyAnnotation> annotations{};
+  std::vector<ConstraintAnnotation> relations{};
   PropertyAuthoring authoring{};
   Metadata metadata{};
 };

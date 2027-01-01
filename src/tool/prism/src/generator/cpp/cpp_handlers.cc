@@ -322,7 +322,7 @@ CollectionOwners FindCollections(
   CollectionOwners owners{};
 
   for (const auto& field : document.properties) {
-    const auto* type{std::get_if<DeclaredType>(&field.type)};
+    const auto* type{std::get_if<DeclaredType>(&field.type.definition)};
     if (type && QualifiedName(*type) == collection) {
       owners.emplace(field.name, "");
     }

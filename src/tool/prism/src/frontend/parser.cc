@@ -651,7 +651,7 @@ bool Parser::ParseMessage(
 }
 
 bool Parser::ParseEnumTrigger(
-    const Token& qualifier, PropertyAnnotation& annotation,
+    const Token& qualifier, ConstraintAnnotation& annotation,
     std::vector<Diagnostic>& diagnostics) {
   // Only a conditional constraint can take a qualified enum member.
   const auto* relation{FindRelation(annotation.name)};
@@ -682,7 +682,7 @@ bool Parser::ParseEnumTrigger(
 }
 
 bool Parser::ParseAnnotationArgument(
-    PropertyAnnotation& annotation, std::vector<Diagnostic>& diagnostics) {
+    ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kNumber) && !Check(TokenType::kIdentifier)) {
     return Error("expected number or property name", diagnostics);
   }
@@ -699,8 +699,9 @@ bool Parser::ParseAnnotationArgument(
 }
 
 bool Parser::ParseConstraint(
-    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
-  PropertyAnnotation annotation{};
+    std::vector<ConstraintAnnotation>& constraints,
+    std::vector<Diagnostic>& diagnostics) {
+  ConstraintAnnotation annotation{};
   annotation.span.start = previous_.span.start;
   annotation.name = current_.lexeme;
   if (!Expect(
@@ -720,7 +721,7 @@ bool Parser::ParseConstraint(
 
   if (mode_ == Mode::kFull) {
     FinishSpan(annotation.span);
-    property.annotations.push_back(std::move(annotation));
+    constraints.push_back(std::move(annotation));
   }
 
   return true;
@@ -729,7 +730,7 @@ bool Parser::ParseConstraint(
 bool Parser::ParsePropertyAnnotations(
     PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
   // Track adjacency even when the declaration index skips constraint storage.
-  bool follows_constraint{false};
+  std::vector<ConstraintAnnotation>* previous_constraints{nullptr};
   while (Match(TokenType::kAt)) {
     const auto name{current_.lexeme};
     if (name == spelling::kMeta) {
@@ -737,7 +738,7 @@ bool Parser::ParsePropertyAnnotations(
     } else if (name == spelling::kAlias || name == spelling::kRequired) {
       if (!ParseAuthoring(property.authoring, diagnostics)) return false;
     } else if (name == spelling::kMessage) {
-      if (!follows_constraint) {
+      if (!previous_constraints) {
         return Error(
             "@message must immediately follow a constraint", diagnostics);
       }
@@ -746,15 +747,16 @@ bool Parser::ParsePropertyAnnotations(
       ConstraintMessage message{};
       if (!ParseMessage(message, diagnostics)) return false;
       if (mode_ == Mode::kFull) {
-        property.annotations.back().message = std::move(message);
+        previous_constraints->back().message = std::move(message);
       }
     } else {
-      if (!ParseConstraint(property, diagnostics)) return false;
-      follows_constraint = true;
+      previous_constraints =
+          FindRelation(name) ? &property.relations : &property.type.constraints;
+      if (!ParseConstraint(*previous_constraints, diagnostics)) return false;
       continue;
     }
 
-    follows_constraint = false;
+    previous_constraints = nullptr;
   }
 
   return true;

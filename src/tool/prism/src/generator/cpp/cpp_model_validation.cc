@@ -31,12 +31,12 @@ bool ValidateIdentifier(const std::string& name, std::string& error) {
 }
 
 bool ValidateType(
-    const Type& type, const Structure& structure, const SemanticModel& model,
-    const CppBindings& bindings);
+    const TypeReference& type, const Structure& structure,
+    const SemanticModel& model, const CppBindings& bindings);
 
 bool ValidateIntegerArgument(
-    const TypeArgument& argument, PrimitiveType expected) {
-  const auto* primitive{std::get_if<PrimitiveType>(&argument.type)};
+    const TypeReference& argument, PrimitiveType expected) {
+  const auto* primitive{std::get_if<PrimitiveType>(&argument.definition)};
   if (!argument.value || !primitive || *primitive != expected) {
     return false;
   }
@@ -59,28 +59,28 @@ bool ValidateIntegerArgument(
 }
 
 bool ValidateTypeArgument(
-    const TypeArgument& argument, const GenericParameter& parameter,
+    const TypeReference& argument, const GenericParameter& parameter,
     const Structure& structure, const SemanticModel& model,
     const CppBindings& bindings) {
   if (parameter.value_type) {
     return ValidateIntegerArgument(argument, *parameter.value_type);
   }
 
-  return !argument.value &&
-         ValidateType(argument.type, structure, model, bindings);
+  return !argument.value && ValidateType(argument, structure, model, bindings);
 }
 
 bool ValidateTypeArguments(
-    const DeclaredType& declared, const Structure& structure,
-    const SemanticModel& model, const CppBindings& bindings) {
-  if (declared.type_arguments.size() != declared.type_parameters.size()) {
+    const TypeReference& type, const DeclaredType& declared,
+    const Structure& structure, const SemanticModel& model,
+    const CppBindings& bindings) {
+  if (type.arguments.size() != declared.type_parameters.size()) {
     return false;
   }
 
-  for (std::size_t i{0}; i < declared.type_arguments.size(); ++i) {
+  for (std::size_t i{0}; i < type.arguments.size(); ++i) {
     if (!ValidateTypeArgument(
-            declared.type_arguments[i], declared.type_parameters[i], structure,
-            model, bindings)) {
+            type.arguments[i], declared.type_parameters[i], structure, model,
+            bindings)) {
       return false;
     }
   }
@@ -125,14 +125,14 @@ bool IsPriorLocalType(
 }
 
 bool ValidateType(
-    const Type& type, const Structure& structure, const SemanticModel& model,
-    const CppBindings& bindings) {
-  if (const auto* primitive{std::get_if<PrimitiveType>(&type)}) {
-    return bindings.types.contains(*primitive);
+    const TypeReference& type, const Structure& structure,
+    const SemanticModel& model, const CppBindings& bindings) {
+  if (const auto* primitive{std::get_if<PrimitiveType>(&type.definition)}) {
+    return type.arguments.empty() && bindings.types.contains(*primitive);
   }
 
-  const auto& declared{std::get<DeclaredType>(type)};
-  if (!ValidateTypeArguments(declared, structure, model, bindings)) {
+  const auto& declared{std::get<DeclaredType>(type.definition)};
+  if (!ValidateTypeArguments(type, declared, structure, model, bindings)) {
     return false;
   }
 
@@ -146,7 +146,7 @@ bool ValidateType(
     return bindings.native_types.contains(QualifiedName(declared));
   }
 
-  return declared.type_arguments.empty() &&
+  return type.arguments.empty() &&
          (IsImportedType(declared, model) ||
           IsPriorLocalType(declared, structure, model));
 }
@@ -242,9 +242,10 @@ bool ValidateStructure(
       return false;
     }
 
-    const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
+    const auto* length{
+        std::get_if<LengthConstraints>(&property.type.constraints)};
     if (length && length->max_length_bytes) {
-      const auto& type{std::get<DeclaredType>(property.type)};
+      const auto& type{std::get<DeclaredType>(property.type.definition)};
       const auto& binding{bindings.native_types.at(QualifiedName(type))};
       if (binding.measure_method.empty() && !binding.serialized_elements) {
         error = Concatenate(

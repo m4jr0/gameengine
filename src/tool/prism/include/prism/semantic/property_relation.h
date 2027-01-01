@@ -96,7 +96,7 @@ struct PropertyRelation {
   }
 
   [[nodiscard]] bool ConflictsWith(
-      const PropertyConstraints& constraints, bool required) const {
+      const TypeConstraints& constraints, bool required) const {
     if (ChecksPresence()) return required;
 
     if (ChecksEquality()) {

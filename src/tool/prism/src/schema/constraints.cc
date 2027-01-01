@@ -213,7 +213,7 @@ ConstraintError::ConstraintError(
   violation.SetMessage(message.text, message.key);
 }
 
-PropertyConstraints DecodeConstraints(const Json& rules, const Type& type) {
+TypeConstraints DecodeConstraints(const Json& rules, const Type& type) {
   if (!rules.is_object() || rules.empty()) {
     throw std::runtime_error("expected a nonempty constraints object");
   }
@@ -315,7 +315,8 @@ void DecodeRelationArguments(
 
 void CheckRelationConflicts(
     const Property& field, const PropertyRelation& relation) {
-  if (relation.ConflictsWith(field.constraints, field.authoring.is_required)) {
+  if (relation.ConflictsWith(
+          field.type.constraints, field.authoring.is_required)) {
     throw std::runtime_error("conflicting property constraint");
   }
 
@@ -372,8 +373,7 @@ void DecodeRelationships(
   }
 }
 
-void CheckNumeric(
-    const PropertyConstraints& rules, const PrimitiveValue& value) {
+void CheckNumeric(const TypeConstraints& rules, const PrimitiveValue& value) {
   if (std::holds_alternative<std::monostate>(rules)) return;
 
   std::visit(

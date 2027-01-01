@@ -85,7 +85,7 @@ struct LengthConstraints {
   ConstraintMessage max_length_bytes_message{};
 };
 
-using PropertyConstraints = std::variant<
+using TypeConstraints = std::variant<
     std::monostate, NumericConstraints<std::int64_t>,
     NumericConstraints<std::uint64_t>, NumericConstraints<float>,
     NumericConstraints<double>, LengthConstraints>;

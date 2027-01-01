@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -37,8 +36,9 @@ std::optional<T> ParseBoundLiteral(std::string_view text, PrimitiveType type) {
 
 template <typename T>
 bool ReadBound(
-    const PropertyAnnotation& annotation, std::size_t index, PrimitiveType type,
-    std::optional<T>& bound, std::vector<Diagnostic>& diagnostics) {
+    const ConstraintAnnotation& annotation, std::size_t index,
+    PrimitiveType type, std::optional<T>& bound,
+    std::vector<Diagnostic>& diagnostics) {
   if (bound) {
     return ReportError(
         diagnostics, annotation.span, "duplicate validation bound");
@@ -57,7 +57,7 @@ bool ReadBound(
 
 template <typename T>
 bool ApplyFinite(
-    const PropertyAnnotation& annotation, NumericConstraints<T>& bounds,
+    const ConstraintAnnotation& annotation, NumericConstraints<T>& bounds,
     std::vector<Diagnostic>& diagnostics) {
   if (!std::is_floating_point_v<T> || !annotation.arguments.empty()) {
     return ReportError(
@@ -76,7 +76,7 @@ bool ApplyFinite(
 
 template <typename T>
 bool ApplySign(
-    const PropertyAnnotation& annotation, NumericConstraints<T>& bounds,
+    const ConstraintAnnotation& annotation, NumericConstraints<T>& bounds,
     std::vector<Diagnostic>& diagnostics) {
   // @positive and @negative are exclusive bounds at zero.
   const bool positive{annotation.name == spelling::kPositive};
@@ -101,7 +101,7 @@ bool ApplySign(
 
 template <typename T>
 bool ApplyBounds(
-    const PropertyAnnotation& annotation, PrimitiveType type,
+    const ConstraintAnnotation& annotation, PrimitiveType type,
     NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
   const auto name{annotation.name};
   const bool lower{spelling::TakesLowerBound(name)};
@@ -143,7 +143,7 @@ bool ApplyBounds(
 
 template <typename T>
 bool ApplyNumericConstraint(
-    const PropertyAnnotation& annotation, PrimitiveType type,
+    const ConstraintAnnotation& annotation, PrimitiveType type,
     NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
   if (annotation.name == spelling::kFinite) {
     return ApplyFinite(annotation, bounds, diagnostics);
@@ -158,12 +158,11 @@ bool ApplyNumericConstraint(
 
 template <typename T>
 bool AnalyzeNumericConstraints(
-    const PropertyDeclaration& field, PrimitiveType type, Property& property,
-    std::vector<Diagnostic>& diagnostics) {
-  auto& bounds{property.constraints.emplace<NumericConstraints<T>>()};
+    const TypeExpression& expression, PrimitiveType type,
+    TypeReference& reference, std::vector<Diagnostic>& diagnostics) {
+  auto& bounds{reference.constraints.emplace<NumericConstraints<T>>()};
 
-  for (const auto& annotation : field.annotations) {
-    if (FindRelation(annotation.name)) continue;
+  for (const auto& annotation : expression.constraints) {
     if (!ApplyNumericConstraint(annotation, type, bounds, diagnostics)) {
       return false;
     }
@@ -171,25 +170,15 @@ bool AnalyzeNumericConstraints(
 
   if (!bounds.IsSatisfiable(type)) {
     return ReportError(
-        diagnostics, field.annotations.back().span,
+        diagnostics, expression.constraints.back().span,
         "validation bounds admit no representable value");
-  }
-
-  // Native constants are resolved by bindings. Only literal defaults can be
-  // checked against the bounds during semantic analysis.
-  if (const auto* value{std::get_if<T>(&property.default_value)}) {
-    if (!bounds.AcceptsMinimum(*value) || !bounds.AcceptsMaximum(*value)) {
-      return ReportError(
-          diagnostics, field.default_span,
-          "default value violates validation bounds");
-    }
   }
 
   return true;
 }
 
 bool ApplyNonempty(
-    const PropertyAnnotation& annotation, LengthConstraints& length,
+    const ConstraintAnnotation& annotation, LengthConstraints& length,
     std::vector<Diagnostic>& diagnostics) {
   if (length.nonempty || !annotation.arguments.empty()) {
     return ReportError(
@@ -203,7 +192,7 @@ bool ApplyNonempty(
 }
 
 bool ApplyMaxLength(
-    const PropertyAnnotation& annotation, LengthConstraints& length,
+    const ConstraintAnnotation& annotation, LengthConstraints& length,
     std::vector<Diagnostic>& diagnostics) {
   const bool bytes{annotation.name == spelling::kMaxLengthBytes};
   if (annotation.arguments.size() != 1) {
@@ -225,13 +214,11 @@ bool ApplyMaxLength(
 }
 
 bool AnalyzeLengthConstraints(
-    const PropertyDeclaration& field, Property& property,
+    const TypeExpression& expression, TypeReference& reference,
     std::vector<Diagnostic>& diagnostics) {
-  auto& length{property.constraints.emplace<LengthConstraints>()};
+  auto& length{reference.constraints.emplace<LengthConstraints>()};
 
-  for (const auto& annotation : field.annotations) {
-    if (FindRelation(annotation.name)) continue;
-
+  for (const auto& annotation : expression.constraints) {
     if (annotation.name == spelling::kNonempty) {
       if (!ApplyNonempty(annotation, length, diagnostics)) return false;
     } else if (annotation.name == spelling::kMaxLength ||
@@ -262,51 +249,48 @@ const PrimitiveType* GetScalarType(const Type& type) {
 }
 
 bool AnalyzeScalarConstraints(
-    const PropertyDeclaration& field, PrimitiveType type, Property& property,
-    std::vector<Diagnostic>& diagnostics) {
+    const TypeExpression& expression, PrimitiveType type,
+    TypeReference& reference, std::vector<Diagnostic>& diagnostics) {
   // Smaller integers share storage, but the declared type still determines
   // which literals and bounds are representable.
   if (IsSignedInteger(type)) {
     return AnalyzeNumericConstraints<std::int64_t>(
-        field, type, property, diagnostics);
+        expression, type, reference, diagnostics);
   }
 
   if (IsUnsignedInteger(type)) {
     return AnalyzeNumericConstraints<std::uint64_t>(
-        field, type, property, diagnostics);
+        expression, type, reference, diagnostics);
   }
 
   if (type == PrimitiveType::kF32) {
-    return AnalyzeNumericConstraints<float>(field, type, property, diagnostics);
+    return AnalyzeNumericConstraints<float>(
+        expression, type, reference, diagnostics);
   }
 
-  return AnalyzeNumericConstraints<double>(field, type, property, diagnostics);
+  return AnalyzeNumericConstraints<double>(
+      expression, type, reference, diagnostics);
 }
 }  // namespace
 
-bool AnalyzeConstraints(
-    const PropertyDeclaration& field, Property& property,
+bool AnalyzeTypeConstraints(
+    const TypeExpression& expression, TypeReference& reference,
     std::vector<Diagnostic>& diagnostics) {
-  // Relationships are resolved once all sibling properties are known.
-  if (std::ranges::all_of(field.annotations, [](const auto& annotation) {
-        return FindRelation(annotation.name) != nullptr;
-      })) {
-    return true;
-  }
+  if (expression.constraints.empty()) return true;
 
-  const auto* declared{std::get_if<DeclaredType>(&property.type)};
+  const auto* declared{std::get_if<DeclaredType>(&reference.definition)};
   if (declared && declared->is_sized) {
-    return AnalyzeLengthConstraints(field, property, diagnostics);
+    return AnalyzeLengthConstraints(expression, reference, diagnostics);
   }
 
-  const auto* scalar{GetScalarType(property.type)};
+  const auto* scalar{GetScalarType(reference.definition)};
   if (!scalar || !IsNumericType(*scalar)) {
     return ReportError(
-        diagnostics, field.annotations.front().span,
+        diagnostics, expression.constraints.front().span,
         "validation requires a numeric, @components or @sized type");
   }
 
-  return AnalyzeScalarConstraints(field, *scalar, property, diagnostics);
+  return AnalyzeScalarConstraints(expression, *scalar, reference, diagnostics);
 }
 }  // namespace semantic_detail
 }  // namespace prism

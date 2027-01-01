@@ -15,8 +15,8 @@
 
 namespace prism {
 namespace semantic_detail {
-bool AnalyzeConstraints(
-    const PropertyDeclaration& field, Property& property,
+bool AnalyzeTypeConstraints(
+    const TypeExpression& expression, TypeReference& reference,
     std::vector<Diagnostic>& diagnostics);
 }  // namespace semantic_detail
 }  // namespace prism

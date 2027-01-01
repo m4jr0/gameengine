@@ -134,7 +134,8 @@ TEST_CASE(
     @meta("game.type", "A\"B") @meta("game.tag")
     struct Example {
       property Mode mode = Mode.Active;
-      @required @positive_if(mode, Mode.Active) @message("Must be \u003e 0", "value.min")
+      @required @max(10) @message("Too large.")
+      @positive_if(mode, Mode.Active) @message("Must be \u003e 0", "value.min")
       property f32 value = 2;
     }
   )prism"};
@@ -164,8 +165,13 @@ TEST_CASE(
   CHECK(structure.properties[0].default_value == "Active");
 
   const auto& property{structure.properties[1]};
-  REQUIRE(property.annotations.size() == 1);
-  const auto& constraint{property.annotations.front()};
+  CHECK(property.authoring.is_required);
+  REQUIRE(property.type.constraints.size() == 1);
+  CHECK(property.type.constraints.front().name == "max");
+  CHECK(property.type.constraints.front().message.text == "Too large.");
+
+  REQUIRE(property.relations.size() == 1);
+  const auto& constraint{property.relations.front()};
   CHECK(constraint.enum_qualifier == "Mode");
   CHECK(constraint.message.text == "Must be > 0");
   CHECK(constraint.message.key == "value.min");
