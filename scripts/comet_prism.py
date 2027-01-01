@@ -13,20 +13,189 @@ import os
 import plistlib
 import shutil
 import sys
+from abc import ABC, abstractmethod
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Optional
 
-EDITORS = ("vscode", "clion", "vs", "vim", "nvim")
+ACTION_INSTALL = "install"
+ACTION_UNINSTALL = "uninstall"
+
+EDITOR_VSCODE = "vscode"
+EDITOR_CLION = "clion"
+EDITOR_VS = "vs"
+EDITOR_VIM = "vim"
+EDITOR_NVIM = "nvim"
+
+OS_WINDOWS = "nt"
+PLATFORM_MACOS = "darwin"
+ENV_LOCALAPPDATA = "LOCALAPPDATA"
+ENV_XDG_DATA_HOME = "XDG_DATA_HOME"
+
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src" / "tool" / "prism" / "editors"
 GRAMMAR = ASSETS / "textmate" / "prism.tmLanguage.json"
+LANGUAGE_NAME = "prism"
 MARKER = ".comet-prism"
 BUNDLE_ID = "c1f4d0c8-abc6-47a8-b05d-d1bb0e07793a"
 
 
+def _is_windows() -> bool:
+    return os.name == OS_WINDOWS
+
+
+def _is_macos() -> bool:
+    return sys.platform == PLATFORM_MACOS
+
+
+def _windows_data_dir() -> Path:
+    return Path(os.environ.get(ENV_LOCALAPPDATA) or Path.home() / "AppData" / "Local")
+
+
+def _macos_data_dir() -> Path:
+    return Path.home() / "Library" / "Application Support"
+
+
+def _xdg_data_dir() -> Path:
+    return Path(os.environ.get(ENV_XDG_DATA_HOME) or Path.home() / ".local" / "share")
+
+
+def _data_dir() -> Path:
+    if _is_windows():
+        return _windows_data_dir()
+
+    if _is_macos():
+        return _macos_data_dir()
+
+    return _xdg_data_dir()
+
+
+class Editor(ABC):
+    name: str
+    bundle_name: str
+
+    @abstractmethod
+    def default_directory(self) -> Path:
+        pass
+
+    @abstractmethod
+    def write_bundle(self, destination: Path) -> None:
+        pass
+
+    def destination(self, directory: Optional[Path]) -> Path:
+        parent = directory if directory is not None else self.default_directory()
+        return parent.expanduser().absolute() / self.bundle_name
+
+    def post_install(self) -> None:
+        print("Restart the editor or reopen Prism files to apply highlighting.")
+
+    def pre_uninstall(self) -> None:
+        pass
+
+
+class VSCodeEditor(Editor):
+    name = EDITOR_VSCODE
+    bundle_name = "m4jr0.comet-prism-0.1.0"
+
+    def default_directory(self) -> Path:
+        return Path.home() / ".vscode" / "extensions"
+
+    def write_bundle(self, destination: Path) -> None:
+        for name in ("package.json", "language-configuration.json"):
+            shutil.copyfile(ASSETS / self.name / name, destination / name)
+
+        syntaxes = destination / "syntaxes"
+        syntaxes.mkdir()
+        shutil.copyfile(GRAMMAR, syntaxes / GRAMMAR.name)
+
+
+class CLionEditor(Editor):
+    name = EDITOR_CLION
+    bundle_name = "CometPrism.tmbundle"
+
+    def default_directory(self) -> Path:
+        return _data_dir() / "comet"
+
+    def write_bundle(self, destination: Path) -> None:
+        with (destination / "info.plist").open("wb") as file:
+            plistlib.dump({"name": LANGUAGE_NAME, "uuid": BUNDLE_ID}, file)
+
+        syntaxes = destination / "Syntaxes"
+        syntaxes.mkdir()
+
+        with GRAMMAR.open(encoding="utf-8") as file:
+            grammar = json.load(file)
+
+        grammar["name"] = LANGUAGE_NAME
+
+        with (syntaxes / "Prism.tmLanguage").open("wb") as file:
+            plistlib.dump(grammar, file)
+
+    def post_install(self) -> None:
+        print("In CLion, add this directory under Settings | Editor | TextMate Bundles.")
+
+    def pre_uninstall(self) -> None:
+        print("Remove the bundle from CLion's Editor | TextMate Bundles settings.")
+
+
+class VisualStudioEditor(Editor):
+    name = EDITOR_VS
+    bundle_name = "CometPrism"
+
+    def default_directory(self) -> Path:
+        if not _is_windows():
+            raise RuntimeError(
+                "Visual Studio is only supported on Windows; "
+                "use --directory to export a bundle."
+            )
+
+        return Path.home() / ".vs" / "Extensions"
+
+    def write_bundle(self, destination: Path) -> None:
+        syntaxes = destination / "Syntaxes"
+        syntaxes.mkdir()
+        shutil.copyfile(GRAMMAR, syntaxes / "Prism.json")
+
+
+class VimEditor(Editor):
+    name = EDITOR_VIM
+    bundle_name = LANGUAGE_NAME
+
+    def default_directory(self) -> Path:
+        root = Path.home() / ("vimfiles" if _is_windows() else ".vim")
+        return root / "pack" / "comet" / "start"
+
+    def write_bundle(self, destination: Path) -> None:
+        for name in ("ftdetect", "syntax"):
+            shutil.copytree(ASSETS / EDITOR_VIM / name, destination / name)
+
+
+class NeovimEditor(VimEditor):
+    name = EDITOR_NVIM
+
+    def default_directory(self) -> Path:
+        if _is_windows():
+            root = _windows_data_dir() / "nvim-data"
+        else:
+            root = _xdg_data_dir() / "nvim"
+
+        return root / "site" / "pack" / "comet" / "start"
+
+
+EDITORS = {
+    editor.name: editor
+    for editor in (
+        VSCodeEditor(),
+        CLionEditor(),
+        VisualStudioEditor(),
+        VimEditor(),
+        NeovimEditor(),
+    )
+}
+
+
 def add_prism_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=("install", "uninstall"))
+    parser.add_argument("action", choices=(ACTION_INSTALL, ACTION_UNINSTALL))
     parser.add_argument("editor", choices=EDITORS)
     parser.add_argument(
         "--directory",
@@ -34,64 +203,6 @@ def add_prism_arguments(parser: argparse.ArgumentParser) -> None:
         metavar="PATH",
         help="override the editor's installation parent directory",
     )
-
-
-def _data_dir() -> Path:
-    if os.name == "nt":
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support"
-
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-
-
-def _default_directory(editor: str) -> Path:
-    home = Path.home()
-
-    if editor == "vscode":
-        return home / ".vscode" / "extensions"
-
-    if editor == "clion":
-        return _data_dir() / "comet"
-
-    if editor == "vs":
-        if os.name != "nt":
-            raise RuntimeError(
-                "Visual Studio is only supported on Windows; "
-                "use --directory to export a bundle."
-            )
-
-        return home / ".vs" / "Extensions"
-
-    if editor == "vim":
-        root = home / ("vimfiles" if os.name == "nt" else ".vim")
-        return root / "pack" / "comet" / "start"
-
-    if editor == "nvim":
-        if os.name == "nt":
-            root = _data_dir() / "nvim-data"
-        else:
-            root = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
-            root /= "nvim"
-
-        return root / "site" / "pack" / "comet" / "start"
-
-    raise ValueError(f"Unknown editor: {editor}")
-
-
-def _destination(editor: str, directory: Optional[Path]) -> Path:
-    parent = directory if directory is not None else _default_directory(editor)
-
-    names = {
-        "vscode": "m4jr0.comet-prism-0.1.0",
-        "clion": "CometPrism.tmbundle",
-        "vs": "CometPrism",
-        "vim": "prism",
-        "nvim": "prism",
-    }
-
-    return parent.expanduser().absolute() / names[editor]
 
 
 def _check_destination(destination: Path, editor: str) -> bool:
@@ -113,46 +224,13 @@ def _check_destination(destination: Path, editor: str) -> bool:
     return True
 
 
-def _write_bundle(destination: Path, editor: str) -> None:
-    if editor == "vscode":
-        for name in ("package.json", "language-configuration.json"):
-            shutil.copyfile(ASSETS / "vscode" / name, destination / name)
-
-        syntaxes = destination / "syntaxes"
-        syntaxes.mkdir()
-        shutil.copyfile(GRAMMAR, syntaxes / GRAMMAR.name)
-
-    elif editor == "clion":
-        with (destination / "info.plist").open("wb") as file:
-            plistlib.dump({"name": "Comet Prism", "uuid": BUNDLE_ID}, file)
-
-        syntaxes = destination / "Syntaxes"
-        syntaxes.mkdir()
-
-        with GRAMMAR.open(encoding="utf-8") as file:
-            grammar = json.load(file)
-
-        with (syntaxes / "Prism.tmLanguage").open("wb") as file:
-            plistlib.dump(grammar, file)
-
-    elif editor == "vs":
-        syntaxes = destination / "Syntaxes"
-        syntaxes.mkdir()
-        shutil.copyfile(GRAMMAR, syntaxes / "Prism.json")
-    else:
-        for name in ("ftdetect", "syntax"):
-            shutil.copytree(ASSETS / "vim" / name, destination / name)
-
-    (destination / MARKER).write_text(editor, encoding="utf-8")
-
-
 def run_prism_command(args: argparse.Namespace) -> None:
-    destination = _destination(args.editor, args.directory)
-    managed = _check_destination(destination, args.editor)
+    editor = EDITORS[args.editor]
+    destination = editor.destination(args.directory)
+    managed = _check_destination(destination, editor.name)
 
-    if args.action == "uninstall":
-        if args.editor == "clion":
-            print("Remove the bundle from CLion's Editor | TextMate Bundles settings.")
+    if args.action == ACTION_UNINSTALL:
+        editor.pre_uninstall()
 
         if managed:
             shutil.rmtree(destination)
@@ -167,7 +245,8 @@ def run_prism_command(args: argparse.Namespace) -> None:
     with TemporaryDirectory(dir=destination.parent) as temporary:
         bundle = Path(temporary) / "bundle"
         bundle.mkdir()
-        _write_bundle(bundle, args.editor)
+        editor.write_bundle(bundle)
+        (bundle / MARKER).write_text(editor.name, encoding="utf-8")
 
         if managed:
             shutil.rmtree(destination)
@@ -176,12 +255,7 @@ def run_prism_command(args: argparse.Namespace) -> None:
 
     print(f"Installed {destination}")
 
-    if args.editor == "clion":
-        print(
-            "In CLion, add this directory under Settings | Editor | TextMate Bundles."
-        )
-    else:
-        print("Restart the editor or reopen Prism files to apply highlighting.")
+    editor.post_install()
 
 
 def main() -> None:
