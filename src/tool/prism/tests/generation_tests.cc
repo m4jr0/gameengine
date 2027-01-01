@@ -1767,6 +1767,52 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Path limits use Unicode scalars and nested wire sizes",
+    "[prism][validation]") {
+  using namespace comet;
+  using prism::ValidationRule;
+  prism::ValidationDiagnostic diagnostic{};
+  prism_test::generated::Manifest manifest{};
+  manifest.path = TString{COMET_TCHAR("caf\u00e9.txt")};
+  REQUIRE(ValidatePrism(manifest));
+
+  SECTION("The byte limit takes precedence when both limits fail") {
+    manifest.path = TString{COMET_TCHAR("cafe\u0301.txt")};
+    CHECK_FALSE(ValidatePrism(manifest, diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+
+    manifest.path = TString{COMET_TCHAR("cafe1.txt")};
+    CHECK_FALSE(ValidatePrism(manifest, diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+  }
+
+  SECTION("Zero is an active byte limit") {
+    manifest.reserved = TString{COMET_TCHAR("a")};
+    CHECK_FALSE(ValidatePrism(manifest, diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+    CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 0);
+  }
+
+  SECTION("Nested counts are part of the outer array payload") {
+    auto* allocator{&memory::GetDefaultAllocator()};
+    manifest.groups = Array<Array<TString>>{allocator};
+    manifest.groups.EmplaceLast(allocator).PushLast(manifest.path);
+    REQUIRE(ValidatePrism(manifest));
+
+    // The string and its enclosing group each contribute a u64 prefix.
+    usize size{0};
+    REQUIRE(serialization::GetSerializedSize(manifest.groups, size));
+    CHECK(size == sizeof(u64) + 25);
+
+    // Even an empty second group adds its count to the payload.
+    manifest.groups.EmplaceLast(allocator);
+    CHECK_FALSE(ValidatePrism(manifest, diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+    CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 33);
+  }
+}
+
+TEST_CASE(
     "Generated diagnostics preserve values, bounds and indexed paths",
     "[prism][validation]") {
   using namespace comet;

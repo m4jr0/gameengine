@@ -89,3 +89,9 @@ struct Packet {
   @max_length(2) @max_length_bytes(12) property Array<PacketRow> rows;
   @max_length_bytes(4) property StaticArray<u16, 2> fixed;
 }
+
+struct Manifest {
+  @max_length(8) @max_length_bytes(9) property TString path;
+  @max_length_bytes(0) property TString reserved;
+  @max_length_bytes(25) property Array<Array<TString>> groups;
+}

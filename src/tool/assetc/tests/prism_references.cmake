@@ -80,8 +80,21 @@ function(test_references)
   if(NOT original STREQUAL unchanged)
     message(FATAL_ERROR "Unchanged references invalidated the scene")
   endif()
-  # Only the game schema changes. The native test still has a default of 3.
+  # Both copies of "a.txt" count toward storage, even though dependency
+  # tracking deduplicates them. Each uses five bytes and a u64 prefix.
   file(READ "${links}" source)
+  string(REPLACE "@max_length_bytes(26)" "@max_length_bytes(25)" restricted "${source}")
+  file(WRITE "${links}" "${restricted}")
+  generate(links "${links}")
+  cook(1)
+
+  file(READ "${resources}/${resource}" retained HEX)
+  file(READ "${metadata}/outer.cscene.meta" retained_meta)
+  if(NOT retained STREQUAL bytes OR NOT retained_meta STREQUAL original)
+    message(FATAL_ERROR "Rejected path budget replaced the last good scene")
+  endif()
+
+  # Only the game schema changes. The native test still has a default of 3.
   string(REPLACE "speed = 3" "speed = 6" revised "${source}")
   file(WRITE "${links}" "${revised}")
   generate(links "${links}")

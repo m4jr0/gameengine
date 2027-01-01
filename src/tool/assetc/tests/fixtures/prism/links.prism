@@ -21,7 +21,9 @@ struct Group {
 @meta("scene.component", "game.Links")
 struct Controller {
   @required property Array<Group> groups;
-  @meta("asset.ref") @alias("files") property Array<TString> paths;
+  @meta("asset.ref") @alias("files")
+  @max_length(2) @max_length_bytes(26)
+  property Array<TString> paths;
   property TString label;
   property LinkMode mode = LinkMode.Wait;
   @range(1, 8) property u8 speed = 3;

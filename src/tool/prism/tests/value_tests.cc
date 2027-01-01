@@ -80,6 +80,11 @@ struct Fixture {
         @max_length(2) @max_length_bytes(12) property List<PacketRow> rows;
         @max_length_bytes(4) property Fixed<u16, 2> fixed;
       }
+      struct Manifest {
+        @max_length(8) @max_length_bytes(9) property Label path;
+        @max_length_bytes(0) property Label reserved;
+        @max_length_bytes(25) property List<List<Label>> groups;
+      }
       struct Required {
         @nonempty @message("Enter a name.") @max_length(2) @max_length_bytes(2) property Label name;
         @nonempty @max_length(1) property List<Item> items;
@@ -438,6 +443,41 @@ TEST_CASE_METHOD(
   CHECK_FALSE(
       codec.Parse(packet, R"({"name":"abc"})", decoded, error, &diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Schema byte limits include nested prefixes and exclude their own",
+    "[prism][value][constraints]") {
+  const auto& type{*registry.FindType("game.Manifest")};
+  prism::ValidationDiagnostic diagnostic{};
+  Value value{};
+  REQUIRE(codec.Parse(
+      type, R"({"path":"caf\u00e9.txt","groups":[["caf\u00e9.txt"]]})", value,
+      error));
+
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  CHECK(bytes.size() == (8 + 9) + 8 + (8 + 25));
+  Value decoded{};
+  REQUIRE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  CHECK_FALSE(codec.Parse(
+      type, R"({"groups":[["caf\u00e9.txt"],[]]})", decoded, error,
+      &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Manifest.groups");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::MaxLengthBytes);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 33);
+
+  CHECK_FALSE(
+      codec.Parse(type, R"({"reserved":"a"})", decoded, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Manifest.reserved");
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 0);
+
+  CHECK_FALSE(codec.Parse(
+      type, R"({"path":"cafe\u0301.txt"})", decoded, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::MaxLengthBytes);
+  CHECK(decoded == value);
 }
 
 TEST_CASE_METHOD(

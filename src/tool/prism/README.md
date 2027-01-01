@@ -194,18 +194,34 @@ The examples below explain selected annotations. See [Scene Management](#scene-m
 
 #### `@max_length` and `@max_length_bytes`
 
-A scoreboard might have space for 12 code points per player and a storage budget of 32 bytes per name. You can apply both limits to the same `@sized` property.
+Say a manifest stores a path and a list of related files. You can limit both the number of entries and the space they take in the cooked resource.
 
 ```prism
-@max_length(12) @max_length_bytes(32)
-property TString name;
+namespace game;
 
-@max_length(5) @max_length_bytes(1024)
-property Array<Turret> turrets;
+import comet.Array;
+import comet.TString;
+
+struct Manifest {
+  @max_length(8) @max_length_bytes(9)
+  property TString path;
+
+  @max_length(2) @max_length_bytes(26)
+  property Array<TString> files;
+}
 ```
 
-- **Text.** `André` with a single `é` uses five code points and six UTF-8 bytes. Writing the accent separately as `e` followed by U+0301 uses six code points and seven bytes. Prism counts both code points even though they look like one character.
-- **Arrays.** Up to five turrets may share 1,024 encoded bytes. The budget includes length prefixes inside each turret and excludes the array's own count. C++ padding and allocator storage don't count.
+**Paths.** Comet uses `TString` for asset paths. Its C++ storage uses `tchar`, which is narrow on Linux and wide on Windows. Prism applies the same limits on both platforms.
+
+| `path` | Unicode code points | UTF-8 bytes | Result |
+| --- | ---: | ---: | --- |
+| `café.txt` | 8 | 9 | Fits both limits |
+| `cafe1.txt` | 9 | 9 | Exceeds the code point limit |
+| `café.été` | 8 | 11 | Exceeds the byte limit |
+
+A visible character can contain several code points. For example, writing `é` as `e` followed by the combining accent U+0301 uses two code points and three bytes. Prism preserves that spelling.
+
+**Arrays.** `["a.txt", "b.txt"]` fits exactly. Each path takes five UTF-8 bytes plus its eight-byte length prefix. The array's own count is outside its 26-byte budget. Empty arrays use zero payload bytes. C++ padding and allocator storage don't count.
 
 If you used `@max_length` to cap UTF-8 bytes on `TString`, switch that limit to `@max_length_bytes`. Regenerate the schemas and C++ headers together.
 
@@ -374,17 +390,20 @@ struct ScoreboardEntry {
 
 The generated validator will call `value.name.GetLength()` to enforce the limit. The class chooses the unit returned by this method.
 
-For a text class that supports both limits, Comet's `TString` binding is a useful example.
-
-```toml
-TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
-```
-
-For either upper bound, the generator calls `MeasureText()` once and reads `IsValid()`, `length` (code points) and `bytes` (UTF-8). A simple emptiness check can still use `GetLength()`. If a type only supplies `length`, the C++ generator rejects `@max_length_bytes`.
-
 **Can `assetc` cook this entry?** The binding tells the C++ generator how to use `PlayerName`. It doesn't describe how to encode a name in a binary file. With this definition, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
 
 To cook `ScoreboardEntry` with this field, register the binary layout of `game.PlayerName` in `assetc`, rebuild the tool and provide matching [C++ serialization](#serialization-and-deserialization) in the game.
+
+#### Measuring an asset path
+
+The `path` in the [manifest example](#max_length-and-max_length_bytes) has two limits. Comet supplies both measurements through its `TString` binding.
+
+```toml
+[native."comet".types]
+TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
+```
+
+The generated validator calls `MeasureText()` once, checks `IsValid()` and compares `length` (code points) and `bytes` (UTF-8) against their limits. An emptiness check alone can use `GetLength()`, which counts native code units. A binding that only supplies `length` cannot enforce `@max_length_bytes`, so the C++ generator rejects that combination.
 
 ### Schemas
 
@@ -698,6 +717,8 @@ The corresponding `assets/arena.cscene` references all three schemas and supplie
 
 </details>
 
+Repeated references count once for dependency tracking. Each occurrence still contributes to the array's serialized size.
+
 During an incremental cook, `assetc` compares the recorded file stamps with the current ones. Replacing `sounds/shot1.wav` or editing `models/turret.obj` triggers a recook of `arena.cscene` even if the scene itself hasn't changed. The same dependency tracking applies to prefabs and standalone `.cdata` records.
 
 ### Custom Validation
@@ -781,7 +802,7 @@ A tracking turret with a range of `10.0` takes five bytes. Comet writes the prop
 * An `Array<T>` starts with a `u64` element count. To read a nonempty array, give `BinaryReader` an allocator and sufficient allocation and element budgets.
 * `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte (endianness makes no difference for a single byte).
 
-Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. For `André`, `@max_length_bytes` counts the six bytes of text and excludes the eight-byte prefix.
+Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. For the path `café.txt`, `@max_length_bytes` counts the nine bytes of text. The complete string occupies 17 bytes including its prefix.
 
 #### Custom readers and writers
 
