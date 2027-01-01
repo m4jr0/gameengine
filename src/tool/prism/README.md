@@ -1,8 +1,11 @@
 # Prism
 
-Prism is a domain-specific language for defining structured data in Comet. Describe a component and its constraints once in a `.prism` file, then use that definition for serialization and validation across the engine and its tools.
+Prism is a domain-specific language for defining structured data in Comet. You write the types and their rules in a `.prism` file. The Prism compiler (`prismc`) can generate two files from it.
 
-Prism generates C++ headers and JSON schemas. In the future, we could also generate Rust bindings for an editor, or network message definitions.
+- **A C++ header** defines the types, validators and reflection information the game uses.
+- **A Prism schema in JSON** describes the same types, defaults and rules for tools. Comet's asset compiler (`assetc`) reads these generated schemas to validate game components without parsing Prism source or compiling game code.
+
+In the future, we could also generate Rust bindings for an editor, or network message definitions.
 
 Since Prism generates Comet structures, it builds independently of Comet to avoid a circular dependency. It uses C++20, **tomlplusplus** and **nlohmann_json**.
 
@@ -10,7 +13,11 @@ Since Prism generates Comet structures, it builds independently of Comet to avoi
 
 Say you want to implement a turret in an action-adventure game. A **fixed** turret fires in a predefined direction, whereas a **tracking** turret automatically aims at nearby targets. So only a tracking turret needs a positive detection range.
 
-Here's how we'd express that in `turret.prism`.
+### Authored Names and Defaults
+
+Say your existing levels store the targeting mode under `"mode"`. You'd like to call the member `targeting` in C++ without editing every level. Here's how the three files you write fit together.
+
+**`turret.prism`** defines the type. The property is named `targeting`, so that's the name used in `@positive_if`. The alias tells tools to read it from the JSON key `"mode"`.
 
 ```prism
 namespace game;
@@ -32,15 +39,53 @@ struct Turret {
 }
 ```
 
-The author writes `mode` in JSON. Inside Prism, we still refer to the property as `targeting`.
+Run the following command from the repository root with `turret.prism` there and the `assets/schemas` directory in place. See [Build and Generate](#build-and-generate) to build `prismc`.
 
-| Authored JSON | Result |
-| --- | --- |
-| `{"mode":"fixed"}` | Valid. The range defaults to zero. |
-| `{"mode":"tracking","range":10}` | Valid. |
-| `{"mode":"tracking"}` | Invalid. The default range is zero. |
-| `{"mode":"tracking","range":-5}` | Invalid. The range is negative. |
-| `{"range":10}` | Invalid. The mode is missing. |
+```sh
+build/linux-debug/prismc -i turret.prism \
+  -g cpp --bindings src/comet/prism/cpp.toml -o turret.generated.h \
+  -g schema -o assets/schemas/turret.schema.json
+```
+
+**`assets/arena.cscene`** supplies values for one turret. A level designer can edit this JSON by hand or use an editor that writes it.
+
+```json
+{
+  "version": 1,
+  "schemas": ["schemas/turret.schema.json"],
+  "entities": [{
+    "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
+    "components": {
+      "game.Turret": {"mode": "tracking", "range": 10}
+    }
+  }]
+}
+```
+
+**`inspect.cc`** shows how a C++ tool can recover both JSON spellings from the generated header.
+
+```cpp
+#include <cstdio>
+
+#include "comet/core/reflection/reflection.h"
+#include "turret.generated.h"
+
+int main() {
+  constexpr auto key{comet::reflection::FindAuthoredName(&game::Turret::targeting)};
+  constexpr auto label{game::GetPrismEnumName(game::Mode::Tracking)};
+  std::printf("%s = %s\n", key, label);  // mode = tracking
+}
+```
+
+In C++, `game::Turret{}` starts with `targeting` set to `game::Mode::Fixed`. When reading a scene, `@required` still requires an explicit `"mode"` key. Try changing the object under `"game.Turret"` to see what `assetc` reports.
+
+| Component JSON | Result | Diagnostic from `assetc` |
+| --- | --- | --- |
+| `{"mode":"fixed"}` | Valid | — |
+| `{"mode":"tracking","range":10}` | Valid | — |
+| `{"mode":"tracking"}` | Invalid | `game.Turret.range: Tracking needs a positive range.` |
+| `{"mode":"tracking","range":-5}` | Invalid | `game.Turret.range: expected a minimum of 0, got -5` |
+| `{"range":10}` | Invalid | `game.Turret.targeting: missing required field mode` |
 
 ## Types
 
@@ -111,24 +156,32 @@ Place annotations before the declaration they describe. Below, `other` is anothe
 | `@not_equal_if(field, trigger, n)` | Reject the value `n`. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
-### Authored Names and Defaults
-
-Say your JSON files already use `mode`, but you'd prefer `targeting` in C++. With `@alias("mode")`, a tool can look up the JSON key directly from the member.
-
-```cpp
-#include "comet/core/reflection/reflection.h"
-#include "turret.generated.h"
-
-constexpr auto key{comet::reflection::FindAuthoredName(&game::Turret::targeting)};
-constexpr auto label{game::GetPrismEnumName(game::Mode::Tracking)};
-// key is "mode" and label is "tracking".
-```
-
-`@required` checks whether the author supplied the key. So `{}` fails when reading JSON, even though `game::Turret{}` initializes `targeting` to `game::Mode::Fixed` in C++.
-
 ### Custom Messages
 
-If a tracking turret has zero range, the `@message` after `@positive_if` supplies the text “Tracking needs a positive range.” An editor can use `diagnostic.violation.GetMessageKey()` to look up a translation under `turret.range.positive`. Prism leaves translation to the caller.
+In `Turret`, `@message` customizes the constraint immediately above it.
+
+```prism
+@finite
+@min(0)
+@positive_if(targeting, Mode.Tracking)
+@message("Tracking needs a positive range.", "turret.range.positive")
+property f32 range = 0.0;
+```
+
+If a tracking turret omits `range`, it defaults to zero and fails `@positive_if`. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic.
+
+Say a future editor supports French. It could keep a translation in `fr.json` and use the optional second argument as a lookup key.
+
+```json
+{"turret.range.positive": "La portée doit être positive en mode suivi."}
+```
+
+The editor would handle translation. In pseudocode, it could fall back to the original message like this.
+
+```text
+key = diagnostic.violation.GetMessageKey()
+message = translations.get(key, diagnostic.violation.GetMessage())
+```
 
 ### Combining Flags
 
@@ -153,9 +206,10 @@ Reserving `None` makes zero invalid, even as an explicit Prism default. By defau
 Comet uses Prism metadata to identify scene components and track the files they depend on.
 
 #### Scene components
-When reading an entity's `components` object, `assetc` uses each JSON key to find the schema that describes the component.
 
-With `@meta("scene.component")`, Comet uses the namespace and struct name as the key. So a `Turret` in `namespace game;` looks like this in a scene.
+Say you want level designers to place turrets in a scene without writing C++ to spawn each one. Add `@meta("scene.component")` above `struct Turret` so `assetc` can recognize it in an entity's `components` object. Without that annotation, `Turret` can still be a field inside another type.
+
+By default, Comet combines the namespace and struct name to form the key `"game.Turret"`. When `assetc` sees that key, it looks up the type in the scene's schemas and validates the values.
 
 ```json
 {"components": {"game.Turret": {"mode": "fixed"}}}
@@ -180,7 +234,17 @@ constexpr auto name{Traits::FindMetadata("scene.component")};
 
 If a turret in `arena.cscene` sets `"shot_sound": "sounds/shot.wav"`, replacing `shot.wav` makes `assetc` recook `arena.cscene` on the next incremental build, even if the scene file hasn't changed. The turret is part of that scene.
 
-For `"model_path": "models/turret.glb"`, `assetc` also checks the model extension. Arrays of paths work too.
+For `"model_path": "models/turret.glb"`, `assetc` also checks the model extension. If the turret can play several sounds, add `import comet.Array;` and replace `shot_sound` with an array. The same annotation tracks each file separately.
+
+```prism
+@meta("asset.ref") property Array<TString> shot_sounds;
+```
+
+```json
+{"shot_sounds": ["sounds/shot1.wav", "sounds/shot2.wav"]}
+```
+
+Include the schemas for `TString` and `Array` in the scene when using both types.
 
 ```cpp
 constexpr auto kind{Traits::FindPropertyMetadata("model_path", "asset.ref")};
@@ -220,33 +284,35 @@ Array = { name = "::comet::Array", length = "GetSize", sequence = true }
 - `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`. For `TString`, Comet uses `GetUtf8ByteCount()` instead.
 - `sequence` tells the validator to walk the array and validate each turret.
 
-Say your game already has a C++ type called `game::Callsign` with a `GetLength()` method. Map it in `game.toml` and pass `--bindings game.toml` after Comet's bindings.
+Say your scoreboard fits 12 characters per player name. Your existing C++ type `game::PlayerName` counts characters with `GetLength()`. Map it in `game.toml` and pass `--bindings game.toml` after Comet's bindings.
 
 ```toml
 [native."game"]
-include = "game/callsign.h"
+include = "game/player_name.h"
 
 [native."game".types]
-Callsign = { name = "::game::Callsign", length = "GetLength" }
+PlayerName = { name = "::game::PlayerName", length = "GetLength" }
 ```
 
-Now declare the existing type in Prism. The generated validator can call `value.callsign.GetLength()` to enforce the limit.
+Now declare the existing type in Prism. The generated validator can call `value.name.GetLength()` to enforce the limit.
 
 ```prism
 namespace game;
 
-@sized extern type Callsign;
+@sized extern type PlayerName;
 
-struct Pilot {
-  @max_length(12) property Callsign callsign;
+struct ScoreboardEntry {
+  @max_length(12) property PlayerName name;
 }
 ```
 
 ## Schemas
 
-Say you add a sixth turret to a base. How does `assetc` know that's one too many when it was compiled before you even wrote `Base`?
+How does `assetc` know about the five-turret limit from [Bindings](#bindings) if it was compiled before you wrote `Base`?
 
-Prism generates a JSON schema from each `.prism` file. The schema describes the rules. The scene supplies the values. For example, the generated `base.schema.json` contains `"max_length": 5` for `turrets`.
+`prismc` reads `base.prism` and writes `base.schema.json`. This generated file describes the type. The scene file holds the actual turrets. When cooking the scene, `assetc` reads both JSON files and checks the values against the rules in the schema.
+
+For example, change `@max_length(5)` to `@max_length(6)` in `base.prism` and regenerate both outputs. The schema now contains `"max_length": 6`, so the next cook accepts six turrets per base. Rebuild the game with the updated C++ header to keep its validator in sync.
 
 In your [scene](../../../assets/scenes/sandbox.cscene), list the schemas for `Base` and its imports, then give each base its own turrets.
 
@@ -271,13 +337,9 @@ In your [scene](../../../assets/scenes/sandbox.cscene), list the schemas for `Ba
 }
 ```
 
-`assetc` loads those schemas, checks the array length, then validates each turret. The example passes. A sixth entry in that array fails.
+When Comet loads the scene, it needs to know what to do with the decoded `Base`. Your game [registers a handler](../../sandbox/scene_components.cc) for that type. A handler is a piece of game code that receives the entity and the decoded value. Here it could attach `Base` to the entity so the targeting system can use its two turrets.
 
-The limit applies **per base**. A level can have six turrets split across two bases. Listing a schema in a scene doesn't override the limit. To allow six on every base, change `@max_length(5)` in `base.prism`, regenerate the schema and C++ header, then recook the scenes.
-
-At runtime, [register a handler](../../sandbox/scene_components.cc) in the game to attach the decoded `Base` to the entity. Its turrets are nested values.
-
-For standalone tools, `prism::schema::Registry` loads schemas and `ValueCodec` validates JSON and serializes values. Native types such as `Callsign` also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc) for dynamic use.
+For standalone tools, `prism::schema::Registry` loads schemas and `ValueCodec` validates JSON and serializes values. Native types such as `PlayerName` also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc) for dynamic use.
 
 ## Editor Support
 
