@@ -1,11 +1,24 @@
 # Prism
 
-Prism defines data types once for generated C++ and tools that read JSON schemas.
-The standalone C++20 compiler uses `tomlplusplus` and `nlohmann_json`.
+Prism is a domain-specific language for defining structured data, expressing constraints and generating code across programming languages and runtime systems for Comet. It provides a common data description layer across the engine. Data structures intended for serialization, deserialization or validation can be defined in Prism files, along with their associated constraints.
 
-## Example
+Currently, Prism only generates C++ code. In the future, Rust bindings for an editor or network message definitions could be included.
 
-In `turret.prism`, only tracking mode requires a positive range.
+Prism code generation is fully integrated into the CMake build process. C++ definitions are automatically generated from Prism source files during the build.
+
+Prism is independent of Comet's libraries, since we do not want to have circular dependencies (Prism generates Comet structures).
+
+Prism is written in C++20 and relies on the C++ standard library, **tomlplusplus** and **nlohmann_json**.
+
+## Quick Example
+
+Say for instance you want to implement a simple turret in an action-adventure game.
+
+The turret has two targeting modes: **fixed** and **tracking**. A **fixed** turret fires in a predefined direction, whereas a **tracking** turret automatically aims at nearby targets.
+
+A **tracking** turret therefore requires a positive detection range, while a **fixed** turret does not need one.
+
+Rather than implementing this validation manually in C++, we can express the constraint directly in Prism:
 
 ```prism
 namespace game;
@@ -18,15 +31,33 @@ enum Mode : u8 {
 @meta("scene.component")
 struct Turret {
   @required @alias("mode") property Mode targeting;
-  @finite @min(0) @positive_if(targeting, Mode.Tracking)
+  
+  @finite
+  @min(0)
+  @positive_if(targeting, Mode.Tracking)
   property f32 range = 0.0;
 }
 ```
 
-Both `{"mode":"fixed"}` and `{"mode":"tracking","range":10}` are valid. Rules refer to the property name (`targeting`), even when the authored key is `mode`.
+If we represent serialized data as JSON, authored data would be validated as the following:
 
-- Import a type with `import game.Turret;`.
-- Primitives include `bool`, `s8`–`s64`, `u8`–`u64`, `f32` and `f64`.
+| JSON | Validity |
+| --- | --- |
+| `{"mode":"fixed"}` | valid |
+| `{"mode":"tracking","range":10}` | valid |
+| `{"mode":"tracking"}` | Invalid: zero range |
+| `{"mode":"tracking","range":-5}` | Invalid: negative range |
+| `{"range":10}` | Invalid: missing mode |
+
+## Built-in Types
+
+### Primitive Types
+
+Prism supports primitive types similar to Comet's C++ code.
+
+### Non-Primitive Types
+
+...
 
 ## Annotations
 
@@ -43,7 +74,9 @@ Both `{"mode":"fixed"}` and `{"mode":"tracking","range":10}` are valid. Rules re
 | Diagnostics | Place `@message("text", "optional.key")` immediately after a constraint. |
 | Native types | `@sized` enables length checks. `@components(f32, x, y, z)` applies numeric rules per component. |
 
-Bounds accept named constants such as `u32_max`, `f32_lowest`, `half_pi`, `pi` and `two_pi`.
+## Built-in Constants
+
+... put pi, etc. same as u32_max, etc.
 
 ## Editor support
 
@@ -60,19 +93,16 @@ Replace `vscode` with the desired editor:
 | --- | --- | --- |
 | VS Code | `vscode` | Restart VS Code after installation. |
 | CLion | `clion` | In Settings > Editor > TextMate Bundles, add the printed bundle directory. Remove the entry before uninstalling. |
-| Visual Studio (Windows) | `vs` | Restart Visual Studio or reopen the file. |
-| Vim 8+ | `vim` | Enable `filetype on` and `syntax on` if not already enabled. |
+| Visual Studio | `vs` | Restart Visual Studio or reopen the file. |
+| Vim | `vim` | Enable `filetype on` and `syntax on` if not already enabled. |
 | Neovim | `nvim` | Restart Neovim. |
 
-The installer copies files into the editor's per-user directory; rerun it to
-update. Use `--directory PATH` to override the parent directory (for example, a
-custom VS Code extensions directory). There is no language server or compiler
-dependency. The shared TextMate grammar and Vim syntax definitions are in
-[`editors/`](editors/).
+The installer copies files into the editor's per-user directory. Use `--directory PATH` to override it (for example, with a
+custom VS Code extensions directory).
 
 ## Build and generate
 
-Run from the repository root. Omit `-g` to validate only.
+As stated above, Prism will automatically generate code upon build. If you want to do it manually:
 
 ```sh
 cmake --preset linux-debug
@@ -84,7 +114,10 @@ build/linux-debug/prismc -i turret.prism \
 ```
 
 Each `-g` starts a new group with its own `-o` and `--bindings`. Repeat `-I <dir>` for import roots.
+
 Batch mode uses `-g cpp --batch headers.tsv` with tab-separated input, output and logical header paths.
+
+If you want to run validation only, simply omit `-g`.
 
 ## Bindings and schemas
 
