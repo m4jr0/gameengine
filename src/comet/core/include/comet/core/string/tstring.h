@@ -14,6 +14,7 @@
 #include "comet/core/essentials.h"
 #include "comet/core/hash/hash.h"
 #include "comet/core/string/c_string.h"
+#include "comet/core/string/unicode.h"
 
 namespace comet {
 namespace internal {
@@ -171,6 +172,7 @@ class TString {
 
   [[nodiscard]] usize GetLength() const noexcept;
   [[nodiscard]] usize GetLengthWithNullTerminator() const noexcept;
+  [[nodiscard]] unicode::TextMetrics MeasureText() const noexcept;
   [[nodiscard]] usize GetUtf8ByteCount() const noexcept;
   [[nodiscard]] usize GetCapacity() const noexcept;
 

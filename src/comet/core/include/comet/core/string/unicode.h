@@ -160,6 +160,40 @@ bool DecodeNative(const Char* data, usize length, usize& offset, u32& code) {
   }
 }
 
+// Count Unicode scalar values and their encoded UTF-8 bytes together.
+// Neither count includes a trailing terminator.
+struct TextMetrics {
+  usize length{0};
+  usize bytes{0};
+
+  [[nodiscard]] constexpr bool IsValid() const noexcept {
+    return length != kInvalidSize && bytes != kInvalidSize;
+  }
+};
+
+template <typename Char>
+[[nodiscard]] TextMetrics MeasureText(const Char* data, usize length) noexcept {
+  if (!data && length != 0) return {kInvalidSize, kInvalidSize};
+
+  TextMetrics result{};
+  for (usize offset{0}; offset < length;) {
+    u32 code{0};
+    if (!DecodeNative(data, length, offset, code)) {
+      return {kInvalidSize, kInvalidSize};
+    }
+
+    ++result.length;
+    if constexpr (sizeof(Char) != 1) {
+      const auto bytes{GetUtf8Size(code)};
+      if (bytes >= kInvalidSize - result.bytes) return {0, kInvalidSize};
+      result.bytes += bytes;
+    }
+  }
+
+  if constexpr (sizeof(Char) == 1) result.bytes = length;
+  return result;
+}
+
 // Count the native wide code units needed for a validated scalar.
 constexpr usize GetWideLength(u32 code) {
   if constexpr (sizeof(wchar) == 2) {

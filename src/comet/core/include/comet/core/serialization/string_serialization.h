@@ -68,31 +68,13 @@ namespace string_detail {
 template <typename A, typename Char>
 bool ValidateAndGetUtf8Size(
     A& archive, const Char* data, usize length, usize& size) {
-  usize byte_count{0};
-
-  for (usize i{0}; i < length;) {
-    u32 code{0};
-    if (!unicode::DecodeNative(data, length, i, code)) {
-      return archive.Fail(ArchiveError::InvalidValue);
-    }
-
-    if constexpr (sizeof(Char) != 1) {
-      const auto count{unicode::GetUtf8Size(code)};
-
-      if (count > kUSizeMax - byte_count) {
-        return archive.Fail(ArchiveError::Overflow);
-      }
-
-      byte_count += count;
-    }
+  const auto metrics{unicode::MeasureText(data, length)};
+  if (metrics.length == kInvalidSize) {
+    return archive.Fail(ArchiveError::InvalidValue);
   }
+  if (metrics.bytes == kInvalidSize) return archive.Fail(ArchiveError::Overflow);
 
-  if constexpr (sizeof(Char) == 1) byte_count = length;
-
-  // Reserve kInvalidSize for an unread or uncomputed size.
-  if (byte_count == kInvalidSize) return archive.Fail(ArchiveError::Overflow);
-
-  size = byte_count;
+  size = metrics.bytes;
   return true;
 }
 

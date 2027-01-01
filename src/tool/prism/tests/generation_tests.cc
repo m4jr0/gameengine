@@ -11,6 +11,7 @@
 #include "comet/core/serialization/math_serialization.h"
 #include "comet/core/serialization/serialization.h"
 #include "comet/core/serialization/string_serialization.h"
+#include "comet/core/string/fixed_text.h"
 #include "comet/data/resource/resource_id_serialization.h"
 #include "generation_fixture.h"
 #include "generic_fixture.h"
@@ -503,6 +504,36 @@ TEST_CASE("Prism serializes dynamic nested arrays", "[prism][serialization]") {
   CHECK_FALSE(Deserialize(truncated, output));
   CHECK(truncated.GetError() == ArchiveError::OutOfBounds);
   CHECK(output.ids[0] == 42);
+}
+
+TEST_CASE("Native text counts Unicode scalars and UTF-8 bytes together",
+          "[prism][serialization]") {
+  using namespace comet;
+  const TString text{COMET_TCHAR("a\u00e9\U0001f600")};
+  const auto metrics{text.MeasureText()};
+  REQUIRE(metrics.IsValid());
+  CHECK(metrics.length == 3);
+  CHECK(metrics.bytes == 7);
+
+  // UTF-16 stores the last code point as a surrogate pair.
+  const char16_t wide[]{u'a', 0xe9, 0xd83d, 0xde00};
+  const auto pair{unicode::MeasureText(wide, 4)};
+  REQUIRE(pair.IsValid());
+  CHECK(pair.length == metrics.length);
+  CHECK(pair.bytes == metrics.bytes);
+  CHECK_FALSE(unicode::MeasureText(wide, 3).IsValid());
+
+  FixedText<2> fixed{};
+  REQUIRE(fixed.Assign("\xc3\xa9", 2));
+  CHECK(fixed.MeasureText().length == 1);
+  CHECK(fixed.MeasureText().bytes == 2);
+  fixed.length = 3;
+  CHECK_FALSE(fixed.MeasureText().IsValid());
+
+  const auto empty{TString{}.MeasureText()};
+  CHECK(empty.length == 0);
+  CHECK(empty.bytes == 0);
+  CHECK_FALSE(unicode::MeasureText("\xc0\x80", 2).IsValid());
 }
 
 TEST_CASE("Strings use validated UTF-8 on the wire", "[prism][serialization]") {

@@ -6,6 +6,7 @@
 #define COMET_CORE_STRING_FIXED_TEXT_H_
 
 #include "comet/core/primitive.h"
+#include "comet/core/string/unicode.h"
 
 namespace comet {
 // Length and capacity count code units, excluding the trailing null.
@@ -18,6 +19,11 @@ struct BasicFixedText {
   usize length{0};
 
   [[nodiscard]] constexpr usize GetLength() const noexcept { return length; }
+
+  [[nodiscard]] unicode::TextMetrics MeasureText() const noexcept {
+    if (length > MaxLength) return {kInvalidSize, kInvalidSize};
+    return unicode::MeasureText(data, length);
+  }
 
   // A truncated assignment keeps the prefix and reports the loss.
   [[nodiscard]] constexpr bool Assign(
