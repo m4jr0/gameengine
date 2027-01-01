@@ -251,7 +251,7 @@ You can also supply a key, as in `@message("tracking needs a positive range.", "
 
 #### `@reserved`
 
-Say the engine uses `Target.None` to signal that a sensor has lost its target. That state is useful at runtime, but a designer must choose which units the sensor can detect. Marking `None` with `@reserved` keeps the member available in C++ while excluding it from valid data and Prism defaults.
+Say the engine uses `Target.None` to signal that a sensor has lost its target. That state is useful at runtime, but a designer **must** choose which units the sensor can detect. Marking `None` with `@reserved` keeps the member available in C++ while excluding it from valid data and Prism defaults.
 
 #### `@flags`
 
