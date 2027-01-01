@@ -51,6 +51,7 @@ From the repository root, build the compiler and check the file.
 ```sh
 cmake --preset linux-debug
 cmake --build --preset linux-debug --target prismc
+
 build/linux-debug/prismc -i turret.prism
 ```
 
@@ -59,6 +60,7 @@ build/linux-debug/prismc -i turret.prism
 ```powershell
 cmake --preset windows-debug
 cmake --build --preset windows-debug --target prismc
+
 .\build\windows-debug\prismc.exe -i turret.prism
 ```
 
@@ -273,9 +275,27 @@ Here, `Both` combines `Ground` and `Air`, so its value is `0x3`.
 
 `@meta` attaches a key and an optional string value to a struct or property. The tool reading the metadata decides what it means. For instance, Comet uses `@meta("scene.component")` to [identify components](#scene-management) and `assetc` uses `@meta("asset.ref")` to [track dependencies](#asset-dependencies).
 
+### Public Headers
+
+For the [Quick Start](#quick-start) example, `prismc -g cpp` writes the C++ definition of `game::Turret` to the output file you specify. Comet's [build helper](#integrating-prism-into-a-game) uses two headers when you enable `PUBLIC_HEADERS`.
+
+* `turret.generated.h` contains the generated implementation. Its name and contents can change.
+* `turret.h` is the public header. The build creates this wrapper unless you supply one beside `turret.prism`.
+
+**Always include the public header in game code.** That way, your `main.cc` stays the same even if you later add your own wrapper.
+
+```cpp
+#include "turret.h"
+
+int main() {
+  const game::Turret turret{};
+  return game::ValidatePrism(turret) ? 0 : 1;
+}
+```
+
 ### Bindings
 
-Bindings tell `prismc` which C++ headers to include and which type names to use for external types. Pass the TOML files to the C++ generator with `--bindings`. Comet's [build helper](#integrating-prism-into-a-game) supplies its own bindings automatically.
+Bindings describe how generated C++ code can use types defined outside Prism. They supply details such as which header to include, how to spell the type and which methods to call. Pass the TOML files to `prismc` with `--bindings`. Comet's [build helper](#integrating-prism-into-a-game) supplies its own bindings automatically.
 
 #### A base with up to five turrets
 
@@ -337,10 +357,7 @@ The generated validator will call `value.name.GetLength()` to enforce the 12-cha
 
 **Can `assetc` cook this entry?** The binding tells the C++ generator how to use `PlayerName`. It doesn't describe how to encode a name in a binary file. With this definition, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
 
-You have two options.
-
-* **Use an existing layout.** Replace the external declaration with `import comet.TString;`, use `property TString name;` and include the `TString` schema when cooking. Check the character limit when constructing `PlayerName` in the game. On `TString`, `@max_length(12)` would limit UTF-8 bytes, so a name like `André` would use six of them.
-* **Teach `assetc` about `PlayerName`.** Register its binary layout in the tool, rebuild it and provide matching [C++ serialization](#serialization-and-deserialization).
+To cook `ScoreboardEntry` with this field, register the binary layout of `game.PlayerName` in `assetc`, rebuild the tool and provide matching [C++ serialization](#serialization-and-deserialization) in the game.
 
 ### Schemas
 
@@ -375,53 +392,81 @@ Use `--directory PATH` to override the editor's per-user installation directory.
 
 #### Integrating Prism into a Game
 
-Say you're building *Turret Fever* as part of Comet's build. Here's a minimal target that checks a turret's default settings.
+Say you're building *Turrets Everywhere* as part of Comet's build. Here's a minimal target that checks a turret's default settings.
 
-1. Put the [Quick Start](#quick-start) definition in `games/turret_fever/types/turret.prism`.
-2. Add `add_subdirectory(games/turret_fever)` to the root `CMakeLists.txt` after the `src/tool` subdirectory.
-3. Define the game target in `games/turret_fever/CMakeLists.txt` and register its Prism source directory.
+1. Put the [Quick Start](#quick-start) definition in `games/turrets_everywhere/types/turret.prism` and the [public header example](#public-headers) in `games/turrets_everywhere/main.cc`.
+2. Add `add_subdirectory(games/turrets_everywhere)` to the root `CMakeLists.txt` after the `src/tool` subdirectory.
+3. Define the game target in `games/turrets_everywhere/CMakeLists.txt` and register its Prism source directory.
 
 ```cmake
-add_executable(turret_fever main.cc)
-comet_configure_target(turret_fever)
-target_link_libraries(turret_fever PRIVATE comet)
+add_executable(turrets_everywhere main.cc)
+comet_configure_target(turrets_everywhere)
+target_link_libraries(turrets_everywhere PRIVATE comet)
 
 comet_generate_prism(
-  TARGET turret_fever
+  TARGET turrets_everywhere
   SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/types"
   PUBLIC_HEADERS
 )
 ```
 
-`comet_generate_prism` finds `.prism` files recursively under `SOURCE_DIR` and adds the generated C++ headers to `TARGET`. It already knows about Comet's types and bindings. For the [player name example](#using-an-existing-c-class), add `BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/game.toml"` inside the call. Use `IMPORT_DIRS` for additional import roots.
+`comet_generate_prism` finds `.prism` files recursively under `SOURCE_DIR` and adds the generated C++ headers to `TARGET`. It already knows about Comet's types and bindings.
 
-**Always include the public header in game code.** With `PUBLIC_HEADERS`, the build creates a `turret.h` wrapper unless you provide one beside `turret.prism`. If you provide your own, add `target_include_directories(turret_fever PRIVATE types)` so the compiler can find it. Either way, `games/turret_fever/main.cc` stays the same.
+Run the check from the repository root. It exits with code zero for a valid default turret.
 
-```cpp
-#include "turret.h"
-
-int main() {
-  const game::Turret turret{};
-  return game::ValidatePrism(turret) ? 0 : 1;
-}
-```
-
-From the repository root on Linux, the following commands build and run the check. It exits with code zero for a valid default turret.
+**Linux (Bash)**
 
 ```sh
 cmake --preset linux-debug
-cmake --build --preset linux-debug --target turret_fever
-build/linux-debug/turret_fever
+cmake --build --preset linux-debug --target turrets_everywhere
+
+build/linux-debug/turrets_everywhere
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+cmake --preset windows-debug
+cmake --build --preset windows-debug --target turrets_everywhere
+
+.\build\windows-debug\turrets_everywhere.exe
+```
+
+<details>
+<summary>Adding game bindings, import directories and handwritten public headers</summary>
+
+For the [player name example](#using-an-existing-c-class), say `game.toml` sits beside the game's `CMakeLists.txt` and `include/game/player_name.h` defines the class. This version also looks for Prism imports in `shared` and lets you supply a handwritten `types/turret.h`.
+
+```cmake
+add_executable(turrets_everywhere main.cc)
+comet_configure_target(turrets_everywhere)
+target_link_libraries(turrets_everywhere PRIVATE comet)
+target_include_directories(turrets_everywhere PRIVATE include types)
+
+comet_generate_prism(
+  TARGET turrets_everywhere
+  SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/types"
+  BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/game.toml"
+  IMPORT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/shared"
+  PUBLIC_HEADERS
+)
+```
+
+`BINDINGS` adds the game's mappings to Comet's. `IMPORT_DIRS` tells `prismc` where to look for additional Prism declarations. `target_include_directories` tells the C++ compiler where to find the native and handwritten headers.
+
+</details>
 
 This target generates C++ headers. For a scene that also needs a JSON schema, use the `schema` generator below.
 
 #### Generating Files Manually
 
-With [`prismc` built](#try-it) and `turret.prism` in the repository root, the first command checks the file. The second generates both outputs.
+These commands assume you [built `prismc`](#try-it) and have `turret.prism` in the repository root.
 
 ```sh
+# Check the file without generating anything.
 build/linux-debug/prismc -i turret.prism
+
+# Generate the C++ implementation and JSON schema.
 build/linux-debug/prismc -i turret.prism \
   -g cpp --public-headers --bindings src/comet/prism/cpp.toml -o turret.generated.h \
   -g schema -o turret.schema.json
@@ -463,6 +508,7 @@ These commands generate the turret header and the schema the scene references.
 
 ```sh
 mkdir -p assets/schemas
+
 build/linux-debug/prismc -i turret.prism \
   -g cpp --public-headers --bindings src/comet/prism/cpp.toml -o turret.generated.h \
   -g schema -o assets/schemas/turret.schema.json
@@ -502,7 +548,7 @@ constexpr auto kTurretType{
     comet::reflection::ReflectionTraits<game::Turret>::kPrismName};  // "game.Turret"
 ```
 
-Comet uses this feature too. A `SceneLight` appears in a scene as `comet.scene.Light`.
+Comet uses this feature too. [SceneLight](../../comet/data/include/comet/data/scene/component/scene_light.prism) appears in the [Sandbox scene](../../../assets/scenes/sandbox.cscene) as `comet.scene.Light`.
 
 ### Cooking Assets with `assetc`
 
@@ -512,6 +558,7 @@ If you'd like to try it, run these commands from the repository root with the [e
 
 ```sh
 cmake --build --preset linux-debug --target comet_assetc
+
 build/linux-debug/comet_assetc --assets assets \
   --resources build/linux-debug/resources --metadata build/linux-debug/asset_metadata
 ```
@@ -568,11 +615,15 @@ The `-I` option lets `prismc` find the two imported types. Each import also need
 
 ```sh
 mkdir -p assets/schemas
+
 build/linux-debug/prismc -i turret.prism -I src/comet/prism/types \
   -g cpp --public-headers --bindings src/comet/prism/cpp.toml -o turret.generated.h \
   -g schema -o assets/schemas/turret.schema.json
+
+# Generate the schemas for the imported types.
 build/linux-debug/prismc -i src/comet/prism/types/array.prism \
   -g schema -o assets/schemas/array.schema.json
+
 build/linux-debug/prismc -i src/comet/prism/types/tstring.prism \
   -g schema -o assets/schemas/tstring.schema.json
 ```
@@ -603,7 +654,9 @@ The corresponding `assets/arena.cscene` references all three schemas and supplie
 
 </details>
 
-On `model_path`, the second argument of `@meta("asset.ref", "model")` tells `assetc` to check for a supported model extension. For example, `models/turret.obj` passes that check. On `shot_sounds`, `@meta("asset.ref")` tracks each file in the array. Replacing `sounds/shot1.wav` causes the next incremental cook to rebuild `arena.cscene` even if the scene file hasn't changed.
+In `@meta("asset.ref", "model")`, `"model"` is a reference kind that [`assetc` recognizes](../assetc/exporter/prism/prism_references.cc). The schema carries that string alongside `model_path`. When cooking the scene, `assetc` resolves the path under the asset root, records the file as a dependency and checks its extension against the [supported model formats](../assetc/asset_utils.h). These are `.obj`, `.fbx`, `.dae`, `.gltf` and `.glb`. So `models/turret.obj` passes the extension check, while `sounds/shot1.wav` would fail it.
+
+On `shot_sounds`, `@meta("asset.ref")` has no kind. It tracks every file in the array without imposing a model extension. Replacing `sounds/shot1.wav` causes the next incremental cook to rebuild `arena.cscene` even if the scene file hasn't changed.
 
 ### Custom Validation
 
@@ -649,9 +702,29 @@ bool LoadTurret(comet::serialization::BinaryReader& reader,
 }
 ```
 
-Give `DeserializeExact` a buffer containing just one turret. It rejects trailing bytes. `ValidatePrism` checks the gameplay rules before the new settings replace the old ones.
+Give `DeserializeExact` a buffer containing just one turret. It rejects trailing bytes. `ValidatePrism` checks the gameplay rules before the new settings replace the old ones. This turret holds only an enum and a float, so a plain assignment copies both values.
 
 #### What goes into the buffer?
+
+Here's the [Quick Start](#quick-start) definition again so you can match each property to its bytes.
+
+```prism
+namespace game;
+
+enum Mode : u8 {
+  Fixed = 1;
+  Tracking = 2;
+}
+
+struct Turret {
+  @required property Mode targeting = Mode.Fixed;
+
+  @finite
+  @min(0)
+  @positive_if(targeting, Mode.Tracking)
+  property f32 range = 0.0;
+}
+```
 
 A tracking turret with a range of `10.0` takes five bytes. Comet writes the properties in declaration order, leaving out field names, JSON aliases and C++ struct padding.
 
@@ -663,7 +736,9 @@ A tracking turret with a range of `10.0` takes five bytes. Comet writes the prop
 * `Scalar` covers booleans, fixed-width integers and floating-point values. Comet writes integers and floating-point bit patterns in little-endian order. Scoped enums use their underlying integer type by default. Unscoped enums require explicit serialization traits.
 * A `bool` occupies one byte. The reader accepts only `0` and `1`, so it checks every boolean even in an array.
 * An `Array<T>` starts with a `u64` element count. To read a nonempty array, give `BinaryReader` an allocator and sufficient allocation and element budgets.
-* `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte. For example, an array of `u32` values can take this shortcut on a little-endian machine.
+* `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte. Byte order only matters within a multi-byte value. A single `u8` has no bytes to swap, so an array of `u8` values can be copied as-is on either architecture.
+
+Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. The [binding](#bindings) uses that same unit for `@max_length`. For example, `André` takes six bytes because `é` uses two.
 
 #### Custom readers and writers
 
