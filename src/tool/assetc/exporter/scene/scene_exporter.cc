@@ -18,6 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
+#include "exporter/prism/prism_exporter.h"
 #include "exporter/prism/prism_references.h"
 #include "exporter/scene/prefab_expander.h"
 #include "exporter/scene/scene_components.h"
@@ -95,6 +96,19 @@ bool CookScene(
   return true;
 }
 }  // namespace
+
+bool SceneExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
+  const auto version{
+      metadata.find(kCometEditorAssetMetadataKeySceneCompilerVersion)};
+  if (version == metadata.end() || *version != kSceneSourceCompilerVersion) {
+    return false;
+  }
+
+  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  return PrismExporter::InputsMatch(root, metadata) &&
+         AssetInputsMatch(
+             root, metadata, kCometEditorAssetMetadataKeyScenePrefabAssets);
+}
 
 bool SceneExporter::IsCompatible(CTStringView extension) const {
   return IsSceneAssetExtension(extension);

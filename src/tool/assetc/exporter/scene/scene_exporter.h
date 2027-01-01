@@ -12,9 +12,13 @@ namespace tool {
 namespace assetc {
 class SceneExporter : public AssetExporter {
  public:
+  static constexpr std::string_view kReferenceKind{"scene"};
+
   SceneExporter() { compression_mode_ = resource::CompressionMode::None; }
 
-  bool IsCompatible(CTStringView extension) const override;
+  [[nodiscard]] bool AreInputsCurrent(
+      const nlohmann::json& metadata) const override;
+  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

@@ -22,6 +22,8 @@ namespace tool {
 namespace assetc {
 class ModelExporter : public AssetExporter {
  public:
+  static constexpr std::string_view kReferenceKind{"model"};
+
   ModelExporter() = default;
   ModelExporter(const ModelExporter&) = delete;
   ModelExporter(ModelExporter&&) = delete;
@@ -29,7 +31,9 @@ class ModelExporter : public AssetExporter {
   ModelExporter& operator=(ModelExporter&&) = delete;
   ~ModelExporter() override = default;
 
-  bool IsCompatible(CTStringView extension) const override;
+  [[nodiscard]] bool AreInputsCurrent(
+      const nlohmann::json& metadata) const override;
+  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

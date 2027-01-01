@@ -13,6 +13,8 @@ namespace tool {
 namespace assetc {
 class TextureExporter : public AssetExporter {
  public:
+  static constexpr std::string_view kReferenceKind{"texture"};
+
   TextureExporter() = default;
   TextureExporter(const TextureExporter&) = delete;
   TextureExporter(TextureExporter&&) = delete;
@@ -20,7 +22,7 @@ class TextureExporter : public AssetExporter {
   TextureExporter& operator=(TextureExporter&&) = delete;
   ~TextureExporter() override = default;
 
-  bool IsCompatible(CTStringView extension) const override;
+  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

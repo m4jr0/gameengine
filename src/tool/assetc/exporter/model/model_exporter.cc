@@ -29,6 +29,10 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+bool ModelExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
+  return metadata.contains(kMeshIdentityKey);
+}
+
 bool ModelExporter::IsCompatible(CTStringView extension) const {
   return IsModelAssetExtension(extension);
 }

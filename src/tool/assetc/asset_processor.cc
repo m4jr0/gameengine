@@ -17,20 +17,12 @@
 
 #include "asset_utils.h"
 #include "comet/data/resource/resource_file.h"
-#include "exporter/model/model_exporter.h"
-#include "exporter/prism/prism_exporter.h"
-#include "exporter/scene/scene_exporter.h"
-#include "exporter/shader/shader_exporter.h"
-#include "exporter/shader/shader_module_exporter.h"
-#include "exporter/texture/texture_exporter.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
 namespace {
-bool InputsMatch(
-    CTStringView source, CTStringView asset_root,
-    const nlohmann::json& metadata) {
+bool SourceMatches(CTStringView source, const nlohmann::json& metadata) {
   const auto format{metadata.find(kResourceFileVersionKey)};
   if (format == metadata.end() || *format != resource::kResourceFileVersion) {
     return false;
@@ -42,30 +34,8 @@ bool InputsMatch(
 
   const auto stamp{GetAssetStamp(source)};
   const auto saved{metadata.find(kSourceStampKey)};
-  if (!stamp ||
-      saved == metadata.end() ||
-      !saved->is_number_integer() ||
-      *saved != *stamp)
-    return false;
-
-  const auto extension{GetExtension(source)};
-  if (IsModelAssetExtension(extension))
-    return metadata.contains(kMeshIdentityKey);
-
-  const bool scene{IsSceneAssetExtension(extension)};
-  if (!scene && extension != COMET_TCHAR("cdata")) return true;
-
-  const auto root{GetCanonicalPath(asset_root)};
-  if (!AssetInputsMatch(root, metadata, kAssetInputsKey)) return false;
-  if (!AssetInputsMatch(root, metadata, kPrismSchemasKey)) return false;
-  if (!scene) return !metadata[kPrismSchemasKey].empty();
-
-  const auto version{
-      metadata.find(kCometEditorAssetMetadataKeySceneCompilerVersion)};
-  if (version == metadata.end() || *version != kSceneSourceCompilerVersion)
-    return false;
-  return AssetInputsMatch(
-      root, metadata, kCometEditorAssetMetadataKeyScenePrefabAssets);
+  return stamp && saved != metadata.end() && saved->is_number_integer() &&
+         *saved == *stamp;
 }
 }  // namespace
 
@@ -88,23 +58,8 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
       config.metadata_root.IsEmpty() ? config.asset_root : config.metadata_root;
   Clean(root_metadata_path_);
 
-  exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator_};
-  exporters_.Reserve(6);
-  exporters_.PushLast(memory::UniquePtr<PrismExporter>{new PrismExporter{}});
-  exporters_.PushLast(memory::UniquePtr<SceneExporter>{new SceneExporter{}});
-  exporters_.PushLast(memory::UniquePtr<ModelExporter>{new ModelExporter{}});
-  exporters_.PushLast(memory::UniquePtr<ShaderExporter>{new ShaderExporter{}});
-  exporters_.PushLast(
-      memory::UniquePtr<ShaderModuleExporter>{new ShaderModuleExporter{}});
-  exporters_.PushLast(
-      memory::UniquePtr<TextureExporter>{new TextureExporter{}});
-
-  for (const auto& exporter : exporters_) {
-    exporter->SetRootResourcePath(root_resource_path_);
-    exporter->SetRootAssetPath(root_asset_path_);
-    exporter->SetRootMetadataPath(root_metadata_path_);
-  }
-
+  exporters_.Initialize(
+      allocator_, root_asset_path_, root_resource_path_, root_metadata_path_);
   is_initialized_ = true;
 }
 
@@ -113,7 +68,7 @@ void AssetProcessor::Shutdown() {
     return;
   }
 
-  exporters_.Release();
+  exporters_.Shutdown();
   root_asset_path_.Release();
   root_resource_path_.Release();
   root_metadata_path_.Release();
@@ -176,10 +131,14 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
     return RefreshResult::Unchanged;
   }
 
+  // Sidecars can be dependencies without producing resources of their own.
+  const auto* exporter{exporters_.FindByExtension(GetExtension(asset_abs_path))};
+  if (!exporter) return RefreshResult::Unchanged;
+
   const auto metadata_path{
       GenerateAssetMetadataFilePath(root_metadata_path_ / asset_path)};
 
-  if (!IsRefreshNeeded(asset_abs_path, metadata_path)) {
+  if (!IsRefreshNeeded(*exporter, asset_abs_path, metadata_path)) {
     return RefreshResult::Unchanged;
   }
 
@@ -190,20 +149,13 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
       .allocator = allocator_,
   };
 
-  for (const auto& exporter : exporters_) {
-    if (exporter->IsCompatible(GetExtension(asset_abs_path))) {
-      return exporter->Process(descr) ? RefreshResult::Updated
-                                      : RefreshResult::Failed;
-    }
-  }
-
-  // Model sidecars and other files can be inputs to an exporter without
-  // producing resources of their own.
-  return RefreshResult::Unchanged;
+  return exporter->Process(descr) ? RefreshResult::Updated
+                                  : RefreshResult::Failed;
 }
 
-bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
-                                     CTStringView metadata_file_path) const {
+bool AssetProcessor::IsRefreshNeeded(
+    const AssetExporter& exporter, CTStringView asset_abs_path,
+    CTStringView metadata_file_path) const {
   if (is_force_refresh_ || asset_abs_path == root_asset_path_ ||
       !Exists(metadata_file_path)) {
     return true;
@@ -211,8 +163,10 @@ bool AssetProcessor::IsRefreshNeeded(CTStringView asset_abs_path,
 
   // Brace initialization would wrap the JSON object in an array.
   const auto existing_metadata = GetMetadata(metadata_file_path);
-  if (!InputsMatch(asset_abs_path, root_asset_path_, existing_metadata))
+  if (!SourceMatches(asset_abs_path, existing_metadata) ||
+      !exporter.AreInputsCurrent(existing_metadata)) {
     return true;
+  }
 
   if (!existing_metadata.contains(kCometEditorAssetMetadataKeyResourceFiles)) {
     return true;

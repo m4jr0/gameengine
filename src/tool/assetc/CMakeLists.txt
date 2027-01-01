@@ -35,6 +35,8 @@ set(COMET_ASSETC_SOURCES
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/exporter_registry.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/exporter_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.h"
 

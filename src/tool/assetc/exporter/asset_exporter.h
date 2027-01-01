@@ -5,6 +5,10 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
 #define COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <string_view>
+////////////////////////////////////////////////////////////////////////////////
+
 #include "asset.h"
 #include "comet/core.h"
 #include "comet/core/essentials.h"
@@ -39,9 +43,16 @@ class AssetExporter {
   AssetExporter& operator=(AssetExporter&&) = delete;
   virtual ~AssetExporter() = default;
 
-  virtual bool IsCompatible(CTStringView extension) const = 0;
+  // Exporters without a reference kind still participate in file dispatch.
+  static constexpr std::string_view kReferenceKind{};
 
-  [[nodiscard]] bool Process(const AssetExportDescr& descr);
+  [[nodiscard]] virtual bool AreInputsCurrent(const nlohmann::json&) const {
+    return true;
+  }
+
+  [[nodiscard]] virtual bool IsCompatible(CTStringView extension) const = 0;
+
+  [[nodiscard]] bool Process(const AssetExportDescr& descr) const;
 
   template <typename ResourcePath>
   void SetRootResourcePath(ResourcePath&& path) {

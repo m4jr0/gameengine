@@ -7,7 +7,7 @@
 
 #include "comet/core.h"
 #include "comet/core/essentials.h"
-#include "exporter/asset_exporter.h"
+#include "exporter/exporter_registry.h"
 
 namespace comet {
 namespace tool {
@@ -44,8 +44,9 @@ class AssetProcessor {
   [[nodiscard]] RefreshResult RefreshAsset(
       CTStringView asset_abs_path, CTStringView asset_path);
 
-  bool IsRefreshNeeded(CTStringView asset_abs_path,
-                       CTStringView metadata_file_path) const;
+  [[nodiscard]] bool IsRefreshNeeded(
+      const AssetExporter& exporter, CTStringView asset_abs_path,
+      CTStringView metadata_file_path) const;
 
   bool is_initialized_{false};
   bool is_force_refresh_{false};
@@ -56,7 +57,7 @@ class AssetProcessor {
   TString root_resource_path_{};
   TString root_metadata_path_{};
 
-  Array<memory::UniquePtr<AssetExporter>> exporters_{};
+  ExporterRegistry exporters_{};
 };
 }  // namespace assetc
 }  // namespace tool

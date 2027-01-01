@@ -28,6 +28,11 @@ namespace {
 using Json = nlohmann::json;
 }  // namespace
 
+bool PrismExporter::InputsMatch(const TString& root, const Json& metadata) {
+  return AssetInputsMatch(root, metadata, kAssetInputsKey) &&
+         AssetInputsMatch(root, metadata, kPrismSchemasKey);
+}
+
 bool PrismExporter::LoadSchemas(
     const TString& root, const Json& paths, memory::Allocator* allocator,
     prism::schema::Registry& registry, Json& metadata, std::string& error) {
@@ -143,6 +148,11 @@ bool Cook(
   return true;
 }
 }  // namespace
+
+bool PrismExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
+  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  return InputsMatch(root, metadata) && !metadata[kPrismSchemasKey].empty();
+}
 
 bool PrismExporter::IsCompatible(CTStringView extension) const {
   return extension == COMET_TCHAR("cdata");

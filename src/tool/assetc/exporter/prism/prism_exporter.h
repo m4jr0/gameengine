@@ -18,7 +18,11 @@ namespace tool {
 namespace assetc {
 class PrismExporter final : public AssetExporter {
  public:
+  static constexpr std::string_view kReferenceKind{"data"};
+
   PrismExporter() { compression_mode_ = resource::CompressionMode::None; }
+  [[nodiscard]] static bool InputsMatch(
+      const TString& root, const nlohmann::json& metadata);
   [[nodiscard]] static bool LoadSchemas(
       const TString& root, const nlohmann::json& paths,
       memory::Allocator* allocator, prism::schema::Registry& registry,
@@ -26,7 +30,9 @@ class PrismExporter final : public AssetExporter {
   [[nodiscard]] static bool EncodeValue(
       const prism::schema::Type& type, const nlohmann::json& source,
       std::vector<u8>& payload, std::string& error);
-  bool IsCompatible(CTStringView extension) const override;
+  [[nodiscard]] bool AreInputsCurrent(
+      const nlohmann::json& metadata) const override;
+  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

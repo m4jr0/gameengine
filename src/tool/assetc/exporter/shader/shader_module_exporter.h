@@ -18,6 +18,8 @@ namespace tool {
 namespace assetc {
 class ShaderModuleExporter : public AssetExporter {
  public:
+  static constexpr std::string_view kReferenceKind{"shader_module"};
+
   ShaderModuleExporter() = default;
   ShaderModuleExporter(const ShaderModuleExporter&) = delete;
   ShaderModuleExporter(ShaderModuleExporter&&) = delete;
@@ -25,7 +27,7 @@ class ShaderModuleExporter : public AssetExporter {
   ShaderModuleExporter& operator=(ShaderModuleExporter&&) = delete;
   ~ShaderModuleExporter() override = default;
 
-  bool IsCompatible(CTStringView extension) const override;
+  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   struct ShaderCodeContext {
