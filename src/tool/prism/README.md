@@ -548,8 +548,6 @@ constexpr auto kTurretType{
     comet::reflection::ReflectionTraits<game::Turret>::kPrismName};  // "game.Turret"
 ```
 
-Comet uses this feature too. [SceneLight](../../comet/data/include/comet/data/scene/component/scene_light.prism) appears in the [Sandbox scene](../../../assets/scenes/sandbox.cscene) as `comet.scene.Light`.
-
 ### Cooking Assets with `assetc`
 
 `assetc` uses generated schemas to validate game components and writes the results into a binary scene resource. The scene's `schemas` array lists the files for its components and their imports. All paths are relative to the asset root.
@@ -697,6 +695,7 @@ bool LoadTurret(comet::serialization::BinaryReader& reader,
     return false;
   }
 
+  // Use std::move(decoded) if Turret owns a buffer such as an Array.
   turret = decoded;
   return true;
 }
@@ -736,7 +735,7 @@ A tracking turret with a range of `10.0` takes five bytes. Comet writes the prop
 * `Scalar` covers booleans, fixed-width integers and floating-point values. Comet writes integers and floating-point bit patterns in little-endian order. Scoped enums use their underlying integer type by default. Unscoped enums require explicit serialization traits.
 * A `bool` occupies one byte. The reader accepts only `0` and `1`, so it checks every boolean even in an array.
 * An `Array<T>` starts with a `u64` element count. To read a nonempty array, give `BinaryReader` an allocator and sufficient allocation and element budgets.
-* `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte. Byte order only matters within a multi-byte value. A single `u8` has no bytes to swap, so an array of `u8` values can be copied as-is on either architecture.
+* `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte (endianness makes no difference for a single byte).
 
 Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. The [binding](#bindings) uses that same unit for `@max_length`. For example, `André` takes six bytes because `é` uses two.
 
