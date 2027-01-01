@@ -88,6 +88,9 @@ struct Fixture {
         property List<@max_length(1) @max_length_bytes(3) Label> names;
       }
       struct FixedScores { property Fixed<@positive u8, 2> scores; }
+      struct Slots {
+        property List<@nonzero @not_equal(u8_max) @message("Reserved slot.") u8> ids;
+      }
       struct Manifest {
         @max_length(8) @max_length_bytes(9) property Label path;
         @max_length_bytes(0) property Label reserved;
@@ -451,6 +454,32 @@ TEST_CASE_METHOD(
   CHECK_FALSE(
       codec.Parse(packet, R"({"name":"abc"})", decoded, error, &diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Excluded array items fail before publishing decoded values",
+    "[prism][value][constraints]") {
+  const auto& type{*registry.FindType("game.Slots")};
+  Value value{};
+  REQUIRE(codec.Parse(type, R"({"ids":[1,254]})", value, error));
+
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  REQUIRE(bytes.size() == sizeof(std::uint64_t) + 2);
+
+  auto decoded{value};
+  prism::ValidationDiagnostic diagnostic{};
+  bytes.back() = 255;
+  REQUIRE_FALSE(codec.Deserialize(type, bytes, decoded, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Slots.ids[1]");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqual);
+  CHECK(diagnostic.violation.GetMessage() == "Reserved slot.");
+  CHECK(decoded == value);
+
+  bytes.back() = 0;
+  REQUIRE_FALSE(codec.Deserialize(type, bytes, decoded, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessage().empty());
+  CHECK(decoded == value);
 }
 
 TEST_CASE_METHOD(

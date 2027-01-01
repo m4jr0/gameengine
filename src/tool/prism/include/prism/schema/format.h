@@ -51,6 +51,8 @@ inline constexpr char kParameterTypes[]{"parameter_types"};
 // Validation.
 inline constexpr char kConstraints[]{"constraints"};
 inline constexpr char kFinite[]{"finite"};
+inline constexpr char kEqual[]{"equal"};
+inline constexpr char kNotEqual[]{"not_equal"};
 inline constexpr char kMin[]{"min"};
 inline constexpr char kMax[]{"max"};
 inline constexpr char kExclusiveMin[]{"exclusive_min"};

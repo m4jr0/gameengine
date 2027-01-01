@@ -465,8 +465,7 @@ template <typename T>
 bool AcceptsDefault(
     const NumericConstraints<T>& bounds, const DefaultValue& value) {
   const auto* number{std::get_if<T>(&value)};
-  return !number ||
-         (bounds.AcceptsMinimum(*number) && bounds.AcceptsMaximum(*number));
+  return !number || bounds.Accepts(*number);
 }
 
 bool ValidateDefault(const Property& property) {

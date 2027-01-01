@@ -163,6 +163,10 @@ Place annotations before the declaration they describe. Each `*_if` rule applies
 | `@finite` | Reject infinities and NaNs. |
 | `@positive` | Require a value above zero. |
 | `@negative` | Require a value below zero. |
+| `@equal(n)` | Require the numeric value `n`. |
+| `@not_equal(n)` | Exclude `n`. Repeat with distinct values to exclude several. |
+| `@zero` | Shorthand for `@equal(0)`. |
+| `@nonzero` | Shorthand for `@not_equal(0)`. |
 | `@min(n)` | At least `n`. |
 | `@max(n)` | At most `n`. |
 | `@range(lo, hi)` | Between `lo` and `hi`, inclusive. |
@@ -224,6 +228,20 @@ A visible character can contain several code points. For example, writing `é` a
 **Arrays.** `["a.txt", "b.txt"]` fits exactly. Each path takes five UTF-8 bytes plus its eight-byte length prefix. The array's own count is outside its 26-byte budget. Empty arrays use zero payload bytes. C++ padding and allocator storage don't count.
 
 If you used `@max_length` to cap UTF-8 bytes on `TString`, switch that limit to `@max_length_bytes`. Regenerate the schemas and C++ headers together.
+
+#### Numeric equality
+
+Say a game reserves the first and last slot numbers. Each excluded value can have its own message.
+
+```prism
+struct Loadout {
+  @nonzero @message("Select a slot.")
+  @not_equal(u8_max) @message("The last slot is reserved.")
+  property u8 slot = 1;
+}
+```
+
+Equality is exact at the declared precision. Both signs of floating-point zero satisfy `@zero`. All four rules reject NaN. For a tolerance around zero, use a range such as `@range(-0.001, 0.001)`.
 
 #### Constraints on array items
 

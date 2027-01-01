@@ -182,6 +182,18 @@ Json EncodeConstraints(const NumericConstraints<T>& bounds) {
         EncodeRule(*bounds.maximum, bounds.maximum_message);
   }
 
+  if (bounds.equal) {
+    result[keys::kEqual] = EncodeRule(*bounds.equal, bounds.equal_message);
+  }
+
+  if (!bounds.exclusions.empty()) {
+    auto values = Json::array();
+    for (const auto& [value, message] : bounds.exclusions) {
+      values.push_back(EncodeRule(value, message));
+    }
+    result[keys::kNotEqual] = std::move(values);
+  }
+
   return result;
 }
 

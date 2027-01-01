@@ -135,6 +135,33 @@ TEST_CASE(
   CHECK_FALSE(registry.Load(sources, error));
 }
 
+TEST_CASE("Prism checks equality rules on schema load", "[prism][schema]") {
+  auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
+    struct Scores {
+      @range(1, 3) @not_equal(2) property u8 score = 1;
+    }
+  )")));
+  auto& rules = document["types"][0]["properties"][0]["constraints"];
+  SECTION("out of range") { rules["equal"] = 256; }
+  SECTION("invalid default") { rules["equal"] = 3; }
+  SECTION("empty exclusion list") {
+    rules["not_equal"] = nlohmann::json::array();
+  }
+  SECTION("missing list") { rules["not_equal"] = 1; }
+  SECTION("repeated exclusion") { rules["not_equal"] = {2, 2}; }
+  SECTION("invalid exclusion") { rules["not_equal"] = {-1, 2}; }
+  SECTION("no remaining value") {
+    document["types"][0]["properties"][0].erase("default");
+    rules["not_equal"] = {1, 2, 3};
+  }
+
+  const auto json{document.dump()};
+  const Source sources[]{{"invalid", json}};
+  Registry registry{};
+  std::string error{};
+  CHECK_FALSE(registry.Load(sources, error));
+}
+
 TEST_CASE(
     "Prism rejects inconsistent conditional schema rules", "[prism][schema]") {
   auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
@@ -166,6 +193,11 @@ TEST_CASE(
   SECTION("defaults violate trigger") {
     field["default"] = 1;
     document["types"][0]["properties"][1]["default"] = 1;
+  }
+
+  SECTION("unconditional rule excludes the required zero") {
+    field["constraints"]["not_equal"] = nlohmann::json::array({0});
+    field.erase("default");
   }
 
   SECTION("missing trigger") { relations[0].erase("equals"); }

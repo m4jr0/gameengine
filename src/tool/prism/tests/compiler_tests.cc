@@ -743,6 +743,76 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Prism resolves typed equality and excluded values",
+    "[prism][validation]") {
+  const auto result{prism::Compile(R"(
+    struct Settings {
+      @equal(s64_min) property s64 id = s64_min;
+      @zero property f32 offset = -0.0;
+      @nonzero @not_equal(0xff) property u8 slot = 1;
+      @range(1, 1.0000001192092896) @not_equal(1)
+      property f32 point = 1.0000001192092896;
+      @not_equal(u64_max) @min(18446744073709551614)
+      property u64 index = 18446744073709551614;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+
+  using namespace prism;
+  const auto& fields{result.model.structures.at(0).properties};
+  CHECK(
+      std::get<NumericConstraints<std::int64_t>>(fields[0].type.constraints)
+          .equal == std::numeric_limits<std::int64_t>::min());
+  CHECK(
+      std::get<NumericConstraints<float>>(fields[1].type.constraints).equal ==
+      0.0f);
+
+  const auto& slot{
+      std::get<NumericConstraints<std::uint64_t>>(fields[2].type.constraints)};
+  CHECK_FALSE(slot.Accepts(0));
+  CHECK(slot.Accepts(1));
+  CHECK_FALSE(slot.Accepts(255));
+}
+
+TEST_CASE(
+    "Prism rejects impossible or malformed literal comparisons",
+    "[prism][validation]") {
+  for (const auto* field :
+       {"@equal property u8 n;",
+        "@not_equal(1, 2) property u8 n;",
+        "@nonzero(1) property f32 n;",
+        "@zero(0) property u8 n;",
+        "@equal(256) property u8 n;",
+        "@not_equal(-1) property u8 n;",
+        "@equal(true) property bool n;",
+        "@equal(1) @zero property s32 n;",
+        "@nonzero @not_equal(-0.0) property f32 n;",
+        "@zero @nonzero property u8 n;",
+        "@equal(1) @exclusive_min(1) property u16 n;",
+        "@equal(3) property u32 n = 4;",
+        "@nonzero property f64 n = -0.0;",
+        "@not_equal(u64_max) property u64 n = u64_max;",
+        "@range(1, 2) @not_equal(2) @not_equal(1) property u8 n;",
+        "@min(u64_max) @not_equal(u64_max) property u64 n;",
+        "@max(s64_min) @not_equal(s64_min) property s64 n;",
+        "@range(1, 1.0000001192092896) @not_equal(1) "
+        "@not_equal(1.0000001192092896) property f32 n;",
+        "@zero @positive_if(mode, 1) property f32 n;",
+        "@nonzero @zero_if(mode, 1) property f32 n;",
+        "@not_equal(2) @equal_if(mode, 1, 2) property u8 n;",
+        "@range(1, 2) @not_equal(1) @not_equal_if(mode, 1, 2) property u8 n;",
+        "property List<@zero @nonzero f32> items;"}) {
+    CAPTURE(field);
+    const auto result{prism::Compile(
+        prism::Concatenate(
+            "extern type List<T>; struct S { property u8 mode; ", field,
+            " }"))};
+    CHECK_FALSE(result.Succeeded());
+    CHECK_FALSE(result.diagnostics.empty());
+  }
+}
+
+TEST_CASE(
     "Prism rejects malformed and incompatible constraints",
     "[prism][validation]") {
   for (const auto* field :

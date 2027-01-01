@@ -95,31 +95,42 @@ struct PropertyRelation {
     return !RequiresSignedValue(kind->rule) || !IsUnsignedInteger(*source);
   }
 
+  template <typename T>
   [[nodiscard]] bool ConflictsWith(
-      const TypeConstraints& constraints, bool required) const {
+      const NumericConstraints<T>& bounds, PrimitiveType type) const {
+    if (kind->rule == ValidationRule::EqualIf) {
+      return !bounds.Accepts(std::get<T>(expected));
+    }
+    if (kind->rule == ValidationRule::ZeroIf) return !bounds.Accepts(T{0});
+
+    // A sign or inequality test can succeed if either endpoint passes.
+    const auto limits{bounds.GetExtremes(type)};
+    if (!limits) return true;
+    if (kind->rule == ValidationRule::NotEqualIf) {
+      const auto excluded{std::get<T>(expected)};
+      return limits->first == excluded && limits->last == excluded;
+    }
+
+    return !SatisfiesConditionalRule(kind->rule, limits->first) &&
+           !SatisfiesConditionalRule(kind->rule, limits->last);
+  }
+
+  [[nodiscard]] bool ConflictsWith(
+      const TypeConstraints& constraints, bool required,
+      const PrimitiveType* source) const {
     if (ChecksPresence()) return required;
 
-    if (ChecksEquality()) {
+    if (source && IsConditional()) {
       return std::visit(
-          [this, &constraints](auto value) {
-            if constexpr (!std::is_same_v<decltype(value), bool>) {
-              using Bounds = NumericConstraints<decltype(value)>;
-
-              if (const auto* bounds{std::get_if<Bounds>(&constraints)}) {
-                // Excluding the only permitted value makes the rule impossible.
-                if (kind->rule == ValidationRule::NotEqualIf) {
-                  return bounds->minimum == value && bounds->maximum == value;
-                }
-
-                return !bounds->AcceptsMinimum(value) ||
-                       !bounds->AcceptsMaximum(value);
-              }
+          [this, source](const auto& bounds) {
+            if constexpr (requires { ConflictsWith(bounds, *source); }) {
+              return ConflictsWith(bounds, *source);
             }
-
             return false;
           },
-          expected);
+          constraints);
     }
+
     const auto* length{std::get_if<LengthConstraints>(&constraints)};
     return ChecksLength() &&
            length &&

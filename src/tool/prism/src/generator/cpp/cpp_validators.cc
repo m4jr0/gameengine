@@ -193,6 +193,20 @@ struct FieldCheck {
           bounds.exclusive_max ? "ExclusiveMaximum" : "Maximum", value,
           bounds.maximum_message, bound);
     }
+
+    if (bounds.equal) {
+      const auto expected{Literal(*bounds.equal)};
+      Emit(
+          {value, " == ", expected}, "Equal", value, bounds.equal_message,
+          expected);
+    }
+
+    for (const auto& [excluded, message] : bounds.exclusions) {
+      const auto literal{Literal(excluded)};
+      Emit(
+          {"::prism::SatisfiesNotEqual(", value, ", ", literal, ")"},
+          "NotEqual", value, message, literal);
+    }
   }
 
   const CppNativeBinding& Binding() const {

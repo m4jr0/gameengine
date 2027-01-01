@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/concatenate.h"
@@ -107,6 +108,23 @@ void DecodeFinite(
 }
 
 template <typename T>
+void DecodeExclusions(
+    const Json& values, PrimitiveType type, NumericConstraints<T>& bounds) {
+  if (!values.is_array() || values.empty()) {
+    InvalidNumericConstraint(keys::kNotEqual);
+  }
+
+  for (const auto& item : values) {
+    ConstraintMessage message{};
+    const auto value{
+        std::get<T>(DecodeLiteral(DecodeRule(item, message), type))};
+    if (!bounds.exclusions.emplace(value, std::move(message)).second) {
+      InvalidNumericConstraint(keys::kNotEqual);
+    }
+  }
+}
+
+template <typename T>
 NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
   NumericConstraints<T> bounds{};
 
@@ -120,6 +138,11 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
       DecodeMaximum(key, value, type, bounds);
     } else if (key == keys::kFinite) {
       DecodeFinite(value, type, bounds);
+    } else if (key == keys::kEqual) {
+      bounds.equal = std::get<T>(
+          DecodeLiteral(DecodeRule(value, bounds.equal_message), type));
+    } else if (key == keys::kNotEqual) {
+      DecodeExclusions(value, type, bounds);
     } else {
       InvalidNumericConstraint(key);
     }
@@ -194,6 +217,18 @@ void CheckBounds(
                               : ValidationRule::Maximum,
          *number, *bounds.maximum},
         bounds.maximum_message);
+  }
+
+  if (bounds.equal && *number != *bounds.equal) {
+    throw ConstraintError(
+        {ValidationRule::Equal, *number, *bounds.equal}, bounds.equal_message);
+  }
+
+  for (const auto& [excluded, message] : bounds.exclusions) {
+    if (!SatisfiesNotEqual(*number, excluded)) {
+      throw ConstraintError(
+          {ValidationRule::NotEqual, *number, excluded}, message);
+    }
   }
 }
 
@@ -316,7 +351,9 @@ void DecodeRelationArguments(
 void CheckRelationConflicts(
     const Property& field, const PropertyRelation& relation) {
   if (relation.ConflictsWith(
-          field.type.constraints, field.authoring.is_required)) {
+          field.type.constraints, field.authoring.is_required,
+          field.type.definition->primitive ? &*field.type.definition->primitive
+                                           : nullptr)) {
     throw std::runtime_error("conflicting property constraint");
   }
 

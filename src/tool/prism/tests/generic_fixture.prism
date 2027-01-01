@@ -104,3 +104,7 @@ struct ItemLimits {
   property StaticArray<@finite @min(0) Vec3, 2> colors;
   property Array<@max_length(1) @max_length_bytes(3) TString> names;
 }
+
+struct ItemEquality {
+  property StaticArray<@nonzero Vec3, 2> scales;
+}

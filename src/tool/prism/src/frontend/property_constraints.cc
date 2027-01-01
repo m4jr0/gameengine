@@ -110,7 +110,7 @@ bool ApplyBounds(
     return ReportError(
         diagnostics, annotation.span,
         "expected @finite, @positive, @negative, @min, @max, @exclusive_min, "
-        "@exclusive_max or @range");
+        "@exclusive_max, @range, @equal, @not_equal, @zero or @nonzero");
   }
 
   const bool range{name == spelling::kRange};
@@ -142,11 +142,50 @@ bool ApplyBounds(
 }
 
 template <typename T>
+bool ApplyEquality(
+    const ConstraintAnnotation& annotation, PrimitiveType type,
+    NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
+  const auto name{annotation.name};
+  const bool zero{name == spelling::kZero || name == spelling::kNonzero};
+  if (annotation.arguments.size() != (zero ? 0u : 1u)) {
+    return ReportError(
+        diagnostics, annotation.span,
+        zero ? "@zero and @nonzero take no arguments"
+             : "@equal and @not_equal require one numeric literal");
+  }
+
+  std::optional<T> value{};
+  if (zero) {
+    value = T{0};
+  } else if (!ReadBound(annotation, 0, type, value, diagnostics)) {
+    return false;
+  }
+
+  if (name == spelling::kEqual || name == spelling::kZero) {
+    if (bounds.equal) {
+      return ReportError(
+          diagnostics, annotation.span, "duplicate equality constraint");
+    }
+    bounds.equal = *value;
+    bounds.equal_message = annotation.message;
+  } else if (!bounds.exclusions.emplace(*value, annotation.message).second) {
+    return ReportError(
+        diagnostics, annotation.span, "duplicate excluded value");
+  }
+
+  return true;
+}
+
+template <typename T>
 bool ApplyNumericConstraint(
     const ConstraintAnnotation& annotation, PrimitiveType type,
     NumericConstraints<T>& bounds, std::vector<Diagnostic>& diagnostics) {
   if (annotation.name == spelling::kFinite) {
     return ApplyFinite(annotation, bounds, diagnostics);
+  }
+
+  if (spelling::IsEqualityConstraint(annotation.name)) {
+    return ApplyEquality(annotation, type, bounds, diagnostics);
   }
 
   if (spelling::IsSignConstraint(annotation.name)) {

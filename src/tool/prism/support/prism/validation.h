@@ -42,7 +42,9 @@ enum class ValidationRule : std::uint8_t {
   NonemptyIf,  // Collection or text must contain something.
   RequiredIf,  // Property must be explicitly authored.
   EqualIf,     // Value must match the specified literal.
-  NotEqualIf   // Value must differ from the specified literal.
+  NotEqualIf,  // Value must differ from the specified literal.
+  Equal,
+  NotEqual
 };
 
 [[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
@@ -62,7 +64,10 @@ enum class ValidationRule : std::uint8_t {
 }
 
 [[nodiscard]] constexpr bool IsEqualityRule(ValidationRule rule) noexcept {
-  return rule == ValidationRule::EqualIf || rule == ValidationRule::NotEqualIf;
+  return rule == ValidationRule::Equal ||
+         rule == ValidationRule::NotEqual ||
+         rule == ValidationRule::EqualIf ||
+         rule == ValidationRule::NotEqualIf;
 }
 
 [[nodiscard]] constexpr bool IsPresenceRule(ValidationRule rule) noexcept {
@@ -79,6 +84,17 @@ enum class ValidationRule : std::uint8_t {
 
 [[nodiscard]] constexpr bool RequiresSignedValue(ValidationRule rule) noexcept {
   return rule == ValidationRule::NegativeIf;
+}
+
+// Numeric constraints require an ordered value. A plain != would let NaN
+// pass @nonzero and @not_equal even though it has no numeric ordering.
+template <typename T, typename U>
+[[nodiscard]] constexpr bool SatisfiesNotEqual(T value, U excluded) noexcept {
+  if constexpr (std::is_floating_point_v<T>) {
+    return value < excluded || value > excluded;
+  } else {
+    return value != excluded;
+  }
 }
 
 // Both properties must have the same numeric type.
@@ -118,12 +134,7 @@ template <typename T>
       }
 
     case ValidationRule::NonzeroIf:
-      // Neither signed zero nor NaN is a valid nonzero value.
-      if constexpr (std::is_floating_point_v<T>) {
-        return value < 0 || value > 0;
-      } else {
-        return value != 0;
-      }
+      return SatisfiesNotEqual(value, T{0});
 
     case ValidationRule::ZeroIf:
       return value == 0;
@@ -260,6 +271,12 @@ struct Violation {
         break;
       case ValidationRule::Finite:
         append("expected a finite value");
+        break;
+      case ValidationRule::Equal:
+        append("expected ");
+        break;
+      case ValidationRule::NotEqual:
+        append("expected a value other than ");
         break;
       case ValidationRule::Minimum:
         append("expected a minimum of ");

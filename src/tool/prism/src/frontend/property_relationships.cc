@@ -124,7 +124,8 @@ bool CheckConflicts(
     const Property& field, const PropertyRelation& relation, SourceSpan span,
     std::vector<Diagnostic>& diagnostics) {
   if (relation.ConflictsWith(
-          field.type.constraints, field.authoring.is_required)) {
+          field.type.constraints, field.authoring.is_required,
+          std::get_if<PrimitiveType>(&field.type.definition))) {
     return ReportError(diagnostics, span, "conflicting property constraint");
   }
 

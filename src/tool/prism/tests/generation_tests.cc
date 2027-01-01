@@ -2052,3 +2052,99 @@ TEST_CASE(
   CHECK(native.violation.GetMessage().empty());
   CHECK(native.violation.GetMessageKey().empty());
 }
+
+TEST_CASE(
+    "Native and dynamic equality checks preserve the same diagnostics",
+    "[prism][validation]") {
+  using prism::ValidationRule;
+  prism_test::values::LiteralRules rules{};
+  REQUIRE(ValidatePrism(rules));
+
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const prism::schema::Source sources[]{{"value_fixture", json}};
+  prism::schema::Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.LiteralRules")};
+  REQUIRE(type);
+
+  const prism::schema::ValueCodec codec{};
+  prism::schema::Value value{};
+  REQUIRE(codec.GenerateDefault(*type, value, error));
+  prism::ValidationDiagnostic native{};
+  prism::ValidationDiagnostic dynamic{};
+  const auto compare{[&](std::string_view text, ValidationRule rule) {
+    REQUIRE_FALSE(ValidatePrism(rules, native));
+    REQUIRE_FALSE(codec.Parse(*type, text, value, error, &dynamic));
+    CHECK(native.violation.rule == rule);
+    CHECK(dynamic.violation.rule == rule);
+    CHECK(dynamic.GetPath() == native.GetPath());
+    CHECK(dynamic.violation.actual == native.violation.actual);
+    CHECK(dynamic.violation.bound == native.violation.bound);
+    CHECK(
+        dynamic.violation.GetMessageKey() == native.violation.GetMessageKey());
+  }};
+
+  SECTION("full-width equality") {
+    --rules.tag;
+    compare(R"({"tag":18446744073709551614})", ValidationRule::Equal);
+    CHECK(
+        std::get<std::uint64_t>(dynamic.violation.bound) ==
+        std::numeric_limits<std::uint64_t>::max());
+  }
+
+  SECTION("both signs of zero compare equal") {
+    rules.offset = -0.0f;
+    REQUIRE(ValidatePrism(rules));
+    REQUIRE(codec.Parse(*type, R"({"offset":-0.0})", value, error));
+    rules.offset = 1.0f;
+    compare(R"({"offset":1})", ValidationRule::Equal);
+    rules.offset = 0;
+    rules.scale = -0.0f;
+    compare(R"({"scale":-0.0})", ValidationRule::NotEqual);
+  }
+
+  SECTION("each exclusion owns its message") {
+    rules.code = -128;
+    compare(R"({"code":-128})", ValidationRule::NotEqual);
+    CHECK(native.violation.GetMessageKey() == "code.reserved");
+    rules.code = 0;
+    compare(R"({"code":0})", ValidationRule::NotEqual);
+    CHECK(native.violation.GetMessageKey() == "code.missing");
+
+    char text[prism::kValidationMessageCapacity]{};
+    native.violation.FormatDefault(text, sizeof(text));
+    CHECK(std::string_view{text} == "expected a value other than 0, got 0");
+  }
+
+  SECTION("NaN cannot satisfy a numeric exclusion") {
+    rules.scale = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_FALSE(ValidatePrism(rules, native));
+    CHECK(native.violation.rule == ValidationRule::NotEqual);
+
+    auto& scale{std::get<prism::schema::Value::Object>(value.data).at("scale")};
+    scale.data = prism::PrimitiveValue{rules.scale};
+    std::vector<std::uint8_t> bytes{};
+    REQUIRE_FALSE(codec.Serialize(*type, value, bytes, error, &dynamic));
+    CHECK(dynamic.violation.rule == ValidationRule::NotEqual);
+    CHECK(dynamic.GetPath() == native.GetPath());
+    CHECK(bytes.empty());
+  }
+}
+
+TEST_CASE(
+    "Numeric exclusions apply to each item component", "[prism][validation]") {
+  prism_test::generated::ItemEquality values{};
+  values.scales[0] = comet::math::Vec3{1.0f};
+  values.scales[1] = comet::math::Vec3{-1.0f};
+  REQUIRE(ValidatePrism(values));
+
+  values.scales[1].z = 0;
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE_FALSE(ValidatePrism(values, diagnostic));
+  CHECK(
+      diagnostic.GetPath() == "prism_test.generated.ItemEquality.scales[1].z");
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqual);
+}

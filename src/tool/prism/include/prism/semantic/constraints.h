@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
 #include <type_traits>
 #include <variant>
@@ -22,6 +23,9 @@ template <typename T>
 struct NumericConstraints {
   std::optional<T> minimum{};
   std::optional<T> maximum{};
+  std::optional<T> equal{};
+  // Each excluded literal can carry a different diagnostic.
+  std::map<T, ConstraintMessage> exclusions{};
 
   bool finite{false};
   bool exclusive_min{false};
@@ -30,6 +34,7 @@ struct NumericConstraints {
   ConstraintMessage finite_message{};
   ConstraintMessage minimum_message{};
   ConstraintMessage maximum_message{};
+  ConstraintMessage equal_message{};
 
   [[nodiscard]] bool AcceptsMinimum(T value) const {
     return !minimum || (exclusive_min ? value > *minimum : value >= *minimum);
@@ -39,40 +44,80 @@ struct NumericConstraints {
     return !maximum || (exclusive_max ? value < *maximum : value <= *maximum);
   }
 
-  [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {
+  [[nodiscard]] bool Accepts(T value) const {
     if constexpr (std::is_floating_point_v<T>) {
-      return HasFloatingPointValue();
-    } else {
-      return HasIntegerValue(type);
+      if (std::isnan(value) || (finite && !std::isfinite(value))) return false;
     }
+
+    return AcceptsMinimum(value) &&
+           AcceptsMaximum(value) &&
+           (!equal || value == *equal) &&
+           !exclusions.contains(value);
+  }
+
+  struct Extremes {
+    T first{};
+    T last{};
+  };
+
+  // The endpoints are actual permitted values. There may still be holes
+  // between them, so use Accepts when checking a particular literal.
+  [[nodiscard]] std::optional<Extremes> GetExtremes(PrimitiveType type) const {
+    if (equal) {
+      if (!Accepts(*equal)) return std::nullopt;
+      return Extremes{*equal, *equal};
+    }
+
+    auto [first, last]{Domain(type)};
+    if (minimum) first = *minimum;
+    if (maximum) last = *maximum;
+
+    // Step only past excluded endpoints. Checking first < last before
+    // stepping also prevents integer overflow at either end of the domain.
+    if (exclusive_min) {
+      if (first >= last) return std::nullopt;
+      first = StepTowards(first, last);
+    }
+    if (exclusive_max) {
+      if (first >= last) return std::nullopt;
+      last = StepTowards(last, first);
+    }
+    if (first > last) return std::nullopt;
+
+    while (exclusions.contains(first)) {
+      if (first == last) return std::nullopt;
+      first = StepTowards(first, last);
+    }
+    while (exclusions.contains(last)) {
+      last = StepTowards(last, first);
+    }
+    return Extremes{first, last};
+  }
+
+  [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {
+    return GetExtremes(type).has_value();
   }
 
  private:
-  // The range is nonempty if its first representable value fits the upper
-  // bound.
-  [[nodiscard]] bool HasFloatingPointValue() const {
-    constexpr auto kInfinity{std::numeric_limits<T>::infinity()};
-    const auto limit{finite ? std::numeric_limits<T>::max() : kInfinity};
-    auto first{minimum.value_or(-limit)};
-
-    // Step to the next representable number, even when adding 1 would round
-    // back to the same value or skip many possible values.
-    if (exclusive_min) first = std::nextafter(first, kInfinity);
-
-    return first <= limit && AcceptsMaximum(first);
+  [[nodiscard]] Extremes Domain(PrimitiveType type) const {
+    if constexpr (std::is_floating_point_v<T>) {
+      const auto limit{
+          finite ? std::numeric_limits<T>::max()
+                 : std::numeric_limits<T>::infinity()};
+      return {-limit, limit};
+    } else {
+      const auto range{GetIntegerRange<T>(type)};
+      return {range.lowest, range.highest};
+    }
   }
 
-  [[nodiscard]] bool HasIntegerValue(PrimitiveType type) const {
-    const auto range{GetIntegerRange<T>(type)};
-    auto first{minimum.value_or(range.lowest)};
-
-    if (exclusive_min) {
-      // No successor exists at the largest value of the declared type.
-      if (first == range.highest) return false;
-      ++first;
+  static T StepTowards(T from, T to) {
+    if constexpr (std::is_floating_point_v<T>) {
+      // Adding 1 could skip valid floats or round back to the same value.
+      return std::nextafter(from, to);
+    } else {
+      return from < to ? from + 1 : from - 1;
     }
-
-    return AcceptsMaximum(first);
   }
 };
 

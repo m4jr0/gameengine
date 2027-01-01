@@ -81,3 +81,13 @@ struct MaskPair {
   @not_equal_if(options, SwitchFlags.Active, u8_max)
   property u8 count;
 }
+
+struct LiteralRules {
+  @equal(u64_max) property u64 tag = u64_max;
+  @zero property f32 offset = 0;
+  @nonzero property f32 scale = 1;
+
+  @not_equal(s8_min) @message("Reserved code.", "code.reserved")
+  @not_equal(0) @message("Missing code.", "code.missing")
+  property s8 code = 1;
+}

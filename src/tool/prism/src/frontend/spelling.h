@@ -40,6 +40,10 @@ inline constexpr std::string_view kType{"type"};
 // Local type constraints. Relationship names live with their rules in
 // kRelationKinds so the compiler and schema reader share the same spellings.
 inline constexpr std::string_view kFinite{"finite"};
+inline constexpr std::string_view kEqual{"equal"};
+inline constexpr std::string_view kNotEqual{"not_equal"};
+inline constexpr std::string_view kZero{"zero"};
+inline constexpr std::string_view kNonzero{"nonzero"};
 inline constexpr std::string_view kPositive{"positive"};
 inline constexpr std::string_view kNegative{"negative"};
 inline constexpr std::string_view kMin{"min"};
@@ -50,6 +54,13 @@ inline constexpr std::string_view kRange{"range"};
 inline constexpr std::string_view kNonempty{"nonempty"};
 inline constexpr std::string_view kMaxLength{"max_length"};
 inline constexpr std::string_view kMaxLengthBytes{"max_length_bytes"};
+
+[[nodiscard]] constexpr bool IsEqualityConstraint(std::string_view name) {
+  return name == kEqual ||
+         name == kNotEqual ||
+         name == kZero ||
+         name == kNonzero;
+}
 
 [[nodiscard]] constexpr bool IsSignConstraint(std::string_view name) {
   return name == kPositive || name == kNegative;
