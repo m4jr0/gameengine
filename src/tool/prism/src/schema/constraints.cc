@@ -141,13 +141,17 @@ LengthConstraints DecodeLength(const Json& rules) {
     if (key == keys::kNonempty &&
         DecodeRule(value, length.nonempty_message) == true) {
       length.nonempty = true;
-    } else if (key == keys::kMaxLength) {
-      const auto& count{DecodeRule(value, length.max_length_message)};
+    } else if (key == keys::kMaxLength || key == keys::kMaxLengthBytes) {
+      const bool bytes{key == keys::kMaxLengthBytes};
+      auto& message{
+          bytes ? length.max_length_bytes_message : length.max_length_message};
+      const auto& count{DecodeRule(value, message)};
       if (!count.is_number_unsigned()) {
-        throw std::runtime_error("invalid max_length");
+        throw std::runtime_error(Concatenate("invalid ", key));
       }
 
-      length.max_length = count.get<std::uint64_t>();
+      auto& limit{bytes ? length.max_length_bytes : length.max_length};
+      limit = count.get<std::uint64_t>();
     } else {
       throw std::runtime_error(Concatenate("invalid length constraint ", key));
     }

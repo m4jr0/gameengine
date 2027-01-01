@@ -231,9 +231,17 @@ if(NOT after_invalid STREQUAL updated_scene)
 endif()
 file(WRITE "${assets}/party.cscene" "${scene}")
 cook(0)
+# Six code points, twelve UTF-8 bytes. Exceeding either limit fails below.
+string(JSON boundary SET "${document}" value display_name [["éééééé"]])
+file(WRITE "${assets}/hero.cdata" "${boundary}")
+cook(0)
+file(WRITE "${assets}/hero.cdata" "${document}")
+cook(0)
 file(READ "${meta}" good)
+
 # Reject omitted keys and the C++ spelling, as well as invalid values.
 foreach(value IN ITEMS [[{}]] [[{"name":"A"}]] [[{"display_name":""}]] [=[{"display_name":"A","slots":[[1,2],[3,4]]}]=]
+                       [[{"display_name":"123456789"}]] [[{"display_name":"ééééééé"}]]
                        [[{"display_name":"A","stats":{"health":102}}]])
   string(JSON invalid SET "${document}" value "${value}")
   file(WRITE "${assets}/hero.cdata" "${invalid}")

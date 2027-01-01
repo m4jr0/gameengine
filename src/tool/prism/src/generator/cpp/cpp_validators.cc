@@ -162,36 +162,66 @@ struct FieldCheck {
     }
   }
 
-  const std::string& LengthMethod() const {
+  const CppNativeBinding& Binding() const {
     const auto& type{std::get<DeclaredType>(field.type)};
-    return bindings.native_types.at(QualifiedName(type)).length_method;
+    return bindings.native_types.at(QualifiedName(type));
+  }
+
+  void WriteLengthLimit(
+      const std::optional<std::uint64_t>& limit, std::string_view actual,
+      std::string_view rule, const ConstraintMessage& message) const {
+    if (!limit || *limit == std::numeric_limits<std::uint64_t>::max()) return;
+    const auto bound{Literal(*limit)};
+    Emit({actual, " <= ", bound}, rule, actual, message, bound);
   }
 
   void operator()(const LengthConstraints& length) const {
+    const auto& binding{Binding()};
+    const auto value{Concatenate("value.", field.name)};
+    const bool measure{
+        !binding.measure_method.empty() &&
+        (length.max_length || length.max_length_bytes)};
+    const auto metrics{Concatenate("metrics_", field.name)};
+    if (measure) {
+      out << "  const auto " << metrics << "{" << value << '.'
+          << binding.measure_method << "()};\n";
+      Emit({metrics, ".IsValid()"}, "InvalidMeasurement", "0", {});
+      // Match the schema reader, which checks the encoded byte count first.
+      WriteLengthLimit(
+          length.max_length_bytes, Concatenate(metrics, ".bytes"),
+          "MaxLengthBytes", length.max_length_bytes_message);
+    }
+
     const bool limited{
         length.max_length &&
         *length.max_length != std::numeric_limits<std::uint64_t>::max()};
-
-    if (!limited && !length.nonempty) {
-      return;
+    if (limited || length.nonempty) {
+      const auto size{Concatenate("size_", field.name)};
+      out << "  const auto " << size << "{";
+      if (measure) {
+        out << metrics << ".length";
+      } else {
+        out << value << '.' << binding.length_method << "()";
+      }
+      out << "};\n";
+      if (length.nonempty) {
+        Emit({size, " != 0"}, "Nonempty", size, length.nonempty_message);
+      }
+      WriteLengthLimit(
+          length.max_length, size, "MaxLength", length.max_length_message);
     }
 
-    const auto size{Concatenate("size_", field.name)};
+    if (!length.max_length_bytes || !binding.serialized_elements) return;
 
-    out << "  const auto " << size << "{value." << field.name << '.'
-        << LengthMethod() << "()};\n";
-
-    if (length.nonempty) {
-      Emit({size, " != 0"}, "Nonempty", size, length.nonempty_message);
-    }
-
-    if (limited) {
-      const auto bound{Literal(*length.max_length)};
-
-      Emit(
-          {size, " <= ", bound}, "MaxLength", size, length.max_length_message,
-          bound);
-    }
+    const auto bytes{Concatenate("bytes_", field.name)};
+    out << "  ::comet::usize " << bytes << "{0};\n";
+    Emit(
+        {"::comet::serialization::GetSerializedElementsSize(", value, ", ",
+         bytes, ")"},
+        "InvalidMeasurement", "0", {});
+    WriteLengthLimit(
+        length.max_length_bytes, bytes, "MaxLengthBytes",
+        length.max_length_bytes_message);
   }
 
   std::string GenerateRelationOperand(const PropertyRelation& relation) const {
@@ -202,7 +232,8 @@ struct FieldCheck {
     }
 
     if (relation.ChecksLength()) {
-      return Concatenate("value.", field.name, ".", LengthMethod(), "()");
+      return Concatenate(
+          "value.", field.name, ".", Binding().length_method, "()");
     }
 
     return Concatenate("value.", field.name);
@@ -461,6 +492,25 @@ void WriteValidationIncludes(
     std::ostream& output) {
   if (!model.structures.empty()) {
     output << "#include \"prism/validation.h\"\n\n";
+  }
+
+  const auto needs_serialization{[&](const Structure& structure) {
+    return std::ranges::any_of(
+        structure.properties, [&](const Property& field) {
+          const auto* rules{std::get_if<LengthConstraints>(&field.constraints)};
+          if (!rules || !rules->max_length_bytes) return false;
+          const auto& type{std::get<DeclaredType>(field.type)};
+          return bindings.native_types.at(QualifiedName(type))
+              .serialized_elements;
+        });
+  }};
+  if (std::ranges::any_of(model.structures, needs_serialization)) {
+    output
+        << "#include \"comet/core/serialization/array_serialization.h\"\n"
+        << "#include \"comet/core/serialization/container_serialization.h\"\n"
+        << "#include \"comet/core/serialization/fixed_serialization.h\"\n"
+        << "#include \"comet/core/serialization/math_serialization.h\"\n"
+        << "#include \"comet/core/serialization/string_serialization.h\"\n\n";
   }
 
   if (std::ranges::any_of(model.structures, NeedsMathHeader)) {

@@ -20,6 +20,8 @@ struct CppNativeBinding {
   std::string include{};
   std::string length_method{"size"};
   bool sequence{false};
+  std::string measure_method{};
+  bool serialized_elements{false};
 };
 
 struct CppBindings {

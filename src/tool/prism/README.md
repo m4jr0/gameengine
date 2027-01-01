@@ -169,7 +169,8 @@ Place annotations before the declaration they describe. Each `*_if` rule applies
 | `@exclusive_min(n)` | Greater than `n`. |
 | `@exclusive_max(n)` | Less than `n`. |
 | `@nonempty` | Require a nonzero length. |
-| `@max_length(n)` | Limit the length to `n`. |
+| `@max_length(n)` | Limit text to `n` Unicode code points or a collection to `n` elements. |
+| `@max_length_bytes(n)` | Limit the encoded payload to `n` bytes. |
 | `@less_than(other)` | Value < `other`. Both properties must have the same numeric type. |
 | `@less_equal(other)` | Value ≤ `other`. Both properties must have the same numeric type. |
 | `@greater_than(other)` | Value > `other`. Both properties must have the same numeric type. |
@@ -190,6 +191,23 @@ You can combine annotations on the same property. For example, `@min(0) @max(10)
 * **Contradictions.** No number can satisfy `@min(10) @max(5)` or `@positive @max(0)`. Both fail with `validation bounds admit no representable value`.
 
 The examples below explain selected annotations. See [Scene Management](#scene-management) for a complete example.
+
+#### `@max_length` and `@max_length_bytes`
+
+A scoreboard might have space for 12 code points per player and a storage budget of 32 bytes per name. You can apply both limits to the same `@sized` property.
+
+```prism
+@max_length(12) @max_length_bytes(32)
+property TString name;
+
+@max_length(5) @max_length_bytes(1024)
+property Array<Turret> turrets;
+```
+
+- **Text.** `André` with a single `é` uses five code points and six UTF-8 bytes. Writing the accent separately as `e` followed by U+0301 uses six code points and seven bytes. Prism counts both code points even though they look like one character.
+- **Arrays.** Up to five turrets may share 1,024 encoded bytes. The budget includes length prefixes inside each turret and excludes the array's own count. C++ padding and allocator storage don't count.
+
+If you used `@max_length` to cap UTF-8 bytes on `TString`, switch that limit to `@max_length_bytes`. Regenerate the schemas and C++ headers together.
 
 #### `@alias`
 
@@ -319,13 +337,14 @@ Comet declares `@sized extern type Array<T>;` in [array.prism](../../comet/prism
 include = "comet/core/container/array.h"
 
 [native."comet".types]
-Array = { name = "::comet::Array", length = "GetSize", sequence = true }
+Array = { name = "::comet::Array", length = "GetSize", sequence = true, serialized_elements = true }
 ```
 
 - `include` tells the generator which header to include.
 - `name` gives the C++ type, so the member becomes `::comet::Array<::game::Turret>`.
-- `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`. For `TString`, Comet uses `GetUtf8ByteCount()` instead.
+- `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`.
 - `sequence` tells the validator to walk the array and validate each turret.
+- `serialized_elements` lets the Comet generator measure the serialized elements of `Array` and `StaticArray` when a byte limit is present. It counts bytes without allocating a second buffer.
 
 #### Using an existing C++ class
 
@@ -353,7 +372,15 @@ struct ScoreboardEntry {
 }
 ```
 
-The generated validator will call `value.name.GetLength()` to enforce the 12-character limit.
+The generated validator will call `value.name.GetLength()` to enforce the limit. The class chooses the unit returned by this method.
+
+For a text class that supports both limits, Comet's `TString` binding is a useful example.
+
+```toml
+TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
+```
+
+For either upper bound, the generator calls `MeasureText()` once and reads `IsValid()`, `length` (code points) and `bytes` (UTF-8). A simple emptiness check can still use `GetLength()`. If a type only supplies `length`, the C++ generator rejects `@max_length_bytes`.
 
 **Can `assetc` cook this entry?** The binding tells the C++ generator how to use `PlayerName`. It doesn't describe how to encode a name in a binary file. With this definition, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
 
@@ -754,7 +781,7 @@ A tracking turret with a range of `10.0` takes five bytes. Comet writes the prop
 * An `Array<T>` starts with a `u64` element count. To read a nonempty array, give `BinaryReader` an allocator and sufficient allocation and element budgets.
 * `BulkScalar` means Comet can copy the array elements in one block. This works for trivially copyable scalars other than `bool` when the machine is little-endian or the element occupies one byte (endianness makes no difference for a single byte).
 
-Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. The [binding](#bindings) uses that same unit for `@max_length`. For example, `André` takes six bytes because `é` uses two.
+Comet stores a `TString` as a `u64` byte count followed by UTF-8 bytes. For `André`, `@max_length_bytes` counts the six bytes of text and excludes the eight-byte prefix.
 
 #### Custom readers and writers
 

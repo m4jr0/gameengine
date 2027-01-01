@@ -178,6 +178,11 @@ Json EncodeConstraints(const LengthConstraints& length) {
         EncodeRule(*length.max_length, length.max_length_message);
   }
 
+  if (length.max_length_bytes) {
+    result[keys::kMaxLengthBytes] =
+        EncodeRule(*length.max_length_bytes, length.max_length_bytes_message);
+  }
+
   return result;
 }
 

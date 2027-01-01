@@ -103,7 +103,9 @@ bool ParseNativeEntry(
   auto name{node.value<std::string>()};
 
   if (const auto* entry{node.as_table()}) {
-    if (!ValidateKeys(*entry, {kName, kInclude, "length", "sequence"}) ||
+    if (!ValidateKeys(
+            *entry, {kName, kInclude, "length", "sequence", "measure",
+                     "serialized_elements"}) ||
         !ReadOptionalNativeHeader(*entry, header)) {
       return false;
     }
@@ -116,12 +118,26 @@ bool ParseNativeEntry(
       binding.length_method = std::move(*method);
     }
 
+    if (entry->contains("measure")) {
+      auto method{(*entry)["measure"].value<std::string>()};
+      if (!is_type || !method || !cpp_detail::IsCppIdentifier(*method)) {
+        return false;
+      }
+      binding.measure_method = std::move(*method);
+    }
+
     if (entry->contains("sequence")) {
       const auto sequence{(*entry)["sequence"].value<bool>()};
       if (!is_type || !sequence) {
         return false;
       }
       binding.sequence = *sequence;
+    }
+
+    if (entry->contains("serialized_elements")) {
+      const auto enabled{(*entry)["serialized_elements"].value<bool>()};
+      if (!is_type || !enabled) return false;
+      binding.serialized_elements = *enabled;
     }
 
     name = (*entry)[kName].value<std::string>();

@@ -241,6 +241,17 @@ bool ValidateStructure(
       error = Concatenate("invalid C++ property: ", property.name);
       return false;
     }
+
+    const auto* length{std::get_if<LengthConstraints>(&property.constraints)};
+    if (length && length->max_length_bytes) {
+      const auto& type{std::get<DeclaredType>(property.type)};
+      const auto& binding{bindings.native_types.at(QualifiedName(type))};
+      if (binding.measure_method.empty() && !binding.serialized_elements) {
+        error = Concatenate(
+            "missing byte measurement binding for ", QualifiedName(type));
+        return false;
+      }
+    }
   }
 
   return true;
@@ -262,6 +273,20 @@ bool ValidateNativeTypes(
 
     if (!IsCppIdentifier(binding->second.length_method)) {
       error = Concatenate("invalid C++ length method for ", name);
+      return false;
+    }
+
+    const auto& native{binding->second};
+    if (!native.measure_method.empty() &&
+        !IsCppIdentifier(native.measure_method)) {
+      error = Concatenate("invalid C++ measurement method for ", name);
+      return false;
+    }
+
+    if (native.serialized_elements && (!native.sequence ||
+                                       !bindings.comet_reflection ||
+                                       !native.measure_method.empty())) {
+      error = Concatenate("invalid serialized_elements binding for ", name);
       return false;
     }
 

@@ -30,7 +30,7 @@ struct Fixture {
     const auto result{prism::Compile(R"(
       namespace game;
       @sized extern type List<T>;
-      extern type Fixed<T, u64 N>;
+      @sized extern type Fixed<T, u64 N>;
       @sized extern type Label;
       @components(f32, w, x) extern type Pair;
       struct Tint { @finite @min(0) @message("Use nonnegative channels.") property Pair color; }
@@ -67,8 +67,21 @@ struct Fixture {
         property Id id = Id(4);
         @max(5) property u32 limit = Limit;
       }
+      struct PacketRow {
+        property u16 code = 7;
+        property Label label;
+      }
+
+      struct Packet {
+        @max_length(2)
+        @max_length_bytes(5) @message("Name too large.", "name.bytes")
+        property Label name;
+
+        @max_length(2) @max_length_bytes(12) property List<PacketRow> rows;
+        @max_length_bytes(4) property Fixed<u16, 2> fixed;
+      }
       struct Required {
-        @nonempty @message("Enter a name.") @max_length(2) property Label name;
+        @nonempty @message("Enter a name.") @max_length(2) @max_length_bytes(2) property Label name;
         @nonempty @max_length(1) property List<Item> items;
       }
       struct Cone {
@@ -375,6 +388,59 @@ TEST_CASE_METHOD(
 }
 
 TEST_CASE_METHOD(
+    Fixture, "Schema lengths distinguish code points, elements and bytes",
+    "[prism][value][constraints]") {
+  using prism::ValidationRule;
+  const auto& packet{*registry.FindType("game.Packet")};
+  prism::ValidationDiagnostic diagnostic{};
+  Value value{};
+  REQUIRE(codec.Parse(
+      packet, R"({"name":"a\ud83d\ude00","rows":[{"label":"\u00e9"}]})", value,
+      error));
+
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(packet, value, bytes, error));
+  REQUIRE(bytes.size() == 8 + 5 + 8 + 12 + 4);
+  Value decoded{};
+  REQUIRE(codec.Deserialize(packet, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  auto edited{value};
+  auto& fields{std::get<Value::Object>(edited.data)};
+  auto& rows{std::get<Value::Array>(fields.at("rows").data)};
+  std::get<Value::Object>(rows.front().data).at("label").data =
+      std::string{"abc"};
+  Bytes output{42};
+  CHECK_FALSE(codec.Serialize(packet, edited, output, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 13);
+  CHECK(output == Bytes{42});
+
+  // Increase the nested text from two to three bytes.
+  constexpr auto kLabelOffset{8 + 5 + 8 + 2};
+  bytes[kLabelOffset] = 3;
+  bytes.insert(bytes.begin() + kLabelOffset + 8 + 2, 'a');
+  CHECK_FALSE(codec.Deserialize(packet, bytes, decoded, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Packet.rows");
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 13);
+  CHECK(decoded == value);
+
+  CHECK_FALSE(codec.Parse(
+      packet, R"({"rows":[{"label":"abc"}]})", decoded, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Packet.rows");
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 13);
+
+  CHECK_FALSE(codec.Parse(
+      packet, R"({"name":"\u65e5\u65e5"})", decoded, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "name.bytes");
+
+  CHECK_FALSE(
+      codec.Parse(packet, R"({"name":"abc"})", decoded, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+}
+
+TEST_CASE_METHOD(
     Fixture, "Schema constraints apply to nested values and defaults",
     "[prism][value][constraints]") {
   const auto& required{*registry.FindType("game.Required")};
@@ -450,7 +516,7 @@ TEST_CASE_METHOD(
   const Bytes oversized{3, 0, 0, 0, 0, 0, 0, 0};
   CHECK_FALSE(
       codec.Deserialize(required, oversized, value, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::MaxLength);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::MaxLengthBytes);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 3);
   CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 2);
   CHECK(error.find("max_length") != std::string::npos);

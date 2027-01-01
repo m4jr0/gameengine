@@ -1701,7 +1701,7 @@ TEST_CASE("Prism validates fields in declaration order", "[prism][validation]") 
     CHECK(ValidatePrism(value));
 
     value.label = TString{COMET_TCHAR("\u00e9abcd")};
-    CHECK_FALSE(ValidatePrism(value));
+    CHECK(ValidatePrism(value));
 
     value.label = TString{COMET_TCHAR("longer")};
     CHECK_FALSE(ValidatePrism(value));
@@ -1733,6 +1733,37 @@ TEST_CASE("Prism follows nested sequences of records", "[prism][validation]") {
   item.id = 1;
   CHECK(ValidatePrism(value, &invalid));
   CHECK(invalid == nullptr);
+}
+
+TEST_CASE(
+    "Generated validators count text and encoded elements separately",
+    "[prism][validation]") {
+  using namespace comet;
+  using namespace prism_test::generated;
+  using prism::ValidationRule;
+  prism::ValidationDiagnostic diagnostic{};
+  Packet packet{};
+  packet.name = TString{COMET_TCHAR("a\U0001f600")};
+  packet.rows = Array<PacketRow>{&memory::GetDefaultAllocator()};
+  REQUIRE(ValidatePrism(packet));
+
+  // The row contains a u16 and a string with an eight-byte length prefix.
+  auto& row{packet.rows.EmplaceLast()};
+  row.label = TString{COMET_TCHAR("\u00e9")};
+  REQUIRE(ValidatePrism(packet));
+
+  row.label = TString{COMET_TCHAR("\u00e9a")};
+  REQUIRE_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 13);
+
+  packet.name = TString{COMET_TCHAR("\u65e5\u65e5")};
+  REQUIRE_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "name.bytes");
+
+  packet.name = TString{COMET_TCHAR("abc")};
+  REQUIRE_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
 }
 
 TEST_CASE(

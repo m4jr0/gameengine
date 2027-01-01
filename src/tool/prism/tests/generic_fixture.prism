@@ -75,3 +75,17 @@ struct ConditionalList {
   @nonempty_if(mode, 1) @max_length(5) property TString label;
   @nonempty_if(mode, 1) property Array<u32> ids;
 }
+
+struct PacketRow {
+  property u16 code = 7;
+  property TString label;
+}
+
+struct Packet {
+  @max_length(2)
+  @max_length_bytes(5) @message("Name too large.", "name.bytes")
+  property TString name;
+
+  @max_length(2) @max_length_bytes(12) property Array<PacketRow> rows;
+  @max_length_bytes(4) property StaticArray<u16, 2> fixed;
+}

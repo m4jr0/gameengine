@@ -48,12 +48,22 @@ void CheckLength(const LengthConstraints* rules, std::uint64_t size) {
   }
 }
 
+void CheckByteLength(const LengthConstraints* rules, std::uint64_t bytes) {
+  if (rules && rules->max_length_bytes && bytes > *rules->max_length_bytes) {
+    throw detail::ConstraintError(
+        {ValidationRule::MaxLengthBytes, bytes, *rules->max_length_bytes},
+        rules->max_length_bytes_message);
+  }
+}
+
 struct Text {
   std::optional<std::size_t> max_bytes{};
   const LengthConstraints* length{nullptr};
 
-  void Check(std::uint64_t size) const {
-    CheckLength(length, size);
+  // Check byte limits before copying the payload. Counting code points
+  // requires the actual text, even when the binary length is known.
+  void CheckBytes(std::uint64_t size) const {
+    CheckByteLength(length, size);
 
     if (max_bytes && size > *max_bytes) {
       throw std::runtime_error("string exceeds native buffer capacity");
@@ -331,8 +341,10 @@ void CheckUtf8Prefix(std::uint8_t lead, std::uint8_t second) {
   }
 }
 
-void ValidateUtf8(std::string_view text) {
+std::uint64_t CountCodePoints(std::string_view text) {
+  std::uint64_t length{0};
   while (!text.empty()) {
+    ++length;
     const auto lead{static_cast<std::uint8_t>(text.front())};
     text.remove_prefix(1);
     if (ascii::IsAscii(lead)) continue;
@@ -351,6 +363,8 @@ void ValidateUtf8(std::string_view text) {
 
     text.remove_prefix(count);
   }
+
+  return length;
 }
 
 // Both binary input and authored JSON produce fully populated, owned values.
@@ -428,21 +442,21 @@ struct Builder {
   }
 
   void String(Text layout) {
+    std::string_view text{};
     if (binary) {
       const auto size{binary->Read<std::uint64_t>()};
-      layout.Check(size);
-
+      layout.CheckBytes(size);
       const auto bytes{binary->Take(size)};
-
-      auto& text{output.data.emplace<std::string>(bytes.begin(), bytes.end())};
-      ValidateUtf8(text);
+      if (!bytes.empty()) {
+        text = {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+      }
     } else {
-      const std::string_view text{
-          json ? std::string_view{detail::Text(*json)} : std::string_view{}};
-
-      layout.Check(text.size());
-      output.data.emplace<std::string>(text);
+      if (json) text = detail::Text(*json);
+      layout.CheckBytes(text.size());
     }
+
+    CheckLength(layout.length, CountCodePoints(text));
+    output.data.emplace<std::string>(text);
   }
 
   void BeginObject(const Type& type) {
@@ -505,12 +519,12 @@ struct Encoder {
 
   void String(Text layout) const {
     const auto& text{Require<std::string>()};
-    layout.Check(text.size());
+    layout.CheckBytes(text.size());
+    CheckLength(layout.length, CountCodePoints(text));
 
     writer.Write<std::uint64_t>(text.size());
     writer.Require(text.size());
 
-    ValidateUtf8(text);
     writer.bytes.insert(writer.bytes.end(), text.begin(), text.end());
   }
 
@@ -551,12 +565,14 @@ class Traversal {
     const auto& type{*reference.definition};
     if (type.enumeration) {
       VisitEnum(*type.enumeration, cursor);
+      MeasureScalar(type.enumeration->underlying);
       return;
     }
 
     const auto layout{Resolve(budget_.codec, reference)};
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
       VisitScalar(type, *scalar, cursor, length);
+      MeasureScalar(*scalar);
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
       VisitTuple(*tuple, cursor, depth, length);
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
@@ -567,6 +583,10 @@ class Traversal {
       auto text{std::get<Text>(layout)};
       text.length = length;
       cursor.String(text);
+      if (measuring_) {
+        AddBytes(sizeof(std::uint64_t));
+        AddBytes(std::get<std::string>(cursor.Record().data).size());
+      }
     }
   }
 
@@ -597,6 +617,27 @@ class Traversal {
   }
 
  private:
+  // Measure only while inside a byte-limited sequence. The same traversal
+  // handles JSON (including omitted defaults), binary input and encoding.
+  void AddBytes(std::uint64_t size) {
+    if (size > std::numeric_limits<std::uint64_t>::max() - offset_) {
+      throw std::runtime_error("encoded size overflow");
+    }
+
+    offset_ += size;
+  }
+
+  void MeasureScalar(PrimitiveType type) {
+    if (measuring_) AddBytes(ScalarSize(type));
+  }
+
+  static std::uint64_t ScalarSize(PrimitiveType type) {
+    return Scalar(type, [](auto number) {
+      return std::is_same_v<decltype(number), bool> ? std::size_t{1}
+                                                    : sizeof(number);
+    });
+  }
+
   template <typename Cursor>
   static void VisitEnum(const Enumeration& definition, Cursor& cursor) {
     if constexpr (std::is_same_v<Cursor, Builder>) {
@@ -650,6 +691,15 @@ class Traversal {
 
     CheckLength(length, tuple.count);
     budget_.CheckCount(tuple.count);
+    if (measuring_ || (length && length->max_length_bytes)) {
+      const auto width{ScalarSize(tuple.component)};
+      if (tuple.count > std::numeric_limits<std::uint64_t>::max() / width) {
+        throw std::runtime_error("encoded size overflow");
+      }
+      const auto bytes{tuple.count * width};
+      CheckByteLength(length, bytes);
+      if (measuring_) AddBytes(bytes);
+    }
 
     for (std::size_t i{0}; i < tuple.count; ++i) {
       budget_.Enter(depth + 1);
@@ -685,6 +735,12 @@ class Traversal {
     CheckLength(length, count);
     budget_.CheckCount(count);
 
+    // Only the enclosing array pays for this array's count prefix.
+    const bool outer{measuring_};
+    if (outer && !sequence.count) AddBytes(sizeof(std::uint64_t));
+    const auto start{offset_};
+    measuring_ = outer || (length && length->max_length_bytes);
+
     for (std::size_t i{0}; i < count; ++i) {
       try {
         Visit(sequence.element, cursor.Element(i), depth + 1);
@@ -693,6 +749,9 @@ class Traversal {
         throw;
       }
     }
+
+    measuring_ = outer;
+    CheckByteLength(length, offset_ - start);
   }
 
   static std::uint64_t GetLength(const Value& value) {
@@ -819,6 +878,9 @@ class Traversal {
     } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
       budget_.Enter(depth);
       child.data = *literal;
+      const auto& type{*property.type.definition};
+      MeasureScalar(
+          type.enumeration ? type.enumeration->underlying : *type.primitive);
     } else {
       if (!budget_.codec.resolve_default) {
         throw std::runtime_error("unresolved native default");
@@ -843,6 +905,8 @@ class Traversal {
   }
 
   Budget budget_;
+  bool measuring_{false};
+  std::uint64_t offset_{0};
   // Only populated when unwinding a failed traversal.
   std::string suffix_{};
 };

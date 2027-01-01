@@ -15,6 +15,20 @@
 
 namespace comet {
 namespace serialization {
+// Only the elements count toward the array payload. Nested values retain
+// their own prefixes. SizeArchive counts writes without storing the bytes.
+template <typename Sequence>
+[[nodiscard]] bool GetSerializedElementsSize(
+    const Sequence& value, usize& size) {
+  SizeArchive archive{};
+  if (!SerializeElements(archive, value.GetData(), value.GetSize())) {
+    return false;
+  }
+
+  size = archive.GetOffset();
+  return true;
+}
+
 template <typename T>
 struct SerializationTraits<Array<T>> {
   template <typename A>

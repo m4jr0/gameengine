@@ -57,15 +57,15 @@ Quat = { name = "::comet::math::Quat", include = "comet/core/math/quaternion.h" 
 include = "comet/core/container/array.h"
 
 [native."comet".types]
-TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetUtf8ByteCount" }
-Array = { name = "::comet::Array", length = "GetSize", sequence = true }
+TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
+Array = { name = "::comet::Array", length = "GetSize", sequence = true, serialized_elements = true }
 Map = { name = "::comet::Map", include = "comet/core/container/map.h", length = "GetEntryCount" }
 Pair = { name = "::comet::Pair", include = "comet/core/container/map.h" }
 HashSet = { name = "::comet::HashSet", include = "comet/core/container/hash_set.h", length = "GetEntryCount" }
 OrderedSet = { name = "::comet::OrderedSet", include = "comet/core/container/ordered_set.h", length = "GetSize" }
 RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_queue.h", length = "GetSize" }
 Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h", length = "GetSize" }
-StaticArray = { name = "::comet::StaticArray", length = "GetSize", sequence = true }
+StaticArray = { name = "::comet::StaticArray", length = "GetSize", sequence = true, serialized_elements = true }
 
 [native."comet.geometry"]
 include = "comet/runtime/geometry/mesh.h"
@@ -108,9 +108,9 @@ kAnimationOverrideFlagBitsNone = "::comet::animation::kAnimationOverrideFlagBits
 include = "comet/data/render/texture.h"
 
 [native."comet.render".types]
-ShaderName = { name = "::comet::render::ShaderName", include = "comet/data/render/shader_types.h", length = "GetLength" }
-ShaderDefineName = { name = "::comet::render::ShaderDefineName", include = "comet/data/render/shader_types.h", length = "GetLength" }
-ShaderDefineValue = { name = "::comet::render::ShaderDefineValue", include = "comet/data/render/shader_types.h", length = "GetLength" }
+ShaderName = { name = "::comet::render::ShaderName", include = "comet/data/render/shader_types.h", length = "GetLength", measure = "MeasureText" }
+ShaderDefineName = { name = "::comet::render::ShaderDefineName", include = "comet/data/render/shader_types.h", length = "GetLength", measure = "MeasureText" }
+ShaderDefineValue = { name = "::comet::render::ShaderDefineValue", include = "comet/data/render/shader_types.h", length = "GetLength", measure = "MeasureText" }
 
 [reflection]
 backend = "comet"

@@ -412,6 +412,34 @@ TEST_CASE("Prism extends bindings transactionally", "[prism][generator]") {
   CHECK(error.starts_with("1:"));
 }
 
+TEST_CASE(
+    "Byte limits require an explicit measurement binding",
+    "[prism][generator]") {
+  const auto result{prism::Compile(R"(
+    namespace game;
+    @sized extern type Label;
+    struct Player { @max_length_bytes(4) property Label name; }
+  )")};
+  REQUIRE(result.Succeeded());
+
+  auto bindings{prism::CppBindings::Standard()};
+  auto& label{bindings.native_types["game.Label"]};
+  label.type = "::game::Label";
+  label.include = "label.h";
+  std::ostringstream output{};
+  std::string error{};
+  CHECK_FALSE(
+      prism::CppGenerator{bindings}.Generate(
+          result.model, "player.generated.h", output, error));
+  CHECK(error == "missing byte measurement binding for game.Label");
+
+  label.measure_method = "MeasureText";
+  REQUIRE(
+      prism::CppGenerator{bindings}.Generate(
+          result.model, "player.generated.h", output, error));
+  CHECK(output.str().find("value.name.MeasureText()") != std::string::npos);
+}
+
 TEST_CASE("Prism validates native header inheritance", "[prism][generator]") {
   auto bindings{prism::CppBindings::Standard()};
   std::string error{};

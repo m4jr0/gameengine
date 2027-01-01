@@ -352,6 +352,15 @@ TEST_CASE(
 
   SECTION("unsized type") { field["constraints"] = {{"max_length", 3}}; }
 
+  SECTION("byte limit on unsized type") {
+    field["constraints"] = {{"max_length_bytes", 3}};
+  }
+
+  SECTION("negative byte limit") {
+    document["external_types"][0]["sized"] = true;
+    field["constraints"] = {{"max_length_bytes", -1}};
+  }
+
   SECTION("impossible length") {
     document["external_types"][0]["sized"] = true;
     field["constraints"] = {{"nonempty", true}, {"max_length", 0}};

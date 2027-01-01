@@ -17,8 +17,10 @@ struct Helper { property bool enabled; }
 @meta("scene.component", "game.Hero")
 struct Player {
   property Stats stats;
-  @alias("display_name") @required @nonempty @max_length(8) property TString name;
-  @max_length(1) property Array<StaticArray<u8, 2>> slots;
+  @alias("display_name") @required @nonempty
+  @max_length(8) @max_length_bytes(12)
+  property TString name;
+  @max_length(1) @max_length_bytes(2) property Array<StaticArray<u8, 2>> slots;
   property Vec3 scale = Vec3(1.0);
   property Mat2 local = Mat2(1.0);
   property Quat initial = Quat(1.0, 0.0, 0.0, 0.0);
