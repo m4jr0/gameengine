@@ -22,11 +22,12 @@ enum Mode : u8 {
 
 @meta("scene.component")
 struct Turret {
-  @required @alias("mode") property Mode targeting;
+  @required @alias("mode") property Mode targeting = Mode.Fixed;
 
   @finite
   @min(0)
   @positive_if(targeting, Mode.Tracking)
+  @message("Tracking needs a positive range.", "turret.range.positive")
   property f32 range = 0.0;
 }
 ```
@@ -62,7 +63,7 @@ To use a declaration from another file, import its qualified name after the name
 
 ### Built-in Constants
 
-Use these in compatible default types without importing anything.
+Use these in compatible defaults and bounds without importing anything.
 
 | Names | Meaning |
 | --- | --- |
@@ -82,7 +83,7 @@ Place annotations before the declaration they describe. Below, `other` is anothe
 | `@alias("name")` | Give a property or enum member an authored spelling. |
 | `@required` | Require an explicit key, even if a default exists. |
 | `@meta("key", "value")` | Attach metadata to a struct or property. The value is optional. |
-| `@reserved` | Exclude an enum member from valid values. |
+| `@reserved` | Keep a sentinel like `Unknown` available in C++ but invalid in data. |
 | `@flags` | Treat an unsigned enum as a bit mask. |
 | `@sized` | Enable length checks on an external type. |
 | `@components(f32, x, y, z)` | Apply numeric rules to each named component of an external type. |
@@ -110,21 +111,24 @@ Place annotations before the declaration they describe. Below, `other` is anothe
 | `@not_equal_if(field, trigger, n)` | Reject the value `n`. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
-### Limiting a Collection
+### Authored Names and Defaults
 
-Comet declares `@sized extern type Array<T>;` once. So if a turret can remember up to four targets, just import the type and constrain the property.
+Say your JSON files already use `mode`, but you'd prefer `targeting` in C++. With `@alias("mode")`, a tool can look up the JSON key directly from the member.
 
-```prism
-namespace game;
+```cpp
+#include "comet/core/reflection/reflection.h"
+#include "turret.generated.h"
 
-import comet.Array;
-
-struct Targets {
-  @max_length(4) property Array<u32> ids;
-}
+constexpr auto key{comet::reflection::FindAuthoredName(&game::Turret::targeting)};
+constexpr auto label{game::GetPrismEnumName(game::Mode::Tracking)};
+// key is "mode" and label is "tracking".
 ```
 
-The binding determines what length means. Comet counts elements for `Array` and UTF-8 bytes for `TString`.
+`@required` checks whether the author supplied the key. So `{}` fails when reading JSON, even though `game::Turret{}` initializes `targeting` to `game::Mode::Fixed` in C++.
+
+### Custom Messages
+
+If a tracking turret has zero range, the `@message` after `@positive_if` supplies the text “Tracking needs a positive range.” An editor can use `diagnostic.violation.GetMessageKey()` to look up a translation under `turret.range.positive`. Prism leaves translation to the caller.
 
 ### Combining Flags
 
@@ -142,18 +146,35 @@ enum TargetFlags : u8 {
 }
 ```
 
-Here, reserving `None` makes zero invalid. Omit `@reserved` if a turret can have no targets.
+Reserving `None` makes zero invalid, even as an explicit Prism default. By default, Prism picks the first non-reserved member, `Ground`. Omit `@reserved` if a turret can have no targets.
 
 ### Comet Metadata
 
-Tools can define their own keys. Comet's asset compiler recognizes these forms.
+`@meta` attaches information for tools. Each tool decides what its keys mean.
 
-| Metadata | Use |
-| --- | --- |
-| `@meta("scene.component")` | Register a struct under its qualified name, e.g. `game.Turret`. |
-| `@meta("scene.component", "game.Gun")` | Use a different component key in the scene. |
-| `@meta("asset.ref")` | Track a `TString` asset path or an array of paths as dependencies. |
-| `@meta("asset.ref", "model")` | Also check that each path has a supported model extension. |
+**Scene components.** With `@meta("scene.component")`, the turret appears under `"game.Turret"` in an entity's `components` object. Say your scenes already use `"game.Gun"`. Write `@meta("scene.component", "game.Gun")` instead to keep that key.
+
+```cpp
+using Traits = comet::reflection::ReflectionTraits<game::Turret>;
+constexpr auto name{Traits::FindMetadata("scene.component")};
+// "" selects the qualified name. An explicit alias returns "game.Gun".
+```
+
+**Asset dependencies.** Say a turret uses a sound and a model. Add `import comet.TString;` after the namespace and these properties inside `Turret`.
+
+```prism
+@meta("asset.ref") property TString shot_sound;
+@meta("asset.ref", "model") property TString model_path;
+```
+
+For `"shot_sound": "sounds/shot.wav"`, `assetc` tracks the file so a change can trigger a recook. For `"model_path": "models/turret.glb"`, it also checks the model extension. Arrays of paths work too.
+
+```cpp
+constexpr auto kind{Traits::FindPropertyMetadata("model_path", "asset.ref")};
+// kind is "model". Use the Prism property name even if it has an alias.
+```
+
+Prism generates each lookup only when that kind of metadata exists. A missing key returns `nullptr`. A key without a value returns `""`.
 
 ## Editor Support
 
@@ -176,26 +197,23 @@ Replace `vscode` with the argument for your editor.
 
 Use `--directory PATH` to override the editor's per-user installation directory.
 
-## Build and Generate
-
-Comet's CMake build picks up `.prism` files under each [registered source directory](../../sandbox/CMakeLists.txt). To try the turret example manually, save `turret.prism` at the repository root and run the following commands.
-
-```sh
-cmake --preset linux-debug
-cmake --build --preset linux-debug --target prismc
-build/linux-debug/prismc -i turret.prism
-build/linux-debug/prismc -i turret.prism \
-  -g cpp --bindings src/comet/prism/cpp.toml -o turret.generated.h \
-  -g schema -o turret.schema.json
-```
-
-Omit `-g` to validate only. Each `-g` starts a new group with its own output and bindings. Add `-I src/comet/prism/types` for the `Array` example. Repeat `-I` for other import roots.
-
-Batch mode uses `-g cpp --batch headers.tsv` with tab-separated input, output and logical header paths.
-
 ## Bindings
 
-A binding tells the C++ generator how to use a native declaration. Here's the entry for `Array` in [Comet's bindings](../../comet/prism/cpp.toml).
+Say you want a base with up to five turrets. Save this as `base.prism` alongside `turret.prism`.
+
+```prism
+namespace game;
+
+import comet.Array;
+import game.Turret;
+
+@meta("scene.component")
+struct Base {
+  @max_length(5) property Array<Turret> turrets;
+}
+```
+
+Comet declares `@sized extern type Array<T>;` in [array.prism](../../comet/prism/types/array.prism). So Prism knows it can check the length. How does it know which C++ method to call? That's where [bindings](../../comet/prism/cpp.toml) come in.
 
 ```toml
 [native."comet"]
@@ -205,19 +223,67 @@ include = "comet/core/container/array.h"
 Array = { name = "::comet::Array", length = "GetSize", sequence = true }
 ```
 
-The first binding file defines the primitive mappings. To add a native type, declare it with `extern type`, map its name and header in a second TOML file, then append `--bindings game.toml` after Comet's bindings. For `@sized`, supply the length method too.
+- `include` tells the generator which header to include.
+- `name` gives the C++ type, so the member becomes `::comet::Array<::game::Turret>`.
+- `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`. For `TString`, Comet uses `GetUtf8ByteCount()` instead.
+- `sequence` tells the validator to walk the array and validate each turret.
 
-The separate `cpp-handlers` generator reads a [handler registry](../../comet/runtime/src/scene/scene_handlers.toml). Each handler lists the document fields it processes and any handlers it must run `after`.
+To add a native type, declare it with `extern type`, map it under its namespace in a separate TOML file and append `--bindings game.toml` after Comet's bindings.
 
 ## Schemas
 
-The `schema` generator writes a JSON description of types, defaults, constraints and metadata. So `assetc` can validate a new game component without recompiling.
+Say a designer adds a sixth turret. How can `assetc` catch that without compiling your game's C++ headers?
 
-To use the turret in a [scene](../../../assets/scenes/sandbox.cscene), follow these steps.
+The `schema` generator writes a JSON description of your types, defaults, constraints and metadata. From the base schema, `assetc` learns the five-turret limit. From the turret schema, it learns when a positive range is required.
 
-1. Copy `turret.schema.json` into `assets/schemas/`.
-2. Append `"schemas/turret.schema.json"` to the scene's top-level `schemas` array. Include schemas for imported declarations too.
-3. Add `"game.Turret": {"mode":"tracking","range":10}` to an entity's `components` object.
-4. [Register a handler](../../sandbox/scene_components.cc) in the game to attach the component at runtime.
+For the original turret and base, list these files in the [scene](../../../assets/scenes/sandbox.cscene)'s top-level `schemas` array. Include schemas for all imports.
 
-In a standalone tool, load the schemas with `prism::schema::Registry` and use `ValueCodec` to validate JSON and serialize values. Native types also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc).
+```json
+{
+  "schemas": [
+    "schemas/array.schema.json",
+    "schemas/turret.schema.json",
+    "schemas/base.schema.json"
+  ]
+}
+```
+
+Then add `game.Base` to an entity's `components` object.
+
+```json
+{
+  "game.Base": {
+    "turrets": [{"mode":"fixed"}, {"mode":"tracking","range":10}]
+  }
+}
+```
+
+At runtime, [register a handler](../../sandbox/scene_components.cc) in the game. A handler receives the decoded component and attaches it to the entity. The nested turrets here are values inside the base.
+
+For standalone tools, `prism::schema::Registry` loads the schemas and `ValueCodec` validates JSON and serializes values. Native types also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc).
+
+## Build and Generate
+
+Comet's CMake build picks up `.prism` files under each [registered source directory](../../sandbox/CMakeLists.txt). To run the examples manually, put the original turret and base files in `example/` and run these commands from the repository root.
+
+```sh
+cmake --preset linux-debug
+cmake --build --preset linux-debug --target prismc
+mkdir -p assets/schemas
+prismc=build/linux-debug/prismc
+"$prismc" -I src/comet/prism/types -i example/turret.prism
+for type in turret base; do
+  "$prismc" -I example -I src/comet/prism/types -i "example/$type.prism" \
+    -g cpp --bindings src/comet/prism/cpp.toml -o "example/$type.generated.h" \
+    -g schema -o "assets/schemas/$type.schema.json"
+done
+"$prismc" -i src/comet/prism/types/array.prism -g schema -o assets/schemas/array.schema.json
+```
+
+If you added the optional asset paths, repeat the last command for `tstring.prism` and add `schemas/tstring.schema.json` to the scene.
+
+Omit `-g` to validate only. Each `-g` starts a group with its own output and bindings. Repeat `-I` for other import roots.
+
+Batch mode uses `-g cpp --batch headers.tsv` with tab-separated input, output and logical header paths.
+
+Comet also uses `cpp-handlers` to generate the order in which built-in handlers run. For example, the [scene registry](../../comet/runtime/src/scene/scene_handlers.toml) places `LightHandler` after `TransformHandler` so each light has a transform.
