@@ -2,12 +2,12 @@
 
 Prism is a domain-specific language for defining structured data in Comet. You write the types and their rules in a `.prism` file. The Prism compiler (`prismc`) can generate two files from it.
 
-- **A C++ header** defines the types, validators and reflection information the game uses.
-- **A Prism schema in JSON** describes the same types, defaults and rules for tools. Comet's asset compiler (`assetc`) reads these generated schemas to validate game components without parsing Prism source or compiling game code.
+* **C++ headers:** define the types, validators and reflection information the game uses.
+* **Prism schemas in JSON files:** describe the same types, defaults and rules for tools. For instance, Comet's asset compiler (`assetc`) reads these generated schemas to validate game components without parsing Prism source or compiling game code.
 
 In the future, we could also generate Rust bindings for an editor, or network message definitions.
 
-Since Prism generates Comet structures, it builds independently of Comet to avoid a circular dependency. It uses C++20, **tomlplusplus** and **nlohmann_json**.
+Since Prism generates Comet structures, it builds independently of Comet to avoid circular dependencies. It uses C++20, **tomlplusplus** and **nlohmann_json**.
 
 ## Quick Example
 
@@ -15,7 +15,7 @@ Say you want to implement a turret in an action-adventure game. A **fixed** turr
 
 ### Authored Names and Defaults
 
-Say your existing levels store the targeting mode under `"mode"`. You'd like to call the member `targeting` in C++ without editing every level. Here's how the three files you write fit together.
+Say your existing levels store the targeting mode under `"mode"`, but you'd like to call the member `targeting` in C++ without editing every level. Here's how the three files you write fit together.
 
 **`turret.prism`** defines the type. The property is named `targeting`, so that's the name used in `@positive_if`. The alias tells tools to read it from the JSON key `"mode"`.
 
@@ -173,7 +173,7 @@ If a tracking turret omits `range`, it defaults to zero and fails `@positive_if`
 Say a future editor supports French. It could keep a translation in `fr.json` and use the optional second argument as a lookup key.
 
 ```json
-{"turret.range.positive": "La portée doit être positive en mode suivi."}
+{"turret.range.positive": "La portée doit être positive en mode tracking."}
 ```
 
 The editor would handle translation. In pseudocode, it could fall back to the original message like this.
