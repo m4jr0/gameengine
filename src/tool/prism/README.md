@@ -44,7 +44,9 @@ A fixed turret fires in one direction. A tracking turret aims at nearby targets,
 
 ### Try It!
 
-From the repository root on Linux, build the compiler and check the file.
+From the repository root, build the compiler and check the file.
+
+**Linux (Bash)**
 
 ```sh
 cmake --preset linux-debug
@@ -52,7 +54,15 @@ cmake --build --preset linux-debug --target prismc
 build/linux-debug/prismc -i turret.prism
 ```
 
-A valid file passes silently. Try changing the default range to `-1.0` and running the last command again. You should see `default value violates validation bounds`. Restore `0.0` before continuing.
+**Windows (PowerShell)**
+
+```powershell
+cmake --preset windows-debug
+cmake --build --preset windows-debug --target prismc
+.\build\windows-debug\prismc.exe -i turret.prism
+```
+
+A valid file passes silently. If you want to see validation in action, try changing the default range to `-1.0` and running the last command again. You should see `default value violates validation bounds`.
 
 ## Documentation
 
@@ -172,7 +182,12 @@ Place annotations before the declaration they describe. Each `*_if` rule applies
 | `@not_equal_if(field, trigger, n)` | Reject the value `n`. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
-The sections below explain selected annotations in more detail. See [Scene Management](#scene-management) for a complete example.
+You can combine annotations on the same property. For example, `@min(0) @max(10)` accepts values from 0 through 10.
+
+* **Duplicates.** `prismc` rejects `@required @required`. Two lower bounds such as `@min(0) @min(5)` also fail with `duplicate validation bound`. The second one doesn't replace the first.
+* **Contradictions.** No number can satisfy `@min(10) @max(5)` or `@positive @max(0)`. Both fail with `validation bounds admit no representable value`.
+
+The examples below explain selected annotations. See [Scene Management](#scene-management) for a complete example.
 
 #### `@alias`
 
@@ -193,9 +208,28 @@ struct Turret {
 
 A tool reading `{"mode":"tracking"}` maps `mode` to `targeting` and `tracking` to `Mode.Tracking`. Constraints still refer to `targeting`.
 
+Here's how a hypothetical Python tool might read the JSON directly.
+
+```python
+import json
+
+turret = json.loads('{"mode":"tracking"}')
+is_tracking = turret["mode"] == "tracking"
+```
+
+The equivalent C++ check reads the generated member on a decoded turret.
+
+```cpp
+bool IsTracking(const game::Turret& turret) {
+  return turret.targeting == game::Mode::Tracking;
+}
+```
+
 #### `@required`
 
-Use `@required` when you want the designer to make an explicit choice. In the example above, `game::Turret{}` starts in fixed mode in C++. In JSON, `{}` fails because the `"mode"` key is missing. Remove `@required` to let the default apply when the key is absent.
+Use `@required` when you want the designer to make an explicit choice. In the example above, `game::Turret{}` starts in fixed mode because we set the default to `Mode.Fixed`. As explained in [Enums](#enums), Prism would also pick `Fixed` here if we omitted the default.
+
+In JSON, `{}` fails because the `"mode"` key is missing. Remove `@required` to let the default apply when the key is absent.
 
 #### `@message`
 
@@ -205,11 +239,13 @@ In `Turret`, `@message` customizes the constraint immediately above it.
 @finite
 @min(0)
 @positive_if(targeting, Mode.Tracking)
-@message("Tracking needs a positive range.", "turret.range.positive")
+@message("tracking needs a positive range.")
 property f32 range = 0.0;
 ```
 
-If a tracking turret omits `range`, it defaults to zero and fails `@positive_if`. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic. See [Editor Tools](#editor-tools-future-work) for a translation example.
+If a tracking turret omits `range`, it defaults to zero and fails `@positive_if`. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic.
+
+You can also supply a key, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
 
 #### `@reserved`
 
@@ -252,7 +288,7 @@ struct Base {
 }
 ```
 
-Comet declares `@sized extern type Array<T>;` in [array.prism](../../comet/prism/types/array.prism). So Prism knows it can check the length. How does it know which C++ method to call? That's where [bindings](../../comet/prism/cpp.toml) come in.
+Comet declares `@sized extern type Array<T>;` in [array.prism](../../comet/prism/types/array.prism). So Prism knows it can check the length. How does it know which C++ method to call? That's where [bindings](../../comet/prism/cpp.toml) come in!
 
 ```toml
 [native."comet"]
@@ -277,7 +313,7 @@ include = "game/player_name.h"
 PlayerName = { name = "::game::PlayerName", length = "GetLength" }
 ```
 
-Now declare the existing type in Prism. The generated validator can call `value.name.GetLength()` to enforce the limit.
+The matching Prism declaration marks `PlayerName` as a type with a length.
 
 ```prism
 namespace game;
@@ -289,11 +325,13 @@ struct ScoreboardEntry {
 }
 ```
 
+The generated validator will call `value.name.GetLength()` to enforce the 12-character limit.
+
 ### Schemas
 
 The `schema` generator writes a JSON file describing types, imports, defaults, constraints and metadata. External tools such as `assetc` can read those rules without parsing Prism source or compiling game code.
 
-In the [five-turret example](#bindings), `prismc` turns `base.prism` into `base.schema.json`. The schema contains the limit. The scene contains the turrets.
+In the [five-turret example](#bindings), `prismc` turns `base.prism` into `base.schema.json`. The schema sets the five-turret limit per base, while the scene specifies each turret's targeting mode and range.
 
 Change `@max_length(5)` to `@max_length(6)` and regenerate both outputs. On the next cook, `assetc` reads `"max_length": 6` from the updated schema. Recompile the game with the new header so its C++ validator accepts the same values.
 
@@ -339,56 +377,11 @@ Batch mode uses `-g cpp --batch headers.tsv` with tab-separated input, output an
 
 ## Use Cases
 
-[Asset Cooking](#cooking-assets-with-assetc) · [Scenes](#scene-management) · [Serialization](#serialization-and-deserialization) · [Editor Tools](#editor-tools-future-work) · [Networking](#networking-future-work)
-
-### Cooking Assets with `assetc`
-
-`assetc` uses generated schemas to validate game components and writes the results into a binary scene resource. List each schema and its imports in the scene's `schemas` array, using paths relative to the asset root.
-
-After saving the [example scene](#scene-management) and generating its schema, run these commands from the repository root.
-
-```sh
-cmake --build --preset linux-debug --target comet_assetc
-build/linux-debug/comet_assetc --assets assets \
-  --resources build/linux-debug/resources --metadata build/linux-debug/asset_metadata
-```
-
-<details>
-<summary>Example diagnostics for the turret component</summary>
-
-| Component JSON | Result | Diagnostic from `assetc` |
-| --- | --- | --- |
-| `{"mode":"fixed"}` | Valid | — |
-| `{"mode":"tracking","range":10}` | Valid | — |
-| `{"mode":"tracking"}` | Invalid | `game.Turret.range: Tracking needs a positive range.` |
-| `{"mode":"tracking","range":-5}` | Invalid | `game.Turret.range: expected a minimum of 0, got -5` |
-| `{"range":10}` | Invalid | `game.Turret.targeting: missing required field mode` |
-
-</details>
-
-#### Asset Dependencies
-
-`assetc` uses `@meta("asset.ref")` to track files a scene depends on. Say your turret has a model and several firing sounds. Import `comet.TString` and `comet.Array` and add these properties to `Turret`.
-
-```prism
-@meta("asset.ref", "model") property TString model_path;
-@meta("asset.ref") property Array<TString> shot_sounds;
-```
-
-Include the imported schemas and supply the paths alongside the other turret settings.
-
-```json
-{
-  "model_path": "models/turret.glb",
-  "shot_sounds": ["sounds/shot1.wav", "sounds/shot2.wav"]
-}
-```
-
-`assetc` checks the model extension and tracks each file separately. If you replace `shot1.wav`, the next incremental cook rebuilds `arena.cscene` even if the scene file hasn't changed.
+[Scenes](#scene-management) · [Asset Cooking](#cooking-assets-with-assetc) · [Validation](#custom-validation) · [Serialization](#serialization-and-deserialization) · [Editor Tools](#editor-tools-future-work) · [Networking](#networking-future-work)
 
 ### Scene Management
 
-To place a turret directly on an entity, save this version of `turret.prism` at the repository root.
+In `turret.prism`, `@meta("scene.component")` lets a level designer place a turret directly on an entity.
 
 ```prism
 namespace game;
@@ -405,12 +398,12 @@ struct Turret {
   @finite
   @min(0)
   @positive_if(targeting, Mode.Tracking)
-  @message("Tracking needs a positive range.", "turret.range.positive")
+  @message("tracking needs a positive range.", "turret.range.positive")
   property f32 range = 0.0;
 }
 ```
 
-Generate both files from the repository root.
+These commands generate the turret header and the schema the scene references.
 
 ```sh
 mkdir -p assets/schemas
@@ -419,7 +412,7 @@ build/linux-debug/prismc -i turret.prism \
   -g schema -o assets/schemas/turret.schema.json
 ```
 
-Save the scene as `assets/arena.cscene`, then [run `assetc`](#cooking-assets-with-assetc).
+In `assets/arena.cscene`, the entity below has a tracking turret with a range of 10.
 
 ```json
 {
@@ -436,9 +429,125 @@ Save the scene as `assets/arena.cscene`, then [run `assetc`](#cooking-assets-wit
 
 By default, Comet combines the namespace and struct name into `game.Turret`. If your levels already use `game.Gun`, write `@meta("scene.component", "game.Gun")` to keep that key. The cooked type is still `game.Turret`.
 
+### Cooking Assets with `assetc`
+
+`assetc` uses generated schemas to validate game components and writes the results into a binary scene resource. The scene's `schemas` array lists the files for its components and their imports. All paths are relative to the asset root.
+
+If you'd like to try it, run these commands from the repository root with the [example scene](#scene-management) and its generated schema in place.
+
+```sh
+cmake --build --preset linux-debug --target comet_assetc
+build/linux-debug/comet_assetc --assets assets \
+  --resources build/linux-debug/resources --metadata build/linux-debug/asset_metadata
+```
+
+<details>
+<summary>Example diagnostics for the turret component</summary>
+
+| Component JSON | Result | Diagnostic from `assetc` |
+| --- | --- | --- |
+| `{"mode":"fixed"}` | Valid | — |
+| `{"mode":"tracking","range":10}` | Valid | — |
+| `{"mode":"tracking"}` | Invalid | `game.Turret.range: tracking needs a positive range.` |
+| `{"mode":"tracking","range":-5}` | Invalid | `game.Turret.range: expected a minimum of 0, got -5` |
+| `{"range":10}` | Invalid | `game.Turret.targeting: missing required field mode` |
+
+</details>
+
+#### Asset Dependencies
+
+Say a turret has a model and several firing sounds. With `@meta("asset.ref")`, `assetc` tracks each referenced file as an input to the scene.
+
+<details>
+<summary>Complete turret.prism and arena.cscene with asset references</summary>
+
+This version of `turret.prism` uses `TString` for one model path and `Array<TString>` for the sound paths.
+
+```prism
+namespace game;
+
+import comet.Array;
+import comet.TString;
+
+enum Mode : u8 {
+  @alias("fixed") Fixed = 1;
+  @alias("tracking") Tracking = 2;
+}
+
+@meta("scene.component")
+struct Turret {
+  @required @alias("mode") property Mode targeting = Mode.Fixed;
+
+  @finite
+  @min(0)
+  @positive_if(targeting, Mode.Tracking)
+  @message("tracking needs a positive range.", "turret.range.positive")
+  property f32 range = 0.0;
+
+  @meta("asset.ref", "model") property TString model_path;
+  @meta("asset.ref") property Array<TString> shot_sounds;
+}
+```
+
+The `-I` option lets `prismc` find the two imported types. Each import also needs its own schema.
+
+```sh
+mkdir -p assets/schemas
+build/linux-debug/prismc -i turret.prism -I src/comet/prism/types \
+  -g cpp --bindings src/comet/prism/cpp.toml -o turret.generated.h \
+  -g schema -o assets/schemas/turret.schema.json
+build/linux-debug/prismc -i src/comet/prism/types/array.prism \
+  -g schema -o assets/schemas/array.schema.json
+build/linux-debug/prismc -i src/comet/prism/types/tstring.prism \
+  -g schema -o assets/schemas/tstring.schema.json
+```
+
+The corresponding `assets/arena.cscene` references all three schemas and supplies the actual paths.
+
+```json
+{
+  "version": 1,
+  "schemas": [
+    "schemas/array.schema.json",
+    "schemas/tstring.schema.json",
+    "schemas/turret.schema.json"
+  ],
+  "entities": [{
+    "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
+    "components": {
+      "game.Turret": {
+        "mode": "tracking",
+        "range": 10,
+        "model_path": "models/turret.obj",
+        "shot_sounds": ["sounds/shot1.wav", "sounds/shot2.wav"]
+      }
+    }
+  }]
+}
+```
+
+</details>
+
+The `"model"` tag also tells `assetc` to check the file extension. If you replace `shot1.wav`, the next incremental cook rebuilds `arena.cscene` even if the scene file hasn't changed.
+
+### Custom Validation
+
+Say a level limits visibility to 20 metres in fog. The turret's own rules still apply, but the visibility limit depends on the level. Game code can combine the generated validator with that extra check.
+
+```cpp
+#include "turret.generated.h"
+
+bool CanPlaceTurret(const game::Turret& turret, comet::f32 visibility) {
+  if (!game::ValidatePrism(turret)) return false;
+  return turret.targeting != game::Mode::Tracking || turret.range <= visibility;
+}
+```
+
+A tracking turret with a range of 30 passes Prism's rules but fails `CanPlaceTurret(turret, 20.0f)`. The game calls this function when placing the turret. `assetc` only sees the rules in the schema.
+
 ### Serialization and Deserialization
 
-Say you want to save a turret's settings. With Comet's C++ bindings, the generated header describes the properties in declaration order. Comet's binary archives use that information to write and read the fields.
+To save and restore a turret in C++, you can use Comet's binary archives. The Prism C++ generator provides reflection information, so the archives can read and write each property in declaration order without a handwritten serializer.
 
 ```cpp
 #include "comet/core/serialization/serialization.h"
@@ -469,7 +578,7 @@ Give `DeserializeExact` a buffer containing just one turret. It rejects trailing
 
 A future editor could use the enum to build a mode dropdown, set the range field's minimum from `@min(0)` and display validation errors beside that field. A Rust generator could expose the same types to the editor.
 
-To support French, the editor could keep a translation in `fr.json` and use the optional key from `@message("Tracking needs a positive range.", "turret.range.positive")` to find it.
+To support French, the editor could keep a translation in `fr.json` and use the optional key from `@message("tracking needs a positive range.", "turret.range.positive")` to find it.
 
 ```json
 {"turret.range.positive": "La portée doit être positive en mode tracking."}
