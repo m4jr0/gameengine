@@ -150,24 +150,34 @@ Reserving `None` makes zero invalid, even as an explicit Prism default. By defau
 
 ### Comet Metadata
 
-`@meta` attaches information for tools. Each tool decides what its keys mean.
+Comet uses Prism metadata to identify scene components and track the files they depend on.
 
-**Scene components.** With `@meta("scene.component")`, the turret appears under `"game.Turret"` in an entity's `components` object. Say your scenes already use `"game.Gun"`. Write `@meta("scene.component", "game.Gun")` instead to keep that key.
+**Scene components.** When reading an entity's `components` object, `assetc` uses each JSON key to find the schema that describes the component.
+
+With `@meta("scene.component")`, Comet uses the namespace and struct name as the key. So a `Turret` in `namespace game;` looks like this in a scene.
+
+```json
+{"components": {"game.Turret": {"mode": "fixed"}}}
+```
+
+Say your scenes already use `"game.Gun"`. Write `@meta("scene.component", "game.Gun")` above `struct Turret` to keep that key. The cooked type is still `game.Turret`.
 
 ```cpp
 using Traits = comet::reflection::ReflectionTraits<game::Turret>;
 constexpr auto name{Traits::FindMetadata("scene.component")};
-// "" selects the qualified name. An explicit alias returns "game.Gun".
+// Returns "" for the default spelling or "game.Gun" for the custom one.
 ```
 
-**Asset dependencies.** Say a turret uses a sound and a model. Add `import comet.TString;` after the namespace and these properties inside `Turret`.
+**Asset dependencies.** `assetc` uses `@meta("asset.ref")` to track which files a scene or data asset depends on. Say a turret uses a sound and a model. Import `comet.TString` and add these properties to `Turret`.
 
 ```prism
 @meta("asset.ref") property TString shot_sound;
 @meta("asset.ref", "model") property TString model_path;
 ```
 
-For `"shot_sound": "sounds/shot.wav"`, `assetc` tracks the file so a change can trigger a recook. For `"model_path": "models/turret.glb"`, it also checks the model extension. Arrays of paths work too.
+If a turret in `arena.cscene` sets `"shot_sound": "sounds/shot.wav"`, replacing `shot.wav` makes `assetc` recook `arena.cscene` on the next incremental build, even if the scene file hasn't changed. The turret is part of that scene.
+
+For `"model_path": "models/turret.glb"`, `assetc` also checks the model extension. Arrays of paths work too.
 
 ```cpp
 constexpr auto kind{Traits::FindPropertyMetadata("model_path", "asset.ref")};
@@ -175,27 +185,6 @@ constexpr auto kind{Traits::FindPropertyMetadata("model_path", "asset.ref")};
 ```
 
 Prism generates each lookup only when that kind of metadata exists. A missing key returns `nullptr`. A key without a value returns `""`.
-
-## Editor Support
-
-To add or remove syntax highlighting, run the corresponding command from the repository root. On Windows, use `py -3` instead of `python3`.
-
-```sh
-python3 scripts/comet.py prism install vscode
-python3 scripts/comet.py prism uninstall vscode
-```
-
-Replace `vscode` with the argument for your editor.
-
-| Editor | Argument | Setup |
-| --- | --- | --- |
-| VS Code | `vscode` | Restart VS Code after installation. |
-| CLion | `clion` | In Settings > Editor > TextMate Bundles, add the printed bundle directory. Remove the entry before uninstalling. |
-| Visual Studio (Windows) | `vs` | Restart Visual Studio or reopen the file. |
-| Vim | `vim` | Enable `filetype on` and `syntax on` if not already enabled. |
-| Neovim | `nvim` | Restart Neovim. |
-
-Use `--directory PATH` to override the editor's per-user installation directory.
 
 ## Bindings
 
@@ -228,61 +217,100 @@ Array = { name = "::comet::Array", length = "GetSize", sequence = true }
 - `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`. For `TString`, Comet uses `GetUtf8ByteCount()` instead.
 - `sequence` tells the validator to walk the array and validate each turret.
 
-To add a native type, declare it with `extern type`, map it under its namespace in a separate TOML file and append `--bindings game.toml` after Comet's bindings.
+Say your game already has a C++ type called `game::Callsign` with a `GetLength()` method. Map it in `game.toml` and pass `--bindings game.toml` after Comet's bindings.
+
+```toml
+[native."game"]
+include = "game/callsign.h"
+
+[native."game".types]
+Callsign = { name = "::game::Callsign", length = "GetLength" }
+```
+
+Now declare the existing type in Prism. The generated validator can call `value.callsign.GetLength()` to enforce the limit.
+
+```prism
+namespace game;
+
+@sized extern type Callsign;
+
+struct Pilot {
+  @max_length(12) property Callsign callsign;
+}
+```
 
 ## Schemas
 
-Say a designer adds a sixth turret. How can `assetc` catch that without compiling your game's C++ headers?
+Say you add a sixth turret to a base. How does `assetc` know that's one too many when it was compiled before you even wrote `Base`?
 
-The `schema` generator writes a JSON description of your types, defaults, constraints and metadata. From the base schema, `assetc` learns the five-turret limit. From the turret schema, it learns when a positive range is required.
+Prism generates a JSON schema from each `.prism` file. The schema describes the rules. The scene supplies the values. For example, the generated `base.schema.json` contains `"max_length": 5` for `turrets`.
 
-For the original turret and base, list these files in the [scene](../../../assets/scenes/sandbox.cscene)'s top-level `schemas` array. Include schemas for all imports.
+In your [scene](../../../assets/scenes/sandbox.cscene), list the schemas for `Base` and its imports, then give each base its own turrets.
 
 ```json
 {
+  "version": 1,
   "schemas": [
     "schemas/array.schema.json",
     "schemas/turret.schema.json",
     "schemas/base.schema.json"
+  ],
+  "entities": [
+    {
+      "id": "d0ba1e44-c1e8-47fa-9322-a345d01bc953",
+      "components": {
+        "game.Base": {
+          "turrets": [{"mode": "fixed"}, {"mode": "tracking", "range": 10}]
+        }
+      }
+    }
   ]
 }
 ```
 
-Then add `game.Base` to an entity's `components` object.
+`assetc` loads those schemas, checks the array length, then validates each turret. The example passes. A sixth entry in that array fails.
 
-```json
-{
-  "game.Base": {
-    "turrets": [{"mode":"fixed"}, {"mode":"tracking","range":10}]
-  }
-}
+The limit applies **per base**. A level can have six turrets split across two bases. Listing a schema in a scene doesn't override the limit. To allow six on every base, change `@max_length(5)` in `base.prism`, regenerate the schema and C++ header, then recook the scenes.
+
+At runtime, [register a handler](../../sandbox/scene_components.cc) in the game to attach the decoded `Base` to the entity. Its turrets are nested values.
+
+For standalone tools, `prism::schema::Registry` loads schemas and `ValueCodec` validates JSON and serializes values. Native types such as `Callsign` also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc) for dynamic use.
+
+## Editor Support
+
+To add or remove syntax highlighting, run the corresponding command from the repository root. On Windows, use `py -3` instead of `python3`.
+
+```sh
+python3 scripts/comet.py prism install vscode
+python3 scripts/comet.py prism uninstall vscode
 ```
 
-At runtime, [register a handler](../../sandbox/scene_components.cc) in the game. A handler receives the decoded component and attaches it to the entity. The nested turrets here are values inside the base.
+Replace `vscode` with the argument for your editor.
 
-For standalone tools, `prism::schema::Registry` loads the schemas and `ValueCodec` validates JSON and serializes values. Native types also need a [codec layout](../assetc/exporter/prism/comet_bindings.cc).
+| Editor | Argument | Setup |
+| --- | --- | --- |
+| VS Code | `vscode` | Restart VS Code after installation. |
+| CLion | `clion` | In Settings > Editor > TextMate Bundles, add the printed bundle directory. Remove the entry before uninstalling. |
+| Visual Studio (Windows) | `vs` | Restart Visual Studio or reopen the file. |
+| Vim | `vim` | Enable `filetype on` and `syntax on` if not already enabled. |
+| Neovim | `nvim` | Restart Neovim. |
+
+Use `--directory PATH` to override the editor's per-user installation directory.
 
 ## Build and Generate
 
-Comet's CMake build picks up `.prism` files under each [registered source directory](../../sandbox/CMakeLists.txt). To run the examples manually, put the original turret and base files in `example/` and run these commands from the repository root.
+Comet's CMake build picks up `.prism` files under each [registered source directory](../../sandbox/CMakeLists.txt). To run Prism manually from the repository root, use the following commands.
 
 ```sh
 cmake --preset linux-debug
 cmake --build --preset linux-debug --target prismc
-mkdir -p assets/schemas
-prismc=build/linux-debug/prismc
-"$prismc" -I src/comet/prism/types -i example/turret.prism
-for type in turret base; do
-  "$prismc" -I example -I src/comet/prism/types -i "example/$type.prism" \
-    -g cpp --bindings src/comet/prism/cpp.toml -o "example/$type.generated.h" \
-    -g schema -o "assets/schemas/$type.schema.json"
-done
-"$prismc" -i src/comet/prism/types/array.prism -g schema -o assets/schemas/array.schema.json
+build/linux-debug/prismc -i example.prism
+build/linux-debug/prismc -i example.prism \
+  -g cpp --bindings src/comet/prism/cpp.toml -o example.generated.h \
+  -g schema -o example.schema.json
 ```
 
-If you added the optional asset paths, repeat the last command for `tstring.prism` and add `schemas/tstring.schema.json` to the scene.
-
-Omit `-g` to validate only. Each `-g` starts a group with its own output and bindings. Repeat `-I` for other import roots.
+Omit `-g` to validate only. Each `-g` starts a group with its own output and bindings. Repeat `-I <dir>` for import roots.
 
 Batch mode uses `-g cpp --batch headers.tsv` with tab-separated input, output and logical header paths.
 
