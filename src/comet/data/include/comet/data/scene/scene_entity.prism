@@ -9,8 +9,6 @@ import comet.scene.SceneEntityId;
 
 struct SceneEntity {
   @required property SceneEntityId id;
-
-  // A missing or null parent denotes a root and leaves kInvalidSceneEntityId.
   @alias("parent") property SceneEntityId parent_id;
   property TString name;
 }

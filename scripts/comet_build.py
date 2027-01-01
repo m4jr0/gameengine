@@ -32,9 +32,7 @@ def add_preset_argument(parser: argparse.ArgumentParser) -> None:
     with CMAKE_PRESETS.open(encoding="utf-8") as file:
         presets = json.load(file)["buildPresets"]
 
-    names = [
-        entry["name"] for entry in presets if entry["name"].startswith(prefixes)
-    ]
+    names = [entry["name"] for entry in presets if entry["name"].startswith(prefixes)]
 
     parser.add_argument(
         "--preset",
@@ -87,15 +85,11 @@ def build(
     preset: str, *, target: Optional[str] = None, parallel: Optional[int] = None
 ) -> None:
     if not shutil.which("cmake"):
-        raise RuntimeError(
-            "CMake was not found on PATH. See the README for setup."
-        )
+        raise RuntimeError("CMake was not found on PATH. See the README for setup.")
 
     _configure_if_needed(preset)
 
-    subprocess.run(
-        _build_command(preset, target, parallel), cwd=ROOT, check=True
-    )
+    subprocess.run(_build_command(preset, target, parallel), cwd=ROOT, check=True)
 
 
 def report_command_failure(error: subprocess.CalledProcessError) -> int:

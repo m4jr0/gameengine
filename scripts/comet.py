@@ -37,9 +37,7 @@ def _parse_args() -> argparse.Namespace:
         ),
         ("config", "create the sandbox config or switch graphics quality"),
     ):
-        command = commands.add_parser(
-            name, parents=[preset_options], help=description
-        )
+        command = commands.add_parser(name, parents=[preset_options], help=description)
 
         if name != "config":
             add_parallel_argument(command)
@@ -76,9 +74,7 @@ def main() -> None:
             build(args.preset, parallel=args.parallel)
 
         if args.command in ("config", "prepare"):
-            directory = getattr(args, "output_dir", None) or build_dir(
-                args.preset
-            )
+            directory = getattr(args, "output_dir", None) or build_dir(args.preset)
 
             write_config_from_args(directory, args)
 

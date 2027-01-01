@@ -70,9 +70,7 @@ def _check_output_paths(source: Path, *outputs: Path) -> None:
             or source in resolved.parents
             or resolved in source.parents
         ):
-            raise RuntimeError(
-                f"Asset input overlaps generated output: {output}"
-            )
+            raise RuntimeError(f"Asset input overlaps generated output: {output}")
 
 
 def export_assets(
@@ -87,9 +85,7 @@ def export_assets(
     resources, metadata = _output_paths(directory)
 
     if not source.is_dir():
-        raise RuntimeError(
-            f"No asset directory at {source}. Pass --asset-root PATH."
-        )
+        raise RuntimeError(f"No asset directory at {source}. Pass --asset-root PATH.")
 
     _check_output_paths(source, resources, metadata)
 
@@ -125,9 +121,7 @@ def clean_assets(preset: str, source: Optional[Path]) -> None:
     directory = build_dir(preset)
 
     if directory.parent != ROOT / "build" or directory.resolve() != directory:
-        raise RuntimeError(
-            f"Refusing to clean an unexpected build path: {directory}"
-        )
+        raise RuntimeError(f"Refusing to clean an unexpected build path: {directory}")
 
     if directory.exists() and not directory.is_dir():
         raise RuntimeError(f"Not a build directory: {directory}")
@@ -141,9 +135,7 @@ def clean_assets(preset: str, source: Optional[Path]) -> None:
 
         if output.exists():
             if not output.is_dir():
-                raise RuntimeError(
-                    f"Refusing to clean a non-directory: {output}"
-                )
+                raise RuntimeError(f"Refusing to clean a non-directory: {output}")
 
             existing.append(output)
 

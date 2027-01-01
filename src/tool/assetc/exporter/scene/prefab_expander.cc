@@ -122,6 +122,7 @@ class PrefabExpander {
     if (input.contains(scene_key::kDocumentName)) {
       result[scene_key::kDocumentName] = input[scene_key::kDocumentName];
     }
+
     auto& entities{result[scene_key::kEntities]};
     entities = Json::array();
     std::set<EntityKey> ids{};

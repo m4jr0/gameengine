@@ -260,9 +260,7 @@ _ASSIGNMENT_LINE = re.compile(
 )
 
 _DECIMAL = re.compile(r"[+-]?[0-9]+")
-_FLOAT = re.compile(
-    r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
-)
+_FLOAT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 def _parse_bool(raw: str) -> bool:
@@ -309,9 +307,7 @@ def _parse_float(kind: ValueType, raw: str) -> float:
 
 def _parse_text(raw: str) -> str:
     if not raw or any(c in raw for c in "#\r\n\0"):
-        raise ValueError(
-            "expected nonempty text without comments or line breaks"
-        )
+        raise ValueError("expected nonempty text without comments or line breaks")
 
     if len(raw.encode("utf-8")) >= 256:
         raise ValueError("expected fewer than 256 UTF-8 bytes")
@@ -376,9 +372,7 @@ def _format_value(value: Value) -> str:
     return str(int(value)) if isinstance(value, bool) else str(value)
 
 
-def _format_assignment(
-    setting: Setting, overrides: dict[Setting, Value]
-) -> str:
+def _format_assignment(setting: Setting, overrides: dict[Setting, Value]) -> str:
     value = overrides.get(setting, setting.spec.default)
     text = f"{setting.key} = {_format_value(value)}"
     return f"{text} # {setting.spec.comment}" if setting.spec.comment else text
@@ -392,17 +386,13 @@ def _render_section(section: Section, overrides: dict[Setting, Value]) -> str:
 
     lines = [
         heading,
-        *(
-            _format_assignment(setting, overrides)
-            for setting in section.settings
-        ),
+        *(_format_assignment(setting, overrides) for setting in section.settings),
     ]
 
     if section.subsections:
         lines.append(
             "\n\n".join(
-                _render_section(group, overrides)
-                for group in section.subsections
+                _render_section(group, overrides) for group in section.subsections
             )
         )
 
