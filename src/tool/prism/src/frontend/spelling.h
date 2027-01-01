@@ -49,6 +49,7 @@ inline constexpr std::string_view kExclusiveMax{"exclusive_max"};
 inline constexpr std::string_view kRange{"range"};
 inline constexpr std::string_view kNonempty{"nonempty"};
 inline constexpr std::string_view kMaxLength{"max_length"};
+inline constexpr std::string_view kMaxLengthBytes{"max_length_bytes"};
 
 [[nodiscard]] constexpr bool IsSignConstraint(std::string_view name) {
   return name == kPositive || name == kNegative;

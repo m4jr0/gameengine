@@ -25,6 +25,8 @@ enum class ValidationRule : std::uint8_t {
   ExclusiveMaximum,
   Nonempty,
   MaxLength,
+  MaxLengthBytes,
+  InvalidMeasurement,
   LessThan,
   LessEqual,
   GreaterThan,
@@ -70,6 +72,8 @@ enum class ValidationRule : std::uint8_t {
 [[nodiscard]] constexpr bool IsLengthRule(ValidationRule rule) noexcept {
   return rule == ValidationRule::Nonempty ||
          rule == ValidationRule::MaxLength ||
+         rule == ValidationRule::MaxLengthBytes ||
+         rule == ValidationRule::InvalidMeasurement ||
          rule == ValidationRule::NonemptyIf;
 }
 
@@ -316,6 +320,12 @@ struct Violation {
       case ValidationRule::Nonempty:
         append("expected a nonempty value");
         break;
+      case ValidationRule::InvalidMeasurement:
+        append("could not measure the encoded value");
+        break;
+      case ValidationRule::MaxLengthBytes:
+        append("expected max_length_bytes of ");
+        break;
       case ValidationRule::MaxLength:
         append("expected max_length of ");
         break;
@@ -331,7 +341,8 @@ struct Violation {
 
     if (related_property[0] && !IsConditional(rule)) append(")");
 
-    if (rule != ValidationRule::None && !IsPresenceRule(rule)) {
+    if (rule != ValidationRule::None &&
+        rule != ValidationRule::InvalidMeasurement && !IsPresenceRule(rule)) {
       append(", got ");
       std::visit(number, actual);
     }

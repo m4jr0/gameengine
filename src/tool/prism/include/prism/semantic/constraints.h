@@ -79,8 +79,10 @@ struct NumericConstraints {
 struct LengthConstraints {
   bool nonempty{false};
   std::optional<std::uint64_t> max_length{};
+  std::optional<std::uint64_t> max_length_bytes{};
   ConstraintMessage nonempty_message{};
   ConstraintMessage max_length_message{};
+  ConstraintMessage max_length_bytes_message{};
 };
 
 using PropertyConstraints = std::variant<

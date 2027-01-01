@@ -649,7 +649,8 @@ TEST_CASE(
   REQUIRE(native.Succeeded());
   const auto result{prism::Compile(
       "import game.Inventory; struct Player {"
-      "@nonempty @max_length(8) property Inventory<u32> items; }",
+      "@nonempty @max_length(8) @max_length_bytes(u16_max) "
+      "property Inventory<u32> items; }",
       [&](const auto&, prism::Symbol& symbol) {
         symbol = native.model.external_types.at(0);
         return true;
@@ -660,6 +661,7 @@ TEST_CASE(
   const auto& length{std::get<prism::LengthConstraints>(field.constraints)};
   CHECK(length.nonempty);
   CHECK(length.max_length == 8);
+  CHECK(length.max_length_bytes == 65535);
 }
 
 TEST_CASE(
@@ -701,6 +703,11 @@ TEST_CASE(
         "@min(1) property Text id;",
         "@nonempty @max_length(0) property Text id;",
         "@max_length(-1) property Text id;",
+        "@max_length_bytes(-1) property Text id;",
+        "@max_length_bytes(1.5) property Text id;",
+        "@max_length_bytes(1,2) property Text id;",
+        "@max_length_bytes(1) @max_length_bytes(2) property Text id;",
+        "@max_length_bytes(4) property u32 id;",
         "@max_length(2,3) property Text id;",
         "@max_length(1) @max_length(2) property Text id;",
         "@nonempty @nonempty property Text id;",

@@ -205,18 +205,22 @@ bool ApplyNonempty(
 bool ApplyMaxLength(
     const PropertyAnnotation& annotation, LengthConstraints& length,
     std::vector<Diagnostic>& diagnostics) {
+  const bool bytes{annotation.name == spelling::kMaxLengthBytes};
   if (annotation.arguments.size() != 1) {
     return ReportError(
         diagnostics, annotation.span,
-        "@max_length requires one unsigned integer");
+        bytes ? "@max_length_bytes requires one unsigned integer"
+              : "@max_length requires one unsigned integer");
   }
 
-  if (!ReadBound(
-          annotation, 0, PrimitiveType::kU64, length.max_length, diagnostics)) {
+  auto& limit{bytes ? length.max_length_bytes : length.max_length};
+  if (!ReadBound(annotation, 0, PrimitiveType::kU64, limit, diagnostics)) {
     return false;
   }
 
-  length.max_length_message = annotation.message;
+  auto& message{
+      bytes ? length.max_length_bytes_message : length.max_length_message};
+  message = annotation.message;
   return true;
 }
 
@@ -230,11 +234,13 @@ bool AnalyzeLengthConstraints(
 
     if (annotation.name == spelling::kNonempty) {
       if (!ApplyNonempty(annotation, length, diagnostics)) return false;
-    } else if (annotation.name == spelling::kMaxLength) {
+    } else if (annotation.name == spelling::kMaxLength ||
+               annotation.name == spelling::kMaxLengthBytes) {
       if (!ApplyMaxLength(annotation, length, diagnostics)) return false;
     } else {
       return ReportError(
-          diagnostics, annotation.span, "expected @nonempty or @max_length");
+          diagnostics, annotation.span,
+          "expected @nonempty, @max_length or @max_length_bytes");
     }
 
     if (length.nonempty && length.max_length == 0) {

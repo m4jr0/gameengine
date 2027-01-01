@@ -57,6 +57,7 @@ inline constexpr char kExclusiveMin[]{"exclusive_min"};
 inline constexpr char kExclusiveMax[]{"exclusive_max"};
 inline constexpr char kNonempty[]{"nonempty"};
 inline constexpr char kMaxLength[]{"max_length"};
+inline constexpr char kMaxLengthBytes[]{"max_length_bytes"};
 inline constexpr char kRelations[]{"relations"};
 inline constexpr char kRule[]{"rule"};
 inline constexpr char kProperty[]{"property"};
