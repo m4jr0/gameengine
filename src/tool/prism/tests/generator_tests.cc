@@ -7,6 +7,7 @@
 #include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/generator_registry.h"
+#include "prism/generator/schema_generator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -16,6 +17,30 @@
 
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
+
+TEST_CASE(
+    "Generators reject unsupported nested rules before writing",
+    "[prism][generator]") {
+  const auto result{prism::Compile(
+      "extern type List<T>; struct Scores { "
+      "property List<List<@positive f32>> rows; }")};
+  REQUIRE(result.Succeeded());
+
+  auto bindings{prism::CppBindings::Standard()};
+  bindings.native_types.emplace(
+      "List",
+      prism::CppNativeBinding{.type = "::std::vector", .include = "vector"});
+  const prism::CppGenerator cpp{bindings};
+  const prism::SchemaGenerator schema{};
+  const prism::Generator* generators[]{&cpp, &schema};
+  for (const auto* generator : generators) {
+    std::ostringstream output{};
+    std::string error{};
+    CHECK_FALSE(generator->Generate(result.model, "scores.h", output, error));
+    CHECK(error.find("Scores.rows") != std::string::npos);
+    CHECK(output.str().empty());
+  }
+}
 
 TEST_CASE("Prism generates deterministic C++", "[prism][generator]") {
   const auto result{prism::Compile(

@@ -79,6 +79,8 @@ class Parser {
   bool ParseStructure(
       Metadata metadata, CompilationUnit& unit,
       std::vector<Diagnostic>& diagnostics);
+  bool ParseTypeArgument(
+      TypeExpression& argument, std::vector<Diagnostic>& diagnostics);
   bool ParseTypeExpression(
       TypeExpression& type, std::vector<Diagnostic>& diagnostics);
   bool ParseString(std::string& value, std::vector<Diagnostic>& diagnostics);
@@ -94,8 +96,9 @@ class Parser {
   bool ParseConstraint(
       std::vector<ConstraintAnnotation>& constraints,
       std::vector<Diagnostic>& diagnostics);
-  bool ParsePropertyAnnotations(
-      PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
+  bool ParseAnnotations(
+      TypeExpression& type, PropertyDeclaration* property,
+      std::vector<Diagnostic>& diagnostics);
   bool ParsePropertyDefault(
       PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics);
   bool ParseProperty(

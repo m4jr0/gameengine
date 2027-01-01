@@ -103,11 +103,64 @@ TEST_CASE("Prism parser accepts nested type expressions", "[prism][parser]") {
   CHECK(nested.arguments[0].name == "f32");
 }
 
+TEST_CASE(
+    "Type arguments keep their own constraints and messages",
+    "[prism][parser]") {
+  constexpr std::string_view kSource{R"(
+    struct Scores {
+      @max_length(5) property Array<
+        @nonempty Array<@range(0, 100) @message("Invalid score.", "score") u8>
+      > values;
+    }
+  )"};
+  std::vector<prism::Diagnostic> diagnostics{};
+  prism::Lexer lexer{kSource};
+  prism::Parser parser{lexer};
+  prism::CompilationUnit unit{};
+  REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+
+  const auto& outer{unit.structures.at(0).properties.at(0).type};
+  const auto& inner{outer.arguments.at(0)};
+  const auto& item{inner.arguments.at(0)};
+  CHECK(outer.constraints.at(0).name == "max_length");
+  CHECK(inner.constraints.at(0).name == "nonempty");
+  CHECK(inner.constraints.at(0).message.text.empty());
+
+  const auto& range{item.constraints.at(0)};
+  CHECK(
+      kSource.substr(range.span.start.offset, range.span.length) ==
+      "@range(0, 100)");
+  CHECK(range.message.text == "Invalid score.");
+  CHECK(range.message.key == "score");
+
+  prism::Lexer index_lexer{kSource};
+  prism::Parser index_parser{index_lexer};
+  prism::DeclarationIndex index{};
+  REQUIRE(index_parser.ParseDeclarationIndex(index, diagnostics));
+  REQUIRE(index.declarations.size() == 1);
+  CHECK(index.declarations.front().name == "Scores");
+}
+
 TEST_CASE("Prism parser rejects malformed type expressions",
           "[prism][parser]") {
-  for (const auto* source : {"struct Foo { property Array<> values; }",
-                             "struct Foo { property Array<u32,> values; }",
-                             "struct Foo { property Array<u32 values; }"}) {
+  for (
+      const auto* source : {
+          "struct Foo { property Array<> values; }",
+          "struct Foo { property Array<u32,> values; }",
+          "struct Foo { property Array<u32 values; }",
+          "struct Foo { property Array<@positive> values; }",
+          "struct Foo { property Array<@max(1 u8> values; }",
+          "struct Foo { property Fixed<u8, @min(1) 4> values; }",
+          "struct Foo { property Array<@required u8> values; }",
+          R"(struct Foo { property Array<@alias("key") u8> values; })",
+          R"(struct Foo { property Array<@meta("key") u8> values; })",
+          "struct Foo { property Array<@less_than(other) u8> values; }",
+          "struct Foo { property Array<@positive_if(mode, 1) u8> values; }",
+          R"(struct Foo { @nonempty property Array<@message("bad") u8> values; })",
+          R"(struct Foo { property Map<@min(1) u8, @message("bad") u8> values; })",
+          R"(struct Foo { property Array<@min(1) @message("a") @message("b") u8> values; })",
+      }) {
+    CAPTURE(source);
     prism::Lexer lexer{source};
     prism::Parser parser{lexer};
     prism::CompilationUnit unit{};

@@ -499,6 +499,80 @@ TEST_CASE("Prism resolves nested generic property types", "[prism][compiler]") {
       "Position");
 }
 
+TEST_CASE(
+    "Prism resolves constraints independently on generic arguments",
+    "[prism][compiler][validation]") {
+  const auto result{prism::Compile(R"(
+    @sized extern type List<T>;
+    @sized extern type Text;
+    @components(f32, x, y) extern type Pair;
+    extern type Map<K, V>;
+    extern type Fixed<T, u8 N>;
+    struct Settings {
+      property Map<
+        @nonempty @max_length_bytes(32) Text,
+        @max_length(4) List<@finite @positive @message("Use positive values.") Pair>
+      > entries;
+      property Fixed<@range(0, 100) u8, 3> chances;
+      property List<Pair> plain;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+
+  const auto& fields{result.model.structures.at(0).properties};
+  const auto& map{fields.at(0).type};
+  REQUIRE(map.HasConstrainedArguments());
+  const auto& key{
+      std::get<prism::LengthConstraints>(map.arguments.at(0).constraints)};
+  CHECK(key.nonempty);
+  CHECK(key.max_length_bytes == 32);
+
+  const auto& list{map.arguments.at(1)};
+  CHECK(std::get<prism::LengthConstraints>(list.constraints).max_length == 4);
+  const auto& pair{std::get<prism::NumericConstraints<float>>(
+      list.arguments.at(0).constraints)};
+  CHECK(pair.finite);
+  CHECK(pair.exclusive_min);
+  CHECK(pair.minimum == 0.0f);
+  CHECK(pair.minimum_message.text == "Use positive values.");
+
+  const auto& fixed{fields.at(1).type};
+  const auto& range{std::get<prism::NumericConstraints<std::uint64_t>>(
+      fixed.arguments.at(0).constraints)};
+  CHECK(range.maximum == 100);
+  REQUIRE(fixed.arguments.at(1).value.has_value());
+  CHECK(std::get<std::uint64_t>(*fixed.arguments.at(1).value) == 3);
+  CHECK_FALSE(fields.at(2).type.HasConstrainedArguments());
+}
+
+TEST_CASE(
+    "Nested constraints use the declared argument type and source span",
+    "[prism][compiler][validation]") {
+  for (const auto* argument : {
+           "@max(256) u8",
+           "@finite u16",
+           "@nonempty f32",
+           "@min(1) Text",
+           "@negative u8",
+           "@max(1) @max(2) u8",
+           "@min(4) @max(2) u8",
+           "@max_length(0) @nonempty Text",
+           "@unknown u8",
+       }) {
+    CAPTURE(argument);
+    const auto source{prism::Concatenate(
+        "@sized extern type Text; extern type List<T>; "
+        "struct S { property List<List<",
+        argument, ">> values; }")};
+    const auto result{prism::Compile(source)};
+    REQUIRE_FALSE(result.Succeeded());
+    REQUIRE_FALSE(result.diagnostics.empty());
+    const auto& span{result.diagnostics.front().span};
+    CHECK(source.at(span.start.offset) == '@');
+    CHECK(span.length > 1);
+  }
+}
+
 TEST_CASE("Prism rejects invalid generic property types", "[prism][compiler]") {
   for (const auto* source :
        {"extern type Array<T>; struct X { property Array value; }",
@@ -649,7 +723,7 @@ TEST_CASE(
   const auto result{prism::Compile(
       "import game.Inventory; struct Player {"
       "@nonempty @max_length(8) @max_length_bytes(u16_max) "
-      "property Inventory<u32> items; }",
+      "property Inventory<@positive u32> items; }",
       [&](const auto&, prism::Symbol& symbol) {
         symbol = native.model.external_types.at(0);
         return true;
@@ -662,6 +736,10 @@ TEST_CASE(
   CHECK(length.nonempty);
   CHECK(length.max_length == 8);
   CHECK(length.max_length_bytes == 65535);
+  const auto& item{field.type.arguments.at(0)};
+  CHECK(
+      std::get<prism::NumericConstraints<std::uint64_t>>(item.constraints)
+          .exclusive_min);
 }
 
 TEST_CASE(

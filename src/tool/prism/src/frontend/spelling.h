@@ -37,7 +37,7 @@ inline constexpr std::string_view kReserved{"reserved"};
 inline constexpr std::string_view kSized{"sized"};
 inline constexpr std::string_view kType{"type"};
 
-// Local property constraints. Relationship names live with their rules in
+// Local type constraints. Relationship names live with their rules in
 // kRelationKinds so the compiler and schema reader share the same spellings.
 inline constexpr std::string_view kFinite{"finite"};
 inline constexpr std::string_view kPositive{"positive"};

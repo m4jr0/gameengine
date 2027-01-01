@@ -323,6 +323,8 @@ bool SchemaGenerator::OwnsOutput(std::string_view content) const {
 bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
+  if (!CheckPropertyOnlyConstraints(model, error)) return false;
+
   const Json schema{
       {keys::kGeneratedBy, schema::kGenerator},
       {keys::kFormatVersion, schema::kFormatVersion},

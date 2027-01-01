@@ -25,6 +25,17 @@ struct BasicTypeReference {
   // Only integer generic arguments carry a value, e.g. the 4 in Fixed<u8, 4>.
   std::optional<std::variant<std::int64_t, std::uint64_t>> value{};
   TypeConstraints constraints{};
+
+  [[nodiscard]] bool HasConstrainedArguments() const {
+    for (const auto& argument : arguments) {
+      if (!std::holds_alternative<std::monostate>(argument.constraints) ||
+          argument.HasConstrainedArguments()) {
+        return true;
+      }
+    }
+
+    return false;
+  }
 };
 }  // namespace prism
 

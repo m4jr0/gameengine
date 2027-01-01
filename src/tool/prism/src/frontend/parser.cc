@@ -541,6 +541,28 @@ bool Parser::ParseStructure(
   return true;
 }
 
+bool Parser::ParseTypeArgument(
+    TypeExpression& argument, std::vector<Diagnostic>& diagnostics) {
+  // A literal such as the 4 in Fixed<u8, 4> is a value, not an element type.
+  if (Check(TokenType::kNumber)) {
+    argument.name = current_.lexeme;
+    argument.span = current_.span;
+    argument.is_value = true;
+    Advance();
+    return true;
+  }
+
+  if (Check(TokenType::kAt)) {
+    if (!ParseAnnotations(argument, nullptr, diagnostics)) return false;
+    if (Check(TokenType::kNumber)) {
+      return Error(
+          "constraints cannot annotate an integer argument", diagnostics);
+    }
+  }
+
+  return ParseTypeExpression(argument, diagnostics);
+}
+
 bool Parser::ParseTypeExpression(
     TypeExpression& type, std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kIdentifier)) {
@@ -554,15 +576,7 @@ bool Parser::ParseTypeExpression(
   if (Match(TokenType::kLeftAngle)) {
     do {
       TypeExpression argument{};
-
-      if (Check(TokenType::kNumber)) {
-        argument.name = current_.lexeme;
-        argument.span = current_.span;
-        argument.is_value = true;
-        Advance();
-      } else if (!ParseTypeExpression(argument, diagnostics)) {
-        return false;
-      }
+      if (!ParseTypeArgument(argument, diagnostics)) return false;
 
       if (mode_ == Mode::kFull) {
         type.arguments.push_back(std::move(argument));
@@ -727,16 +741,21 @@ bool Parser::ParseConstraint(
   return true;
 }
 
-bool Parser::ParsePropertyAnnotations(
-    PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
+bool Parser::ParseAnnotations(
+    TypeExpression& type, PropertyDeclaration* property,
+    std::vector<Diagnostic>& diagnostics) {
   // Track adjacency even when the declaration index skips constraint storage.
   std::vector<ConstraintAnnotation>* previous_constraints{nullptr};
   while (Match(TokenType::kAt)) {
     const auto name{current_.lexeme};
     if (name == spelling::kMeta) {
-      if (!ParseMetadata(property.metadata, diagnostics)) return false;
+      if (!property) return Error("@meta requires a declaration", diagnostics);
+      if (!ParseMetadata(property->metadata, diagnostics)) return false;
     } else if (name == spelling::kAlias || name == spelling::kRequired) {
-      if (!ParseAuthoring(property.authoring, diagnostics)) return false;
+      if (!property) {
+        return Error("@alias and @required require a property", diagnostics);
+      }
+      if (!ParseAuthoring(property->authoring, diagnostics)) return false;
     } else if (name == spelling::kMessage) {
       if (!previous_constraints) {
         return Error(
@@ -750,8 +769,16 @@ bool Parser::ParsePropertyAnnotations(
         previous_constraints->back().message = std::move(message);
       }
     } else {
-      previous_constraints =
-          FindRelation(name) ? &property.relations : &property.type.constraints;
+      // Only a property has sibling fields to reference.
+      if (FindRelation(name)) {
+        if (!property) {
+          return Error("relationships require a property", diagnostics);
+        }
+        previous_constraints = &property->relations;
+      } else {
+        previous_constraints = &type.constraints;
+      }
+
       if (!ParseConstraint(*previous_constraints, diagnostics)) return false;
       continue;
     }
@@ -790,7 +817,7 @@ bool Parser::ParsePropertyDefault(
 
 bool Parser::ParseProperty(
     PropertyDeclaration& property, std::vector<Diagnostic>& diagnostics) {
-  if (!ParsePropertyAnnotations(property, diagnostics)) return false;
+  if (!ParseAnnotations(property.type, &property, diagnostics)) return false;
 
   if (!Expect(
           TokenType::kProperty, "expected 'property' or '}'", diagnostics)) {
