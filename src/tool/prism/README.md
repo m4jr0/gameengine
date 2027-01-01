@@ -54,15 +54,15 @@ The author writes `mode` in JSON. Inside Prism, we still refer to the property a
 
 ### Non-Primitive Types
 
-- A `struct` groups properties. You can supply a default, as in `property f32 range = 0.0;`.
-- An `enum` names integer values. Specify its storage type and qualify members, as in `Mode.Tracking`.
-- An `extern type` describes an existing native type. Comet declares [strings, containers and math types](../../comet/prism/types) this way. Use `extern const` for a native constant.
+* `struct`s group properties together. For each property, you can supply a default, e.g. `property f32 range = 0.0;`.
+* `enum`s are pretty similar to C++ (see `Mode.Tracking` example above).
+* `extern type`s describe existing native types. Comet declares [strings, containers and math types](../../comet/prism/types) this way. Use `extern const` for native constants.
 
 To use a declaration from another file, import its qualified name after the namespace, say `import game.Turret;`. You can then write `property Turret turret;`.
 
 ### Built-in Constants
 
-Use these in compatible defaults and bounds without importing anything.
+Use these in compatible default types without importing anything.
 
 | Names | Meaning |
 | --- | --- |
@@ -75,7 +75,7 @@ Use these in compatible defaults and bounds without importing anything.
 
 ## Annotations
 
-Place annotations before the declaration they describe. Below, `other` is another numeric property of the same type. Each `_if` rule applies only when `field` equals `trigger`, an integer or enum member.
+Place annotations before the declaration they describe. Below, `other` is another numeric property of the same type. Each `*_if` rule applies only when `field` equals `trigger`, an integer or enum member.
 
 | Annotation | Meaning |
 | --- | --- |
