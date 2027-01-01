@@ -570,6 +570,12 @@ class Traversal {
     }
 
     const auto layout{Resolve(budget_.codec, reference)};
+    // Validate at every use of a type, including sequence elements.
+    // Encoders already have a value. Builders have to read it first.
+    if constexpr (std::is_same_v<Cursor, Encoder>) {
+      CheckNumber(reference, cursor.Record(), layout);
+    }
+
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
       VisitScalar(type, *scalar, cursor, length);
       MeasureScalar(*scalar);
@@ -587,6 +593,10 @@ class Traversal {
         AddBytes(sizeof(std::uint64_t));
         AddBytes(std::get<std::string>(cursor.Record().data).size());
       }
+    }
+
+    if constexpr (std::is_same_v<Cursor, Builder>) {
+      CheckNumber(reference, cursor.Record(), layout);
     }
   }
 
@@ -810,8 +820,11 @@ class Traversal {
     }
   }
 
-  void CheckNumber(const TypeReference& reference, const Value& value) {
-    if (std::holds_alternative<std::monostate>(reference.constraints)) {
+  void CheckNumber(
+      const TypeReference& reference, const Value& value,
+      const Layout& layout) {
+    if (std::holds_alternative<std::monostate>(reference.constraints) ||
+        std::holds_alternative<LengthConstraints>(reference.constraints)) {
       return;
     }
 
@@ -824,7 +837,7 @@ class Traversal {
       return;
     }
 
-    const auto tuple{std::get<ScalarTuple>(Resolve(budget_.codec, reference))};
+    const auto& tuple{std::get<ScalarTuple>(layout)};
     const auto& values{std::get<Value::Array>(value.data)};
     if (values.size() != tuple.count) {
       throw std::runtime_error("incorrect component count");
@@ -847,7 +860,6 @@ class Traversal {
     const auto it{fields.find(property.name)};
     if (it == fields.end()) throw std::runtime_error("missing property");
 
-    CheckNumber(property.type, it->second);
     Visit(property.type, Encoder{it->second, cursor.writer}, depth);
   }
 
@@ -873,6 +885,7 @@ class Traversal {
       Visit(property.type, Builder{child, cursor.binary, field}, depth);
     } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
       budget_.Enter(depth);
+      detail::CheckNumeric(property.type.constraints, *literal);
       child.data = *literal;
       const auto& type{*property.type.definition};
       MeasureScalar(
@@ -896,8 +909,6 @@ class Traversal {
           },
           depth);
     }
-
-    CheckNumber(property.type, child);
   }
 
   Budget budget_;

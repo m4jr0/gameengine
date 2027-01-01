@@ -57,18 +57,40 @@ bool ShouldEmitBound(
   }
 }
 
+// Diagnostics are assembled from the failing leaf back to the root.
+void WriteIndices(
+    std::size_t depth, std::string_view indent, std::ostream& output) {
+  for (auto i{depth}; i > 0; --i) {
+    output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
+           << ");\n";
+  }
+}
+
 struct FieldCheck {
   const Property& field;
   const CppBindings& bindings;
   const std::string& record;
   std::ostream& out;
+  const TypeReference& reference{field.type};
+  std::size_t depth{0};
+  std::string indent{"  "};
   std::string component{};
+
+  std::string Expression() const {
+    return depth == 0 ? Concatenate("value.", field.name)
+                      : Concatenate("item", std::to_string(depth - 1));
+  }
+
+  std::string Local(std::string_view prefix) const {
+    return depth == 0 ? Concatenate(prefix, "_", field.name)
+                      : Concatenate(prefix, std::to_string(depth - 1));
+  }
 
   void WriteFailure(
       const ConstraintMessage& message, std::string_view rule,
       std::string_view actual, std::string_view bound = {},
       std::string_view other = {}, std::string_view expected = {}) const {
-    out << "    return context.";
+    out << indent << "  return context.";
 
     if (message.text.empty()) {
       out << "Fail(";
@@ -93,17 +115,26 @@ struct FieldCheck {
       std::string_view actual, const ConstraintMessage& message,
       std::string_view bound = {}) const {
     // Stream the parts directly instead of allocating a temporary condition.
-    out << "  if (!(";
+    const bool path{depth != 0 || !component.empty()};
+    out << indent << "if (!(";
     for (const auto part : condition) out << part;
-    out << "))" << (component.empty() ? "\n" : " {\n");
+    out << "))" << (path ? " {\n" : "\n");
 
-    if (!component.empty()) {
+    if (depth == 0 && !component.empty()) {
       out << "    if (context.diagnostic) context.diagnostic->Prepend(\""
           << component << "\");\n";
+    } else if (depth != 0) {
+      out << indent << "  if (context.diagnostic) {\n";
+      if (!component.empty()) {
+        out << indent << "    context.diagnostic->Prepend(\"" << component
+            << "\");\n";
+      }
+      WriteIndices(depth, indent, out);
+      out << indent << "  }\n";
     }
 
     WriteFailure(message, rule, actual, bound);
-    if (!component.empty()) out << "  }\n";
+    if (path) out << indent << "}\n";
   }
 
   template <typename T>
@@ -115,16 +146,17 @@ struct FieldCheck {
 
   template <typename T>
   void operator()(const NumericConstraints<T>& bounds) const {
-    if (const auto* type{std::get_if<PrimitiveType>(&field.type.definition)}) {
+    if (const auto* type{std::get_if<PrimitiveType>(&reference.definition)}) {
       WriteNumber(bounds, *type);
       return;
     }
 
     const auto& components{
-        *std::get<DeclaredType>(field.type.definition).components};
+        *std::get<DeclaredType>(reference.definition).components};
 
     for (const auto& member : components.names) {
-      FieldCheck{field, bindings, record, out, Concatenate(".", member)}
+      FieldCheck{field,     bindings, record, out,
+                 reference, depth,    indent, Concatenate(".", member)}
           .WriteNumber(bounds, components.type);
     }
   }
@@ -132,7 +164,7 @@ struct FieldCheck {
   template <typename T>
   void WriteNumber(
       const NumericConstraints<T>& bounds, PrimitiveType type) const {
-    const auto value{Concatenate("value.", field.name, component)};
+    const auto value{Concatenate(Expression(), component)};
 
     if (bounds.finite) {
       const auto* finite{
@@ -164,7 +196,7 @@ struct FieldCheck {
   }
 
   const CppNativeBinding& Binding() const {
-    const auto& type{std::get<DeclaredType>(field.type.definition)};
+    const auto& type{std::get<DeclaredType>(reference.definition)};
     return bindings.native_types.at(QualifiedName(type));
   }
 
@@ -178,13 +210,13 @@ struct FieldCheck {
 
   void operator()(const LengthConstraints& length) const {
     const auto& binding{Binding()};
-    const auto value{Concatenate("value.", field.name)};
+    const auto value{Expression()};
     const bool measure{
         !binding.measure_method.empty() &&
         (length.max_length || length.max_length_bytes)};
-    const auto metrics{Concatenate("metrics_", field.name)};
+    const auto metrics{Local("metrics")};
     if (measure) {
-      out << "  const auto " << metrics << "{" << value << '.'
+      out << indent << "const auto " << metrics << "{" << value << '.'
           << binding.measure_method << "()};\n";
       Emit({metrics, ".IsValid()"}, "InvalidMeasurement", "0", {});
       // Match the schema reader, which checks the encoded byte count first.
@@ -197,8 +229,8 @@ struct FieldCheck {
         length.max_length &&
         *length.max_length != std::numeric_limits<std::uint64_t>::max()};
     if (limited || length.nonempty) {
-      const auto size{Concatenate("size_", field.name)};
-      out << "  const auto " << size << "{";
+      const auto size{Local("size")};
+      out << indent << "const auto " << size << "{";
       if (measure) {
         out << metrics << ".length";
       } else {
@@ -214,8 +246,8 @@ struct FieldCheck {
 
     if (!length.max_length_bytes || !binding.serialized_elements) return;
 
-    const auto bytes{Concatenate("bytes_", field.name)};
-    out << "  ::comet::usize " << bytes << "{0};\n";
+    const auto bytes{Local("bytes")};
+    out << indent << "::comet::usize " << bytes << "{0};\n";
     Emit(
         {"::comet::serialization::GetSerializedElementsSize(", value, ", ",
          bytes, ")"},
@@ -345,24 +377,6 @@ void WriteRelations(
   if (opened) output << "  return true;\n}\n";
 }
 
-const DeclaredType* FindNestedRecord(
-    const Property& field, const CppBindings& bindings, std::size_t& depth) {
-  const auto* reference{&field.type};
-  auto* record{std::get_if<DeclaredType>(&reference->definition)};
-  depth = 0;
-
-  while (record && record->is_external) {
-    const auto& binding{bindings.native_types.at(QualifiedName(*record))};
-    if (!binding.sequence || reference->arguments.empty()) return nullptr;
-
-    reference = &reference->arguments.front();
-    record = std::get_if<DeclaredType>(&reference->definition);
-    ++depth;
-  }
-
-  return record;
-}
-
 void WriteNestedPath(
     const Property& field, const DeclaredType& record, std::size_t depth,
     std::string_view indent, std::ostream& output) {
@@ -371,10 +385,7 @@ void WriteNestedPath(
   }
   output << indent << "  if (context.diagnostic) {\n";
 
-  for (auto i{depth}; i > 0; --i) {
-    output << indent << "    context.diagnostic->PrependIndex(index" << i - 1
-           << ");\n";
-  }
+  WriteIndices(depth, indent, output);
 
   if (!record.enumeration) {
     output << indent << "    context.diagnostic->Prepend(\"." << field.name
@@ -384,62 +395,76 @@ void WriteNestedPath(
   output << indent << "  }\n";
 }
 
-void WriteNestedCheck(
-    const Property& field, const CppBindings& bindings,
-    const std::string& owner, std::ostream& output) {
-  std::size_t depth{0};
-
-  const auto* record{FindNestedRecord(field, bindings, depth)};
-  if (!record) return;
-
-  auto expression{Concatenate("value.", field.name)};
-  std::string indent{"  "};
-
-  for (std::size_t i{0}; i < depth; ++i) {
-    const auto item{Concatenate("item", std::to_string(i))};
-
-    output << indent << "for (::std::size_t index" << i << "{0}; const auto& "
-           << item << " : " << expression << ") {\n";
-
-    expression = item;
-    indent += "  ";
-  }
-
+void WriteRecordCheck(
+    const Property& field, const DeclaredType& record, const std::string& owner,
+    std::string_view expression, std::size_t depth, std::string_view indent,
+    std::ostream& output) {
   output << indent << "if (!::";
 
-  for (const auto& segment : record->namespace_segments) {
+  for (const auto& segment : record.namespace_segments) {
     output << segment << "::";
   }
 
   output << "ValidatePrism(";
 
-  if (record->enumeration && record->enumeration->is_flags) {
-    output << "static_cast<" << GenerateQualifiedFlagBitsName(*record) << ">("
+  if (record.enumeration && record.enumeration->is_flags) {
+    output << "static_cast<" << GenerateQualifiedFlagBitsName(record) << ">("
            << expression << ")";
   } else {
     output << expression;
   }
 
-  output << (record->enumeration ? "" : ", context") << ")) {\n";
+  output << (record.enumeration ? "" : ", context") << ")) {\n";
 
-  WriteNestedPath(field, *record, depth, indent, output);
+  WriteNestedPath(field, record, depth, indent, output);
 
-  if (record->enumeration) {
+  if (record.enumeration) {
     output << indent << "  return context.Fail(\"" << owner << '.' << field.name
            << "\", ::prism::ValidationRule::"
-           << (record->enumeration->is_flags ? "Flags" : "EnumMember") << ", "
+           << (record.enumeration->is_flags ? "Flags" : "EnumMember") << ", "
            << expression << ");\n";
   } else {
     output << indent << "  return false;\n";
   }
 
   output << indent << "}\n";
+}
 
-  while (depth) {
-    output << indent << "++index" << --depth << ";\n";
-    indent.resize(indent.size() - 2);
-    output << indent << "}\n";
+void WriteTypeChecks(const FieldCheck& check) {
+  const auto& type{check.reference};
+  std::visit(check, type.constraints);
+
+  const auto* declared{std::get_if<DeclaredType>(&type.definition)};
+  if (!declared) return;
+  if (!declared->is_external) {
+    WriteRecordCheck(
+        check.field, *declared, check.record, check.Expression(), check.depth,
+        check.indent, check.out);
+    return;
   }
+
+  if (type.arguments.empty() || !check.Binding().sequence) return;
+
+  // Emit the element checks first so an unconstrained sequence costs no
+  // loop. Even explicit rules can disappear (e.g. @min(0) on u8).
+  std::ostringstream body{};
+  WriteTypeChecks({
+      check.field,
+      check.bindings,
+      check.record,
+      body,
+      type.arguments.front(),
+      check.depth + 1,
+      check.indent + "  ",
+  });
+  if (body.view().empty()) return;
+
+  check.out << check.indent << "for (::std::size_t index" << check.depth
+            << "{0}; const auto& item" << check.depth << " : "
+            << check.Expression() << ") {\n"
+            << body.view() << check.indent << "  ++index" << check.depth
+            << ";\n"
+            << check.indent << "}\n";
 }
 
 void WriteValueChecks(
@@ -450,10 +475,7 @@ void WriteValueChecks(
          << "& value, [[maybe_unused]] ::prism::ValidationContext context) {\n";
 
   for (const auto& field : structure.properties) {
-    std::visit(
-        FieldCheck{field, bindings, record, output}, field.type.constraints);
-
-    WriteNestedCheck(field, bindings, record, output);
+    WriteTypeChecks({field, bindings, record, output});
   }
 
   WriteRelations(structure, bindings, record, RelationPass::Value, output);
@@ -480,11 +502,20 @@ void WriteValidationOverloads(
          << "  return ValidatePrism(value, nullptr, &diagnostic);\n}\n";
 }
 
-bool NeedsMathHeader(const Structure& structure) {
-  return std::ranges::any_of(structure.properties, [](const Property& field) {
-    return std::visit(
-        [](const auto& rules) { return NeedsFinite(rules); },
-        field.type.constraints);
+template <typename Predicate>
+bool AnyType(const TypeReference& type, const Predicate& matches) {
+  return matches(type) ||
+         std::ranges::any_of(type.arguments, [&](const auto& argument) {
+           return AnyType(argument, matches);
+         });
+}
+
+template <typename Predicate>
+bool AnyFieldType(const SemanticModel& model, const Predicate& matches) {
+  return std::ranges::any_of(model.structures, [&](const Structure& structure) {
+    return std::ranges::any_of(
+        structure.properties,
+        [&](const Property& field) { return AnyType(field.type, matches); });
   });
 }
 }  // namespace
@@ -496,18 +527,13 @@ void WriteValidationIncludes(
     output << "#include \"prism/validation.h\"\n\n";
   }
 
-  const auto needs_serialization{[&](const Structure& structure) {
-    return std::ranges::any_of(
-        structure.properties, [&](const Property& field) {
-          const auto* rules{
-              std::get_if<LengthConstraints>(&field.type.constraints)};
-          if (!rules || !rules->max_length_bytes) return false;
-          const auto& type{std::get<DeclaredType>(field.type.definition)};
-          return bindings.native_types.at(QualifiedName(type))
-              .serialized_elements;
-        });
+  const auto needs_serialization{[&](const TypeReference& reference) {
+    const auto* rules{std::get_if<LengthConstraints>(&reference.constraints)};
+    if (!rules || !rules->max_length_bytes) return false;
+    const auto& type{std::get<DeclaredType>(reference.definition)};
+    return bindings.native_types.at(QualifiedName(type)).serialized_elements;
   }};
-  if (std::ranges::any_of(model.structures, needs_serialization)) {
+  if (AnyFieldType(model, needs_serialization)) {
     output
         << "#include \"comet/core/serialization/array_serialization.h\"\n"
         << "#include \"comet/core/serialization/container_serialization.h\"\n"
@@ -516,7 +542,12 @@ void WriteValidationIncludes(
         << "#include \"comet/core/serialization/string_serialization.h\"\n\n";
   }
 
-  if (std::ranges::any_of(model.structures, NeedsMathHeader)) {
+  const auto needs_math{[](const TypeReference& reference) {
+    return std::visit(
+        [](const auto& rules) { return NeedsFinite(rules); },
+        reference.constraints);
+  }};
+  if (AnyFieldType(model, needs_math)) {
     output
         << (bindings.comet_reflection
                 ? "#include \"comet/core/math/math_scalar.h\"\n\n"

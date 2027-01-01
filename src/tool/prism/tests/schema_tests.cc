@@ -320,6 +320,21 @@ TEST_CASE(
   auto& id = document["types"][1]["properties"][0];
 
   SECTION("missing version") { document.erase("format_version"); }
+
+  SECTION("constraints on a count") {
+    field["type"]["arguments"][1]["constraints"]["min"] = 1;
+  }
+
+  SECTION("relationships inside item constraints") {
+    field["type"]["arguments"][0] = {
+        {"type", "u8"},
+        {"constraints", {{"relations", nlohmann::json::array()}}}};
+  }
+
+  SECTION("invalid item constraint") {
+    field["type"]["arguments"][0] = {
+        {"type", "u8"}, {"constraints", {{"max_length", 3}}}};
+  }
   SECTION("zero version") { document["format_version"] = 0; }
   SECTION("unknown version") { document["format_version"] = 2; }
 

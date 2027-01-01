@@ -1735,6 +1735,64 @@ TEST_CASE("Prism follows nested sequences of records", "[prism][validation]") {
   CHECK(invalid == nullptr);
 }
 
+TEST_CASE("Generated validators report item indices", "[prism][validation]") {
+  using namespace comet;
+  using prism::ValidationRule;
+  auto* allocator{&memory::GetDefaultAllocator()};
+  prism_test::generated::ItemLimits value{};
+  value.colors[0] = math::Vec3{1.0f};
+  value.colors[1] = math::Vec3{0.0f};
+  value.rows = Array<Array<u8>>{allocator};
+  value.names = Array<TString>{allocator};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(ValidatePrism(value));
+
+  value.rows.EmplaceLast(allocator).PushLast(u8{1});
+  auto& row{value.rows.EmplaceLast(allocator)};
+  REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+  CHECK(diagnostic.GetPath() == "prism_test.generated.ItemLimits.rows[1]");
+  CHECK(diagnostic.violation.rule == ValidationRule::Nonempty);
+
+  row.PushLast(u8{1});
+  row.PushLast(u8{11});
+  const char* property{nullptr};
+  REQUIRE_FALSE(ValidatePrism(value, &property, &diagnostic));
+  REQUIRE(property != nullptr);
+  CHECK(std::string_view{property} == "prism_test.generated.ItemLimits.rows");
+  CHECK(diagnostic.GetPath() == "prism_test.generated.ItemLimits.rows[1][1]");
+  CHECK(diagnostic.violation.rule == ValidationRule::Maximum);
+  CHECK(diagnostic.violation.GetMessageKey() == "score.limit");
+
+  row[1] = 10;
+  REQUIRE(ValidatePrism(value));
+  SECTION("nested byte limit") {
+    row.PushLast(u8{1});
+    REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+    CHECK(diagnostic.GetPath() == "prism_test.generated.ItemLimits.rows[1]");
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  }
+
+  SECTION("component path in a fixed array") {
+    value.colors[1].y = -1.0f;
+    REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+    CHECK(
+        diagnostic.GetPath() == "prism_test.generated.ItemLimits.colors[1].y");
+    CHECK(diagnostic.violation.rule == ValidationRule::Minimum);
+  }
+
+  SECTION("UTF-8 length and bytes on each string") {
+    value.names.EmplaceLast(COMET_TCHAR("\u00e9"));
+    REQUIRE(ValidatePrism(value));
+    value.names.EmplaceLast(COMET_TCHAR("ab"));
+    REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+    CHECK(diagnostic.GetPath() == "prism_test.generated.ItemLimits.names[1]");
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+    value.names[1] = TString{COMET_TCHAR("\U0001f600")};
+    REQUIRE_FALSE(ValidatePrism(value, diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  }
+}
+
 TEST_CASE(
     "Generated validators count text and encoded elements separately",
     "[prism][validation]") {

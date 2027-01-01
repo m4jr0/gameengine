@@ -11,7 +11,6 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/concatenate.h"
 #include "prism/semantic/model.h"
 
 namespace prism {
@@ -31,25 +30,6 @@ class Generator {
   virtual bool Generate(
       const SemanticModel& model, std::string_view header_path,
       std::ostream& output, std::string& error) const = 0;
-
- protected:
-  // Backends that emit only property-level rules must never silently drop
-  // a constraint on an argument, even several containers deep.
-  [[nodiscard]] static bool CheckPropertyOnlyConstraints(
-      const SemanticModel& model, std::string& error) {
-    for (const auto& record : model.structures) {
-      for (const auto& field : record.properties) {
-        if (field.type.HasConstrainedArguments()) {
-          error = Concatenate(
-              record.name, ".", field.name,
-              ": generator does not support constraints on type arguments");
-          return false;
-        }
-      }
-    }
-
-    return true;
-  }
 };
 }  // namespace prism
 

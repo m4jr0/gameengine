@@ -95,3 +95,12 @@ struct Manifest {
   @max_length_bytes(0) property TString reserved;
   @max_length_bytes(25) property Array<Array<TString>> groups;
 }
+
+struct ItemLimits {
+  property Array<@nonempty @max_length_bytes(2) Array<
+    @range(1, 10) @message("Invalid score.", "score.limit") u8
+  >> rows;
+
+  property StaticArray<@finite @min(0) Vec3, 2> colors;
+  property Array<@max_length(1) @max_length_bytes(3) TString> names;
+}

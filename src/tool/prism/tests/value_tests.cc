@@ -80,6 +80,14 @@ struct Fixture {
         @max_length(2) @max_length_bytes(12) property List<PacketRow> rows;
         @max_length_bytes(4) property Fixed<u16, 2> fixed;
       }
+      struct ItemLimits {
+        property List<@nonempty @max_length_bytes(2) List<
+          @range(1, 10) @message("Invalid score.", "score.limit") u8
+        >> rows;
+        property Fixed<@finite @min(0) Pair, 2> colors;
+        property List<@max_length(1) @max_length_bytes(3) Label> names;
+      }
+      struct FixedScores { property Fixed<@positive u8, 2> scores; }
       struct Manifest {
         @max_length(8) @max_length_bytes(9) property Label path;
         @max_length_bytes(0) property Label reserved;
@@ -443,6 +451,85 @@ TEST_CASE_METHOD(
   CHECK_FALSE(
       codec.Parse(packet, R"({"name":"abc"})", decoded, error, &diagnostic));
   CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+}
+
+TEST_CASE_METHOD(
+    Fixture, "Schema item constraints apply on every codec path",
+    "[prism][value][constraints]") {
+  using prism::ValidationRule;
+  codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 2};
+  const auto& type{*registry.FindType("game.ItemLimits")};
+  Value value{};
+  prism::ValidationDiagnostic diagnostic{};
+  REQUIRE(codec.Parse(
+      type, R"({"rows":[[1],[1,10]],"names":["\u00e9"]})", value, error));
+
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  Value decoded{};
+  REQUIRE(codec.Deserialize(type, bytes, decoded, error));
+  REQUIRE(decoded == value);
+
+  SECTION("the same element fails on JSON, binary input and binary output") {
+    const auto check_score{[&]() {
+      CHECK(diagnostic.GetPath() == "game.ItemLimits.rows[1][1]");
+      CHECK(diagnostic.violation.rule == ValidationRule::Maximum);
+      CHECK(diagnostic.violation.GetMessageKey() == "score.limit");
+      CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 11);
+    }};
+    REQUIRE_FALSE(codec.Parse(
+        type, R"({"rows":[[1],[1,11]]})", decoded, error, &diagnostic));
+    check_score();
+
+    // Three u64 counts precede the last of the three scores.
+    auto invalid{bytes};
+    invalid.at(3 * sizeof(std::uint64_t) + 2) = 11;
+    REQUIRE_FALSE(
+        codec.Deserialize(type, invalid, decoded, error, &diagnostic));
+    check_score();
+    REQUIRE(decoded == value);
+
+    auto& rows{std::get<Value::Object>(decoded.data).at("rows")};
+    auto& row{std::get<Value::Array>(rows.data).at(1)};
+    std::get<Value::Array>(row.data).at(1).data =
+        prism::PrimitiveValue{std::uint64_t{11}};
+    auto output{bytes};
+    REQUIRE_FALSE(codec.Serialize(type, decoded, output, error, &diagnostic));
+    check_score();
+    CHECK(output == bytes);
+  }
+
+  SECTION("container and item constraints stay separate") {
+    REQUIRE_FALSE(
+        codec.Parse(type, R"({"rows":[[1],[]]})", decoded, error, &diagnostic));
+    CHECK(diagnostic.GetPath() == "game.ItemLimits.rows[1]");
+    CHECK(diagnostic.violation.rule == ValidationRule::Nonempty);
+
+    REQUIRE_FALSE(codec.Parse(
+        type, R"({"rows":[[1],[1,2,3]]})", decoded, error, &diagnostic));
+    CHECK(diagnostic.GetPath() == "game.ItemLimits.rows[1]");
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+
+    REQUIRE_FALSE(codec.Parse(
+        type, R"({"colors":[[1,2],[0,-1]]})", decoded, error, &diagnostic));
+    CHECK(diagnostic.GetPath() == "game.ItemLimits.colors[1].x");
+    CHECK(diagnostic.violation.rule == ValidationRule::Minimum);
+
+    REQUIRE_FALSE(codec.Parse(
+        type, R"({"names":["a","ab"]})", decoded, error, &diagnostic));
+    CHECK(diagnostic.GetPath() == "game.ItemLimits.names[1]");
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+
+    REQUIRE_FALSE(codec.Parse(
+        type, R"({"names":["\ud83d\ude00"]})", decoded, error, &diagnostic));
+    CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  }
+
+  SECTION("default elements must satisfy their own constraints") {
+    const auto& fixed{*registry.FindType("game.FixedScores")};
+    REQUIRE_FALSE(codec.GenerateDefault(fixed, decoded, error, &diagnostic));
+    CHECK(diagnostic.GetPath() == "game.FixedScores.scores[0]");
+  }
 }
 
 TEST_CASE_METHOD(

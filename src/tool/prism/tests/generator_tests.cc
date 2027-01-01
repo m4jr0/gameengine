@@ -7,7 +7,6 @@
 #include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/generator_registry.h"
-#include "prism/generator/schema_generator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -19,26 +18,50 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CASE(
-    "Generators reject unsupported nested rules before writing",
+    "C++ item constraints require a traversable sequence binding",
     "[prism][generator]") {
-  const auto result{prism::Compile(
-      "extern type List<T>; struct Scores { "
-      "property List<List<@positive f32>> rows; }")};
-  REQUIRE(result.Succeeded());
-
   auto bindings{prism::CppBindings::Standard()};
-  bindings.native_types.emplace(
-      "List",
-      prism::CppNativeBinding{.type = "::std::vector", .include = "vector"});
-  const prism::CppGenerator cpp{bindings};
-  const prism::SchemaGenerator schema{};
-  const prism::Generator* generators[]{&cpp, &schema};
-  for (const auto* generator : generators) {
-    std::ostringstream output{};
-    std::string error{};
-    CHECK_FALSE(generator->Generate(result.model, "scores.h", output, error));
-    CHECK(error.find("Scores.rows") != std::string::npos);
-    CHECK(output.str().empty());
+  auto& list{bindings.native_types["List"]};
+  list.type = "::std::vector";
+  list.include = "vector";
+
+  std::ostringstream output{};
+  std::string error{};
+  const auto scores{prism::Compile(
+      "extern type List<T>; struct Scores { "
+      "property List<List<@finite f32>> rows; }")};
+  REQUIRE(scores.Succeeded());
+  CHECK_FALSE(
+      prism::CppGenerator{bindings}.Generate(
+          scores.model, "scores.h", output, error));
+  CHECK(error.find("Scores.rows") != std::string::npos);
+  CHECK(error.find("sequence") != std::string::npos);
+  CHECK(output.str().empty());
+
+  list.sequence = true;
+  const prism::CppGenerator generator{bindings};
+  REQUIRE(generator.Generate(scores.model, "scores.h", output, error));
+  CHECK(output.view().find("#include <cmath>") != std::string_view::npos);
+
+  SECTION("an unsupported nested byte measurement fails before emission") {
+    const auto lengths{prism::Compile(
+        "@sized extern type List<T>; struct Rows { "
+        "property List<@max_length_bytes(4) List<u8>> data; }")};
+    REQUIRE(lengths.Succeeded());
+    output.str("");
+    CHECK_FALSE(generator.Generate(lengths.model, "rows.h", output, error));
+    CHECK(error.find("byte measurement") != std::string::npos);
+    CHECK(output.view().empty());
+  }
+
+  SECTION("a redundant unsigned bound needs no loop") {
+    const auto ids{prism::Compile(
+        "extern type List<T>; struct Ids { "
+        "property List<@min(0) u8> data; }")};
+    REQUIRE(ids.Succeeded());
+    output.str("");
+    REQUIRE(generator.Generate(ids.model, "ids.h", output, error));
+    CHECK(output.view().find("index0") == std::string_view::npos);
   }
 }
 

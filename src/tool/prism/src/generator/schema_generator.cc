@@ -62,16 +62,30 @@ std::string EncodeTypeName(const Type& type) {
   return QualifiedName(declared.namespace_segments, declared.name);
 }
 
+void EncodeTypeConstraints(const TypeReference& reference, Json& result);
+
 Json EncodeType(const TypeReference& reference) {
   const auto name{EncodeTypeName(reference.definition)};
   if (reference.arguments.empty()) return name;
 
   auto arguments = EncodeArray(
       reference.arguments, [](const TypeReference& argument) -> Json {
-        if (!argument.value) return EncodeType(argument);
-        return {
-            {keys::kType, EncodeType(argument)},
-            {keys::kValue, EncodeLiteral(*argument.value)}};
+        auto type = EncodeType(argument);
+        if (argument.value) {
+          return {
+              {keys::kType, std::move(type)},
+              {keys::kValue, EncodeLiteral(*argument.value)}};
+        }
+
+        // Keep ordinary arguments compact. A constrained argument carries
+        // its own rules alongside its type, just like a property.
+        if (std::holds_alternative<std::monostate>(argument.constraints)) {
+          return type;
+        }
+
+        Json result{{keys::kType, std::move(type)}};
+        EncodeTypeConstraints(argument, result);
+        return result;
       });
 
   return {{keys::kName, name}, {keys::kArguments, std::move(arguments)}};
@@ -232,7 +246,7 @@ Json EncodeRelation(const PropertyRelation& relation) {
   return item;
 }
 
-void EncodePropertyConstraints(const Property& property, Json& result) {
+void EncodeTypeConstraints(const TypeReference& reference, Json& result) {
   std::visit(
       [&](const auto& rules) {
         using T = std::decay_t<decltype(rules)>;
@@ -241,8 +255,11 @@ void EncodePropertyConstraints(const Property& property, Json& result) {
           result[keys::kConstraints] = EncodeConstraints(rules);
         }
       },
-      property.type.constraints);
+      reference.constraints);
+}
 
+void EncodePropertyConstraints(const Property& property, Json& result) {
+  EncodeTypeConstraints(property.type, result);
   if (!property.relations.empty()) {
     result[keys::kConstraints][keys::kRelations] =
         EncodeArray(property.relations, EncodeRelation);
@@ -323,8 +340,6 @@ bool SchemaGenerator::OwnsOutput(std::string_view content) const {
 bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
-  if (!CheckPropertyOnlyConstraints(model, error)) return false;
-
   const Json schema{
       {keys::kGeneratedBy, schema::kGenerator},
       {keys::kFormatVersion, schema::kFormatVersion},

@@ -225,6 +225,25 @@ A visible character can contain several code points. For example, writing `é` a
 
 If you used `@max_length` to cap UTF-8 bytes on `TString`, switch that limit to `@max_length_bytes`. Regenerate the schemas and C++ headers together.
 
+#### Constraints on array items
+
+A constraint above `property` applies to the whole array. A constraint inside `<…>` applies to each item.
+
+```prism
+namespace game;
+
+import comet.Array;
+
+struct Scores {
+  @max_length(4)
+  property Array<@nonempty Array<@range(1, 10) u8>> rounds;
+}
+```
+
+There can be up to four rounds. Each round needs at least one score, and every score must be between 1 and 10. For `[[8], [5, 11]]`, both the generated C++ validator and the schema reader report `game.Scores.rounds[1][1]`.
+
+Comet supports item constraints on `Array` and `StaticArray`. A custom C++ sequence needs a `sequence = true` binding, with the element type as its first argument. Tools using the schema also need a matching array layout.
+
 #### `@alias`
 
 Say your existing levels store the targeting mode under `"mode"`, but you'd like to call the member `targeting` in C++ without editing every level.

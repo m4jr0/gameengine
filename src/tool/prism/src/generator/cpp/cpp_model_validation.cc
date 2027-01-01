@@ -222,6 +222,42 @@ bool ValidateEnum(
   return true;
 }
 
+// Only the first type argument of a sequence denotes an iterable element.
+// Other native arguments (e.g. a policy type) have no traversal contract.
+bool ValidateConstraintBindings(
+    const TypeReference& reference, const CppBindings& bindings,
+    std::string& error) {
+  const auto* type{std::get_if<DeclaredType>(&reference.definition)};
+  if (!type || !type->is_external) return true;
+
+  const auto& binding{bindings.native_types.at(QualifiedName(*type))};
+  const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
+  if (length &&
+      length->max_length_bytes &&
+      binding.measure_method.empty() &&
+      !binding.serialized_elements) {
+    error = Concatenate(
+        "missing byte measurement binding for ", QualifiedName(*type));
+    return false;
+  }
+
+  for (std::size_t i{0}; i < reference.arguments.size(); ++i) {
+    const auto& argument{reference.arguments[i]};
+    if (binding.sequence && i == 0) {
+      if (!ValidateConstraintBindings(argument, bindings, error)) return false;
+    } else if (
+        !std::holds_alternative<std::monostate>(argument.constraints) ||
+        argument.HasConstrainedArguments()) {
+      error = Concatenate(
+          "no C++ sequence binding for argument ", std::to_string(i + 1),
+          " of ", QualifiedName(*type));
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool ValidateStructure(
     const Structure& structure, const SemanticModel& model,
     const CppBindings& bindings, std::string& error) {
@@ -242,16 +278,11 @@ bool ValidateStructure(
       return false;
     }
 
-    const auto* length{
-        std::get_if<LengthConstraints>(&property.type.constraints)};
-    if (length && length->max_length_bytes) {
-      const auto& type{std::get<DeclaredType>(property.type.definition)};
-      const auto& binding{bindings.native_types.at(QualifiedName(type))};
-      if (binding.measure_method.empty() && !binding.serialized_elements) {
-        error = Concatenate(
-            "missing byte measurement binding for ", QualifiedName(type));
-        return false;
+    if (!ValidateConstraintBindings(property.type, bindings, error)) {
+      if (property.type.HasConstrainedArguments()) {
+        error = Concatenate(structure.name, ".", property.name, ": ", error);
       }
+      return false;
     }
   }
 

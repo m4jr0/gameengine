@@ -127,7 +127,22 @@ TypeReference DecodeArgument(
     const Json& value, const GenericParameter& parameter,
     const Registry& registry) {
   if (!parameter.value_type) {
-    return DecodeReference(value, registry);
+    if (!value.contains(keys::kConstraints)) {
+      return DecodeReference(value, registry);
+    }
+
+    const auto& rules{value.at(keys::kConstraints)};
+    if (value.size() != 2 || rules.contains(keys::kRelations)) {
+      throw std::runtime_error("invalid constraints on type argument");
+    }
+
+    auto argument{DecodeReference(value.at(keys::kType), registry)};
+    argument.constraints = DecodeConstraints(rules, *argument.definition);
+    return argument;
+  }
+
+  if (value.size() != 2) {
+    throw std::runtime_error("invalid integer argument");
   }
 
   const auto type{*parameter.value_type};
@@ -356,6 +371,7 @@ TypeReference DecodeReference(const Json& value, const Registry& registry) {
   }
 
   if (!value.is_object() ||
+      value.size() != 2 ||
       type->parameters.empty() ||
       Array(value, keys::kArguments).size() != type->parameters.size()) {
     throw std::runtime_error(
