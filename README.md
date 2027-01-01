@@ -41,6 +41,8 @@ cd build/windows-release
 
 For more options, pass `--help` to `scripts/comet.py` or any of the standalone scripts: `comet_build.py`, `comet_config.py`, and `comet_assets.py`.
 
+For Prism syntax highlighting, run `python3 scripts/comet.py prism install <editor>` (see [Prism's README](src/tool/prism/README.md#editor-support)).
+
 ### With Visual Studio 2026
 
 Install **Desktop development with C++** and **C++ CMake tools for Windows** via the Visual Studio Installer. Open the cloned repo as a folder and select a Windows CMake preset.

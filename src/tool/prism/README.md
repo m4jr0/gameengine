@@ -45,6 +45,31 @@ Both `{"mode":"fixed"}` and `{"mode":"tracking","range":10}` are valid. Rules re
 
 Bounds accept named constants such as `u32_max`, `f32_lowest`, `half_pi`, `pi` and `two_pi`.
 
+## Editor support
+
+From the repository root (use `py -3` instead of `python3` on Windows):
+
+```sh
+python3 scripts/comet.py prism install vscode
+python3 scripts/comet.py prism uninstall vscode
+```
+
+Replace `vscode` with the desired editor:
+
+| Editor | Argument | Setup |
+| --- | --- | --- |
+| VS Code | `vscode` | Restart VS Code after installation. |
+| CLion | `clion` | In Settings > Editor > TextMate Bundles, add the printed bundle directory. Remove the entry before uninstalling. |
+| Visual Studio (Windows) | `vs` | Restart Visual Studio or reopen the file. |
+| Vim 8+ | `vim` | Enable `filetype on` and `syntax on` if not already enabled. |
+| Neovim | `nvim` | Restart Neovim. |
+
+The installer copies files into the editor's per-user directory; rerun it to
+update. Use `--directory PATH` to override the parent directory (for example, a
+custom VS Code extensions directory). There is no language server or compiler
+dependency. The shared TextMate grammar and Vim syntax definitions are in
+[`editors/`](editors/).
+
 ## Build and generate
 
 Run from the repository root. Omit `-g` to validate only.

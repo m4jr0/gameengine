@@ -1,0 +1,27 @@
+{
+  "name": "comet-prism",
+  "displayName": "Comet Prism",
+  "description": "Syntax highlighting for the Comet Prism language.",
+  "publisher": "m4jr0",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {"vscode": "^1.60.0"},
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "prism",
+        "aliases": ["Prism", "prism"],
+        "extensions": [".prism"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "prism",
+        "scopeName": "source.prism",
+        "path": "./syntaxes/prism.tmLanguage.json"
+      }
+    ]
+  }
+}

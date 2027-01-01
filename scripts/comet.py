@@ -19,6 +19,7 @@ from comet_build import (
     report_command_failure,
 )
 from comet_config import add_quality_arguments, write_config_from_args
+from comet_prism import add_prism_arguments, run_prism_command
 
 
 def _parse_args() -> argparse.Namespace:
@@ -57,6 +58,9 @@ def _parse_args() -> argparse.Namespace:
         if name in ("assets", "prepare"):
             add_asset_arguments(command, for_prepare=name == "prepare")
 
+    prism = commands.add_parser("prism", help="manage Prism syntax highlighting")
+    add_prism_arguments(prism)
+
     return parser.parse_args()
 
 
@@ -64,6 +68,10 @@ def main() -> None:
     args = _parse_args()
 
     try:
+        if args.command == "prism":
+            run_prism_command(args)
+            return
+
         if args.command in ("build", "prepare"):
             build(args.preset, parallel=args.parallel)
 
