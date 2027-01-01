@@ -2,7 +2,7 @@
 
 Prism is a domain-specific language for defining structured data in Comet. Describe a component and its constraints once in a `.prism` file, then use that definition for serialization and validation across the engine and its tools.
 
-Prism generates C++ headers and JSON schemas. In the future, we could also generate Rust bindings for an editor or network message definitions.
+Prism generates C++ headers and JSON schemas. In the future, we could also generate Rust bindings for an editor, or network message definitions.
 
 Since Prism generates Comet structures, it builds independently of Comet to avoid a circular dependency. It uses C++20, **tomlplusplus** and **nlohmann_json**.
 
@@ -152,7 +152,8 @@ Reserving `None` makes zero invalid, even as an explicit Prism default. By defau
 
 Comet uses Prism metadata to identify scene components and track the files they depend on.
 
-**Scene components.** When reading an entity's `components` object, `assetc` uses each JSON key to find the schema that describes the component.
+#### Scene components
+When reading an entity's `components` object, `assetc` uses each JSON key to find the schema that describes the component.
 
 With `@meta("scene.component")`, Comet uses the namespace and struct name as the key. So a `Turret` in `namespace game;` looks like this in a scene.
 
@@ -168,7 +169,9 @@ constexpr auto name{Traits::FindMetadata("scene.component")};
 // Returns "" for the default spelling or "game.Gun" for the custom one.
 ```
 
-**Asset dependencies.** `assetc` uses `@meta("asset.ref")` to track which files a scene or data asset depends on. Say a turret uses a sound and a model. Import `comet.TString` and add these properties to `Turret`.
+#### Asset dependencies
+
+`assetc` uses `@meta("asset.ref")` to track which files a scene or data asset depends on. Say a turret uses a sound and a model. Import `comet.TString` and add these properties to `Turret`.
 
 ```prism
 @meta("asset.ref") property TString shot_sound;
