@@ -60,6 +60,19 @@ string(JSON migrated_version GET "${updated_metadata}" resource_layout)
 if(NOT migrated_version EQUAL 1)
   message(FATAL_ERROR "Outdated model metadata was not migrated")
 endif()
+
+# Model-specific metadata is required even with a current resource layout.
+string(JSON missing_identity REMOVE "${updated_metadata}" mesh_identity)
+file(WRITE "${model_metadata}" "${missing_identity}")
+run_checked("${ASSETC}" --assets "${test_dir}/assets"
+            --resources "${test_dir}/resources"
+            --metadata "${test_dir}/metadata")
+file(READ "${model_metadata}" repaired)
+string(JSON identity_type TYPE "${repaired}" mesh_identity)
+if(NOT identity_type STREQUAL "OBJECT")
+  message(FATAL_ERROR "Missing mesh identities did not trigger a model recook")
+endif()
+
 # Stale scenes must be recooked even if their source timestamp is unchanged.
 set(scene_metadata "${test_dir}/metadata/authored_rig.cscene.meta")
 file(READ "${scene_metadata}" original_scene_metadata)

@@ -46,7 +46,8 @@ template <typename T>
 class SceneComponents {
  public:
   [[nodiscard]] bool Load(
-      const TString& root, const nlohmann::json& paths,
+      const ExporterRegistry& exporters, const TString& root,
+      const nlohmann::json& paths,
       memory::Allocator* allocator, nlohmann::json& metadata);
   [[nodiscard]] bool Read(
       scene::SceneEntityId owner, const std::string& name,

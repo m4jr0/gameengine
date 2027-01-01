@@ -14,11 +14,13 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+class ExporterRegistry;
+
 // Expand a scene or prefab into a flat authoring document before cooking.
 [[nodiscard]] bool ExpandPrefabs(
     CTStringView path, const TString& root, bool is_prefab,
-    memory::Allocator* allocator, nlohmann::json& dependencies,
-    nlohmann::json& document);
+    const ExporterRegistry& exporters, memory::Allocator* allocator,
+    nlohmann::json& dependencies, nlohmann::json& document);
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

@@ -34,10 +34,12 @@ const TString& AssetExporter::GetRootAssetPath() const {
   return root_asset_path_;
 }
 
-bool AssetExporter::Process(const AssetExportDescr& export_descr) const {
+bool AssetExporter::Process(
+    const AssetExportDescr& export_descr,
+    const ExporterRegistry& exporters) const {
   COMET_ASSERT(export_descr.allocator != nullptr, "AssetExporter::Process",
                "allocator is null");
-  ResourceFilesContext context{};
+  ResourceFilesContext context{.exporters = exporters};
   context.allocator = export_descr.allocator;
   context.files = ResourceFiles{context.allocator};
 

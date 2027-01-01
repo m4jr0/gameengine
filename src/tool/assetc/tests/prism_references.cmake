@@ -156,3 +156,96 @@ function(test_references)
   file(REMOVE_RECURSE "${TEST_ROOT}")
 endfunction()
 test_references()
+
+# Use an isolated asset root so failed cooks cannot affect the runtime fixture.
+function(test_reference_kinds)
+  set(TEST_ROOT "${TEST_ROOT}/reference-kinds")
+  set(assets "${TEST_ROOT}/assets")
+  set(resources "${TEST_ROOT}/resources")
+  set(metadata "${TEST_ROOT}/metadata")
+  file(MAKE_DIRECTORY "${assets}/schemas" "${TEST_ROOT}/game")
+  file(WRITE "${TEST_ROOT}/game/bundle.prism" [=[
+namespace game;
+import comet.Array;
+import comet.TString;
+
+struct Settings { property u32 id; }
+
+@meta("scene.component")
+struct Bundle {
+  @meta("asset.ref") property TString raw;
+  @meta("asset.ref", "scene") property Array<TString> scenes;
+  @meta("asset.ref", "data") property TString settings;
+}
+]=])
+  generate(bundle "${TEST_ROOT}/game/bundle.prism")
+  foreach(name array tstring)
+    generate("${name}" "${TYPES}/${name}.prism")
+  endforeach()
+
+  set(schemas [=[["schemas/bundle.schema.json","schemas/array.schema.json",
+                 "schemas/tstring.schema.json"]]=])
+  set(id "00000000-0000-0000-0000-000000000001")
+  set(settings [=[{"type":"game.Settings","schemas":@schemas@,"value":{"id":1}}]=])
+  set(bundle [=[{"raw":"notes.txt","scenes":["leaf.cprefab","leaf.cprefab"],
+                 "settings":"settings.cdata"}]=])
+  set(level [=[{"version":1,"schemas":@schemas@,"entities":[
+    {"id":"@id@","components":{"game.Bundle":@bundle@}}]}]=])
+  set(data [=[{"type":"game.Bundle","schemas":@schemas@,"value":@bundle@}]=])
+  foreach(name settings level data)
+    string(CONFIGURE "${${name}}" ${name} @ONLY)
+  endforeach()
+  file(WRITE "${assets}/leaf.cprefab" "{\"version\":1,\"entities\":[{\"id\":\"${id}\"}]}")
+  file(WRITE "${assets}/notes.txt" "sidecar")
+  file(WRITE "${assets}/settings.cdata" "${settings}")
+  file(WRITE "${assets}/level.cscene" "${level}")
+  file(WRITE "${assets}/bundle.cdata" "${data}")
+  cook(0)
+
+  foreach(file level.cscene bundle.cdata)
+    file(READ "${metadata}/${file}.meta" original)
+    string(JSON count LENGTH "${original}" asset_inputs)
+    if(NOT count EQUAL 3)
+      message(FATAL_ERROR "Expected three distinct dependencies for ${file}")
+    endif()
+    string(JSON before_${file} GET "${original}" asset_inputs settings.cdata)
+  endforeach()
+
+  string(JSON changed SET "${settings}" value id 22)
+  file(WRITE "${assets}/settings.cdata" "${changed}")
+  cook(0)
+  foreach(file level.cscene bundle.cdata)
+    file(READ "${metadata}/${file}.meta" current)
+    string(JSON after GET "${current}" asset_inputs settings.cdata)
+    if("${before_${file}}" STREQUAL "${after}")
+      message(FATAL_ERROR "Changed data dependency did not invalidate ${file}")
+    endif()
+  endforeach()
+
+  # An earlier untyped use or a different typed use must never bypass the check.
+  file(READ "${metadata}/bundle.cdata.meta" valid_bundle)
+  foreach(wrong_kind notes.txt leaf.cprefab)
+    string(JSON invalid SET "${data}" value settings "\"${wrong_kind}\"")
+    file(WRITE "${assets}/bundle.cdata" "${invalid}")
+    cook(1)
+  endforeach()
+  file(READ "${metadata}/bundle.cdata.meta" retained)
+  if(NOT retained STREQUAL valid_bundle)
+    message(FATAL_ERROR "Rejected reference replaced valid bundle metadata")
+  endif()
+
+  # The data exporter requires schemas even though a built-in scene can omit them.
+  file(WRITE "${assets}/bundle.cdata" "${data}")
+  cook(0)
+  file(READ "${metadata}/bundle.cdata.meta" current)
+  string(JSON incomplete SET "${current}" prism_schemas "{}")
+  file(WRITE "${metadata}/bundle.cdata.meta" "${incomplete}")
+  cook(0)
+  file(READ "${metadata}/bundle.cdata.meta" repaired)
+  string(JSON count LENGTH "${repaired}" prism_schemas)
+  if(NOT count EQUAL 3)
+    message(FATAL_ERROR "Missing data schema stamps did not trigger a recook")
+  endif()
+  file(REMOVE_RECURSE "${TEST_ROOT}")
+endfunction()
+test_reference_kinds()

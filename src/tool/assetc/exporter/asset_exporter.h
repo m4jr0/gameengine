@@ -17,6 +17,8 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+class ExporterRegistry;
+
 struct AssetExportDescr {
   const tchar* asset_abs_path{nullptr};
   const tchar* asset_path{nullptr};
@@ -27,6 +29,7 @@ struct AssetExportDescr {
 using ResourceFiles = Array<resource::ResourceFile>;
 
 struct ResourceFilesContext {
+  const ExporterRegistry& exporters;
   AssetDescr asset_descr{};
   memory::Allocator* allocator{nullptr};
   ResourceFiles files{};
@@ -52,7 +55,8 @@ class AssetExporter {
 
   [[nodiscard]] virtual bool IsCompatible(CTStringView extension) const = 0;
 
-  [[nodiscard]] bool Process(const AssetExportDescr& descr) const;
+  [[nodiscard]] bool Process(
+      const AssetExportDescr& descr, const ExporterRegistry& exporters) const;
 
   template <typename ResourcePath>
   void SetRootResourcePath(ResourcePath&& path) {

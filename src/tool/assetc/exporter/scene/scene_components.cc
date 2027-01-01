@@ -22,11 +22,12 @@ namespace comet {
 namespace tool {
 namespace assetc {
 bool SceneComponents::Load(
-    const TString& root, const nlohmann::json& paths,
+    const ExporterRegistry& exporters, const TString& root,
+    const nlohmann::json& paths,
     memory::Allocator* allocator, nlohmann::json& metadata) {
   std::string error{};
   if (PrismExporter::LoadSchemas(
-          root, paths, allocator, registry_, metadata, error) &&
+          exporters, root, paths, allocator, registry_, metadata, error) &&
       RegisterComponents(error))
     return true;
   COMET_LOG_ERROR(

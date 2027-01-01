@@ -11,8 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
-#include <string_view>
-
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -20,6 +18,7 @@
 #include "asset_utils.h"
 #include "comet/core/reflection/reflection.h"
 #include "comet/data/scene/scene_entity_id.h"
+#include "exporter/exporter_registry.h"
 #include "exporter/prism/comet_bindings.h"
 
 namespace comet {
@@ -29,7 +28,6 @@ namespace {
 using Json = nlohmann::json;
 using prism::schema::Type;
 using prism::schema::TypeReference;
-constexpr schar kModelKind[]{"model"};
 constexpr auto* kSceneEntityIdName{
     reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName};
 
@@ -109,7 +107,8 @@ struct ReferenceVisitor {
 }  // namespace
 
 bool ValidateReferenceMetadata(
-    const prism::schema::Registry& registry, std::string& error) {
+    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
+    std::string& error) {
   for (const auto& [name, type] : registry.Types()) {
     if (type.metadata.Find(kAssetReferenceKey)) {
       error = name + ": asset.ref belongs on a property";
@@ -118,10 +117,12 @@ bool ValidateReferenceMetadata(
     for (const auto& field : type.properties) {
       const auto* kind{field.metadata.Find(kAssetReferenceKey)};
       if (!kind) continue;
-      if ((*kind && std::string_view{kind} != kModelKind) ||
-          !IsAssetPath(field.type)) {
-        error =
-            name + "." + field.name + ": invalid asset.ref kind or path type";
+      if (*kind && !exporters.FindByKind(kind)) {
+        error = name + "." + field.name + ": unknown asset.ref kind: " + kind;
+        return false;
+      }
+      if (!IsAssetPath(field.type)) {
+        error = name + "." + field.name + ": invalid asset.ref path type";
         return false;
       }
     }
@@ -129,26 +130,49 @@ bool ValidateReferenceMetadata(
   return true;
 }
 
-AssetReferences::AssetReferences(const TString& root, Json& metadata)
-    : root_{root}, inputs_{metadata[kAssetInputsKey]} {
+AssetReferences::AssetReferences(
+    const TString& root, const ExporterRegistry& exporters, Json& metadata)
+    : root_{root}, exporters_{exporters}, inputs_{metadata[kAssetInputsKey]} {
   inputs_ = Json::object();
 }
 
 bool AssetReferences::Track(
     const Json& path, const schar* kind, std::string& error) {
-  const bool model{std::string_view{kind} == kModelKind};
-  if (!path.is_string() || (*kind && !model)) {
-    error = "expected an asset path and a supported asset kind";
+  if (!path.is_string()) {
+    error = "expected an asset path";
     return false;
   }
+
   const auto& name{path.get_ref<const std::string&>()};
-  if (inputs_.contains(name) && (!model || models_.contains(name))) return true;
+  const auto* expected{exporters_.FindByKind(kind)};
+  if (*kind && !expected) {
+    error = std::string{"unknown asset.ref kind: "} + kind;
+    return false;
+  }
+
+  // An untyped reference only needs a dependency stamp. A later typed use
+  // of the same file must still check which exporter owns its extension.
+  if (!expected && inputs_.contains(name)) return true;
+  if (expected) {
+    const auto checked{checked_kinds_.find(name)};
+    if (checked != checked_kinds_.end() && checked->second == expected) {
+      return true;
+    }
+  }
+
   const auto file{TrackAssetInput(root_, name, inputs_)};
-  if (file.IsEmpty() || (model && !IsModelAssetExtension(GetExtension(file)))) {
+  if (file.IsEmpty()) {
     error = "missing or invalid asset: " + name;
     return false;
   }
-  if (model) models_.insert(name);
+  if (!expected) return true;
+
+  if (exporters_.FindByExtension(GetExtension(file)) != expected) {
+    error = std::string{"expected a "} + kind + " asset: " + name;
+    return false;
+  }
+
+  checked_kinds_.emplace(name, expected);
   return true;
 }
 

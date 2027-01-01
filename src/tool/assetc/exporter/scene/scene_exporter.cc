@@ -31,6 +31,9 @@ namespace tool {
 namespace assetc {
 namespace {
 using Json = nlohmann::json;
+inline constexpr auto kSceneExtension{COMET_CTSTRING_VIEW("cscene")};
+inline constexpr auto kPrefabExtension{COMET_CTSTRING_VIEW("cprefab")};
+
 constexpr schar kExporterLabel[]{"SceneExporter::PopulateFiles"};
 
 bool ReadScene(
@@ -41,12 +44,13 @@ bool ReadScene(
   auto& prefabs{asset.metadata[kCometEditorAssetMetadataKeyScenePrefabAssets]};
   Json source{};
   if (!ExpandPrefabs(
-          asset.asset_abs_path, root, is_prefab, context.allocator, prefabs,
-          source)) {
+          asset.asset_abs_path, root, is_prefab, context.exporters,
+          context.allocator, prefabs, source)) {
     return false;
   }
   if (!custom.Load(
-          root, source[scene_key::kSchemas], context.allocator, asset.metadata))
+          context.exporters, root, source[scene_key::kSchemas],
+          context.allocator, asset.metadata))
     return false;
 
   return ReadSceneDocument(
@@ -61,7 +65,7 @@ bool CookScene(
   const bool is_prefab{GetExtension(asset.asset_abs_path) == kPrefabExtension};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   SceneComponents custom{};
-  AssetReferences inputs{root, asset.metadata};
+  AssetReferences inputs{root, context.exporters, asset.metadata};
   if (!ReadScene(context, root, is_prefab, document, custom, inputs))
     return false;
 
@@ -111,7 +115,7 @@ bool SceneExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
 }
 
 bool SceneExporter::IsCompatible(CTStringView extension) const {
-  return IsSceneAssetExtension(extension);
+  return extension == kSceneExtension || extension == kPrefabExtension;
 }
 
 void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {

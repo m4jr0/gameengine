@@ -40,19 +40,6 @@ nlohmann::json SetAndGetMetadata(CTStringView metadata_file_path);
 
 bool IsMetadataFile(CTStringView file_path);
 
-inline constexpr auto kSceneExtension{COMET_CTSTRING_VIEW("cscene")};
-inline constexpr auto kPrefabExtension{COMET_CTSTRING_VIEW("cprefab")};
-
-[[nodiscard]] inline bool IsSceneAssetExtension(CTStringView extension) {
-  return extension == kSceneExtension || extension == kPrefabExtension;
-}
-
-inline bool IsModelAssetExtension(CTStringView extension) {
-  return extension == COMET_TCHAR("obj") || extension == COMET_TCHAR("fbx") ||
-         extension == COMET_TCHAR("dae") || extension == COMET_TCHAR("gltf") ||
-         extension == COMET_TCHAR("glb");
-}
-
 TString GenerateResourcePath(CTStringView folder_path,
                              resource::RawResourceId resource_id);
 

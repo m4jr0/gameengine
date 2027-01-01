@@ -34,7 +34,9 @@ bool ModelExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
 }
 
 bool ModelExporter::IsCompatible(CTStringView extension) const {
-  return IsModelAssetExtension(extension);
+  return extension == COMET_TCHAR("obj") || extension == COMET_TCHAR("fbx") ||
+         extension == COMET_TCHAR("dae") || extension == COMET_TCHAR("gltf") ||
+         extension == COMET_TCHAR("glb");
 }
 
 void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {

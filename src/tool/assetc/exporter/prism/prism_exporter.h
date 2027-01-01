@@ -24,7 +24,8 @@ class PrismExporter final : public AssetExporter {
   [[nodiscard]] static bool InputsMatch(
       const TString& root, const nlohmann::json& metadata);
   [[nodiscard]] static bool LoadSchemas(
-      const TString& root, const nlohmann::json& paths,
+      const ExporterRegistry& exporters, const TString& root,
+      const nlohmann::json& paths,
       memory::Allocator* allocator, prism::schema::Registry& registry,
       nlohmann::json& metadata, std::string& error);
   [[nodiscard]] static bool EncodeValue(

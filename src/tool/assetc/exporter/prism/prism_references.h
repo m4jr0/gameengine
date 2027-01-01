@@ -7,7 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <functional>
-#include <set>
+#include <map>
 #include <string>
 
 #include "nlohmann/json_fwd.hpp"
@@ -19,24 +19,32 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+class AssetExporter;
+class ExporterRegistry;
+
 inline constexpr schar kAssetReferenceKey[]{"asset.ref"};
 using EntityReferenceVisitor = std::function<bool(nlohmann::json&)>;
 
 // One dependency set per source, shared by built-in and game records.
 class AssetReferences {
  public:
-  AssetReferences(const TString& root, nlohmann::json& metadata);
+  AssetReferences(
+      const TString& root, const ExporterRegistry& exporters,
+      nlohmann::json& metadata);
   [[nodiscard]] bool Track(
       const nlohmann::json& path, const schar* kind, std::string& error);
 
  private:
   const TString& root_;
-  std::set<std::string> models_{};
+  const ExporterRegistry& exporters_;
+  // A dependency stamp alone says nothing about the requested kind.
+  std::map<std::string, const AssetExporter*> checked_kinds_{};
   nlohmann::json& inputs_;
 };
 
 [[nodiscard]] bool ValidateReferenceMetadata(
-    const prism::schema::Registry& registry, std::string& error);
+    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
+    std::string& error);
 
 // Walk only authored fields. An empty visitor leaves entity IDs untouched.
 [[nodiscard]] bool VisitPrismReferences(

@@ -34,7 +34,8 @@ bool PrismExporter::InputsMatch(const TString& root, const Json& metadata) {
 }
 
 bool PrismExporter::LoadSchemas(
-    const TString& root, const Json& paths, memory::Allocator* allocator,
+    const ExporterRegistry& exporters, const TString& root,
+    const Json& paths, memory::Allocator* allocator,
     prism::schema::Registry& registry, Json& metadata, std::string& error) {
   auto& stamps{metadata[kPrismSchemasKey]};
   if (!paths.is_array()) {
@@ -69,7 +70,7 @@ bool PrismExporter::LoadSchemas(
     sources.push_back({path, {bytes.GetData(), bytes.GetSize()}});
   }
   return registry.Load(sources, error) &&
-         ValidateReferenceMetadata(registry, error);
+         ValidateReferenceMetadata(registry, exporters, error);
 }
 
 bool PrismExporter::EncodeValue(
@@ -123,11 +124,11 @@ bool Cook(
 
   prism::schema::Registry registry{};
   if (!PrismExporter::LoadSchemas(
-          root, source["schemas"], context.allocator, registry, asset.metadata,
-          error))
+          context.exporters, root, source["schemas"], context.allocator,
+          registry, asset.metadata, error))
     return false;
   const auto& name{source["type"].get_ref<const std::string&>()};
-  AssetReferences inputs{root, asset.metadata};
+  AssetReferences inputs{root, context.exporters, asset.metadata};
   const auto* type{registry.FindType(name)};
   if (!type || type->kind != prism::schema::Kind::Structure) {
     error = "unknown or non-structure root type: " + name;

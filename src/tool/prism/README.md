@@ -576,7 +576,26 @@ build/linux-debug/comet_assetc --assets assets \
 
 #### Asset Dependencies
 
-Say a turret has a model and several firing sounds. With `@meta("asset.ref")`, `assetc` tracks each referenced file as an input to the scene.
+Say a turret has a model and several firing sounds. Both are inputs to the scene, but only the model needs a specific exporter.
+
+```prism
+@meta("asset.ref", "model") property TString model_path;
+@meta("asset.ref") property Array<TString> shot_sounds;
+```
+
+* **Typed references** specify an exporter kind. For `model_path`, `assetc` looks up `"model"` in the [exporter registry](../assetc/exporter/exporter_registry.cc) and checks that the file extension selects that exporter. So `models/turret.obj` passes the check and `sounds/shot1.wav` fails. An unknown kind is a schema error even if the property is omitted.
+* **Untyped references** track a file without requiring an exporter. This works for sidecar files and other inputs such as the firing sounds. Each entry in `shot_sounds` is tracked separately.
+
+Both forms require existing files under the asset root. Paths are relative to that root. Use `TString` for one path, or `Array<TString>` or `StaticArray<TString, N>` for several.
+
+| Kind | Accepted extensions |
+| --- | --- |
+| `model` | `.obj`, `.fbx`, `.dae`, `.gltf`, `.glb` |
+| `texture` | `.png`, `.jpg`, `.tga` |
+| `shader` | `.cshader` |
+| `shader_module` | `.comp`, `.vert`, `.frag` |
+| `scene` | `.cscene`, `.cprefab` |
+| `data` | `.cdata` |
 
 <details>
 <summary>Complete turret.prism and arena.cscene with asset references</summary>
@@ -652,9 +671,7 @@ The corresponding `assets/arena.cscene` references all three schemas and supplie
 
 </details>
 
-In `@meta("asset.ref", "model")`, `"model"` is a reference kind that [`assetc` recognizes](../assetc/exporter/prism/prism_references.cc). The schema carries that string alongside `model_path`. When cooking the scene, `assetc` resolves the path under the asset root, records the file as a dependency and checks its extension against the [supported model formats](../assetc/asset_utils.h). These are `.obj`, `.fbx`, `.dae`, `.gltf` and `.glb`. So `models/turret.obj` passes the extension check, while `sounds/shot1.wav` would fail it.
-
-On `shot_sounds`, `@meta("asset.ref")` has no kind. It tracks every file in the array without imposing a model extension. Replacing `sounds/shot1.wav` causes the next incremental cook to rebuild `arena.cscene` even if the scene file hasn't changed.
+During an incremental cook, `assetc` compares the recorded file stamps with the current ones. Replacing `sounds/shot1.wav` or editing `models/turret.obj` triggers a recook of `arena.cscene` even if the scene itself hasn't changed. The same dependency tracking applies to prefabs and standalone `.cdata` records.
 
 ### Custom Validation
 

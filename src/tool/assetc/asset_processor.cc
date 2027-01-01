@@ -149,7 +149,7 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
       .allocator = allocator_,
   };
 
-  return exporter->Process(descr) ? RefreshResult::Updated
+  return exporter->Process(descr, exporters_) ? RefreshResult::Updated
                                   : RefreshResult::Failed;
 }
 

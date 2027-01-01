@@ -81,8 +81,12 @@ bool IsPrefabPath(const EntityKey& path) {
 class PrefabExpander {
  public:
   PrefabExpander(
-      const TString& root, memory::Allocator* allocator, Json& dependencies)
-      : root_{root}, allocator_{allocator}, dependencies_{dependencies} {}
+      const TString& root, const ExporterRegistry& exporters,
+      memory::Allocator* allocator, Json& dependencies)
+      : root_{root},
+        exporters_{exporters},
+        allocator_{allocator},
+        dependencies_{dependencies} {}
 
   bool Expand(
       CTStringView path, bool is_prefab, Json& result,
@@ -181,7 +185,8 @@ class PrefabExpander {
     auto doc{scene::GenerateSceneDocument(allocator_)};
     Json metadata{};
     if (!custom->Load(
-            root_, result[scene_key::kSchemas], allocator_, metadata) ||
+            exporters_, root_, result[scene_key::kSchemas], allocator_,
+            metadata) ||
         !ReadSceneDocument(
             stack_.back(), result, doc, allocator_, nullptr, *custom))
       return false;
@@ -341,6 +346,7 @@ class PrefabExpander {
   }
 
   const TString& root_;
+  const ExporterRegistry& exporters_;
   memory::Allocator* allocator_;
   Json& dependencies_;
   std::vector<TString> stack_{};
@@ -349,9 +355,10 @@ class PrefabExpander {
 
 bool ExpandPrefabs(
     CTStringView path, const TString& root, bool is_prefab,
-    memory::Allocator* allocator, Json& dependencies, Json& document) {
+    const ExporterRegistry& exporters, memory::Allocator* allocator,
+    Json& dependencies, Json& document) {
   dependencies = Json::object();
-  PrefabExpander expander{root, allocator, dependencies};
+  PrefabExpander expander{root, exporters, allocator, dependencies};
   return expander.Expand(path, is_prefab, document);
 }
 }  // namespace assetc
