@@ -13,6 +13,7 @@ import os
 import plistlib
 import shutil
 import sys
+
 from abc import ABC, abstractmethod
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -29,6 +30,7 @@ EDITOR_NVIM = "nvim"
 
 OS_WINDOWS = "nt"
 PLATFORM_MACOS = "darwin"
+
 ENV_LOCALAPPDATA = "LOCALAPPDATA"
 ENV_XDG_DATA_HOME = "XDG_DATA_HOME"
 
@@ -132,7 +134,9 @@ class CLionEditor(Editor):
             plistlib.dump(grammar, file)
 
     def post_install(self) -> None:
-        print("In CLion, add this directory under Settings | Editor | TextMate Bundles.")
+        print(
+            "In CLion, add this directory under Settings | Editor | TextMate Bundles."
+        )
 
     def pre_uninstall(self) -> None:
         print("Remove the bundle from CLion's Editor | TextMate Bundles settings.")
@@ -215,9 +219,9 @@ def _check_destination(destination: Path, editor: str) -> bool:
     marker = destination / MARKER
 
     if (
-            not marker.is_file()
-            or marker.is_symlink()
-            or marker.read_text(encoding="utf-8") != editor
+        not marker.is_file()
+        or marker.is_symlink()
+        or marker.read_text(encoding="utf-8") != editor
     ):
         raise RuntimeError(f"Refusing to modify an unmanaged directory: {destination}")
 
