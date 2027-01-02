@@ -17,7 +17,7 @@ syn match prismAnnotation /@\s*[A-Za-z_][A-Za-z_0-9]*/
 syn match prismDelimiter /[{},.;:()<>]/
 syn match prismNumber /\%([A-Za-z_0-9]\)\@<!-\?\%(0[xX][0-9a-fA-F]\+\|\%([0-9]\+\%(\.[0-9]*\)\?\|\.[0-9]\+\)\%([eE][+-]\?[0-9]\+\)\?\)\%([A-Za-z_0-9]\)\@!/
 syn match prismConstant /\<\%([su]\%(8\|16\|32\|64\)_\%(min\|max\)\|f\%(32\|64\)_\%(min\|max\|lowest\)\|bool_\%(min\|max\)\|half_pi\|pi\|two_pi\)\>/
-syn match prismOperator /[=|]/
+syn match prismOperator /[=!&|]/
 syn match prismEscape /\\\%(["\\\/bfnrt]\|u[0-9a-fA-F]\{4}\)/ contained
 syn region prismString start=/"/ skip=/\\./ end=/"\|$/ oneline contains=prismEscape
 syn match prismComment /\/\/.*$/

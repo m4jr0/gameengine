@@ -191,9 +191,13 @@ The examples below explain selected annotations. See [Scene Management](#scene-m
 
 #### `@when`
 
-Say a tracking turret needs a positive range only while it's enabled. The designer must also supply the range explicitly in that case.
+An enabled tracking turret needs an explicit, positive range. A disabled turret can keep its default range.
 
 ```prism
+namespace game;
+
+enum Mode : u8 { Fixed = 1; Tracking = 2; }
+
 struct Turret {
   property bool enabled = true;
   property Mode targeting = Mode.Fixed;
@@ -206,7 +210,17 @@ struct Turret {
 }
 ```
 
-Each `@when` applies to one rule. Here `@message` belongs to `@positive`, and `@finite` always applies. Conditions use Prism property names, including fields declared later. Compare a sibling with a literal or enum member using `==` or `!=`. Boolean properties can stand alone. Combine conditions with `!`, `&&`, `||` and parentheses, as in `@when(enabled && !(paused || broken))`.
+Each `@when` applies to **one** rule. Repeat the condition to guard both `@required` and `@positive`. The message belongs to `@positive`, and `@finite` always applies.
+
+| Input | Result |
+| --- | --- |
+| `{"targeting":"Tracking"}` | Missing `range`. The default doesn't count as an explicit key. |
+| `{"targeting":"Tracking","range":0}` | The key is present, but zero fails `@positive`. |
+| `{"targeting":"Tracking","enabled":false}` | Valid. The range defaults to zero. |
+
+Use the Prism name of another property in the same record, even if it's declared later or has a JSON alias. Compare it with a literal or enum member using `==` or `!=`. A Boolean can stand alone. Negation applies to a comparison or group, and `&&` binds more tightly than `||`. For example, `a || b && !c` means `a || (b && !c)`. Evaluation short-circuits from left to right.
+
+**Migrating older declarations.** Replace `@positive_if(targeting, Mode.Tracking)` with `@when(targeting == Mode.Tracking) @positive`. A rule with a value keeps that argument, so `@equal_if(targeting, Mode.Fixed, 3)` becomes `@when(targeting == Mode.Fixed) @equal(3)`. Regenerate the C++ headers and schemas together.
 
 Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
 
@@ -274,12 +288,23 @@ namespace game;
 import comet.Array;
 
 struct Scores {
+  property bool ranked = false;
+
+  @when(ranked) @nonempty
   @max_length(4)
   property Array<@nonempty Array<@range(1, 10) u8>> rounds;
 }
 ```
 
-There can be up to four rounds. Each round needs at least one score, and every score must be between 1 and 10. For `[[8], [5, 11]]`, both the generated C++ validator and the schema reader report `game.Scores.rounds[1][1]`.
+A ranked game needs at least one round. The four-round limit and all item rules apply to every game. Each round needs at least one score, and each score must be between 1 and 10.
+
+| `rounds` | Result |
+| --- | --- |
+| `[]` | Valid only when `ranked` is false. |
+| `[[8], []]` | The second round fails `@nonempty` at `game.Scores.rounds[1]`. |
+| `[[8], [5, 11]]` | The score 11 fails `@range` at `game.Scores.rounds[1][1]`. |
+
+Both generated C++ and the schema reader use zero-based indices. Put `@when` on a property. To give each item its own condition, use an array of structs and put the condition on a property inside that struct.
 
 Comet supports item constraints on `Array` and `StaticArray`. A custom C++ sequence needs a `sequence = true` binding, with the element type as its first argument. Tools using the schema also need a matching array layout.
 

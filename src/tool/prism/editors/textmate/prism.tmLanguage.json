@@ -61,7 +61,7 @@
     },
     {
       "name": "keyword.operator.prism",
-      "match": "[=|]"
+      "match": "[=!&|]"
     },
     {
       "name": "punctuation.separator.prism",

@@ -80,19 +80,39 @@ function(test_references)
   if(NOT original STREQUAL unchanged)
     message(FATAL_ERROR "Unchanged references invalidated the scene")
   endif()
+
+  function(check_retained_scene)
+    file(READ "${resources}/${resource}" retained HEX)
+    file(READ "${metadata}/outer.cscene.meta" retained_meta)
+    if(NOT retained STREQUAL bytes OR NOT retained_meta STREQUAL original)
+      message(FATAL_ERROR "Rejected path constraint replaced the last good scene")
+    endif()
+  endfunction()
+
+  # Two paths fit the base budget. Only the patrol override forbids them.
+  string(REPLACE [=["files":["b.txt"]]=] [=["files":["b.txt","b.txt"]]=]
+    invalid "${outer}")
+  file(WRITE "${assets}/outer.cscene" "${invalid}")
+  cook(1 DIAGNOSTIC "Patrol accepts one path.")
+  check_retained_scene()
+  file(WRITE "${assets}/outer.cscene" "${outer}")
+
+  # Tighten only the item rule in the inherited schema. Each path still
+  # fits the total byte budget, so the diagnostic must identify the item.
+  file(READ "${links}" source)
+  string(REPLACE "@max_length(12)" "@max_length(4)" restricted "${source}")
+  file(WRITE "${links}" "${restricted}")
+  generate(links "${links}")
+  cook(1 DIAGNOSTIC "game.Controller.paths[0]")
+  check_retained_scene()
+
   # Both copies of "a.txt" count toward storage, even though dependency
   # tracking deduplicates them. Each uses five bytes and a u64 prefix.
-  file(READ "${links}" source)
   string(REPLACE "@max_length_bytes(26)" "@max_length_bytes(25)" restricted "${source}")
   file(WRITE "${links}" "${restricted}")
   generate(links "${links}")
   cook(1)
-
-  file(READ "${resources}/${resource}" retained HEX)
-  file(READ "${metadata}/outer.cscene.meta" retained_meta)
-  if(NOT retained STREQUAL bytes OR NOT retained_meta STREQUAL original)
-    message(FATAL_ERROR "Rejected path budget replaced the last good scene")
-  endif()
+  check_retained_scene()
 
   # Only the game schema changes. The native test still has a default of 3.
   string(REPLACE "speed = 3" "speed = 6" revised "${source}")

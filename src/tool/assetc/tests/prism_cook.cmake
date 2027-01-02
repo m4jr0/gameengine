@@ -17,10 +17,19 @@ function(generate name input)
 endfunction()
 
 function(cook expected)
-  execute_process(COMMAND "${ASSETC}" -a "${assets}" -r "${resources}" -m "${metadata}" ${ARGN}
+  cmake_parse_arguments(PARSE_ARGV 1 check "" "DIAGNOSTIC" "")
+  execute_process(COMMAND "${ASSETC}" -a "${assets}" -r "${resources}" -m "${metadata}"
+    ${check_UNPARSED_ARGUMENTS}
     RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 30)
   if(NOT status STREQUAL expected)
     message(FATAL_ERROR "Unexpected assetc exit ${status}: ${output} ${errors}")
+  endif()
+
+  if(DEFINED check_DIAGNOSTIC)
+    string(FIND "${output}${errors}" "${check_DIAGNOSTIC}" match)
+    if(match EQUAL -1)
+      message(FATAL_ERROR "Missing diagnostic '${check_DIAGNOSTIC}': ${output} ${errors}")
+    endif()
   endif()
 endfunction()
 
