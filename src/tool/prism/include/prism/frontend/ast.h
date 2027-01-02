@@ -25,6 +25,20 @@ struct ConstraintAnnotation {
   SourceSpan span{};
 };
 
+struct ConditionExpression {
+  std::string_view property{};
+  std::string_view qualifier{};
+  std::string_view value{};
+  bool negated{false};
+  SourceSpan span{};
+};
+
+// @when(mode == Mode.Tracking) guards exactly one following annotation.
+struct GuardedAnnotation {
+  ConditionExpression condition{};
+  ConstraintAnnotation constraint{};
+};
+
 struct TypeExpression {
   std::string_view name{};
   std::vector<TypeExpression> arguments{};
@@ -54,6 +68,7 @@ struct PropertyDeclaration {
   bool default_is_identifier{false};
   bool default_is_constructor{false};
   std::vector<ConstraintAnnotation> relations{};
+  std::vector<GuardedAnnotation> guarded{};
   PropertyAuthoring authoring{};
   Metadata metadata{};
 };

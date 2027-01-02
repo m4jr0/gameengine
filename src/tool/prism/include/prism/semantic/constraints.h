@@ -6,6 +6,7 @@
 #define PRISM_SEMANTIC_CONSTRAINTS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -92,6 +93,25 @@ struct NumericConstraints {
       last = StepTowards(last, first);
     }
     return Extremes{first, last};
+  }
+
+  // Ordinary and guarded bounds can overlap while their exclusions
+  // together remove every shared value. Skip only excluded candidates.
+  [[nodiscard]] bool Overlaps(
+      const NumericConstraints& other, PrimitiveType type) const {
+    const auto left{GetExtremes(type)};
+    const auto right{other.GetExtremes(type)};
+    if (!left || !right) return false;
+
+    auto first{std::max(left->first, right->first)};
+    const auto last{std::min(left->last, right->last)};
+    if (first > last) return false;
+
+    while (exclusions.contains(first) || other.exclusions.contains(first)) {
+      if (first == last) return false;
+      first = StepTowards(first, last);
+    }
+    return true;
   }
 
   [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {

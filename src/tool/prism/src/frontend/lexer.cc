@@ -85,7 +85,19 @@ Token Lexer::NextToken() {
 
     case '=':
       Advance();
+      if (Peek() == '=') {
+        Advance();
+        return MakeToken(TokenType::kEqualEqual, start);
+      }
       return MakeToken(TokenType::kEqual, start);
+
+    case '!':
+      Advance();
+      if (Peek() == '=') {
+        Advance();
+        return MakeToken(TokenType::kNotEqual, start);
+      }
+      return MakeToken(TokenType::kInvalid, start);
 
     case ':':
       Advance();

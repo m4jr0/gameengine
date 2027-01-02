@@ -21,6 +21,8 @@ enum class TokenType {
   kAt,
   kPipe,
   kEqual,
+  kEqualEqual,
+  kNotEqual,
   kNamespace,
   kImport,
   kExtern,

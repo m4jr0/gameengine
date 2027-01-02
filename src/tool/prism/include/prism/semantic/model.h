@@ -8,6 +8,7 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -34,11 +35,34 @@ using DefaultValue = std::variant<
 
 using TypeReference = BasicTypeReference<Type>;
 
+struct PropertyCondition {
+  std::string property{};
+  PrimitiveValue value{};
+  std::string enum_member{};
+  bool negated{false};
+
+  [[nodiscard]] bool Matches(const PrimitiveValue& actual) const {
+    return (actual == value) != negated;
+  }
+
+  bool operator==(const PropertyCondition&) const = default;
+};
+
+// Rules with the same predicate share an independent set of constraints.
+// Presence still needs the authored key, even when a default exists.
+struct ConditionalRules {
+  PropertyCondition condition{};
+  TypeConstraints constraints{};
+  std::vector<PropertyRelation> relations{};
+  std::optional<ConstraintMessage> required{};
+};
+
 struct Property {
   std::string name{};
   TypeReference type{};
   DefaultValue default_value{};
   std::vector<PropertyRelation> relations{};
+  std::vector<ConditionalRules> conditional{};
   PropertyAuthoring authoring{};
   Metadata metadata{};
 };

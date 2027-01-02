@@ -460,27 +460,6 @@ bool AnalyzePropertyDefault(
   return true;
 }
 
-// Only literal defaults are known here. Bindings supply native constants.
-template <typename T>
-bool AcceptsDefault(
-    const NumericConstraints<T>& bounds, const DefaultValue& value) {
-  const auto* number{std::get_if<T>(&value)};
-  return !number || bounds.Accepts(*number);
-}
-
-bool ValidateDefault(const Property& property) {
-  return std::visit(
-      [&](const auto& rules) {
-        if constexpr (requires {
-                        AcceptsDefault(rules, property.default_value);
-                      }) {
-          return AcceptsDefault(rules, property.default_value);
-        }
-        return true;
-      },
-      property.type.constraints);
-}
-
 bool AnalyzeProperty(
     const PropertyDeclaration& field, Structure& structure,
     const SymbolTable& symbols, std::vector<Diagnostic>& diagnostics) {
@@ -500,7 +479,8 @@ bool AnalyzeProperty(
   property.authoring = field.authoring;
   property.metadata = field.metadata;
 
-  if (!ValidateDefault(property)) {
+  if (!semantic_detail::AcceptsDefault(
+          property.type.constraints, property.default_value)) {
     return ReportError(
         diagnostics, field.default_span,
         "default value violates validation bounds");

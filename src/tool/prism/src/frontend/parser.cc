@@ -712,10 +712,65 @@ bool Parser::ParseAnnotationArgument(
   return true;
 }
 
+bool Parser::ParseWhen(
+    ConditionExpression& condition, std::vector<Diagnostic>& diagnostics) {
+  condition.span.start = previous_.span.start;
+  Advance();
+  if (!Expect(TokenType::kLeftParen, "expected '(' after @when", diagnostics) ||
+      !Expect(
+          TokenType::kIdentifier, "expected a property in @when",
+          diagnostics)) {
+    return false;
+  }
+
+  condition.property = previous_.lexeme;
+  condition.negated = Match(TokenType::kNotEqual);
+  if (!condition.negated && !Match(TokenType::kEqualEqual)) {
+    return Error("expected '==' or '!=' in @when", diagnostics);
+  }
+
+  if (!IsLiteral(current_.type) && !Check(TokenType::kIdentifier)) {
+    return Error("expected a literal or enum member in @when", diagnostics);
+  }
+  const auto operand{current_};
+  Advance();
+
+  if (operand.type == TokenType::kIdentifier && Match(TokenType::kDot)) {
+    condition.qualifier = operand.lexeme;
+    if (!Expect(
+            TokenType::kIdentifier, "expected an enum member", diagnostics)) {
+      return false;
+    }
+  }
+
+  condition.value = previous_.lexeme;
+  if (!Expect(
+          TokenType::kRightParen, "expected ')' after condition",
+          diagnostics)) {
+    return false;
+  }
+  FinishSpan(condition.span);
+
+  if (!Expect(
+          TokenType::kAt, "expected a constraint after @when", diagnostics)) {
+    return false;
+  }
+
+  const auto name{current_.lexeme};
+  const auto* relation{FindRelation(name)};
+  if (name == spelling::kWhen ||
+      name == spelling::kMessage ||
+      name == spelling::kMeta ||
+      name == spelling::kAlias ||
+      (relation && IsConditional(relation->rule))) {
+    return Error(
+        "expected an unconditional validation rule after @when", diagnostics);
+  }
+  return true;
+}
+
 bool Parser::ParseConstraint(
-    std::vector<ConstraintAnnotation>& constraints,
-    std::vector<Diagnostic>& diagnostics) {
-  ConstraintAnnotation annotation{};
+    ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics) {
   annotation.span.start = previous_.span.start;
   annotation.name = current_.lexeme;
   if (!Expect(
@@ -733,10 +788,7 @@ bool Parser::ParseConstraint(
       return false;
   }
 
-  if (mode_ == Mode::kFull) {
-    FinishSpan(annotation.span);
-    constraints.push_back(std::move(annotation));
-  }
+  FinishSpan(annotation.span);
 
   return true;
 }
@@ -744,8 +796,9 @@ bool Parser::ParseConstraint(
 bool Parser::ParseAnnotations(
     TypeExpression& type, PropertyDeclaration* property,
     std::vector<Diagnostic>& diagnostics) {
-  // Track adjacency even when the declaration index skips constraint storage.
-  std::vector<ConstraintAnnotation>* previous_constraints{nullptr};
+  // The declaration index checks adjacency without retaining annotations.
+  ConstraintAnnotation skipped{};
+  ConstraintAnnotation* previous{nullptr};
   while (Match(TokenType::kAt)) {
     const auto name{current_.lexeme};
     if (name == spelling::kMeta) {
@@ -757,7 +810,7 @@ bool Parser::ParseAnnotations(
       }
       if (!ParseAuthoring(property->authoring, diagnostics)) return false;
     } else if (name == spelling::kMessage) {
-      if (!previous_constraints) {
+      if (!previous) {
         return Error(
             "@message must immediately follow a constraint", diagnostics);
       }
@@ -766,24 +819,35 @@ bool Parser::ParseAnnotations(
       ConstraintMessage message{};
       if (!ParseMessage(message, diagnostics)) return false;
       if (mode_ == Mode::kFull) {
-        previous_constraints->back().message = std::move(message);
+        previous->message = std::move(message);
       }
+    } else if (name == spelling::kWhen) {
+      if (!property) return Error("@when requires a property", diagnostics);
+
+      ConditionExpression condition{};
+      if (!ParseWhen(condition, diagnostics)) return false;
+
+      previous = &skipped;
+      if (mode_ == Mode::kFull) {
+        auto& guarded{property->guarded.emplace_back()};
+        guarded.condition = condition;
+        previous = &guarded.constraint;
+      }
+      if (!ParseConstraint(*previous, diagnostics)) return false;
+      continue;
     } else {
-      // Only a property has sibling fields to reference.
-      if (FindRelation(name)) {
-        if (!property) {
-          return Error("relationships require a property", diagnostics);
-        }
-        previous_constraints = &property->relations;
-      } else {
-        previous_constraints = &type.constraints;
+      const bool relation{FindRelation(name) != nullptr};
+      if (relation && !property) {
+        return Error("relationships require a property", diagnostics);
       }
 
-      if (!ParseConstraint(*previous_constraints, diagnostics)) return false;
+      auto& rules{relation ? property->relations : type.constraints};
+      previous = mode_ == Mode::kFull ? &rules.emplace_back() : &skipped;
+      if (!ParseConstraint(*previous, diagnostics)) return false;
       continue;
     }
 
-    previous_constraints = nullptr;
+    previous = nullptr;
   }
 
   return true;

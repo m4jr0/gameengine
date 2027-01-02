@@ -268,3 +268,73 @@ TEST_CASE(
     CHECK_FALSE(diagnostics.empty());
   }
 }
+
+TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
+  constexpr std::string_view source{R"(
+    struct Turret {
+      @when(mode == Mode.Tracking) @positive @message("Enter a range.")
+      @finite
+      @when(mode != Mode.Fixed) @required
+      property f32 range = 0;
+    }
+  )"};
+  prism::Lexer lexer{source};
+  prism::Parser parser{lexer};
+  prism::CompilationUnit unit{};
+  std::vector<prism::Diagnostic> diagnostics{};
+  REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+
+  const auto& field{unit.structures.at(0).properties.at(0)};
+  REQUIRE(field.type.constraints.size() == 1);
+  CHECK(field.type.constraints.front().name == "finite");
+  CHECK_FALSE(field.authoring.is_required);
+  REQUIRE(field.guarded.size() == 2);
+  const auto& first{field.guarded.front()};
+  CHECK(first.condition.property == "mode");
+  CHECK(first.condition.qualifier == "Mode");
+  CHECK(first.condition.value == "Tracking");
+  CHECK_FALSE(first.condition.negated);
+  CHECK(first.constraint.name == "positive");
+  CHECK(first.constraint.message.text == "Enter a range.");
+  const auto& span{first.condition.span};
+  CHECK(
+      source.substr(span.start.offset, span.length) ==
+      "@when(mode == Mode.Tracking)");
+  CHECK(field.guarded.back().condition.negated);
+  CHECK(field.guarded.back().constraint.name == "required");
+
+  prism::Lexer index_lexer{source};
+  prism::Parser index_parser{index_lexer};
+  prism::DeclarationIndex index{};
+  REQUIRE(index_parser.ParseDeclarationIndex(index, diagnostics));
+  CHECK(index.declarations.at(0).name == "Turret");
+}
+
+TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
+  for (const auto* source :
+       {"struct S { @when(x = 1) @positive property u8 n; }",
+        "struct S { @when(x ==) @positive property u8 n; }",
+        "struct S { @when(x == Mode.) @positive property u8 n; }",
+        "struct S { @when(x != 0) property u8 n; }",
+        "struct S { @when(x == 1) @when(y == 2) @positive property u8 n; }",
+        "struct S { @when(x == 1) @positive_if(y, 2) property u8 n; }",
+        R"(struct S { @when(x == 1) @alias("a") property u8 n; })",
+        R"(struct S { @when(x == 1) @meta("x") property u8 n; })",
+        R"(struct S { @when(x == 1) @message("x") property u8 n; })",
+        "struct S { property List<@when(x == 1) @positive u8> values; }"}) {
+    CAPTURE(source);
+    prism::Lexer lexer{source};
+    prism::Parser parser{lexer};
+    prism::CompilationUnit unit{};
+    std::vector<prism::Diagnostic> diagnostics{};
+    CHECK_FALSE(parser.ParseCompilationUnit(unit, diagnostics));
+    CHECK_FALSE(diagnostics.empty());
+
+    prism::Lexer index_lexer{source};
+    prism::Parser index_parser{index_lexer};
+    prism::DeclarationIndex index{};
+    diagnostics.clear();
+    CHECK_FALSE(index_parser.ParseDeclarationIndex(index, diagnostics));
+    CHECK_FALSE(diagnostics.empty());
+  }
+}

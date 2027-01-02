@@ -1040,3 +1040,108 @@ TEST_CASE(
   CHECK(prism::Compile(prism::Concatenate(source, end)).Succeeded());
   CHECK_FALSE(prism::Compile(prism::Concatenate(source, "a", end)).Succeeded());
 }
+
+TEST_CASE(
+    "Prism resolves typed @when guards after all fields", "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    enum Mode : u8 { Fixed = 1; Tracking = 2; }
+    @sized extern type Text;
+    @components(f32, x, y) extern type Pair;
+    struct Turret {
+      @when(mode == Mode.Tracking) @positive @message("Choose a range.", "range")
+      @when(mode == Mode.Tracking) @required
+      @when(mode == Mode.Fixed) @zero
+      @finite @min(0)
+      property f32 range = 0;
+
+      @when(enabled != false) @nonempty
+      @when(enabled != false) @max_length(12)
+      property Text name;
+
+      @when(slot == u8_max) @less_than(range)
+      property f32 offset = 1;
+
+      @when(weight == 0.5) @nonzero property Pair direction;
+
+      @alias("targeting") property Mode mode = Mode.Fixed;
+      property bool enabled = false;
+      property u8 slot = 1;
+      property f32 weight = 1;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& fields{result.model.structures.at(0).properties};
+  const auto& range{fields.at(0)};
+  const auto& ordinary{
+      std::get<prism::NumericConstraints<float>>(range.type.constraints)};
+  CHECK(ordinary.finite);
+  CHECK_FALSE(ordinary.exclusive_min);
+  CHECK_FALSE(range.authoring.is_required);
+
+  REQUIRE(range.conditional.size() == 2);
+  const auto& tracking{range.conditional.front()};
+  CHECK(tracking.condition.property == "mode");
+  CHECK(tracking.condition.enum_member == "Tracking");
+  CHECK(tracking.condition.Matches(std::uint64_t{2}));
+  CHECK(tracking.required.has_value());
+  const auto& bounds{
+      std::get<prism::NumericConstraints<float>>(tracking.constraints)};
+  CHECK(bounds.exclusive_min);
+  CHECK(bounds.minimum_message.key == "range");
+  CHECK(
+      std::get<prism::NumericConstraints<float>>(
+          range.conditional.back().constraints)
+          .equal == 0);
+
+  const auto& name{fields.at(1).conditional.at(0)};
+  CHECK(name.condition.Matches(true));
+  CHECK_FALSE(name.condition.Matches(false));
+  const auto& length{std::get<prism::LengthConstraints>(name.constraints)};
+  CHECK(length.nonempty);
+  CHECK(length.max_length == 12);
+
+  const auto& offset{fields.at(2)};
+  CHECK(offset.relations.empty());
+  CHECK(offset.conditional.at(0).condition.Matches(std::uint64_t{255}));
+  CHECK(offset.conditional.at(0).relations.at(0).other == "range");
+  CHECK(fields.at(3).conditional.at(0).condition.Matches(0.5f));
+}
+
+TEST_CASE(
+    "Prism checks guarded rules even with inactive defaults",
+    "[prism][compiler]") {
+  for (const auto* field :
+       {"@when(missing == 0) @positive property u8 n;",
+        "@when(n == 0) @positive property u8 n;",
+        "@when(alias == 1) @positive property u8 n;",
+        "@when(x == 256) @positive property u8 n;",
+        "@when(x == true) @positive property u8 n;",
+        "@when(x == Mode.On) @positive property u8 n;",
+        "@when(mode == Other.On) @positive property u8 n;",
+        "@when(mode == Mode.Unknown) @positive property u8 n;",
+        "@when(mode == 1) @positive property u8 n;",
+        "@when(text == 1) @positive property u8 n;",
+        "@when(x == 2) @finite property u8 n;",
+        "@when(x == 2) @max_length(1) property f32 n;",
+        "@when(x == 2) @less_than(x) property f32 n;",
+        "@when(x == 2) @required(1) property u8 n;",
+        "@required @when(x == 2) @required property u8 n;",
+        "@when(x == 1) @positive property u8 n = 0;",
+        "@when(x != 2) @less_than(x) property u8 n = 2;",
+        "@when(x == 2) @min(4) @when(x == 0x2) @max(3) property u8 n;",
+        "@when(x == 2) @positive @max(0) property f32 n;",
+        "@nonempty @when(x == 2) @max_length(0) property Text n;",
+        "@range(1, 3) @not_equal(2) @when(x == 2) @equal(2) property u8 n;"}) {
+    CAPTURE(field);
+    const auto result{prism::Compile(
+        prism::Concatenate(
+            "enum Mode : u8 { @reserved Unknown = 0; On = 1; } "
+            "@sized extern type Text; struct S { @alias(\"alias\") property u8 "
+            "x = 1; "
+            "property Mode mode; property Text text; ",
+            field, " }"))};
+    CHECK_FALSE(result.Succeeded());
+    CHECK_FALSE(result.diagnostics.empty());
+    CHECK(result.model.structures.empty());
+  }
+}

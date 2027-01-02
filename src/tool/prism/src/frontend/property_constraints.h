@@ -15,6 +15,13 @@
 
 namespace prism {
 namespace semantic_detail {
+bool ApplyGuardedConstraint(
+    const ConstraintAnnotation& annotation, const TypeReference& type,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics);
+
+bool AcceptsDefault(
+    const TypeConstraints& constraints, const DefaultValue& value);
+
 bool AnalyzeTypeConstraints(
     const TypeExpression& expression, TypeReference& reference,
     std::vector<Diagnostic>& diagnostics);

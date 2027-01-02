@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <type_traits>
 #include <variant>
@@ -197,11 +198,14 @@ bool ApplyNumericConstraint(
 
 template <typename T>
 bool AnalyzeNumericConstraints(
-    const TypeExpression& expression, PrimitiveType type,
-    TypeReference& reference, std::vector<Diagnostic>& diagnostics) {
-  auto& bounds{reference.constraints.emplace<NumericConstraints<T>>()};
+    std::span<const ConstraintAnnotation> annotations, PrimitiveType type,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics) {
+  if (std::holds_alternative<std::monostate>(constraints)) {
+    constraints.emplace<NumericConstraints<T>>();
+  }
+  auto& bounds{std::get<NumericConstraints<T>>(constraints)};
 
-  for (const auto& annotation : expression.constraints) {
+  for (const auto& annotation : annotations) {
     if (!ApplyNumericConstraint(annotation, type, bounds, diagnostics)) {
       return false;
     }
@@ -209,7 +213,7 @@ bool AnalyzeNumericConstraints(
 
   if (!bounds.IsSatisfiable(type)) {
     return ReportError(
-        diagnostics, expression.constraints.back().span,
+        diagnostics, annotations.back().span,
         "validation bounds admit no representable value");
   }
 
@@ -253,11 +257,14 @@ bool ApplyMaxLength(
 }
 
 bool AnalyzeLengthConstraints(
-    const TypeExpression& expression, TypeReference& reference,
-    std::vector<Diagnostic>& diagnostics) {
-  auto& length{reference.constraints.emplace<LengthConstraints>()};
+    std::span<const ConstraintAnnotation> annotations,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics) {
+  if (std::holds_alternative<std::monostate>(constraints)) {
+    constraints.emplace<LengthConstraints>();
+  }
+  auto& length{std::get<LengthConstraints>(constraints)};
 
-  for (const auto& annotation : expression.constraints) {
+  for (const auto& annotation : annotations) {
     if (annotation.name == spelling::kNonempty) {
       if (!ApplyNonempty(annotation, length, diagnostics)) return false;
     } else if (annotation.name == spelling::kMaxLength ||
@@ -288,48 +295,112 @@ const PrimitiveType* GetScalarType(const Type& type) {
 }
 
 bool AnalyzeScalarConstraints(
-    const TypeExpression& expression, PrimitiveType type,
-    TypeReference& reference, std::vector<Diagnostic>& diagnostics) {
+    std::span<const ConstraintAnnotation> annotations, PrimitiveType type,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics) {
   // Smaller integers share storage, but the declared type still determines
   // which literals and bounds are representable.
   if (IsSignedInteger(type)) {
     return AnalyzeNumericConstraints<std::int64_t>(
-        expression, type, reference, diagnostics);
+        annotations, type, constraints, diagnostics);
   }
 
   if (IsUnsignedInteger(type)) {
     return AnalyzeNumericConstraints<std::uint64_t>(
-        expression, type, reference, diagnostics);
+        annotations, type, constraints, diagnostics);
   }
 
   if (type == PrimitiveType::kF32) {
     return AnalyzeNumericConstraints<float>(
-        expression, type, reference, diagnostics);
+        annotations, type, constraints, diagnostics);
   }
 
   return AnalyzeNumericConstraints<double>(
-      expression, type, reference, diagnostics);
+      annotations, type, constraints, diagnostics);
 }
+
+bool ApplyTypeConstraints(
+    std::span<const ConstraintAnnotation> annotations, const Type& type,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics) {
+  if (annotations.empty()) return true;
+
+  const auto* declared{std::get_if<DeclaredType>(&type)};
+  if (declared && declared->is_sized) {
+    return AnalyzeLengthConstraints(annotations, constraints, diagnostics);
+  }
+
+  const auto* scalar{GetScalarType(type)};
+  if (!scalar || !IsNumericType(*scalar)) {
+    return ReportError(
+        diagnostics, annotations.front().span,
+        "validation requires a numeric, @components or @sized type");
+  }
+
+  return AnalyzeScalarConstraints(
+      annotations, *scalar, constraints, diagnostics);
+}
+
+bool Overlaps(const TypeReference& type, const TypeConstraints& guarded) {
+  return std::visit(
+      [&](const auto& rules) {
+        using Rules = std::decay_t<decltype(rules)>;
+        if constexpr (std::is_same_v<Rules, std::monostate>) {
+          return true;
+        } else if constexpr (std::is_same_v<Rules, LengthConstraints>) {
+          const auto& other{std::get<LengthConstraints>(guarded)};
+          return !(rules.nonempty && other.max_length == 0) &&
+                 !(other.nonempty && rules.max_length == 0);
+        } else {
+          return rules.Overlaps(
+              std::get<Rules>(guarded), *GetScalarType(type.definition));
+        }
+      },
+      type.constraints);
+}
+
+// Only literal defaults are known here. Bindings supply native constants.
+template <typename T>
+bool AcceptsLiteral(
+    const NumericConstraints<T>& bounds, const DefaultValue& value) {
+  const auto* number{std::get_if<T>(&value)};
+  return !number || bounds.Accepts(*number);
+}
+
 }  // namespace
+
+bool AcceptsDefault(
+    const TypeConstraints& constraints, const DefaultValue& value) {
+  return std::visit(
+      [&](const auto& rules) {
+        if constexpr (requires { AcceptsLiteral(rules, value); }) {
+          return AcceptsLiteral(rules, value);
+        }
+        return true;
+      },
+      constraints);
+}
+
+bool ApplyGuardedConstraint(
+    const ConstraintAnnotation& annotation, const TypeReference& type,
+    TypeConstraints& constraints, std::vector<Diagnostic>& diagnostics) {
+  if (!ApplyTypeConstraints(
+          {&annotation, 1}, type.definition, constraints, diagnostics)) {
+    return false;
+  }
+
+  if (!Overlaps(type, constraints)) {
+    return ReportError(
+        diagnostics, annotation.span,
+        "guarded constraint conflicts with property constraints");
+  }
+  return true;
+}
 
 bool AnalyzeTypeConstraints(
     const TypeExpression& expression, TypeReference& reference,
     std::vector<Diagnostic>& diagnostics) {
-  if (expression.constraints.empty()) return true;
-
-  const auto* declared{std::get_if<DeclaredType>(&reference.definition)};
-  if (declared && declared->is_sized) {
-    return AnalyzeLengthConstraints(expression, reference, diagnostics);
-  }
-
-  const auto* scalar{GetScalarType(reference.definition)};
-  if (!scalar || !IsNumericType(*scalar)) {
-    return ReportError(
-        diagnostics, expression.constraints.front().span,
-        "validation requires a numeric, @components or @sized type");
-  }
-
-  return AnalyzeScalarConstraints(expression, *scalar, reference, diagnostics);
+  return ApplyTypeConstraints(
+      expression.constraints, reference.definition, reference.constraints,
+      diagnostics);
 }
 }  // namespace semantic_detail
 }  // namespace prism

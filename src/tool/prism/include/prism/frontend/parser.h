@@ -93,9 +93,10 @@ class Parser {
       std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotationArgument(
       ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
+  bool ParseWhen(
+      ConditionExpression& condition, std::vector<Diagnostic>& diagnostics);
   bool ParseConstraint(
-      std::vector<ConstraintAnnotation>& constraints,
-      std::vector<Diagnostic>& diagnostics);
+      ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotations(
       TypeExpression& type, PropertyDeclaration* property,
       std::vector<Diagnostic>& diagnostics);

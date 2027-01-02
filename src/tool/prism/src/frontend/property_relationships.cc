@@ -14,63 +14,65 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "literal.h"
+#include "property_constraints.h"
 #include "semantic_diagnostic.h"
+#include "spelling.h"
 
 namespace prism {
 namespace semantic_detail {
 namespace {
 const Property* FindSibling(
-    const Structure& record, const Property& field,
-    const PropertyRelation& relation) {
-  if (relation.other == field.name) return nullptr;
+    const Structure& record, const Property& field, std::string_view name) {
+  if (name == field.name) return nullptr;
 
   const auto& fields{record.properties};
-  const auto other{std::ranges::find(fields, relation.other, &Property::name)};
+  const auto other{std::ranges::find(fields, name, &Property::name)};
   return other == fields.end() ? nullptr : &*other;
 }
 
-bool ResolveEnumTrigger(
-    const ConstraintAnnotation& annotation, const DeclaredType& type,
-    PropertyRelation& relation, std::vector<Diagnostic>& diagnostics) {
-  const auto* member{type.enumeration->FindMember(annotation.arguments[1])};
-  if (!member || annotation.enum_qualifier != type.name) {
-    return ReportError(
-        diagnostics, annotation.span, "expected an enum member as condition");
-  }
+// Both @when and the original *_if rules compare a sibling against a
+// literal of its declared type. Keep qualified enum names for C++ emission.
+bool ResolveConditionValue(
+    const ConditionExpression& expression, const Type& type,
+    PrimitiveValue& value, std::string& enum_member,
+    std::vector<Diagnostic>& diagnostics) {
+  if (const auto* declared{std::get_if<DeclaredType>(&type)}) {
+    if (!declared->enumeration) {
+      return ReportError(
+          diagnostics, expression.span,
+          "condition requires a primitive or enum property");
+    }
 
-  relation.trigger = member->value;
+    const auto* member{declared->enumeration->FindMember(expression.value)};
+    if (!member || expression.qualifier != declared->name) {
+      return ReportError(
+          diagnostics, expression.span, "expected an enum member as condition");
+    }
 
-  // A flag mask is stored as its underlying integer in generated records.
-  if (!type.enumeration->is_flags) relation.enum_member = member->name;
-
-  return true;
-}
-
-bool ResolveIntegerTrigger(
-    const ConstraintAnnotation& annotation, PrimitiveType type,
-    PropertyRelation& relation, std::vector<Diagnostic>& diagnostics) {
-  if (!annotation.enum_qualifier.empty()) {
-    return ReportError(
-        diagnostics, annotation.span, "condition requires an integer");
+    value = member->value;
+    // A flag mask is stored as its underlying integer in generated records.
+    if (!declared->enumeration->is_flags) enum_member = member->name;
+    return true;
   }
 
   DefaultValue trigger{};
-  const auto literal{
-      AnalyzeDefault(annotation.arguments[1], type, trigger)
-          ? GetLiteral(trigger)
-          : std::nullopt};
-
-  if (!literal) {
-    return ReportError(diagnostics, annotation.span, "invalid condition value");
+  if (expression.qualifier.empty() &&
+      AnalyzeDefault(
+          expression.value, std::get<PrimitiveType>(type), trigger)) {
+    if (const auto literal{GetLiteral(trigger)}) {
+      value = *literal;
+      return true;
+    }
   }
 
-  relation.trigger = *literal;
-  return true;
+  return ReportError(diagnostics, expression.span, "invalid condition value");
 }
 
 bool ResolveOperands(
@@ -113,11 +115,12 @@ bool ResolveOperands(
     relation.expected = *expected;
   }
 
-  if (declared) {
-    return ResolveEnumTrigger(annotation, *declared, relation, diagnostics);
-  }
-
-  return ResolveIntegerTrigger(annotation, *target, relation, diagnostics);
+  return ResolveConditionValue(
+      {.qualifier = annotation.enum_qualifier,
+       .value = annotation.arguments[1],
+       .span = annotation.span},
+      other.type.definition, relation.trigger, relation.enum_member,
+      diagnostics);
 }
 
 bool CheckConflicts(
@@ -159,7 +162,8 @@ bool CheckDefaults(
 bool AnalyzeRelationship(
     const ConstraintAnnotation& annotation, const RelationKind& kind,
     const Structure& record, Property& field,
-    std::vector<Diagnostic>& diagnostics) {
+    std::vector<Diagnostic>& diagnostics, ConditionalRules* group = nullptr,
+    bool check_defaults = true) {
   PropertyRelation relation{.kind = &kind, .message = annotation.message};
   if (annotation.arguments.size() != relation.ArgumentCount()) {
     return ReportError(
@@ -167,7 +171,7 @@ bool AnalyzeRelationship(
   }
 
   relation.other = annotation.arguments.front();
-  const auto* other{FindSibling(record, field, relation)};
+  const auto* other{FindSibling(record, field, relation.other)};
   if (!other) {
     return ReportError(
         diagnostics, annotation.span,
@@ -182,11 +186,91 @@ bool AnalyzeRelationship(
     return false;
   }
 
-  if (!CheckDefaults(field, *other, relation, annotation.span, diagnostics)) {
+  if (check_defaults &&
+      !CheckDefaults(field, *other, relation, annotation.span, diagnostics)) {
     return false;
   }
 
-  field.relations.push_back(std::move(relation));
+  if (group) {
+    for (const auto& prior : group->relations) {
+      if (relation.ConflictsWith(prior)) {
+        return ReportError(
+            diagnostics, annotation.span, "duplicate guarded comparison");
+      }
+    }
+  }
+
+  auto& destination{group ? group->relations : field.relations};
+  destination.push_back(std::move(relation));
+  return true;
+}
+
+ConditionalRules& GetConditionalRules(
+    Property& field, PropertyCondition condition) {
+  auto& groups{field.conditional};
+  const auto found{
+      std::ranges::find(groups, condition, &ConditionalRules::condition)};
+  if (found != groups.end()) return *found;
+
+  auto& group{groups.emplace_back()};
+  group.condition = std::move(condition);
+  return group;
+}
+
+bool AnalyzeGuardedRule(
+    const GuardedAnnotation& guarded, const Structure& record, Property& field,
+    std::vector<Diagnostic>& diagnostics) {
+  const auto& expression{guarded.condition};
+  const auto* other{FindSibling(record, field, expression.property)};
+  if (!other) {
+    return ReportError(
+        diagnostics, expression.span,
+        "expected another property in this record");
+  }
+
+  PropertyCondition condition{
+      .property = std::string{expression.property},
+      .negated = expression.negated};
+  if (!ResolveConditionValue(
+          expression, other->type.definition, condition.value,
+          condition.enum_member, diagnostics)) {
+    return false;
+  }
+
+  auto& group{GetConditionalRules(field, std::move(condition))};
+  const auto& rule{guarded.constraint};
+  if (rule.name == spelling::kRequired) {
+    if (field.authoring.is_required ||
+        group.required ||
+        !rule.arguments.empty()) {
+      return ReportError(
+          diagnostics, rule.span,
+          "duplicate @required or unexpected arguments");
+    }
+
+    group.required = rule.message;
+    return true;
+  }
+
+  // Check literal defaults only if the condition is known to hold. The
+  // rule itself must still be well typed when the condition is false.
+  const auto initial{GetLiteral(other->default_value)};
+  const bool active{initial && group.condition.Matches(*initial)};
+  if (const auto* kind{FindRelation(rule.name)}) {
+    return AnalyzeRelationship(
+        rule, *kind, record, field, diagnostics, &group, active);
+  }
+
+  if (!ApplyGuardedConstraint(
+          rule, field.type, group.constraints, diagnostics)) {
+    return false;
+  }
+
+  if (active && !AcceptsDefault(group.constraints, field.default_value)) {
+    return ReportError(
+        diagnostics, rule.span, "default value violates guarded constraint");
+  }
+
   return true;
 }
 }  // namespace
@@ -196,14 +280,19 @@ bool AnalyzeRelationships(
     std::vector<Diagnostic>& diagnostics) {
   // All fields now exist, including references to later declarations.
   for (std::size_t i{0}; i < record.properties.size(); ++i) {
+    auto& field{record.properties[i]};
     for (const auto& annotation : declaration.properties[i].relations) {
       const auto* kind{FindRelation(annotation.name)};
       if (!kind) continue;
 
-      if (!AnalyzeRelationship(
-              annotation, *kind, record, record.properties[i], diagnostics)) {
+      if (!AnalyzeRelationship(annotation, *kind, record, field, diagnostics)) {
         return false;
       }
+    }
+
+    for (const auto& guarded : declaration.properties[i].guarded) {
+      if (!AnalyzeGuardedRule(guarded, record, field, diagnostics))
+        return false;
     }
   }
 

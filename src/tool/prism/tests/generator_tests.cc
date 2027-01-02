@@ -7,6 +7,7 @@
 #include "prism/concatenate.h"
 #include "prism/generator/cpp/cpp_generator.h"
 #include "prism/generator/generator_registry.h"
+#include "prism/generator/schema_generator.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -708,4 +709,23 @@ TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
   CHECK(code.find("value.x >=") != std::string::npos);
   CHECK(code.find("value.x <=") != std::string::npos);
   CHECK(code.find("View.x") != std::string::npos);
+}
+
+TEST_CASE("Generators never drop @when rules", "[prism][generator]") {
+  const auto result{prism::Compile(
+      "struct Turret { property bool enabled = false; "
+      "@when(enabled == true) @positive property f32 range = 0; }")};
+  REQUIRE(result.Succeeded());
+
+  const prism::CppGenerator cpp{};
+  const prism::SchemaGenerator schema{};
+  const prism::Generator* generators[]{&cpp, &schema};
+  for (const auto* generator : generators) {
+    std::ostringstream output{};
+    std::string error{};
+    CHECK_FALSE(generator->Generate(result.model, "turret.h", output, error));
+    CHECK(output.view().empty());
+    CHECK(error.find("Turret.range") != std::string::npos);
+    CHECK(error.find("@when") != std::string::npos);
+  }
 }

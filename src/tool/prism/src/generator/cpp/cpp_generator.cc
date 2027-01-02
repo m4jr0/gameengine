@@ -37,6 +37,7 @@ bool CppGenerator::Generate(
     std::ostream& output, std::string& error) const {
   error.clear();
 
+  if (!CheckUnconditionalRules(model, error)) return false;
   if (!ValidateModel(model, bindings_, error)) return false;
 
   const auto guard{GenerateIncludeGuard(header_path)};
