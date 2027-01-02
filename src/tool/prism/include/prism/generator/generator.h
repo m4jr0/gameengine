@@ -11,7 +11,6 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "prism/concatenate.h"
 #include "prism/semantic/model.h"
 
 namespace prism {
@@ -31,23 +30,6 @@ class Generator {
   virtual bool Generate(
       const SemanticModel& model, std::string_view header_path,
       std::ostream& output, std::string& error) const = 0;
-
- protected:
-  // Never publish validators that silently omit a guarded rule.
-  [[nodiscard]] static bool CheckUnconditionalRules(
-      const SemanticModel& model, std::string& error) {
-    for (const auto& record : model.structures) {
-      for (const auto& field : record.properties) {
-        if (!field.conditional.empty()) {
-          error = Concatenate(
-              record.name, ".", field.name,
-              ": generator does not support @when yet");
-          return false;
-        }
-      }
-    }
-    return true;
-  }
 };
 }  // namespace prism
 

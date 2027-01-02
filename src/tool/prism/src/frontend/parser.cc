@@ -755,7 +755,6 @@ bool Parser::ParsePredicate(
   while (Match(TokenType::kBang)) negate = !negate;
 
   if (Match(TokenType::kLeftParen)) {
-    constexpr std::size_t kMaxConditionDepth{32};
     if (depth >= kMaxConditionDepth) {
       return Error("@when nesting limit exceeded", diagnostics);
     }

@@ -436,8 +436,7 @@ class Loader {
       const Module& module, Type& type, const Json::array_t& fields) {
     for (std::size_t i{0}; i < fields.size(); ++i) {
       const auto& field{fields[i]};
-      if (!field.contains(keys::kConstraints) ||
-          !field.at(keys::kConstraints).contains(keys::kRelations)) {
+      if (!field.contains(keys::kConstraints)) {
         continue;
       }
 

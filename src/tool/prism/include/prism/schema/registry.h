@@ -15,6 +15,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/condition.h"
 #include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
 #include "prism/semantic/property_relation.h"
@@ -47,11 +48,17 @@ struct Constructor {
 using Default =
     std::variant<std::monostate, PrimitiveValue, const Constant*, Constructor>;
 
+// Retain lengths until all sibling values are available. Only byte limits
+// require measuring the serialized elements of a sequence.
+enum class GuardMeasurement { None, Length, LengthAndBytes };
+
 struct Property {
   std::string name{};
   TypeReference type{};
   Default default_value{};
   std::vector<PropertyRelation> relations{};
+  std::vector<ConditionalRules> conditional{};
+  GuardMeasurement measurement{GuardMeasurement::None};
   PropertyAuthoring authoring{};
   Metadata metadata{};
 

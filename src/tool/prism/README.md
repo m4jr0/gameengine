@@ -179,6 +179,7 @@ Place annotations before the declaration they describe. Each `*_if` rule applies
 | `@less_equal(other)` | Value ≤ `other`. Both properties must have the same numeric type. |
 | `@greater_than(other)` | Value > `other`. Both properties must have the same numeric type. |
 | `@greater_equal(other)` | Value ≥ `other`. Both properties must have the same numeric type. |
+| `@when(condition)` | Apply the next property constraint only when the condition is true. |
 | `@required_if(field, trigger)` | Require an explicit key. |
 | `@nonempty_if(field, trigger)` | Require a nonzero length. |
 | `@positive_if(field, trigger)` | Require a positive value. |
@@ -195,6 +196,27 @@ You can combine annotations on the same property. For example, `@min(0) @max(10)
 * **Contradictions.** No number can satisfy `@min(10) @max(5)` or `@positive @max(0)`. Both fail with `validation bounds admit no representable value`.
 
 The examples below explain selected annotations. See [Scene Management](#scene-management) for a complete example.
+
+#### `@when`
+
+Say a tracking turret needs a positive range only while it's enabled. The designer must also supply the range explicitly in that case.
+
+```prism
+struct Turret {
+  property bool enabled = true;
+  property Mode targeting = Mode.Fixed;
+
+  @when(enabled && targeting == Mode.Tracking) @required
+  @when(enabled && targeting == Mode.Tracking) @positive
+  @message("tracking needs a positive range", "turret.range.positive")
+  @finite
+  property f32 range = 0.0;
+}
+```
+
+Each `@when` applies to one rule. Here `@message` belongs to `@positive`, and `@finite` always applies. Conditions use Prism property names, including fields declared later. Compare a sibling with a literal or enum member using `==` or `!=`. Boolean properties can stand alone. Combine conditions with `!`, `&&`, `||` and parentheses, as in `@when(enabled && !(paused || broken))`.
+
+Both generated C++ and dynamic schemas check values. Only an authoring reader can check `@required`, since a cooked record no longer says which keys the designer supplied. In C++, that reader passes its key lookup to `ValidatePrismRequiredIf`.
 
 #### `@max_length` and `@max_length_bytes`
 

@@ -132,7 +132,9 @@ TypeReference DecodeArgument(
     }
 
     const auto& rules{value.at(keys::kConstraints)};
-    if (value.size() != 2 || rules.contains(keys::kRelations)) {
+    if (value.size() != 2 ||
+        rules.contains(keys::kRelations) ||
+        rules.contains(keys::kWhen)) {
       throw std::runtime_error("invalid constraints on type argument");
     }
 

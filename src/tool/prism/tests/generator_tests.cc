@@ -711,22 +711,36 @@ TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
   CHECK(code.find("View.x") != std::string::npos);
 }
 
-TEST_CASE("Generators never drop @when rules", "[prism][generator]") {
-  const auto result{prism::Compile(
-      "struct Turret { property bool enabled = false; "
-      "property bool paused; @when(enabled && !paused) @positive property f32 "
-      "range = 0; }")};
+TEST_CASE(
+    "Guarded rules drive C++ includes and binding checks",
+    "[prism][generator]") {
+  const auto result{prism::Compile(R"(
+    @sized extern type Label;
+    struct Turret {
+      property bool enabled = false;
+      @when(enabled) @finite property f32 range;
+      @when(enabled) @max_length_bytes(5) property Label name;
+    }
+  )")};
   REQUIRE(result.Succeeded());
+  auto bindings{prism::CppBindings::Standard()};
+  auto& label{bindings.native_types["Label"]};
+  label.type = "Label";
+  label.include = "label.h";
+  label.length_method = "GetLength";
+  std::ostringstream output{};
+  std::string error{};
+  CHECK_FALSE(
+      prism::CppGenerator{bindings}.Generate(
+          result.model, "turret.h", output, error));
+  CHECK(error == "missing byte measurement binding for Label");
+  CHECK(output.view().empty());
 
-  const prism::CppGenerator cpp{};
-  const prism::SchemaGenerator schema{};
-  const prism::Generator* generators[]{&cpp, &schema};
-  for (const auto* generator : generators) {
-    std::ostringstream output{};
-    std::string error{};
-    CHECK_FALSE(generator->Generate(result.model, "turret.h", output, error));
-    CHECK(output.view().empty());
-    CHECK(error.find("Turret.range") != std::string::npos);
-    CHECK(error.find("@when") != std::string::npos);
-  }
+  label.measure_method = "MeasureText";
+  REQUIRE(
+      prism::CppGenerator{bindings}.Generate(
+          result.model, "turret.h", output, error));
+  CHECK(output.view().find("#include <cmath>") != std::string_view::npos);
+  CHECK(
+      output.view().find("value.name.MeasureText()") != std::string_view::npos);
 }

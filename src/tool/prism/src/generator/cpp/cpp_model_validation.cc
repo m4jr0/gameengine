@@ -226,16 +226,20 @@ bool ValidateEnum(
 // Other native arguments (e.g. a policy type) have no traversal contract.
 bool ValidateConstraintBindings(
     const TypeReference& reference, const CppBindings& bindings,
-    std::string& error) {
+    std::string& error, const std::vector<ConditionalRules>& groups = {}) {
   const auto* type{std::get_if<DeclaredType>(&reference.definition)};
   if (!type || !type->is_external) return true;
 
   const auto& binding{bindings.native_types.at(QualifiedName(*type))};
-  const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
-  if (length &&
-      length->max_length_bytes &&
-      binding.measure_method.empty() &&
-      !binding.serialized_elements) {
+  const auto needs_bytes{[](const TypeConstraints& constraints) {
+    const auto* length{std::get_if<LengthConstraints>(&constraints)};
+    return length && length->max_length_bytes;
+  }};
+  if (binding.measure_method.empty() &&
+      !binding.serialized_elements &&
+      (needs_bytes(reference.constraints) ||
+       std::ranges::any_of(
+           groups, needs_bytes, &ConditionalRules::constraints))) {
     error = Concatenate(
         "missing byte measurement binding for ", QualifiedName(*type));
     return false;
@@ -278,7 +282,8 @@ bool ValidateStructure(
       return false;
     }
 
-    if (!ValidateConstraintBindings(property.type, bindings, error)) {
+    if (!ValidateConstraintBindings(
+            property.type, bindings, error, property.conditional)) {
       if (property.type.HasConstrainedArguments()) {
         error = Concatenate(structure.name, ".", property.name, ": ", error);
       }

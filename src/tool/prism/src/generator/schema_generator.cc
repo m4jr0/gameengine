@@ -62,7 +62,7 @@ std::string EncodeTypeName(const Type& type) {
   return QualifiedName(declared.namespace_segments, declared.name);
 }
 
-void EncodeTypeConstraints(const TypeReference& reference, Json& result);
+void EncodeTypeConstraints(const TypeConstraints& constraints, Json& result);
 
 Json EncodeType(const TypeReference& reference) {
   const auto name{EncodeTypeName(reference.definition)};
@@ -84,7 +84,7 @@ Json EncodeType(const TypeReference& reference) {
         }
 
         Json result{{keys::kType, std::move(type)}};
-        EncodeTypeConstraints(argument, result);
+        EncodeTypeConstraints(argument.constraints, result);
         return result;
       });
 
@@ -258,7 +258,7 @@ Json EncodeRelation(const PropertyRelation& relation) {
   return item;
 }
 
-void EncodeTypeConstraints(const TypeReference& reference, Json& result) {
+void EncodeTypeConstraints(const TypeConstraints& constraints, Json& result) {
   std::visit(
       [&](const auto& rules) {
         using T = std::decay_t<decltype(rules)>;
@@ -267,15 +267,40 @@ void EncodeTypeConstraints(const TypeReference& reference, Json& result) {
           result[keys::kConstraints] = EncodeConstraints(rules);
         }
       },
-      reference.constraints);
+      constraints);
 }
 
-void EncodePropertyConstraints(const Property& property, Json& result) {
-  EncodeTypeConstraints(property.type, result);
-  if (!property.relations.empty()) {
-    result[keys::kConstraints][keys::kRelations] =
-        EncodeArray(property.relations, EncodeRelation);
+Json EncodeCondition(const PropertyCondition& condition) {
+  auto result = Json::object();
+  if (condition.kind == ConditionKind::Comparison) {
+    result[keys::kProperty] = condition.property;
+    result[keys::kEquals] = EncodeLiteral(condition.value);
+  } else {
+    const auto* key{
+        condition.kind == ConditionKind::All ? keys::kAll : keys::kAny};
+    result[key] = EncodeArray(condition.operands, EncodeCondition);
   }
+  if (condition.negated) result[keys::kNegated] = true;
+  return result;
+}
+
+void EncodeRules(
+    const TypeConstraints& constraints,
+    const std::vector<PropertyRelation>& relations, Json& result) {
+  EncodeTypeConstraints(constraints, result);
+  if (!relations.empty()) {
+    result[keys::kConstraints][keys::kRelations] =
+        EncodeArray(relations, EncodeRelation);
+  }
+}
+
+Json EncodeGuard(const ConditionalRules& group) {
+  Json result{{keys::kCondition, EncodeCondition(group.condition)}};
+  if (group.required) {
+    result[keys::kRequired] = EncodeRule(true, *group.required);
+  }
+  EncodeRules(group.constraints, group.relations, result);
+  return result;
 }
 
 Json EncodeProperty(const Property& property) {
@@ -295,7 +320,11 @@ Json EncodeProperty(const Property& property) {
   }
 
   EncodeDefault(property.default_value, result);
-  EncodePropertyConstraints(property, result);
+  EncodeRules(property.type.constraints, property.relations, result);
+  if (!property.conditional.empty()) {
+    result[keys::kConstraints][keys::kWhen] =
+        EncodeArray(property.conditional, EncodeGuard);
+  }
   return result;
 }
 
@@ -352,8 +381,6 @@ bool SchemaGenerator::OwnsOutput(std::string_view content) const {
 bool SchemaGenerator::Generate(
     const SemanticModel& model, std::string_view, std::ostream& output,
     std::string& error) const {
-  if (!CheckUnconditionalRules(model, error)) return false;
-
   const Json schema{
       {keys::kGeneratedBy, schema::kGenerator},
       {keys::kFormatVersion, schema::kFormatVersion},

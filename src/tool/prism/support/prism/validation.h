@@ -332,7 +332,9 @@ struct Violation {
         append("expected a nonempty value when ");
         break;
       case ValidationRule::RequiredIf:
-        append("expected an explicit field when ");
+        // Compound guards have no single trigger to display.
+        append("expected an explicit field");
+        if (related_property[0]) append(" when ");
         break;
       case ValidationRule::Nonempty:
         append("expected a nonempty value");

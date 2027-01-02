@@ -339,24 +339,6 @@ bool ApplyTypeConstraints(
       annotations, *scalar, constraints, diagnostics);
 }
 
-bool Overlaps(const TypeReference& type, const TypeConstraints& guarded) {
-  return std::visit(
-      [&](const auto& rules) {
-        using Rules = std::decay_t<decltype(rules)>;
-        if constexpr (std::is_same_v<Rules, std::monostate>) {
-          return true;
-        } else if constexpr (std::is_same_v<Rules, LengthConstraints>) {
-          const auto& other{std::get<LengthConstraints>(guarded)};
-          return !(rules.nonempty && other.max_length == 0) &&
-                 !(other.nonempty && rules.max_length == 0);
-        } else {
-          return rules.Overlaps(
-              std::get<Rules>(guarded), *GetScalarType(type.definition));
-        }
-      },
-      type.constraints);
-}
-
 // Only literal defaults are known here. Bindings supply native constants.
 template <typename T>
 bool AcceptsLiteral(
@@ -387,7 +369,8 @@ bool ApplyGuardedConstraint(
     return false;
   }
 
-  if (!Overlaps(type, constraints)) {
+  if (!ConstraintsOverlap(
+          type.constraints, constraints, GetScalarType(type.definition))) {
     return ReportError(
         diagnostics, annotation.span,
         "guarded constraint conflicts with property constraints");

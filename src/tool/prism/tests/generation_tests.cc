@@ -2148,3 +2148,107 @@ TEST_CASE(
       diagnostic.GetPath() == "prism_test.generated.ItemEquality.scales[1].z");
   CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqual);
 }
+
+TEST_CASE(
+    "Generated @when guards agree with dynamic validation",
+    "[prism][validation]") {
+  using namespace prism_test::values;
+  using prism::ValidationRule;
+  using namespace prism::schema;
+  std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
+  REQUIRE(input);
+  const std::string json{std::istreambuf_iterator<char>{input}, {}};
+  const Source sources[]{{"value_fixture", json}};
+  Registry registry{};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  const auto* type{registry.FindType("prism_test.values.GuardedMotor")};
+  REQUIRE(type);
+  const ValueCodec codec{};
+  Value value{};
+  GuardedMotor motor{};
+  prism::ValidationDiagnostic diagnostic{};
+
+  const auto missing{[](const char*) { return false; }};
+  REQUIRE(ValidatePrism(motor));
+  REQUIRE(ValidatePrismRequiredIf(motor, missing, {}));
+  REQUIRE(codec.Parse(*type, "{}", value, error));
+
+  motor.mode = Mode::Reverse;
+  CHECK_FALSE(ValidatePrismRequiredIf(motor, missing, {nullptr, &diagnostic}));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.required");
+  CHECK_FALSE(
+      codec.Parse(*type, R"({"gear":"reverse"})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.required");
+  CHECK(diagnostic.GetPath() == "prism_test.values.GuardedMotor.speed");
+
+  const auto present{[](std::string_view key) { return key == "rpm"; }};
+  REQUIRE(ValidatePrismRequiredIf(motor, present, {}));
+  CHECK_FALSE(ValidatePrism(motor, diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.positive");
+  CHECK_FALSE(codec.Parse(
+      *type, R"({"gear":"reverse","rpm":0})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.positive");
+
+  motor.speed = motor.limit;
+  CHECK_FALSE(ValidatePrism(motor, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::LessThan);
+  CHECK_FALSE(codec.Parse(
+      *type, R"({"gear":"reverse","rpm":10})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::LessThan);
+
+  motor.paused = true;
+  REQUIRE(ValidatePrism(motor));
+  REQUIRE(ValidatePrismRequiredIf(motor, missing, {}));
+  REQUIRE(
+      codec.Parse(*type, R"({"gear":"reverse","paused":true})", value, error));
+
+  motor = {};
+  motor.options = kSwitchFlagBitsActive;
+  CHECK_FALSE(ValidatePrism(motor));
+  REQUIRE(
+      codec.Parse(*type, R"({"options":["Active"],"rpm":3})", value, error));
+
+  std::vector<std::uint8_t> bytes{};
+  REQUIRE(codec.Serialize(*type, value, bytes, error));
+  REQUIRE(codec.Deserialize(*type, bytes, value, error));
+  bytes[0] = 0;
+  CHECK_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.positive");
+
+  std::get<Value::Object>(value.data).at("speed").data =
+      prism::PrimitiveValue{std::uint64_t{0}};
+  CHECK_FALSE(codec.Serialize(*type, value, bytes, error, &diagnostic));
+  CHECK(diagnostic.violation.GetMessageKey() == "motor.positive");
+}
+
+TEST_CASE(
+    "Generated guards cover native lengths and components",
+    "[prism][validation]") {
+  using namespace comet;
+  using prism::ValidationRule;
+  prism_test::generated::GuardedPacket packet{};
+  packet.name = TString{COMET_TCHAR("ab")};
+  packet.ids = Array<u16>{&memory::GetDefaultAllocator()};
+  packet.ids.Resize(3);
+  packet.color = math::Vec3{1, -1, 0};
+  REQUIRE(ValidatePrism(packet));
+
+  prism::ValidationDiagnostic diagnostic{};
+  packet.active = true;
+  CHECK_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+  packet.name = TString{COMET_TCHAR("\U0001f600")};
+  CHECK_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+
+  packet.name = TString{COMET_TCHAR("\u00e9")};
+  CHECK_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 6);
+
+  packet.ids.Resize(2);
+  CHECK_FALSE(ValidatePrism(packet, diagnostic));
+  CHECK(diagnostic.GetPath() == "prism_test.generated.GuardedPacket.color.y");
+  packet.color.y = 0;
+  REQUIRE(ValidatePrism(packet));
+}

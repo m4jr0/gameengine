@@ -482,6 +482,58 @@ TEST_CASE(
   CHECK_FALSE(registry.FindType("Bag"));
 }
 
+TEST_CASE(
+    "Schema loading rejects malformed or mistyped guards", "[prism][schema]") {
+  auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
+    struct Motor {
+      @max(12)
+      @when(active && slot == 1) @positive
+      @when(active && slot == 1) @less_than(limit)
+      property u8 speed = 0;
+      property bool active = false;
+      property u8 slot = 1;
+      property u8 limit = 2;
+    }
+  )")));
+  auto& fields{document["types"][0]["properties"]};
+  auto& guards{fields[0]["constraints"]["when"]};
+  REQUIRE(guards.size() == 1);
+  auto& guard{guards[0]};
+  auto& condition{guard["condition"]};
+  auto& rules{guard["constraints"]};
+  auto& operands{condition["all"]};
+
+  SECTION("missing property in a short-circuited branch") {
+    operands[1]["property"] = "missing";
+  }
+  SECTION("self reference") { operands[1]["property"] = "speed"; }
+  SECTION("out-of-range comparison") { operands[1]["equals"] = 256; }
+  SECTION("mistyped comparison") { operands[0]["equals"] = 1; }
+  SECTION("mixed group kinds") { condition["any"] = operands; }
+  SECTION("empty group") { operands.clear(); }
+  SECTION("invalid negation") { condition["negated"] = "false"; }
+  SECTION("unknown rule") { rules["typo"] = true; }
+  SECTION("invalid presence flag") { guard["required"] = false; }
+  SECTION("nested guard") { rules["when"] = nlohmann::json::array(); }
+  SECTION("conflicting bounds") { rules["exclusive_min"] = 12; }
+  SECTION("invalid default under active guard") { fields[1]["default"] = true; }
+  SECTION("duplicate rule group") {
+    const auto copy{guard};
+    guards.push_back(copy);
+  }
+  SECTION("malformed guarded comparison") {
+    rules["relations"][0]["property"] = "missing";
+  }
+
+  const auto json{document.dump()};
+  const Source sources[]{{"motor", json}};
+  Registry registry{};
+  std::string error{};
+  CHECK_FALSE(registry.Load(sources, error));
+  CHECK_FALSE(registry.FindType("Motor"));
+  CHECK(error.find("Motor.speed") != std::string::npos);
+}
+
 TEST_CASE("Prism requires explicit acyclic imports", "[prism][schema]") {
   auto first = nlohmann::json::parse(Generate(
       prism::Compile("namespace a; struct A { property u32 field; }")));

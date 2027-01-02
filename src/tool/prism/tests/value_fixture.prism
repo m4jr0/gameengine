@@ -91,3 +91,19 @@ struct LiteralRules {
   @not_equal(0) @message("Missing code.", "code.missing")
   property s8 code = 1;
 }
+
+struct GuardedMotor {
+  @alias("rpm")
+  @when((mode == Mode.Reverse || options == SwitchFlags.Active) && !paused)
+  @required @message("Specify speed.", "motor.required")
+  @when((mode == Mode.Reverse || options == SwitchFlags.Active) && !paused)
+  @positive @message("Increase speed.", "motor.positive")
+  @when((mode == Mode.Reverse || options == SwitchFlags.Active) && !paused)
+  @less_than(limit)
+  property u8 speed = 0;
+
+  property u8 limit = 10;
+  @alias("gear") property Mode mode = Mode.Forward;
+  property SwitchFlags options;
+  property bool paused = false;
+}

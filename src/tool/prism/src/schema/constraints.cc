@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
@@ -130,7 +131,7 @@ NumericConstraints<T> DecodeBounds(const Json& rules, PrimitiveType type) {
 
   for (const auto& [key, value] : rules.items()) {
     // The registry resolves these after all sibling types are known.
-    if (key == keys::kRelations) continue;
+    if (key == keys::kRelations || key == keys::kWhen) continue;
 
     if (key == keys::kMin || key == keys::kExclusiveMin) {
       DecodeMinimum(key, value, type, bounds);
@@ -159,7 +160,7 @@ LengthConstraints DecodeLength(const Json& rules) {
   LengthConstraints length{};
   for (const auto& [key, value] : rules.items()) {
     // The registry resolves these after all sibling types are known.
-    if (key == keys::kRelations) continue;
+    if (key == keys::kRelations || key == keys::kWhen) continue;
 
     if (key == keys::kNonempty &&
         DecodeRule(value, length.nonempty_message) == true) {
@@ -253,7 +254,8 @@ TypeConstraints DecodeConstraints(const Json& rules, const Type& type) {
     throw std::runtime_error("expected a nonempty constraints object");
   }
 
-  if (rules.size() == 1 && rules.contains(keys::kRelations)) {
+  if (rules.size() ==
+      rules.count(keys::kRelations) + rules.count(keys::kWhen)) {
     return {};
   }
 
@@ -383,7 +385,8 @@ void CheckRelationDefaults(
 }
 
 PropertyRelation DecodeRelation(
-    const Json& item, const Type& record, const Property& field) {
+    const Json& item, const Type& record, const Property& field,
+    bool check_defaults) {
   PropertyRelation relation{
       .kind = FindRelation(Text(item.at(keys::kRule))),
       .other = Text(item.at(keys::kProperty)),
@@ -393,21 +396,176 @@ PropertyRelation DecodeRelation(
   DecodeRelationArguments(
       item, *field.type.definition, *other.type.definition, relation);
   CheckRelationConflicts(field, relation);
-  CheckRelationDefaults(field, other, relation);
+  if (check_defaults) CheckRelationDefaults(field, other, relation);
   return relation;
 }
-}  // namespace
-
-void DecodeRelationships(
-    const Json& rules, const Type& record, Property& field) {
+void DecodeComparisons(
+    const Json& rules, const Type& record, Property& field,
+    ConditionalRules* group = nullptr, bool active = true) {
+  if (!rules.contains(keys::kRelations)) return;
   const auto& relations{Array(rules, keys::kRelations)};
   if (relations.empty()) {
     throw std::runtime_error("empty relationship list");
   }
 
   for (const auto& item : relations) {
-    field.relations.push_back(DecodeRelation(item, record, field));
+    auto relation{DecodeRelation(item, record, field, active)};
+    if (!group) {
+      field.relations.push_back(std::move(relation));
+      continue;
+    }
+
+    if (relation.IsConditional()) {
+      throw std::runtime_error("nested conditional comparison");
+    }
+    for (const auto& prior : group->relations) {
+      if (relation.ConflictsWith(prior)) {
+        throw std::runtime_error("duplicate guarded comparison");
+      }
+    }
+    group->relations.push_back(std::move(relation));
   }
+}
+
+void DecodeComparison(
+    const Json& node, const Type& record, const Property& field,
+    PropertyCondition& condition) {
+  condition.property = Text(node.at(keys::kProperty));
+  const auto* sibling{record.FindProperty(condition.property)};
+  if (!sibling || sibling == &field) {
+    throw std::runtime_error("expected another property in condition");
+  }
+
+  const auto& type{*sibling->type.definition};
+  if (!type.primitive && !type.enumeration) {
+    throw std::runtime_error("condition requires a primitive or enum property");
+  }
+
+  const auto primitive{
+      type.enumeration ? type.enumeration->underlying : *type.primitive};
+  condition.value = DecodeLiteral(node.at(keys::kEquals), primitive);
+  if (type.enumeration && !type.enumeration->FindValue(condition.value)) {
+    throw std::runtime_error("invalid enum condition");
+  }
+}
+
+PropertyCondition DecodeCondition(
+    const Json& node, const Type& record, const Property& field,
+    std::size_t depth = 0) {
+  // Each pair of parentheses can introduce one OR group and one AND group.
+  constexpr auto kMaxLevels{2 * (kMaxConditionDepth + 1)};
+  if (depth > kMaxLevels || !node.is_object()) {
+    throw std::runtime_error("invalid or excessively nested condition");
+  }
+
+  PropertyCondition condition{};
+  if (node.contains(keys::kNegated)) {
+    condition.negated = node.at(keys::kNegated).get<bool>();
+  }
+
+  const auto fields{node.size() - node.count(keys::kNegated)};
+  if (node.contains(keys::kProperty) && fields == 2) {
+    DecodeComparison(node, record, field, condition);
+    return condition;
+  }
+
+  if (fields != 1 ||
+      (!node.contains(keys::kAll) && !node.contains(keys::kAny))) {
+    throw std::runtime_error("expected a comparison, all or any");
+  }
+
+  const bool all{node.contains(keys::kAll)};
+  condition.kind = all ? ConditionKind::All : ConditionKind::Any;
+  const auto& operands{Array(node, all ? keys::kAll : keys::kAny)};
+  if (operands.size() < 2) throw std::runtime_error("incomplete condition");
+  condition.operands.reserve(operands.size());
+  for (const auto& operand : operands) {
+    condition.operands.push_back(
+        DecodeCondition(operand, record, field, depth + 1));
+  }
+  return condition;
+}
+
+void DecodeGuardedConstraints(
+    const Json& rules, const Type& record, Property& field,
+    ConditionalRules& group) {
+  if (rules.contains(keys::kWhen)) {
+    throw std::runtime_error("nested guarded rules");
+  }
+
+  const auto& type{*field.type.definition};
+  group.constraints = DecodeConstraints(rules, type);
+  const auto* scalar{
+      type.components  ? &type.components->type
+      : type.primitive ? &*type.primitive
+                       : nullptr};
+  if (!ConstraintsOverlap(field.type.constraints, group.constraints, scalar)) {
+    throw std::runtime_error(
+        "guarded constraint conflicts with property constraints");
+  }
+
+  const auto lookup{[&](const std::string& name) {
+    return std::get_if<PrimitiveValue>(
+        &record.FindProperty(name)->default_value);
+  }};
+  const bool active{group.condition.Evaluate(lookup).value_or(false)};
+  if (active) {
+    if (const auto* literal{
+            std::get_if<PrimitiveValue>(&field.default_value)}) {
+      CheckNumeric(group.constraints, *literal);
+    }
+  }
+
+  DecodeComparisons(rules, record, field, &group, active);
+  if (const auto* length{std::get_if<LengthConstraints>(&group.constraints)}) {
+    if (length->max_length_bytes) {
+      field.measurement = GuardMeasurement::LengthAndBytes;
+    } else if (field.measurement == GuardMeasurement::None) {
+      field.measurement = GuardMeasurement::Length;
+    }
+  }
+}
+
+void DecodeGuard(const Json& item, const Type& record, Property& field) {
+  const bool required{item.contains(keys::kRequired)};
+  const bool constrained{item.contains(keys::kConstraints)};
+  if ((!required && !constrained) ||
+      item.size() != 1u + required + constrained) {
+    throw std::runtime_error("invalid guarded rules");
+  }
+
+  ConditionalRules group{};
+  group.condition = DecodeCondition(item.at(keys::kCondition), record, field);
+  if (std::ranges::find(
+          field.conditional, group.condition, &ConditionalRules::condition) !=
+      field.conditional.end()) {
+    throw std::runtime_error("duplicate condition");
+  }
+
+  if (required) {
+    if (field.authoring.is_required ||
+        DecodeRule(item.at(keys::kRequired), group.required.emplace()) !=
+            true) {
+      throw std::runtime_error("invalid guarded required rule");
+    }
+  }
+
+  if (constrained) {
+    DecodeGuardedConstraints(item.at(keys::kConstraints), record, field, group);
+  }
+
+  field.conditional.push_back(std::move(group));
+}
+}  // namespace
+
+void DecodeRelationships(
+    const Json& rules, const Type& record, Property& field) {
+  DecodeComparisons(rules, record, field);
+  if (!rules.contains(keys::kWhen)) return;
+
+  const auto& groups{Array(rules, keys::kWhen)};
+  if (groups.empty()) throw std::runtime_error("empty guarded rule list");
+  for (const auto& item : groups) DecodeGuard(item, record, field);
 }
 
 void CheckNumeric(const TypeConstraints& rules, const PrimitiveValue& value) {

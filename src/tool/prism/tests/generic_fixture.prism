@@ -108,3 +108,17 @@ struct ItemLimits {
 struct ItemEquality {
   property StaticArray<@nonzero Vec3, 2> scales;
 }
+
+struct GuardedPacket {
+  @when(active) @max_length(1)
+  @when(active) @max_length_bytes(3)
+  property TString name;
+
+  @when(active) @max_length_bytes(4)
+  property Array<u16> ids;
+
+  @when(active) @finite
+  @when(active) @min(0)
+  property Vec3 color;
+  property bool active;
+}

@@ -121,7 +121,8 @@ struct FieldCheck {
     out << "))" << (path ? " {\n" : "\n");
 
     if (depth == 0 && !component.empty()) {
-      out << "    if (context.diagnostic) context.diagnostic->Prepend(\""
+      out << indent
+          << "  if (context.diagnostic) context.diagnostic->Prepend(\""
           << component << "\");\n";
     } else if (depth != 0) {
       out << indent << "  if (context.diagnostic) {\n";
@@ -287,9 +288,10 @@ struct FieldCheck {
   }
 
   void WriteTrigger(
-      const PropertyRelation& relation, std::string_view other) const {
-    if (!relation.enum_member.empty()) {
-      out << "decltype(" << other << ")::" << relation.enum_member;
+      const PrimitiveValue& value, std::string_view member,
+      std::string_view other) const {
+    if (!member.empty()) {
+      out << "decltype(" << other << ")::" << member;
       return;
     }
 
@@ -297,7 +299,45 @@ struct FieldCheck {
         [&](auto trigger) {
           WriteDefault(DefaultValue{trigger}, bindings, out);
         },
-        relation.trigger);
+        value);
+  }
+
+  void WriteCondition(const PropertyCondition& condition) const {
+    if (condition.kind == ConditionKind::Comparison) {
+      const auto other{Concatenate("value.", condition.property)};
+      out << other << (condition.negated ? " != " : " == ");
+      WriteTrigger(condition.value, condition.enum_member, other);
+      return;
+    }
+
+    const auto* separator{
+        condition.kind == ConditionKind::All ? " && " : " || "};
+    out << (condition.negated ? "!(" : "(");
+    for (std::size_t i{0}; i < condition.operands.size(); ++i) {
+      if (i != 0) out << separator;
+      WriteCondition(condition.operands[i]);
+    }
+    out << ')';
+  }
+
+  void WriteGuard(const ConditionalRules& group, bool presence) const {
+    out << indent << "if (";
+    WriteCondition(group.condition);
+    out << ") {\n";
+    FieldCheck nested{field,     bindings, record,       out,
+                      reference, depth,    indent + "  "};
+    if (presence) {
+      const auto& alias{field.authoring.alias};
+      nested.Emit(
+          {"has_key(\"", alias.empty() ? field.name : alias, "\")"},
+          "RequiredIf", "false", *group.required);
+    } else {
+      std::visit(nested, group.constraints);
+      for (const auto& relation : group.relations) {
+        nested.WriteRelation(relation);
+      }
+    }
+    out << indent << "}\n";
   }
 
   void WriteRelation(const PropertyRelation& relation) const {
@@ -305,11 +345,11 @@ struct FieldCheck {
     const auto other{Concatenate("value.", relation.other)};
     const auto rule{relation.kind->cpp_name};
 
-    out << "  if (";
+    out << indent << "if (";
 
     if (relation.IsConditional()) {
       out << other << " == ";
-      WriteTrigger(relation, other);
+      WriteTrigger(relation.trigger, relation.enum_member, other);
       if (relation.ChecksEquality()) {
         const auto expected{std::visit(
             [this](auto number) { return Literal(number); },
@@ -367,24 +407,31 @@ void WriteRelations(
     const std::string& record, RelationPass pass, std::ostream& output) {
   const bool presence{pass == RelationPass::Presence};
   bool opened{false};
+  const auto ensure_header{[&]() {
+    if (presence && !opened) {
+      WritePresenceHeader(structure, output);
+      opened = true;
+    }
+  }};
 
   for (const auto& field : structure.properties) {
+    const FieldCheck check{field, bindings, record, output};
     for (const auto& relation : field.relations) {
       if (relation.ChecksPresence() != presence) continue;
+      ensure_header();
+      check.WriteRelation(relation);
+    }
 
-      // Emit a separate function only when the record uses @required_if.
-      if (presence && !opened) {
-        WritePresenceHeader(structure, output);
-        opened = true;
+    for (const auto& group : field.conditional) {
+      if (presence && !group.required) continue;
+      if (!presence &&
+          group.relations.empty() &&
+          std::holds_alternative<std::monostate>(group.constraints)) {
+        continue;
       }
 
-      FieldCheck{
-          .field = field,
-          .bindings = bindings,
-          .record = record,
-          .out = output,
-      }
-          .WriteRelation(relation);
+      ensure_header();
+      check.WriteGuard(group, presence);
     }
   }
 
@@ -518,7 +565,7 @@ void WriteValidationOverloads(
 
 template <typename Predicate>
 bool AnyType(const TypeReference& type, const Predicate& matches) {
-  return matches(type) ||
+  return matches(type, type.constraints) ||
          std::ranges::any_of(type.arguments, [&](const auto& argument) {
            return AnyType(argument, matches);
          });
@@ -528,8 +575,13 @@ template <typename Predicate>
 bool AnyFieldType(const SemanticModel& model, const Predicate& matches) {
   return std::ranges::any_of(model.structures, [&](const Structure& structure) {
     return std::ranges::any_of(
-        structure.properties,
-        [&](const Property& field) { return AnyType(field.type, matches); });
+        structure.properties, [&](const Property& field) {
+          if (AnyType(field.type, matches)) return true;
+          return std::ranges::any_of(
+              field.conditional, [&](const ConditionalRules& group) {
+                return matches(field.type, group.constraints);
+              });
+        });
   });
 }
 }  // namespace
@@ -541,8 +593,9 @@ void WriteValidationIncludes(
     output << "#include \"prism/validation.h\"\n\n";
   }
 
-  const auto needs_serialization{[&](const TypeReference& reference) {
-    const auto* rules{std::get_if<LengthConstraints>(&reference.constraints)};
+  const auto needs_serialization{[&](const TypeReference& reference,
+                                     const TypeConstraints& constraints) {
+    const auto* rules{std::get_if<LengthConstraints>(&constraints)};
     if (!rules || !rules->max_length_bytes) return false;
     const auto& type{std::get<DeclaredType>(reference.definition)};
     return bindings.native_types.at(QualifiedName(type)).serialized_elements;
@@ -556,11 +609,11 @@ void WriteValidationIncludes(
         << "#include \"comet/core/serialization/string_serialization.h\"\n\n";
   }
 
-  const auto needs_math{[](const TypeReference& reference) {
-    return std::visit(
-        [](const auto& rules) { return NeedsFinite(rules); },
-        reference.constraints);
-  }};
+  const auto needs_math{
+      [](const TypeReference&, const TypeConstraints& constraints) {
+        return std::visit(
+            [](const auto& rules) { return NeedsFinite(rules); }, constraints);
+      }};
   if (AnyFieldType(model, needs_math)) {
     output
         << (bindings.comet_reflection

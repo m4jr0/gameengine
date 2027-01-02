@@ -80,6 +80,21 @@ struct Fixture {
         @max_length(2) @max_length_bytes(12) property List<PacketRow> rows;
         @max_length_bytes(4) property Fixed<u16, 2> fixed;
       }
+      struct LengthGuard {
+        @when(active) @max_length(1) property List<u16> ids;
+        property bool active;
+      }
+      struct Guarded {
+        @when(active) @max_length(1)
+        @when(active) @max_length_bytes(3)
+        property Label name;
+
+        @when(active) @max_length_bytes(12)
+        property List<List<u16>> rows;
+
+        @when(active) @min(0) property Pair color;
+        property bool active;
+      }
       struct ItemLimits {
         property List<@nonempty @max_length_bytes(2) List<
           @range(1, 10) @message("Invalid score.", "score.limit") u8
@@ -480,6 +495,57 @@ TEST_CASE_METHOD(
   REQUIRE_FALSE(codec.Deserialize(type, bytes, decoded, error, &diagnostic));
   CHECK(diagnostic.violation.GetMessage().empty());
   CHECK(decoded == value);
+}
+
+TEST_CASE_METHOD(
+    Fixture,
+    "Dynamic guards retain measurements until forward triggers resolve",
+    "[prism][value][constraints]") {
+  using prism::ValidationRule;
+  codec.layouts["game.Pair"] = ScalarTuple{prism::PrimitiveType::kF32, 2};
+  const auto& type{*registry.FindType("game.Guarded")};
+  const auto& limited{*registry.FindType("game.LengthGuard")};
+  Value value{};
+  prism::ValidationDiagnostic diagnostic{};
+
+  CHECK_FALSE(codec.Parse(
+      limited, R"({"ids":[1,2],"active":true})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+
+  REQUIRE(codec.Parse(
+      type, R"({"name":"large","color":[-1,2],"rows":[[1,2,3]]})", value,
+      error));
+  CHECK_FALSE(codec.Parse(
+      type, R"({"name":"ab","active":true})", value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLength);
+  CHECK_FALSE(codec.Parse(
+      type, R"({"name":"\ud83d\ude00","active":true})", value, error,
+      &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  CHECK_FALSE(codec.Parse(
+      type, R"({"color":[0,-1],"active":true})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Guarded.color.x");
+
+  // The inner count occupies eight bytes. The outer count is excluded.
+  REQUIRE(codec.Parse(
+      type, R"({"active":true,"name":"\u00e9","rows":[[1,2]]})", value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  REQUIRE(codec.Deserialize(type, bytes, value, error));
+  CHECK_FALSE(codec.Parse(
+      type, R"({"active":true,"rows":[[1,2,3]]})", value, error, &diagnostic));
+  CHECK(diagnostic.GetPath() == "game.Guarded.rows");
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.actual) == 14);
+
+  REQUIRE(codec.Parse(type, R"({"rows":[[1,2,3]]})", value, error));
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  bytes.back() = 1;
+  CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
+  std::get<Value::Object>(value.data).at("active").data =
+      prism::PrimitiveValue{true};
+  CHECK_FALSE(codec.Serialize(type, value, bytes, error, &diagnostic));
+  CHECK(diagnostic.violation.rule == ValidationRule::MaxLengthBytes);
 }
 
 TEST_CASE_METHOD(

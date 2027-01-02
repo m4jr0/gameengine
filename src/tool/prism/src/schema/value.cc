@@ -56,6 +56,12 @@ void CheckByteLength(const LengthConstraints* rules, std::uint64_t bytes) {
   }
 }
 
+struct Measurement {
+  std::uint64_t length{0};
+  std::uint64_t bytes{0};
+  bool measure_bytes{false};
+};
+
 struct Text {
   std::optional<std::size_t> max_bytes{};
   const LengthConstraints* length{nullptr};
@@ -441,7 +447,7 @@ struct Builder {
     });
   }
 
-  void String(Text layout) {
+  Measurement String(Text layout) {
     std::string_view text{};
     if (binary) {
       const auto size{binary->Read<std::uint64_t>()};
@@ -455,8 +461,10 @@ struct Builder {
       layout.CheckBytes(text.size());
     }
 
-    CheckLength(layout.length, CountCodePoints(text));
+    const auto count{CountCodePoints(text)};
+    CheckLength(layout.length, count);
     output.data.emplace<std::string>(text);
+    return {count, text.size()};
   }
 
   void BeginObject(const Type& type) {
@@ -517,15 +525,17 @@ struct Encoder {
     writer.WriteScalar(type, Require<PrimitiveValue>());
   }
 
-  void String(Text layout) const {
+  Measurement String(Text layout) const {
     const auto& text{Require<std::string>()};
     layout.CheckBytes(text.size());
-    CheckLength(layout.length, CountCodePoints(text));
+    const auto count{CountCodePoints(text)};
+    CheckLength(layout.length, count);
 
     writer.Write<std::uint64_t>(text.size());
     writer.Require(text.size());
 
     writer.bytes.insert(writer.bytes.end(), text.begin(), text.end());
+    return {count, text.size()};
   }
 
   void BeginObject(const Type& type) const {
@@ -558,7 +568,8 @@ class Traversal {
 
   template <typename Cursor>
   void Visit(
-      const TypeReference& reference, Cursor cursor, std::size_t depth = 0) {
+      const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
+      Measurement* measured = nullptr) {
     budget_.Enter(depth);
     const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
 
@@ -573,30 +584,34 @@ class Traversal {
     // Validate at every use of a type, including sequence elements.
     // Encoders already have a value. Builders have to read it first.
     if constexpr (std::is_same_v<Cursor, Encoder>) {
-      CheckNumber(reference, cursor.Record(), layout);
+      CheckNumber(type, reference.constraints, cursor.Record(), layout);
     }
 
     if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
-      VisitScalar(type, *scalar, cursor, length);
+      if (length || measured) {
+        throw std::runtime_error("scalar layout has no length");
+      }
+      VisitScalar(type, *scalar, cursor);
       MeasureScalar(*scalar);
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
-      VisitTuple(*tuple, cursor, depth, length);
+      VisitTuple(*tuple, cursor, depth, length, measured);
     } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
       VisitRecord(**record, cursor, depth);
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
-      VisitSequence(*sequence, cursor, depth, length);
+      VisitSequence(*sequence, cursor, depth, length, measured);
     } else {
       auto text{std::get<Text>(layout)};
       text.length = length;
-      cursor.String(text);
+      const auto metrics{cursor.String(text)};
+      if (measured) *measured = metrics;
       if (measuring_) {
         AddBytes(sizeof(std::uint64_t));
-        AddBytes(std::get<std::string>(cursor.Record().data).size());
+        AddBytes(metrics.bytes);
       }
     }
 
     if constexpr (std::is_same_v<Cursor, Builder>) {
-      CheckNumber(reference, cursor.Record(), layout);
+      CheckNumber(type, reference.constraints, cursor.Record(), layout);
     }
   }
 
@@ -672,11 +687,7 @@ class Traversal {
   }
 
   template <typename Cursor>
-  void VisitScalar(
-      const Type& type, PrimitiveType scalar, Cursor& cursor,
-      const LengthConstraints* length) {
-    if (length) throw std::runtime_error("scalar layout has no length");
-
+  void VisitScalar(const Type& type, PrimitiveType scalar, Cursor& cursor) {
     if constexpr (std::is_same_v<Cursor, Builder>) {
       if (!cursor.binary && !cursor.json && type.kind == Kind::External) {
         const auto& defaults{budget_.codec.scalar_defaults};
@@ -694,20 +705,24 @@ class Traversal {
   template <typename Cursor>
   void VisitTuple(
       const ScalarTuple& tuple, Cursor& cursor, std::size_t depth,
-      const LengthConstraints* length) {
+      const LengthConstraints* length, Measurement* measured) {
     if (cursor.Count(tuple.count) != tuple.count) {
       throw std::runtime_error("incorrect component count");
     }
 
     CheckLength(length, tuple.count);
     budget_.CheckCount(tuple.count);
-    if (measuring_ || (length && length->max_length_bytes)) {
+    if (measured) measured->length = tuple.count;
+    if ((measured && measured->measure_bytes) ||
+        measuring_ ||
+        (length && length->max_length_bytes)) {
       const auto width{ScalarSize(tuple.component)};
       if (tuple.count > std::numeric_limits<std::uint64_t>::max() / width) {
         throw std::runtime_error("encoded size overflow");
       }
       const auto bytes{tuple.count * width};
       CheckByteLength(length, bytes);
+      if (measured) measured->bytes = bytes;
       if (measuring_) AddBytes(bytes);
     }
 
@@ -721,22 +736,32 @@ class Traversal {
   void VisitRecord(const Type& record, Cursor& cursor, std::size_t depth) {
     cursor.BeginObject(record);
 
+    // A guard may read a later field. Retain only the measurements needed
+    // after decoding, without walking a sequence or UTF-8 string twice.
+    std::vector<Measurement> measurements{};
     for (const auto& property : record.properties) {
       try {
-        Field(property, cursor, depth + 1);
+        Measurement* measured{nullptr};
+        if (property.measurement != GuardMeasurement::None) {
+          measured = &measurements.emplace_back();
+          measured->measure_bytes =
+              property.measurement == GuardMeasurement::LengthAndBytes;
+        }
+        Field(property, cursor, depth + 1, measured);
       } catch (...) {
         suffix_.insert(0, Concatenate(".", property.name));
         throw;
       }
     }
 
-    CheckRelationships(record, cursor.Record(), cursor.AuthoredFields());
+    CheckRelationships(
+        record, cursor.Record(), cursor.AuthoredFields(), measurements);
   }
 
   template <typename Cursor>
   void VisitSequence(
       const Sequence& sequence, Cursor& cursor, std::size_t depth,
-      const LengthConstraints* length) {
+      const LengthConstraints* length, Measurement* measured) {
     const auto count{cursor.Count(sequence.count)};
     if (sequence.count && count != *sequence.count) {
       throw std::runtime_error("incorrect fixed array length");
@@ -749,7 +774,9 @@ class Traversal {
     const bool outer{measuring_};
     if (outer && !sequence.count) AddBytes(sizeof(std::uint64_t));
     const auto start{offset_};
-    measuring_ = outer || (length && length->max_length_bytes);
+    measuring_ = outer ||
+                 (measured && measured->measure_bytes) ||
+                 (length && length->max_length_bytes);
 
     for (std::size_t i{0}; i < count; ++i) {
       try {
@@ -761,6 +788,7 @@ class Traversal {
     }
 
     measuring_ = outer;
+    if (measured) *measured = {count, offset_ - start};
     CheckByteLength(length, offset_ - start);
   }
 
@@ -772,66 +800,118 @@ class Traversal {
     return std::get<Value::Array>(value.data).size();
   }
 
+  void CheckComparisons(
+      const Property& field, const std::vector<PropertyRelation>& relations,
+      const Value::Object& fields, const Json* authored) {
+    if (relations.empty()) return;
+    const auto& field_value{fields.at(field.name)};
+    for (const auto& relation : relations) {
+      // Only the original JSON distinguishes omission from an explicit
+      // default. Check after decoding so forward triggers work too.
+      if (relation.ChecksPresence() && !authored) continue;
+
+      const auto& reference{
+          std::get<PrimitiveValue>(fields.at(relation.other).data)};
+
+      PrimitiveValue value{};
+
+      if (relation.ChecksPresence()) {
+        value = authored->contains(field.GetAuthoredName());
+      } else if (relation.ChecksLength()) {
+        value = GetLength(field_value);
+      } else {
+        value = std::get<PrimitiveValue>(field_value.data);
+      }
+
+      if (relation.Accepts(value, reference)) continue;
+
+      std::visit(
+          [&](auto actual, auto bound) {
+            Violation violation{
+                relation.kind->rule, actual, bound, relation.other};
+
+            if (relation.ChecksEquality()) {
+              violation.expected = std::visit(
+                  [](auto number) { return Violation::Number(number); },
+                  relation.expected);
+            }
+
+            throw detail::ConstraintError(violation, relation.message);
+          },
+          value, reference);
+    }
+  }
+
+  void CheckGuardedValue(
+      const Property& field, const TypeConstraints& rules, const Value& value,
+      const Measurement* measured) {
+    if (std::holds_alternative<std::monostate>(rules)) return;
+
+    if (const auto* length{std::get_if<LengthConstraints>(&rules)}) {
+      if (!measured) throw std::runtime_error("missing container measurement");
+      // Text checks bytes first. Sequences check the count before elements.
+      const bool text{std::holds_alternative<std::string>(value.data)};
+      if (text) CheckByteLength(length, measured->bytes);
+      CheckLength(length, measured->length);
+      if (!text) CheckByteLength(length, measured->bytes);
+      return;
+    }
+
+    CheckNumber(
+        *field.type.definition, rules, value,
+        Resolve(budget_.codec, field.type));
+  }
+
   void CheckRelationships(
-      const Type& type, const Value& record, const Json* authored) {
+      const Type& type, const Value& record, const Json* authored,
+      const std::vector<Measurement>& measurements) {
     const auto& fields{std::get<Value::Object>(record.data)};
+    const auto lookup{[&](const std::string& name) {
+      return &std::get<PrimitiveValue>(fields.at(name).data);
+    }};
 
+    std::size_t next{0};
     for (const auto& field : type.properties) {
-      if (field.relations.empty()) continue;
+      if (field.relations.empty() && field.conditional.empty()) continue;
+      const auto* measured{
+          field.measurement == GuardMeasurement::None
+              ? nullptr
+              : &measurements.at(next++)};
 
-      const auto& field_value{fields.at(field.name)};
+      try {
+        CheckComparisons(field, field.relations, fields, authored);
+        for (const auto& group : field.conditional) {
+          if (!group.condition.Evaluate(lookup).value()) continue;
+          if (authored &&
+              group.required &&
+              !authored->contains(field.GetAuthoredName())) {
+            throw detail::ConstraintError(
+                {ValidationRule::RequiredIf, false}, *group.required);
+          }
 
-      for (const auto& relation : field.relations) {
-        // Only the original JSON distinguishes omission from an explicit
-        // default. Check after decoding so forward triggers work too.
-        if (relation.ChecksPresence() && !authored) continue;
-
-        const auto& reference{
-            std::get<PrimitiveValue>(fields.at(relation.other).data)};
-
-        PrimitiveValue value{};
-
-        if (relation.ChecksPresence()) {
-          value = authored->contains(field.GetAuthoredName());
-        } else if (relation.ChecksLength()) {
-          value = GetLength(field_value);
-        } else {
-          value = std::get<PrimitiveValue>(field_value.data);
+          CheckGuardedValue(
+              field, group.constraints, fields.at(field.name), measured);
+          CheckComparisons(field, group.relations, fields, authored);
         }
-
-        if (relation.Accepts(value, reference)) continue;
-
+      } catch (...) {
         suffix_.insert(0, Concatenate(".", field.name));
-        std::visit(
-            [&](auto actual, auto bound) {
-              Violation violation{
-                  relation.kind->rule, actual, bound, relation.other};
-
-              if (relation.ChecksEquality()) {
-                violation.expected = std::visit(
-                    [](auto number) { return Violation::Number(number); },
-                    relation.expected);
-              }
-
-              throw detail::ConstraintError(violation, relation.message);
-            },
-            value, reference);
+        throw;
       }
     }
   }
 
   void CheckNumber(
-      const TypeReference& reference, const Value& value,
+      const Type& type, const TypeConstraints& rules, const Value& value,
       const Layout& layout) {
-    if (std::holds_alternative<std::monostate>(reference.constraints) ||
-        std::holds_alternative<LengthConstraints>(reference.constraints)) {
+    if (std::holds_alternative<std::monostate>(rules) ||
+        std::holds_alternative<LengthConstraints>(rules)) {
       return;
     }
 
-    const auto& components{reference.definition->components};
+    const auto& components{type.components};
     if (!components) {
       if (const auto* number{std::get_if<PrimitiveValue>(&value.data)}) {
-        detail::CheckNumeric(reference.constraints, *number);
+        detail::CheckNumeric(rules, *number);
       }
 
       return;
@@ -845,8 +925,7 @@ class Traversal {
 
     for (std::size_t i{0}; i < tuple.count; ++i) {
       try {
-        detail::CheckNumeric(
-            reference.constraints, std::get<PrimitiveValue>(values[i].data));
+        detail::CheckNumeric(rules, std::get<PrimitiveValue>(values[i].data));
       } catch (...) {
         const auto member{tuple.json_index ? tuple.json_index(i) : i};
         suffix_.insert(0, Concatenate(".", components->names.at(member)));
@@ -855,15 +934,19 @@ class Traversal {
     }
   }
 
-  void Field(const Property& property, Encoder cursor, std::size_t depth) {
+  void Field(
+      const Property& property, Encoder cursor, std::size_t depth,
+      Measurement* measured) {
     const auto& fields{cursor.Require<Value::Object>()};
     const auto it{fields.find(property.name)};
     if (it == fields.end()) throw std::runtime_error("missing property");
 
-    Visit(property.type, Encoder{it->second, cursor.writer}, depth);
+    Visit(property.type, Encoder{it->second, cursor.writer}, depth, measured);
   }
 
-  void Field(const Property& property, Builder cursor, std::size_t depth) {
+  void Field(
+      const Property& property, Builder cursor, std::size_t depth,
+      Measurement* measured) {
     auto& child{std::get<Value::Object>(cursor.output.data)[property.name]};
     const Json* field{nullptr};
 
@@ -882,7 +965,8 @@ class Traversal {
     if (cursor.binary ||
         field ||
         std::holds_alternative<std::monostate>(initial)) {
-      Visit(property.type, Builder{child, cursor.binary, field}, depth);
+      Visit(
+          property.type, Builder{child, cursor.binary, field}, depth, measured);
     } else if (const auto* literal{std::get_if<PrimitiveValue>(&initial)}) {
       budget_.Enter(depth);
       detail::CheckNumeric(property.type.constraints, *literal);
@@ -907,7 +991,7 @@ class Traversal {
               .value = child,
               .writer = check,
           },
-          depth);
+          depth, measured);
     }
   }
 

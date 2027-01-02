@@ -154,6 +154,27 @@ using TypeConstraints = std::variant<
     std::monostate, NumericConstraints<std::int64_t>,
     NumericConstraints<std::uint64_t>, NumericConstraints<float>,
     NumericConstraints<double>, LengthConstraints>;
+
+[[nodiscard]] inline bool ConstraintsOverlap(
+    const TypeConstraints& base, const TypeConstraints& guarded,
+    const PrimitiveType* scalar) {
+  if (std::holds_alternative<std::monostate>(guarded)) return true;
+
+  return std::visit(
+      [&](const auto& rules) {
+        using Rules = std::decay_t<decltype(rules)>;
+        if constexpr (std::is_same_v<Rules, std::monostate>) {
+          return true;
+        } else if constexpr (std::is_same_v<Rules, LengthConstraints>) {
+          const auto& other{std::get<LengthConstraints>(guarded)};
+          return !(rules.nonempty && other.max_length == 0) &&
+                 !(other.nonempty && rules.max_length == 0);
+        } else {
+          return scalar && rules.Overlaps(std::get<Rules>(guarded), *scalar);
+        }
+      },
+      base);
+}
 }  // namespace prism
 
 #endif  // PRISM_SEMANTIC_CONSTRAINTS_H_

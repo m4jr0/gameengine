@@ -36,52 +36,6 @@ using DefaultValue = std::variant<
 
 using TypeReference = BasicTypeReference<Type>;
 
-struct PropertyCondition {
-  ConditionKind kind{ConditionKind::Comparison};
-  std::vector<PropertyCondition> operands{};
-  std::string property{};
-  PrimitiveValue value{};
-  std::string enum_member{};
-  bool negated{false};
-
-  // Lookup returns an optional primitive value. Missing defaults stay
-  // unknown under negation, but another operand can still decide a group.
-  template <typename Lookup>
-  [[nodiscard]] std::optional<bool> Evaluate(const Lookup& lookup) const {
-    if (kind == ConditionKind::Comparison) {
-      const auto actual{lookup(property)};
-      if (!actual) return std::nullopt;
-      return (*actual == value) != negated;
-    }
-
-    // One false decides &&, one true decides ||.
-    const bool decisive{kind == ConditionKind::Any};
-    bool unknown{false};
-    for (const auto& operand : operands) {
-      const auto result{operand.Evaluate(lookup)};
-      if (!result.has_value()) {
-        unknown = true;
-      } else if (*result == decisive) {
-        return decisive != negated;
-      }
-    }
-
-    if (unknown) return std::nullopt;
-    return !decisive != negated;
-  }
-
-  bool operator==(const PropertyCondition&) const = default;
-};
-
-// Rules with the same predicate share an independent set of constraints.
-// Presence still needs the authored key, even when a default exists.
-struct ConditionalRules {
-  PropertyCondition condition{};
-  TypeConstraints constraints{};
-  std::vector<PropertyRelation> relations{};
-  std::optional<ConstraintMessage> required{};
-};
-
 struct Property {
   std::string name{};
   TypeReference type{};
