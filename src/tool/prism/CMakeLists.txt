@@ -26,6 +26,7 @@ set(PRISM_COMPILER_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/cpp/cpp_writer.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/generator_registry.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/generator/schema_generator.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/condition_index.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/semantic/symbol_table.cc"
 )
 

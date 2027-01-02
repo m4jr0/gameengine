@@ -208,6 +208,13 @@ struct Turret {
 
 Each `@when` applies to one rule. Here `@message` belongs to `@positive`, and `@finite` always applies. Conditions use Prism property names, including fields declared later. Compare a sibling with a literal or enum member using `==` or `!=`. Boolean properties can stand alone. Combine conditions with `!`, `&&`, `||` and parentheses, as in `@when(enabled && !(paused || broken))`.
 
+Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
+
+* `@positive @when(enabled) @exclusive_min(0)` repeats the same lower bound. Use `@min(0) @when(enabled) @positive` to allow zero only when disabled.
+* `@less_than(limit) @when(enabled) @greater_equal(limit)` leaves no valid value when enabled. Changing `@less_than` to `@less_equal` allows equality.
+
+Prism preserves operand order and checks distinct conditions separately. If several conditions hold at runtime, the value must satisfy all their rules.
+
 Both generated C++ and dynamic schemas check values. Only an authoring reader can check `@required`, since a cooked record no longer says which keys the designer supplied. In C++, that reader passes its key lookup to `ValidatePrismPresence`.
 
 #### `@max_length` and `@max_length_bytes`

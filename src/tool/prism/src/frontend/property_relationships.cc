@@ -20,6 +20,7 @@
 #include <variant>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "../semantic/condition_index.h"
 #include "literal.h"
 #include "property_constraints.h"
 #include "semantic_diagnostic.h"
@@ -74,19 +75,6 @@ bool ResolveConditionValue(
   return ReportError(diagnostics, expression.span, "invalid condition value");
 }
 
-bool CheckConflicts(
-    const Property& field, const PropertyRelation& relation, SourceSpan span,
-    std::vector<Diagnostic>& diagnostics) {
-  for (const auto& prior : field.relations) {
-    if (relation.ConflictsWith(prior)) {
-      return ReportError(
-          diagnostics, span, "duplicate or conflicting property comparison");
-    }
-  }
-
-  return true;
-}
-
 bool CheckDefaults(
     const Property& field, const Property& other,
     const PropertyRelation& relation, SourceSpan span,
@@ -127,8 +115,13 @@ bool AnalyzeRelationship(
         diagnostics, annotation.span, "incompatible property comparison types");
   }
 
-  if (!CheckConflicts(field, relation, annotation.span, diagnostics)) {
-    return false;
+  if (const auto* error{relation.FindConflict(field.relations)}) {
+    return ReportError(diagnostics, annotation.span, error);
+  }
+  if (group) {
+    if (const auto* error{relation.FindConflict(group->relations)}) {
+      return ReportError(diagnostics, annotation.span, error);
+    }
   }
 
   if (check_defaults &&
@@ -136,30 +129,9 @@ bool AnalyzeRelationship(
     return false;
   }
 
-  if (group) {
-    for (const auto& prior : group->relations) {
-      if (relation.ConflictsWith(prior)) {
-        return ReportError(
-            diagnostics, annotation.span, "duplicate guarded comparison");
-      }
-    }
-  }
-
   auto& destination{group ? group->relations : field.relations};
   destination.push_back(std::move(relation));
   return true;
-}
-
-ConditionalRules& GetConditionalRules(
-    Property& field, PropertyCondition condition) {
-  auto& groups{field.conditional};
-  const auto found{
-      std::ranges::find(groups, condition, &ConditionalRules::condition)};
-  if (found != groups.end()) return *found;
-
-  auto& group{groups.emplace_back()};
-  group.condition = std::move(condition);
-  return group;
 }
 
 bool ResolveCondition(
@@ -190,29 +162,33 @@ bool ResolveCondition(
   }
 
   condition.property = expression.property;
-  return ResolveConditionValue(
-      expression, other->type.definition, condition.value,
-      condition.enum_member, diagnostics);
+  if (!ResolveConditionValue(
+          expression, other->type.definition, condition.value,
+          condition.enum_member, diagnostics)) {
+    return false;
+  }
+  condition.NormalizeBooleanComparison();
+  return true;
 }
 
 bool AnalyzeGuardedRule(
     const GuardedAnnotation& guarded, const Structure& record, Property& field,
-    std::vector<Diagnostic>& diagnostics) {
+    ConditionIndex& groups, std::vector<Diagnostic>& diagnostics) {
   PropertyCondition condition{};
   if (!ResolveCondition(
           guarded.condition, record, field, condition, diagnostics)) {
     return false;
   }
 
-  auto& group{GetConditionalRules(field, std::move(condition))};
+  auto& group{groups.FindOrAdd(std::move(condition)).first};
   const auto& rule{guarded.constraint};
   if (rule.name == spelling::kRequired) {
-    if (field.authoring.is_required ||
-        group.required ||
-        !rule.arguments.empty()) {
+    if (!rule.arguments.empty()) {
       return ReportError(
-          diagnostics, rule.span,
-          "duplicate @required or unexpected arguments");
+          diagnostics, rule.span, "@required takes no arguments");
+    }
+    if (field.authoring.is_required || group.required) {
+      return ReportError(diagnostics, rule.span, "duplicate @required");
     }
 
     group.required = rule.message;
@@ -259,9 +235,14 @@ bool AnalyzeRelationships(
       }
     }
 
-    for (const auto& guarded : declaration.properties[i].guarded) {
-      if (!AnalyzeGuardedRule(guarded, record, field, diagnostics))
+    const auto& guarded{declaration.properties[i].guarded};
+    if (guarded.empty()) continue;
+
+    ConditionIndex groups{field.conditional};
+    for (const auto& rule : guarded) {
+      if (!AnalyzeGuardedRule(rule, record, field, groups, diagnostics)) {
         return false;
+      }
     }
   }
 

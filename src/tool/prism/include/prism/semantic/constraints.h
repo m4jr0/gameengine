@@ -114,6 +114,32 @@ struct NumericConstraints {
     return true;
   }
 
+  // A guard may tighten a bound. Only identical endpoints with the same
+  // inclusivity repeat a rule, e.g. @positive and @exclusive_min(0).
+  [[nodiscard]] bool RepeatsRule(const NumericConstraints& base) const {
+    if (finite && base.finite) return true;
+    if (equal && equal == base.equal) return true;
+    if (minimum &&
+        minimum == base.minimum &&
+        exclusive_min == base.exclusive_min) {
+      return true;
+    }
+    if (maximum &&
+        maximum == base.maximum &&
+        exclusive_max == base.exclusive_max) {
+      return true;
+    }
+
+    // Probe the smaller set. A guard may accumulate many exclusions.
+    const auto& left{exclusions};
+    const auto& right{base.exclusions};
+    const auto& smaller{left.size() < right.size() ? left : right};
+    const auto& larger{left.size() < right.size() ? right : left};
+    return std::ranges::any_of(smaller, [&](const auto& entry) {
+      return larger.contains(entry.first);
+    });
+  }
+
   [[nodiscard]] bool IsSatisfiable(PrimitiveType type) const {
     return GetExtremes(type).has_value();
   }
@@ -155,25 +181,41 @@ using TypeConstraints = std::variant<
     NumericConstraints<std::uint64_t>, NumericConstraints<float>,
     NumericConstraints<double>, LengthConstraints>;
 
-[[nodiscard]] inline bool ConstraintsOverlap(
+// An unconditional rule applies inside every guard. Distinct guards may
+// describe independent cases, so only compare each one with the base.
+[[nodiscard]] inline const char* FindGuardConflict(
     const TypeConstraints& base, const TypeConstraints& guarded,
     const PrimitiveType* scalar) {
-  if (std::holds_alternative<std::monostate>(guarded)) return true;
+  if (std::holds_alternative<std::monostate>(base)) return nullptr;
 
   return std::visit(
-      [&](const auto& rules) {
+      [&](const auto& rules) -> const char* {
         using Rules = std::decay_t<decltype(rules)>;
-        if constexpr (std::is_same_v<Rules, std::monostate>) {
-          return true;
-        } else if constexpr (std::is_same_v<Rules, LengthConstraints>) {
-          const auto& other{std::get<LengthConstraints>(guarded)};
-          return !(rules.nonempty && other.max_length == 0) &&
-                 !(other.nonempty && rules.max_length == 0);
-        } else {
-          return scalar && rules.Overlaps(std::get<Rules>(guarded), *scalar);
+        if constexpr (std::is_same_v<Rules, LengthConstraints>) {
+          const auto& ordinary{std::get<Rules>(base)};
+          if ((rules.nonempty && ordinary.nonempty) ||
+              (rules.max_length && rules.max_length == ordinary.max_length) ||
+              (rules.max_length_bytes &&
+               rules.max_length_bytes == ordinary.max_length_bytes)) {
+            return "duplicate unconditional length rule under @when";
+          }
+          if ((rules.nonempty && ordinary.max_length == 0) ||
+              (ordinary.nonempty && rules.max_length == 0)) {
+            return "@nonempty conflicts with @max_length(0) under @when";
+          }
+        } else if constexpr (!std::is_same_v<Rules, std::monostate>) {
+          const auto& ordinary{std::get<Rules>(base)};
+          if (rules.RepeatsRule(ordinary)) {
+            return "duplicate unconditional numeric rule under @when";
+          }
+          if (!scalar || !rules.Overlaps(ordinary, *scalar)) {
+            return "no representable value satisfies both unconditional and "
+                   "guarded rules";
+          }
         }
+        return nullptr;
       },
-      base);
+      guarded);
 }
 }  // namespace prism
 

@@ -1065,6 +1065,96 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Prism distinguishes duplicate rules from empty intersections",
+    "[prism][compiler]") {
+  const auto check{[](std::string_view rules, std::string_view reason) {
+    CAPTURE(rules);
+    const auto source{prism::Concatenate(
+        "@sized extern type Text; struct S { property bool active; ",
+        "property u8 limit; ", rules, " }")};
+    const auto result{prism::Compile(source)};
+    REQUIRE_FALSE(result.Succeeded());
+    REQUIRE(result.diagnostics.size() == 1);
+    const auto& diagnostic{result.diagnostics.front()};
+    CHECK(std::string_view{diagnostic.message}.starts_with(reason));
+    CHECK(diagnostic.span.start.offset >= source.rfind('@'));
+  }};
+
+  for (const auto* field :
+       {"@finite @when(active) @finite property f32 x;",
+        "@positive @when(active) @exclusive_min(0) property s32 x;",
+        "@zero @when(active) @equal(0) property u8 x;",
+        "@nonzero @when(active) @not_equal(0) property f32 x;",
+        "@max(255) @when(active) @max(u8_max) property u8 x;",
+        "@nonempty @when(active) @nonempty property Text x;",
+        "@max_length(5) @when(active) @max_length(5) property Text x;",
+        "@max_length_bytes(5) @when(active) @max_length_bytes(5) property Text "
+        "x;",
+        "@when(!active) @required @when(active == false) @required property u8 "
+        "x;",
+        "@less_than(limit) @when(active) @less_than(limit) property u8 x;"}) {
+    check(field, "duplicate");
+  }
+
+  check(
+      "@when(active) @zero @when(active) @equal(1) property u8 x;",
+      "contradictory equality constraints");
+  check(
+      "@when(active) @zero @when(active) @equal(0) property u8 x;",
+      "duplicate equality constraint");
+  check(
+      "@less_than(limit) @greater_equal(limit) property u8 x;",
+      "contradictory property comparisons");
+  check(
+      "@less_equal(limit) @when(active) @greater_than(limit) property u8 x;",
+      "contradictory property comparisons");
+  check(
+      "@when(active) @less_than(limit) "
+      "@when(active != false) @greater_than(limit) property u8 x;",
+      "contradictory property comparisons");
+  check(
+      "@range(1, 2) @not_equal(1) @when(active) @not_equal(2) property u8 x;",
+      "no representable value");
+}
+
+TEST_CASE(
+    "Prism keeps independent guards and nonempty intersections",
+    "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    struct S {
+      property bool active;
+      property u8 limit;
+      @min(0) @when(active) @positive @when(!active) @zero property f32 x;
+      @less_equal(limit) @when(active) @greater_equal(limit) property u8 y;
+      @when(active) @less_than(limit)
+      @when(!active) @greater_equal(limit) property u8 z;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+}
+
+TEST_CASE(
+    "Prism groups repeated conditions after growing the lookup",
+    "[prism][compiler]") {
+  std::string source{"struct S { property u32 slot; property bool enabled; "};
+  constexpr std::size_t kCount{64};
+  for (std::size_t i{0}; i < kCount; ++i) {
+    source += prism::Concatenate(
+        "@when(enabled && slot == ", std::to_string(i), ") @min(1) ");
+  }
+  source += "@when(enabled != false && slot == 0x0) @max(7) property u8 x; }";
+  const auto result{prism::Compile(source)};
+  REQUIRE(result.Succeeded());
+  const auto& groups{
+      result.model.structures.at(0).properties.at(2).conditional};
+  REQUIRE(groups.size() == kCount);
+  const auto& first{std::get<prism::NumericConstraints<std::uint64_t>>(
+      groups.front().constraints)};
+  CHECK(first.minimum == 1);
+  CHECK(first.maximum == 7);
+}
+
+TEST_CASE(
     "Prism resolves typed @when guards after all fields", "[prism][compiler]") {
   const auto result{prism::Compile(R"(
     enum Mode : u8 { Fixed = 1; Tracking = 2; }

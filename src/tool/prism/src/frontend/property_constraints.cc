@@ -82,10 +82,14 @@ bool ApplySign(
   // @positive and @negative are exclusive bounds at zero.
   const bool positive{annotation.name == spelling::kPositive};
   auto& bound{positive ? bounds.minimum : bounds.maximum};
-  if (bound || !annotation.arguments.empty()) {
+  if (!annotation.arguments.empty()) {
     return ReportError(
         diagnostics, annotation.span,
-        "duplicate bound or unexpected sign constraint arguments");
+        "@positive and @negative take no arguments");
+  }
+  if (bound) {
+    return ReportError(
+        diagnostics, annotation.span, "duplicate validation bound");
   }
 
   bound = T{0};
@@ -165,7 +169,9 @@ bool ApplyEquality(
   if (name == spelling::kEqual || name == spelling::kZero) {
     if (bounds.equal) {
       return ReportError(
-          diagnostics, annotation.span, "duplicate equality constraint");
+          diagnostics, annotation.span,
+          *value == *bounds.equal ? "duplicate equality constraint"
+                                  : "contradictory equality constraints");
     }
     bounds.equal = *value;
     bounds.equal_message = annotation.message;
@@ -223,10 +229,12 @@ bool AnalyzeNumericConstraints(
 bool ApplyNonempty(
     const ConstraintAnnotation& annotation, LengthConstraints& length,
     std::vector<Diagnostic>& diagnostics) {
-  if (length.nonempty || !annotation.arguments.empty()) {
+  if (!annotation.arguments.empty()) {
     return ReportError(
-        diagnostics, annotation.span,
-        "duplicate @nonempty or unexpected arguments");
+        diagnostics, annotation.span, "@nonempty takes no arguments");
+  }
+  if (length.nonempty) {
+    return ReportError(diagnostics, annotation.span, "duplicate @nonempty");
   }
 
   length.nonempty = true;
@@ -369,11 +377,9 @@ bool ApplyGuardedConstraint(
     return false;
   }
 
-  if (!ConstraintsOverlap(
-          type.constraints, constraints, GetScalarType(type.definition))) {
-    return ReportError(
-        diagnostics, annotation.span,
-        "guarded constraint conflicts with property constraints");
+  if (const auto* error{FindGuardConflict(
+          type.constraints, constraints, GetScalarType(type.definition))}) {
+    return ReportError(diagnostics, annotation.span, error);
   }
   return true;
 }

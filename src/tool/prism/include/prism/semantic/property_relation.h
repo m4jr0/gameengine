@@ -7,6 +7,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cassert>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -49,8 +50,26 @@ struct PropertyRelation {
     return IsNumericType(source) && source == target;
   }
 
-  [[nodiscard]] bool ConflictsWith(const PropertyRelation& prior) const {
-    return kind == prior.kind && other == prior.other;
+  [[nodiscard]] const char* FindConflict(
+      std::span<const PropertyRelation> relations) const {
+    for (const auto& prior : relations) {
+      if (other != prior.other) continue;
+      if (kind == prior.kind) return "duplicate property comparison";
+
+      // Two numbers can be ordered in just three ways. Test one witness
+      // per ordering against the same rules used by the validators.
+      // For example, <= and >= share equality, but < and >= share nothing.
+      const auto allowed_by_both{[&](int order) {
+        return SatisfiesComparisonRule(kind->rule, order, 0) &&
+               SatisfiesComparisonRule(prior.kind->rule, order, 0);
+      }};
+
+      if (!allowed_by_both(-1) && !allowed_by_both(0) && !allowed_by_both(1)) {
+        return "contradictory property comparisons";
+      }
+    }
+
+    return nullptr;
   }
 
   [[nodiscard]] bool Accepts(

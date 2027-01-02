@@ -508,6 +508,7 @@ TEST_CASE(
   auto& condition{guard["condition"]};
   auto& rules{guard["constraints"]};
   auto& operands{condition["all"]};
+  std::string expected{};
 
   SECTION("missing property in a short-circuited branch") {
     operands[1]["property"] = "missing";
@@ -522,9 +523,35 @@ TEST_CASE(
   SECTION("invalid presence flag") { guard["required"] = false; }
   SECTION("nested guard") { rules["when"] = nlohmann::json::array(); }
   SECTION("conflicting bounds") { rules["exclusive_min"] = 12; }
+  SECTION("duplicate unconditional bound") {
+    rules["max"] = 12;
+    expected = "duplicate unconditional numeric rule";
+  }
+  SECTION("contradictory property comparisons") {
+    // The unconditional comparison must pass on its own.
+    fields[3]["default"] = 0;
+    expected = "contradictory property comparisons";
+    fields[0]["constraints"]["relations"] = nlohmann::json::array(
+        {{{"rule", "greater_equal"}, {"property", "limit"}}});
+  }
+  SECTION("contradictory comparisons in one guard") {
+    expected = "contradictory property comparisons";
+    rules["relations"].push_back(
+        {{"rule", "greater_than"}, {"property", "limit"}});
+  }
+  SECTION("equivalent boolean spelling") {
+    expected = "duplicate condition";
+    // JSON brace initialization would wrap the object in an array.
+    auto copy = guard;
+    auto& flag{copy["condition"]["all"][0]};
+    flag["equals"] = false;
+    flag["negated"] = true;
+    guards.push_back(copy);
+  }
   SECTION("invalid default under active guard") { fields[1]["default"] = true; }
   SECTION("duplicate rule group") {
-    const auto copy{guard};
+    expected = "duplicate condition";
+    const auto copy = guard;
     guards.push_back(copy);
   }
   SECTION("malformed guarded comparison") {
@@ -538,6 +565,7 @@ TEST_CASE(
   CHECK_FALSE(registry.Load(sources, error));
   CHECK_FALSE(registry.FindType("Motor"));
   CHECK(error.find("Motor.speed") != std::string::npos);
+  if (!expected.empty()) CHECK(error.find(expected) != std::string::npos);
 }
 
 TEST_CASE("Prism requires explicit acyclic imports", "[prism][schema]") {

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,6 +30,15 @@ struct PropertyCondition {
   PrimitiveValue value{};
   std::string enum_member{};
   bool negated{false};
+
+  // !enabled, enabled != true and enabled == false share one scope.
+  // Leave the order of compound conditions intact for short-circuiting.
+  void NormalizeBooleanComparison() {
+    if (auto* expected{std::get_if<bool>(&value)}) {
+      *expected = *expected != negated;
+      negated = false;
+    }
+  }
 
   // Lookup returns an optional primitive value. Missing defaults stay
   // unknown under negation, but another operand can still decide a group.
