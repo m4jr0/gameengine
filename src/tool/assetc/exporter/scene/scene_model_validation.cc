@@ -12,6 +12,7 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <cmath>
+#include <filesystem>
 #include <set>
 #include <utility>
 
@@ -82,13 +83,15 @@ void CollectUniqueClips(
 }
 
 bool LoadMeshCatalog(
-    CTStringView path, CTStringView metadata_path, memory::Allocator* allocator,
-    MeshCatalog& catalog, CTStringView asset_path, bool needs_skeleton) {
+    const TString& root, CTStringView path, CTStringView metadata_path,
+    memory::Allocator* allocator, MeshCatalog& catalog, CTStringView asset_path,
+    bool needs_skeleton) {
   struct Params {
     CTStringView path;
     Assimp::Importer importer{};
     const aiScene* scene{nullptr};
   } params{path};
+  ConfigureModelInputs(params.importer, root);
   job::CounterGuard guard{};
   job::Scheduler::Get().KickAndWait(
       job::GenerateIOJobDescr(
@@ -172,9 +175,16 @@ bool ResolveSceneModels(
     const auto key{ModelKey(path)};
     if (catalogs.TryGet(key)) return true;
 
+    // Mesh and rig checks inspect the source and its persistent mesh IDs.
+    // A whole-model reference that only stores the path skips this step.
+    const auto utf8{std::filesystem::path{path.GetCTStr()}.generic_u8string()};
+    const auto source{
+        context.TrackDependency(std::string{utf8.begin(), utf8.end()})};
+    if (source.IsEmpty()) return false;
+
     MeshCatalog catalog{};
     if (!LoadMeshCatalog(
-            root / path, GenerateAssetMetadataFilePath(metadata_root / path),
+            root, source, GenerateAssetMetadataFilePath(metadata_root / path),
             context.allocator, catalog, path, needs_skeleton)) {
       return false;
     }

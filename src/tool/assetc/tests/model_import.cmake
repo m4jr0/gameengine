@@ -280,6 +280,54 @@ file(REMOVE "${test_dir}/assets/cycle_a.cprefab")
 expect_invalid_prefab("two_roots.cprefab" [=[{"version":1,"entities":[
   {"id":"00000000-0000-0000-0000-000000000001"},
   {"id":"00000000-0000-0000-0000-000000000002"}]}]=])
+
+# Assimp consumes the material file. Only the mesh scene inspects the
+# model's contents, while the whole-model scene stores a path-derived ID.
+file(WRITE "${test_dir}/assets/surface.mtl" "newmtl Surface\nKd 1 0 0\n")
+file(WRITE "${test_dir}/assets/surface.obj" [=[
+mtllib surface.mtl
+o Surface
+v 0 0 0
+v 1 0 0
+v 0 1 0
+vt 0 0
+vt 1 0
+vt 0 1
+vn 0 0 1
+usemtl Surface
+f 1/1/1 2/2/1 3/3/1
+]=])
+file(WRITE "${test_dir}/assets/mesh.cscene" [=[
+{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","components":{
+    "comet.scene.Mesh":{"asset":"surface.obj","mesh_id":1}
+  }}
+]}
+]=])
+file(WRITE "${test_dir}/assets/whole.cscene" [=[
+{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","components":{
+    "comet.scene.StaticModel":{"asset":"surface.obj"}
+  }}
+]}
+]=])
+function(check_surface_version asset expected)
+  file(READ "${test_dir}/metadata/${asset}.meta" meta)
+  string(JSON version GET "${meta}" asset_version)
+  if(NOT version EQUAL expected)
+    message(FATAL_ERROR "${asset}: expected version ${expected}, got ${version}")
+  endif()
+endfunction()
+
+run_checked("${ASSETC}" -a assets -r resources -m metadata)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+file(WRITE "${test_dir}/assets/surface.mtl" "newmtl Surface\nKd 0 1 0\n")
+run_checked("${ASSETC}" -a assets -r resources -m metadata)
+run_checked("${ASSETC}" -a assets -r resources -m metadata)
+check_surface_version(surface.obj 2)
+check_surface_version(mesh.cscene 2)
+check_surface_version(whole.cscene 1)
+
 # Missing a previously recorded transitive dependency must invalidate the scene.
 file(REMOVE "${leaf_path}")
 execute_process(

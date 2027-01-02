@@ -40,7 +40,8 @@ const prism::schema::ValueCodec& ResourceFilesContext::GetValueCodec(
   return bindings.codec;
 }
 
-TString ResourceFilesContext::TrackDependency(const std::string& path) {
+TString ResourceFilesContext::TrackDependency(
+    const std::string& path, DependencyKind kind) {
   auto file{TrackAssetInput(
       asset_root_, path, asset_descr.metadata[kAssetInputsKey])};
   if (file.IsEmpty()) {
@@ -48,6 +49,9 @@ TString ResourceFilesContext::TrackDependency(const std::string& path) {
     COMET_LOG_ERROR(
         LoggerType::External, "ResourceFilesContext::TrackDependency",
         "missing or invalid dependency", "path", path.c_str());
+  } else if (kind == DependencyKind::Content) {
+    // The strongest use wins, even if a later use only stores the path.
+    asset_descr.metadata[kContentInputsKey][path] = 0;
   }
   return file;
 }
@@ -64,7 +68,7 @@ const TString& AssetExporter::GetRootMetadataPath() const {
   return paths_->GetMetadataRoot();
 }
 
-bool AssetExporter::Process(ResourceFilesContext& context) const {
+bool AssetExporter::Prepare(ResourceFilesContext& context) const {
   auto& descr{context.asset_descr};
   const auto stamp{GetAssetStamp(descr.asset_abs_path)};
   if (!stamp) return false;
@@ -72,6 +76,7 @@ bool AssetExporter::Process(ResourceFilesContext& context) const {
   // Rebuild the dependency set on each cook, dropping obsolete inputs.
   descr.metadata.erase(kAssetInputsKey);
   descr.metadata.erase(kAssetInputTypesKey);
+  descr.metadata.erase(kContentInputsKey);
   descr.metadata.erase(kPrismCodecsKey);
   descr.metadata[kSourceStampKey] = *stamp;
   descr.metadata[kResourceFileVersionKey] = resource::kResourceFileVersion;
@@ -88,12 +93,23 @@ bool AssetExporter::Process(ResourceFilesContext& context) const {
   if (context.dependency_failed_) return false;
 
   if (context.files.IsEmpty() && !context.source_only) {
-    COMET_LOG_WARNING(LoggerType::External, "AssetExporter::Process",
-                      "asset produced no resources", "asset_path",
-                      descr.asset_abs_path);
+    COMET_LOG_WARNING(
+        LoggerType::External, "AssetExporter::Prepare",
+        "asset produced no resources", "asset_path", descr.asset_abs_path);
     return false;
   }
 
+  // An empty set distinguishes reference-only cooks from older metadata
+  // that didn't distinguish the two kinds of dependencies.
+  if (descr.metadata.contains(kAssetInputsKey) &&
+      !descr.metadata.contains(kContentInputsKey)) {
+    descr.metadata[kContentInputsKey] = nlohmann::json::object();
+  }
+  return true;
+}
+
+bool AssetExporter::Publish(ResourceFilesContext& context) const {
+  auto& descr{context.asset_descr};
   auto resource_files = nlohmann::json::array();
   constexpr auto kBufferSize{GetCharCount<resource::RawResourceId>() + 1};
   schar buffer[kBufferSize]{'\0'};
@@ -107,9 +123,10 @@ bool AssetExporter::Process(ResourceFilesContext& context) const {
             GenerateResourcePath(GetRootResourcePath(),
                                  resource_file.resource_id),
             resource_file)) {
-      COMET_LOG_ERROR(LoggerType::External, "AssetExporter::Process",
-                      "resource file save failed", "resource_id",
-                      resource_file.resource_id);
+      COMET_LOG_ERROR(
+          LoggerType::External, "AssetExporter::Publish",
+          "resource file save failed", "resource_id",
+          resource_file.resource_id);
       return false;
     }
   }

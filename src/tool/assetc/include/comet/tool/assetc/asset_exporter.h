@@ -42,6 +42,10 @@ struct AssetDescr {
 
 using ResourceFiles = Array<resource::ResourceFile>;
 
+// Both kinds track the file itself. Only content dependencies follow
+// changes to the target's own inputs and exporter revision.
+enum class DependencyKind : u8 { Reference, Content };
+
 struct ResourceFilesContext {
   ResourceFilesContext(
       const ExporterRegistry& registry, const TString& root,
@@ -56,7 +60,10 @@ struct ResourceFilesContext {
 
   // Register a canonical, asset-relative UTF-8 path before reading it.
   // An invalid or missing input returns an empty path and fails this export.
-  [[nodiscard]] TString TrackDependency(const std::string& path);
+  // This returns the source path. Content dependencies are resolved after
+  // PopulateFiles joins its jobs, before publishing any consumer outputs.
+  [[nodiscard]] TString TrackDependency(
+      const std::string& path, DependencyKind kind = DependencyKind::Content);
 
   // Record this schema set's codec dependencies before launching any jobs.
   // The returned codec is read-only and shared for the duration of the cook.
@@ -114,7 +121,8 @@ class AssetExporter {
   friend class AssetProcessor;
   friend class ExporterRegistry;
 
-  [[nodiscard]] bool Process(ResourceFilesContext& context) const;
+  [[nodiscard]] bool Prepare(ResourceFilesContext& context) const;
+  [[nodiscard]] bool Publish(ResourceFilesContext& context) const;
 
   // Prepared once before discovery. All exporters borrow the same paths
   // until the cook and its nested jobs have finished.

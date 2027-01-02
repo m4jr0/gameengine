@@ -645,6 +645,22 @@ The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the c
 - Pack resources using `context.allocator` and append them to `context.files`. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing. Join any nested jobs before returning.
 - For exporter-specific invalidation, save a revision in `context.asset_descr.metadata` and check it in `AreInputsCurrent`. Returning `false` requests a recook. The compiler already checks the source, tracked dependencies, registered codec revisions and missing outputs.
 
+##### Reference and content dependencies
+
+Say a weapon reads a balance table and stores the path to its icon. A custom exporter can declare both uses in `PopulateFiles`.
+
+```cpp
+const auto balance{context.TrackDependency("balance.cdata")};
+const auto icon{context.TrackDependency(
+    "icons/axe.png", assetc::DependencyKind::Reference)};
+if (balance.IsEmpty() || icon.IsEmpty()) return;
+```
+
+- **Reference** checks the file itself. Changing `icons/axe.png` rechecks the weapon. Changes to the icon's own inputs stop at the icon. Prism `AssetRef<T>` fields use this behavior automatically and also check the source type.
+- **Content** is the default for `TrackDependency`. If a change to the balance table's inputs causes it to be re-exported, the weapon is rebuilt too. A raw file without an exporter has only its own timestamp.
+
+Both calls return source paths. Read those files directly during export. The compiler resolves content dependencies after `PopulateFiles` returns and before publishing the consumer. It processes each source once per cook and rejects content cycles. Stored paths may refer back to each other. When a file serves both purposes, content takes precedence.
+
 ##### Source types and subassets
 
 The extension selects an exporter. The exporter describes what each format represents. For example, the test game's `.weapon` files represent the Prism record `game.Weapon`. Inside `WeaponExporter`, the declaration uses the qualified name from generated reflection.
@@ -839,6 +855,8 @@ The C++ field `turret.model.path` is a `TString`. Copying the reference copies i
 `assetc` discovers these paths in Prism records and scene components, including nested arrays. It checks each nonempty path against the source type declared by its exporter. For `AssetRef<Weapon>`, a `.cdata` file must declare `game.Weapon` as its root record. Importing the weapon schema alone is insufficient. `AssetRef<Any>` accepts any declared source, including prefabs.
 
 The compiler tracks each distinct path once per consumer and checks every use against its own target. In a scene, the effective path after prefab overrides determines the dependency. If the file or a referenced record's schema changes, the next incremental cook rebuilds the consumer.
+
+For example, a base references a turret that references a model. Editing the model rechecks the turret. The base still stores the same turret path, so it stays untouched. A scene that inspects the model's meshes or skeleton also depends on its [contents](#reference-and-content-dependencies). Changing an external geometry buffer rebuilds both the model and that scene.
 
 Use `AssetRef<T>` on its own. Combining it with `@meta("asset.ref")` is a schema error. The metadata form below remains available for existing declarations and plain files without exporters.
 

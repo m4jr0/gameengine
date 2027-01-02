@@ -464,3 +464,58 @@ struct Inventory {
   file(REMOVE_RECURSE "${TEST_ROOT}")
 endfunction()
 test_typed_references()
+
+# A one-triangle GLB and a one-pixel PNG exercise two real exporters.
+function(test_model_reference)
+  set(TEST_ROOT "${TEST_ROOT}/model-reference")
+  set(assets "${TEST_ROOT}/assets")
+  set(resources "${TEST_ROOT}/resources")
+  set(metadata "${TEST_ROOT}/metadata")
+  file(MAKE_DIRECTORY "${assets}/schemas" "${TEST_ROOT}/game")
+  file(COPY "${CMAKE_CURRENT_LIST_DIR}/fixtures/turret.glb" DESTINATION "${assets}/models")
+  file(COPY "${CMAKE_CURRENT_LIST_DIR}/fixtures/brick.png" DESTINATION "${assets}/textures")
+  file(WRITE "${TEST_ROOT}/game/turret.prism" [=[
+namespace game;
+import comet.AssetRef;
+import comet.asset.Model;
+
+struct Turret {
+  @required @nonempty property AssetRef<Model> model;
+}
+
+struct Base {
+  property AssetRef<Turret> turret;
+}
+]=])
+  foreach(name asset asset_ref)
+    generate("${name}" "${TYPES}/${name}.prism")
+  endforeach()
+  generate(turret "${TEST_ROOT}/game/turret.prism")
+  set(schemas [=[["schemas/turret.schema.json","schemas/asset.schema.json",
+                 "schemas/asset_ref.schema.json"]]=])
+  set(turret [=[{"type":"game.Turret","schemas":@schemas@,"value":{"model":"models/turret.glb"}}]=])
+  set(base [=[{"type":"game.Base","schemas":@schemas@,"value":{"turret":"turret.cdata"}}]=])
+  foreach(name turret base)
+    string(CONFIGURE "${${name}}" ${name} @ONLY)
+    file(WRITE "${assets}/${name}.cdata" "${${name}}")
+  endforeach()
+  cook(0)
+
+  # Changing the model rechecks the turret. The base still stores the same path.
+  file(READ "${metadata}/base.cdata.meta" original)
+  file(READ "${metadata}/turret.cdata.meta" old_turret)
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+  file(TOUCH "${assets}/models/turret.glb")
+  cook(0)
+  file(READ "${metadata}/base.cdata.meta" current)
+  file(READ "${metadata}/turret.cdata.meta" new_turret)
+  if(NOT current STREQUAL original OR old_turret STREQUAL new_turret)
+    message(FATAL_ERROR "Unexpected invalidation through a path-only reference")
+  endif()
+
+  string(JSON invalid SET "${turret}" value model [["textures/brick.png"]])
+  file(WRITE "${assets}/turret.cdata" "${invalid}")
+  cook(1 DIAGNOSTIC "game.Turret.model: expected comet.asset.Model, found comet.asset.Texture at textures/brick.png")
+  file(REMOVE_RECURSE "${TEST_ROOT}")
+endfunction()
+test_model_reference()

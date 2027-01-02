@@ -40,6 +40,8 @@ inline constexpr u32 kResourceLayoutRevision{1};
 static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
 inline constexpr auto kAssetInputsKey{"asset_inputs"};
+// Content edges also pin the successful export version of their target.
+inline constexpr auto kContentInputsKey{"content_inputs"};
 inline constexpr auto kAssetInputTypesKey{"asset_input_types"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismCodecsKey{"prism_codecs"};

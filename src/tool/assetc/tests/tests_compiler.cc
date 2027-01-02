@@ -638,3 +638,104 @@ TEST_CASE(
   REQUIRE(state.nested.Compile(state.options));
   CHECK(fs::is_regular_file("nested-assets/library.meta"));
 }
+
+namespace {
+// Each line names either an input consumed by this export or a stored path.
+struct RecipeExporter final : AssetExporter {
+  static constexpr CTStringView kExtensions[]{COMET_TCHAR("recipe")};
+
+  void PopulateFiles(ResourceFilesContext& context) const override {
+    std::ifstream input{
+        std::filesystem::path{context.asset_descr.asset_abs_path.GetCTStr()}};
+    std::string usage{};
+    std::string path{};
+    while (input >> usage >> path) {
+      const auto kind{
+          usage == "read" ? DependencyKind::Content
+                          : DependencyKind::Reference};
+      if (context.TrackDependency(path, kind).IsEmpty()) return;
+    }
+    context.source_only = input.eof();
+  }
+};
+}  // namespace
+
+TEST_CASE(
+    "Only content edges propagate export changes and reject cycles",
+    "[assetc][dependencies]") {
+  namespace fs = std::filesystem;
+  REQUIRE(fs::is_regular_file("input assets/test.vk.vert"));
+  const CompilerOptions options{
+      .asset_path = "recipes",
+      .resource_path = "recipe-resources",
+      .metadata_path = "recipe-metadata",
+  };
+  fs::remove_all("recipes");
+  fs::remove_all("recipe-metadata");
+  fs::create_directories("recipes");
+  const auto write{[](const char* name, const char* text) {
+    const auto path{fs::path{"recipes"} / name};
+    const auto stamp{
+        fs::exists(path) ? fs::last_write_time(path)
+                         : fs::file_time_type::clock::now()};
+    std::ofstream{path} << text;
+    fs::last_write_time(path, stamp - std::chrono::seconds{5});
+  }};
+  const auto version{[](const char* name) {
+    std::ifstream stream{
+        fs::path{"recipe-metadata"} / (std::string{name} + ".meta")};
+    const auto metadata = nlohmann::json::parse(stream);
+    return metadata.at("asset_version").get<u64>();
+  }};
+
+  // A diamond shares one leaf. The back reference is a legal path-only cycle.
+  write("base.recipe", "read left.recipe\nread right.recipe");
+  write("left.recipe", "read leaf.recipe\nstore leaf.recipe");
+  write("right.recipe", "store leaf.recipe\nread leaf.recipe");
+  write("preview.recipe", "store leaf.recipe");
+  write("leaf.recipe", "read balance.txt\nstore base.recipe");
+  write("balance.txt", "10");
+  Compiler compiler{};
+  REQUIRE(compiler.RegisterExporter<RecipeExporter>());
+  REQUIRE(compiler.Compile(options));
+  REQUIRE(compiler.Compile(options));
+  CHECK(version("base.recipe") == 1);
+
+  write("balance.txt", "20");
+  REQUIRE(compiler.Compile(options));
+  CHECK(version("leaf.recipe") == 2);
+  CHECK(version("left.recipe") == 2);
+  CHECK(version("right.recipe") == 2);
+  CHECK(version("base.recipe") == 2);
+  CHECK(version("preview.recipe") == 1);
+
+  // Simulate an interrupted cook that published only the leaf.
+  const auto leaf{fs::path{"recipe-metadata/leaf.recipe.meta"}};
+  auto prior = nlohmann::json::parse(std::ifstream{leaf});
+  prior["asset_version"] = 3;
+  std::ofstream{leaf} << prior;
+  REQUIRE(compiler.Compile(options));
+  CHECK(version("leaf.recipe") == 3);
+  CHECK(version("base.recipe") == 3);
+  CHECK(version("preview.recipe") == 1);
+
+  write("leaf.recipe", "read base.recipe");
+  CHECK_FALSE(compiler.Compile(options));
+  CHECK(version("leaf.recipe") == 3);
+  CHECK(version("base.recipe") == 3);
+
+  // Recover without forcing a cook. Dropped edges must stay gone.
+  write("leaf.recipe", "store base.recipe");
+  REQUIRE(compiler.Compile(options));
+  CHECK(version("base.recipe") == 4);
+  // A path-only user sees both edits of the leaf's own source, even
+  // when the first edit caused an unrelated content cycle.
+  CHECK(version("preview.recipe") == 3);
+  REQUIRE(fs::remove("recipes/balance.txt"));
+  REQUIRE(compiler.Compile(options));
+  CHECK(version("base.recipe") == 4);
+
+  write("base.recipe", "read base.recipe");
+  CHECK_FALSE(compiler.Compile(options));
+  CHECK(version("base.recipe") == 4);
+}

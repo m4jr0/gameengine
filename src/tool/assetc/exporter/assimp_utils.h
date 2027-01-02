@@ -6,6 +6,7 @@
 #define COMET_TOOL_ASSETC_EXPORTER_ASSIMP_UTILS_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include "assimp/Importer.hpp"
 #include "assimp/matrix4x4.h"
 #include "assimp/postprocess.h"
 #include "assimp/quaternion.h"
@@ -18,6 +19,14 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+struct ResourceFilesContext;
+
+// Both import paths enforce the asset root. Only the model exporter owns
+// the dependencies on buffers and material libraries opened by Assimp.
+void ConfigureModelInputs(
+    Assimp::Importer& importer, const TString& root,
+    ResourceFilesContext* model = nullptr);
+
 // Use the same import settings for model cooking and scene subasset validation.
 inline constexpr unsigned kModelImportFlags{
     aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |

@@ -28,6 +28,13 @@ namespace tool {
 namespace assetc {
 namespace {
 bool SourceMatches(CTStringView source, const nlohmann::json& metadata) {
+  const auto version{metadata.find(kCometEditorAssetMetadataKeyVersion)};
+  if (version == metadata.end() ||
+      !version->is_number_unsigned() ||
+      *version == 0) {
+    return false;
+  }
+
   const auto format{metadata.find(kResourceFileVersionKey)};
   if (format == metadata.end() || *format != resource::kResourceFileVersion) {
     return false;
@@ -45,15 +52,31 @@ bool SourceMatches(CTStringView source, const nlohmann::json& metadata) {
          saved->is_number_integer() &&
          *saved == *stamp;
 }
+
+bool InputsMatch(const TString& root, const nlohmann::json& metadata) {
+  const auto inputs{metadata.find(kAssetInputsKey)};
+  const auto content{metadata.find(kContentInputsKey)};
+  if (inputs == metadata.end()) return content == metadata.end();
+
+  // Refresh older cooks once. A content edge must also have a source stamp.
+  if (content == metadata.end() || !content->is_object()) return false;
+  for (const auto& [path, saved] : content->items()) {
+    if (!saved.is_number_unsigned() || !inputs->contains(path)) return false;
+  }
+
+  return AssetInputsMatch(root, metadata, kAssetInputsKey);
+}
 }  // namespace
 
 AssetProcessor::AssetProcessor(const CookConfig& config)
     : config_{config},
       exporters_{
           config.registrations, config.bindings, &config.allocator,
-          config.paths} {}
+          config.paths},
+      results_{&config.allocator} {}
 
 bool AssetProcessor::Refresh() {
+  results_.Clear();
   struct RefreshContext {
     AssetProcessor& processor;
     bool updated{false};
@@ -66,9 +89,9 @@ bool AssetProcessor::Refresh() {
          void* user_context) {
         auto& current{*static_cast<RefreshContext*>(user_context)};
         const auto refreshed{
-            current.processor.RefreshAsset(path, relative_path)};
-        if (refreshed == RefreshResult::Updated) current.updated = true;
-        if (refreshed == RefreshResult::Failed) current.success = false;
+            current.processor.RefreshAsset(path, relative_path, 0)};
+        if (refreshed.state == State::Updated) current.updated = true;
+        if (refreshed.state == State::Failed) current.success = false;
       },
       &context)};
 
@@ -93,18 +116,83 @@ bool AssetProcessor::Refresh() {
 }
 
 AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
-    CTStringView asset_abs_path, CTStringView asset_path) {
-  // Metadata extensions are reserved at registration. Sidecars without
-  // an exporter can still participate in dependency tracking.
-  const auto* exporter{
-      exporters_.FindByExtension(GetExtension(asset_abs_path))};
-  if (!exporter) return RefreshResult::Unchanged;
+    CTStringView asset_abs_path, CTStringView asset_path, usize depth) {
+  // A raw sidecar has only its source stamp. Zero is reserved for this case.
+  const auto* exporter{exporters_.FindByExtension(GetExtension(asset_path))};
+  if (!exporter) return {State::Unchanged};
 
+  const TString key{asset_path.GetCTStr(), asset_path.GetLength()};
+  if (const auto* prior{results_.TryGet(key)}) {
+    if (prior->state != State::Visiting) return *prior;
+    COMET_LOG_ERROR(
+        LoggerType::External, "AssetProcessor::RefreshAsset",
+        "content dependency cycle", "asset_path", asset_path);
+    return {State::Failed};
+  }
+
+  // Bound the number of pending exports held on the cook fiber.
+  constexpr usize kMaxContentDepth{64};
+  if (depth >= kMaxContentDepth) {
+    COMET_LOG_ERROR(
+        LoggerType::External, "AssetProcessor::RefreshAsset",
+        "content dependency depth exceeded", "asset_path", asset_path);
+    return {State::Failed};
+  }
+
+  results_.Set(key, RefreshResult{});
+  const auto result{RefreshSource(*exporter, asset_abs_path, key, depth)};
+  // A recursive visit can grow the map, so look up the slot again.
+  results_.Get(key) = result;
+  return result;
+}
+
+AssetProcessor::State AssetProcessor::RefreshContent(
+    nlohmann::json& metadata, usize depth) {
+  const auto content{metadata.find(kContentInputsKey)};
+  if (content == metadata.end()) return State::Unchanged;
+
+  auto state{State::Unchanged};
+  for (auto& [path, saved] : content->items()) {
+    // TrackAssetInput and InputsMatch have already validated each path
+    // against the root. Reference-only paths never enter this traversal.
+    const auto relative{GetPathFromUtf8(path.c_str())};
+    const auto child{
+        RefreshAsset(config_.paths.asset_path / relative, relative, depth + 1)};
+    if (child.state == State::Failed) {
+      COMET_LOG_ERROR(
+          LoggerType::External, "AssetProcessor::RefreshContent",
+          "content dependency failed", "path", path.c_str());
+      return State::Failed;
+    }
+
+    // Persist the version as well as checking this run. An earlier cook
+    // may have published the child and failed before publishing its parent.
+    if (child.state == State::Updated || saved != child.version) {
+      state = State::Updated;
+      saved = child.version;
+    }
+  }
+  return state;
+}
+
+AssetProcessor::RefreshResult AssetProcessor::RefreshSource(
+    const AssetExporter& exporter, CTStringView asset_abs_path,
+    const TString& asset_path, usize depth) {
   auto metadata_path{GenerateAssetMetadataFilePath(
       config_.paths.GetMetadataRoot() / asset_path)};
 
-  if (!IsRefreshNeeded(*exporter, asset_abs_path, metadata_path)) {
-    return RefreshResult::Unchanged;
+  // A changed source may have removed an edge, including a former cycle.
+  // Only follow the old graph when the source and its direct inputs match.
+  if (!config_.force && Exists(metadata_path)) {
+    auto metadata = GetMetadata(metadata_path);
+    if (!IsRefreshNeeded(exporter, asset_abs_path, metadata_path, metadata)) {
+      const auto state{RefreshContent(metadata, depth)};
+      if (state == State::Failed) return {State::Failed};
+      if (state == State::Unchanged) {
+        return {
+            state, metadata[kCometEditorAssetMetadataKeyVersion].get<u64>()};
+      }
+    }
   }
 
   ResourceFilesContext context{
@@ -115,23 +203,25 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
   Clean(descr.asset_abs_path);
   descr.asset_path = asset_path;
   descr.metadata_path = std::move(metadata_path);
-  return exporter->Process(context) ? RefreshResult::Updated
-                                    : RefreshResult::Failed;
+
+  // Finish all exporter jobs before walking newly discovered edges. A
+  // cycle or failed child leaves this asset's last good files untouched.
+  if (!exporter.Prepare(context)) return {State::Failed};
+  if (RefreshContent(descr.metadata, depth) == State::Failed) {
+    return {State::Failed};
+  }
+  if (!exporter.Publish(context)) return {State::Failed};
+  return {
+      State::Updated,
+      descr.metadata[kCometEditorAssetMetadataKeyVersion].get<u64>()};
 }
 
 bool AssetProcessor::IsRefreshNeeded(
     const AssetExporter& exporter, CTStringView asset_abs_path,
-    CTStringView metadata_file_path) const {
-  if (config_.force || !Exists(metadata_file_path)) {
-    return true;
-  }
-
-  // Brace initialization would wrap the JSON object in an array.
-  const auto existing_metadata = GetMetadata(metadata_file_path);
+    CTStringView metadata_file_path,
+    const nlohmann::json& existing_metadata) const {
   if (!SourceMatches(asset_abs_path, existing_metadata) ||
-      (existing_metadata.contains(kAssetInputsKey) &&
-       !AssetInputsMatch(
-           config_.paths.asset_path, existing_metadata, kAssetInputsKey)) ||
+      !InputsMatch(config_.paths.asset_path, existing_metadata) ||
       !AssetReferences::AreTypesCurrent(exporters_, existing_metadata) ||
       !AreCodecsCurrent(exporters_.GetBindings(), existing_metadata) ||
       !exporter.AreInputsCurrent(existing_metadata)) {

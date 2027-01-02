@@ -10,9 +10,62 @@
 #include "assimp_utils.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <filesystem>
+#include <string>
+
+#include "assimp/DefaultIOSystem.h"
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/tool/assetc/asset_exporter.h"
+
 namespace comet {
 namespace tool {
 namespace assetc {
+namespace {
+class ModelInputs final : public Assimp::DefaultIOSystem {
+ public:
+  ModelInputs(const TString& root, ResourceFilesContext* model)
+      : root_{root}, model_{model} {}
+
+  Assimp::IOStream* Open(const char* file, const char* mode) override {
+    namespace fs = std::filesystem;
+    const fs::path path{file};
+    auto canonical{GetCanonicalPath(path.c_str())};
+    if (canonical.IsEmpty() || !IsPathWithin(canonical, root_)) return nullptr;
+
+    // Assimp also probes optional files. Only track successful opens and
+    // skip the model itself, whose stamp is already recorded by the cook.
+    Clean(canonical);
+    auto* stream{DefaultIOSystem::Open(file, mode)};
+    if (!stream || !model_ || canonical == model_->asset_descr.asset_abs_path) {
+      return stream;
+    }
+
+    const auto relative{
+        path.lexically_normal().lexically_relative(root_.GetCTStr())};
+    const auto utf8{relative.generic_u8string()};
+    if (model_->TrackDependency(std::string{utf8.begin(), utf8.end()})
+            .IsEmpty()) {
+      Close(stream);
+      return nullptr;
+    }
+    return stream;
+  }
+
+ private:
+  const TString& root_;
+  ResourceFilesContext* model_;
+};
+}  // namespace
+
+void ConfigureModelInputs(
+    Assimp::Importer& importer, const TString& root,
+    ResourceFilesContext* model) {
+  // Assimp takes ownership and deletes the handler with the importer.
+  importer.SetIOHandler(new ModelInputs{root, model});
+}
+
 math::Vec3 ToVec3(const aiVector3D& assimp_vec) {
   return math::Vec3{assimp_vec.x, assimp_vec.y, assimp_vec.z};
 }

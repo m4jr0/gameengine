@@ -30,13 +30,18 @@ namespace comet {
 namespace tool {
 namespace assetc {
 bool ModelExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
-  return metadata.contains(kMeshIdentityKey);
+  // Older exports did not record external files opened by Assimp.
+  return metadata.contains(kMeshIdentityKey) &&
+         metadata.contains(kAssetInputsKey);
 }
 
 void ModelExporter::PopulateFiles(ResourceFilesContext& context) const {
   auto& asset_descr{context.asset_descr};
 
+  asset_descr.metadata[kAssetInputsKey] = nlohmann::json::object();
   SceneContext scene_context{};
+  ConfigureModelInputs(
+      scene_context.assimp_importer, GetRootAssetPath(), &context);
   scene_context.resource_files = &context.files;
   scene_context.exporter = this;
   scene_context.asset_abs_path = asset_descr.asset_abs_path.GetCTStr();
