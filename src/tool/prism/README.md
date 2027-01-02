@@ -219,9 +219,15 @@ Prism supports item constraints on `Array` and `StaticArray`.
 
 ##### `@when`
 
-The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies. **Line breaks don't change the scope.** For readability, put unconditional rules first and start each `@when` on its own line.
+The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies.
 
-Use braces when several rules share a condition. You can nest another `@when` inside the block. Say every enabled turret needs a nonnegative range, and tracking turrets also need the designer to enter a positive value.
+**Line breaks don't change the scope.**
+
+For readability, put unconditional rules first and start each `@when` on its own line.
+
+When several rules share a condition, you can use braces (akin to several statements in an `if` block). You can also nest another `@when` inside the block if needed.
+
+For example, say every enabled turret needs a nonnegative range, and tracking turrets also need the designer to enter a positive value:
 
 ```prism
 namespace game;
@@ -248,11 +254,13 @@ struct Turret {
 * `@min(0)` applies whenever the turret is enabled.
 * `@required` and `@positive` apply only when **both** conditions hold, just as if you'd written `@when(enabled && targeting == Mode.Tracking)`.
 
-Each `}` takes you back to the enclosing scope. The inner `@when` can also use the short form if it guards just one constraint. Keep `@message` next to its constraint, inside the same block.
+The inner `@when` can also use the short form if it guards just one constraint.
 
-Conditions support `!`, `&&`, `||` and parentheses. Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
+For more complex conditions, `!`, `&&`, `||` and parentheses are supported.
 
-`@alias` and `@meta` describe how tools interpret a property, so they must be unconditional.
+Also, rules with the same condition **share a scope**. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. **Within each scope**, Prism also checks the rules that always apply.
+
+`@alias` and `@meta` describe how tools interpret a property, which means **they are not compatible within a `@when` annotation**.
 
 ##### `@alias`
 
@@ -271,9 +279,9 @@ struct Turret {
 }
 ```
 
-A tool reading `{"mode":"tracking"}` maps `mode` to `targeting` and `tracking` to `Mode.Tracking`. Constraints still refer to `targeting`.
+A tool reading `{"mode":"tracking"}` maps `mode` to `targeting` and `tracking` to `Mode.Tracking`, while constraints still refer to `targeting`.
 
-Here's how a hypothetical Python tool might read the JSON directly.
+Here's how a hypothetical Python tool might read a `mode` (alias) property in a JSON string:
 
 ```python
 import json
@@ -282,7 +290,7 @@ turret = json.loads('{"mode":"tracking"}')
 is_tracking = turret["mode"] == "tracking"
 ```
 
-The equivalent C++ check reads the generated member on a decoded turret.
+The equivalent C++ check reads the generated `targeting` (Prism name) member on a decoded turret:
 
 ```cpp
 bool IsTracking(const game::Turret& turret) {
@@ -294,7 +302,7 @@ bool IsTracking(const game::Turret& turret) {
 
 Use `@required` when you want the designer to make an explicit choice.
 
-In the previous example, `{}` fails because the JSON key `"mode"` is missing. In C++, `game::Turret{}` still initializes `targeting` to `Mode::Fixed`. The presence check runs while reading the input, when the tool can tell whether a key was supplied.
+In the previous example, an empty object `{}` would fail, because the JSON key `"mode"` is missing. In C++, `game::Turret{}` still initializes `targeting` to `Mode::Fixed` without complaining.
 
 ##### `@message`
 
@@ -308,13 +316,23 @@ In `Turret`, `@message` customizes the constraint immediately before it.
 property f32 range = 0.0;
 ```
 
-If a tracking turret omits `range`, it defaults to zero. The guarded `@positive` check then reports `tracking needs a positive range.` A negative range fails `@min(0)` first, so you get its default diagnostic.
+If **any** turret omits `range`, it defaults to zero.
+
+If a **tracking** turret does not provide a positive range, the guarded `@positive` check then reports `tracking needs a positive range.`
+
+If a **tracking** turret provides a (non-zero) negative range, `@min(0)` fails first, so you get `@min`'s default error message.
 
 You can also supply a key for i18n, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
 
 ##### `@reserved`
 
-Say the engine uses `Target.None` to signal that a sensor has lost its target. A designer still needs to choose which units the sensor can detect.
+This annotation prevents enum members from being authored.
+
+Say the engine uses `Target.None` to signal that a sensor has lost its target.
+
+This makes sense at runtime, but data-wise, we might want a game designer to pick a specific value between `Target.Ground` and `Target.Air`, where `Target.None`is a forbidden value that can't be authored.
+
+We can express this intent in Prism:
 
 ```prism
 namespace game;
@@ -326,7 +344,7 @@ enum Target : u8 {
 }
 ```
 
-Marking `None` with `@reserved` keeps it available in C++ while excluding it from valid data and Prism defaults. Only non-reserved members can have an alias.
+Only non-reserved members can have an alias.
 
 ##### `@flags`
 
@@ -348,19 +366,21 @@ Here, `Both` combines `Ground` and `Air`, so its value is `0x3`.
 
 ##### `@meta`
 
-`@meta` attaches a key and an optional string value to a `struct` or property. The tool reading the metadata decides what it means. For instance, Comet uses `@meta("scene.component")` to [identify components](#scene-management) and `assetc` uses `@meta("asset.ref")` to [track dependencies](#asset-dependencies).
+`@meta` attaches a key and an optional string value to a `struct` or property. This is completely agnostic: it's the tool reading the metadata that decides what it means. For instance, Comet uses `@meta("scene.component")` to [identify components](#scene-management) and `assetc` uses `@meta("asset.ref")` to [track dependencies](#asset-dependencies).
 
 ### Public Headers
 
-For the [Quick Start](#quick-start) example, `prismc -g cpp` writes the C++ definition of `game::Turret` to the output file you specify. Comet's [build helper](#integrating-prism-into-a-game) uses two headers when you enable `PUBLIC_HEADERS`.
+For the [Quick Start](#quick-start) example, `prismc -g cpp` writes the C++ definition of `game::Turret` to the output file you specify.
 
-* `turret.generated.h` contains the generated implementation. Its name and contents can change.
-* `turret.h` is the public header. The build creates this wrapper unless you supply one beside `turret.prism`.
+When you enable `PUBLIC_HEADERS`, Comet's [build helper](#integrating-prism-into-a-game) uses two headers:
+* `turret.generated.h` contains the generated implementation. Its name and contents can change. **This should not be included in your code.**
+* `turret.h` **is the public header**.
 
-**Always include the public header in game code.** That way, your `main.cc` stays the same even if you later add your own wrapper.
+**Always include the public header in game code.** Other generated files might be subject to change and belong to implementation details. For example:
 
 ```cpp
 #include "turret.h"
+#include "turret.generated.h" // Don't.
 
 int main() {
   const game::Turret turret{};
@@ -370,7 +390,9 @@ int main() {
 
 ### Bindings
 
-Bindings describe how generated C++ code can use types defined outside Prism. They supply details such as which header to include, how to spell the type and which methods to call. Pass the TOML files to `prismc` with `--bindings`. Comet's [build helper](#integrating-prism-into-a-game) supplies its own bindings automatically.
+Bindings are TOML files that describe how generated C++ code can use types defined outside Prism. They supply details such as which header to include, how to spell the type and which methods to call.
+
+Bindings are provided to `prismc` with the `--bindings` option. Comet's [build helper](#integrating-prism-into-a-game) supplies its own bindings automatically.
 
 #### A base with up to five turrets
 
@@ -401,13 +423,15 @@ Array = { name = "::comet::Array", length = "GetSize", sequence = true, serializ
 - `name` gives the C++ type, so the member becomes `::comet::Array<::game::Turret>`.
 - `length` turns `@max_length(5)` into a check against `value.turrets.GetSize()`.
 - `sequence` tells the validator to walk the array and validate each turret.
-- `serialized_elements` lets the Comet generator measure the serialized elements of `Array` and `StaticArray` when a byte limit is present. It counts bytes without allocating a second buffer.
+- `serialized_elements` lets the Comet generator measure the serialized elements of `Array` and `StaticArray` when a byte limit is present.
 
 #### Using an existing C++ class
 
-Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 Unicode code points. You can reference the class without duplicating its definition in Prism.
+Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 Unicode code points (I didn't say 12 characters, since it's more complicated than that with Unicode).
 
-Here's the binding in `game.toml`. Pass `--bindings game.toml` after Comet's bindings.
+You can reference the class without duplicating its definition in Prism.
+
+Here's the binding in `game.toml`, which should be passed with `--bindings game.toml` after Comet's bindings.
 
 ```toml
 [native."game"]
@@ -429,11 +453,15 @@ struct ScoreboardEntry {
 }
 ```
 
-The generated validator compares `value.name.GetLength()` with `12`. What does `GetLength()` count? For this example it should count Unicode code points. `André` has five code points, even though its UTF-8 encoding takes six bytes. Both counts fit in the same integer type.
+The generated validator compares `value.name.GetLength()` with `12`.
 
-**Can `assetc` cook this entry?** With just the binding above, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`. The binding tells C++ how to measure a name. The asset compiler also needs to know **which bytes to write and in what order**. That's the binary layout.
+**Note:** `GetLength()` should count **Unicode code points**. For example, `André` has five code points, even though its UTF-8 encoding takes six bytes (the accent adds one). 
 
-For example, Comet's UTF-8 layout stores `André` in 14 bytes.
+This is not enough for `assetc` to process it. With just the binding above, it would report `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
+
+The binding tells C++ how to measure a name, but the asset compiler also needs to know **which bytes to write and in what order**: that's the binary layout.
+
+For example, Comet's UTF-8 layout stores `André` in 14 bytes:
 
 | Part | Bytes in the cooked file (hex) |
 | --- | --- |
@@ -444,7 +472,7 @@ To use this layout for `game.PlayerName`, register it as `Container::Utf8` in [a
 
 #### Measuring an asset path
 
-With Comet's `TString` you can limit both measurements. The path `café.txt` fits exactly, with eight code points and nine UTF-8 bytes.
+With Comet's `TString` you can limit both measurements. The path `café.txt` fits exactly, with eight code points and nine UTF-8 bytes:
 
 ```prism
 namespace game;
@@ -456,14 +484,12 @@ struct Manifest {
 }
 ```
 
-Comet supplies both measurements through its `TString` binding.
+Comet supplies both measurements through its `TString` binding:
 
 ```toml
 [native."comet".types]
 TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
 ```
-
-The generated validator calls `MeasureText()` once, checks `IsValid()` and compares `length` (code points) and `bytes` (UTF-8) against their limits. An emptiness check alone can use `GetLength()`, which counts native code units. A binding that only supplies `length` cannot enforce `@max_length_bytes`, so the C++ generator rejects that combination.
 
 ### Schemas
 
@@ -498,8 +524,7 @@ Use `--directory PATH` to override the editor's per-user installation directory.
 
 #### Integrating Prism into a Game
 
-Say you're building a game named *Turrets, Turrets Everywhere!* as part of Comet's build. Here's a minimal target that checks a turret's default settings.
-
+Say you're building a game named *Turrets, Turrets Everywhere!* as part of Comet's build. Here's a minimal target that checks a turret's default settings:
 1. Put the [Quick Start](#quick-start) definition in `games/turrets_everywhere/types/turret.prism` and the [public header example](#public-headers) in `games/turrets_everywhere/main.cc`.
 2. Add `add_subdirectory(games/turrets_everywhere)` to the root `CMakeLists.txt` after the `src/tool` subdirectory.
 3. Define the game target in `games/turrets_everywhere/CMakeLists.txt` and register its Prism source directory.
@@ -516,7 +541,7 @@ comet_generate_prism(
 )
 ```
 
-`comet_generate_prism` finds `.prism` files recursively under `SOURCE_DIR` and adds the generated C++ headers to `TARGET`. It already knows about Comet's types and bindings.
+`comet_generate_prism()` finds `.prism` files recursively under `SOURCE_DIR` and adds the generated C++ headers to `TARGET`. Of course, it already knows about Comet's own types and bindings.
 
 Run the check from the repository root. It exits with code zero for a valid default turret.
 
@@ -656,33 +681,11 @@ constexpr auto kTurretType{
 
 ### Cooking Assets with `assetc`
 
-`assetc` uses generated schemas to validate game components and writes the results into a binary scene resource. The scene's `schemas` array lists the files for its components and their imports. All paths are relative to the asset root.
-
-If you'd like to try it, run these commands from the repository root with the [example scene](#scene-management) and its generated schema in place.
-
-```sh
-cmake --build --preset linux-debug --target comet_assetc
-
-build/linux-debug/comet_assetc --assets assets \
-  --resources build/linux-debug/resources --metadata build/linux-debug/asset_metadata
-```
-
-<details>
-<summary>Example diagnostics for the turret component</summary>
-
-| Component JSON | Result | Diagnostic from `assetc` |
-| --- | --- | --- |
-| `{"mode":"fixed"}` | Valid | — |
-| `{"mode":"tracking","range":10}` | Valid | — |
-| `{"mode":"tracking"}` | Invalid | `game.Turret.range: tracking needs a positive range.` |
-| `{"mode":"tracking","range":-5}` | Invalid | `game.Turret.range: expected a minimum of 0, got -5` |
-| `{"range":10}` | Invalid | `game.Turret.targeting: missing required field mode` |
-
-</details>
+`assetc` uses Prism's generated schemas to validate game components and writes the results into a binary scene resource. The scene's `schemas` array lists the files for its components and their imports. All paths are relative to the asset root.
 
 #### Asset Dependencies
 
-Say a turret has a model and several firing sounds. Both are inputs to the scene, but only the model needs a specific exporter.
+Say a turret has a model and several firing sounds...
 
 ```prism
 @meta("asset.ref", "model") property TString model_path;
@@ -875,21 +878,20 @@ These hooks take precedence over the default enum and reflection logic. They app
 
 ### Editor Tools (Future Work)
 
-A future editor could use the enum to build a mode dropdown, set the range field's minimum from `@min(0)` and display validation errors beside that field. A Rust generator could expose the same types to the editor.
+#### Inspector and Properties
 
-To support French, the editor could keep a translation in `fr.json` and use the optional key from `@message("tracking needs a positive range.", "turret.range.positive")` to find it.
+A future editor could use the annotations to generate proper forms for the users to use. It could also run its own validation methods upon saving Prism data.
+
+#### Localization
+
+Since `@message` supports an optional key, an I18N module might take advantage of this and provide translated diagnostic for non-English speakers. For instance, to support French, the editor could keep a translation in `fr.json` somewhere, and use the optional key from `@message("tracking needs a positive range.", "turret.range.positive")` to find it:
 
 ```json
 {"turret.range.positive": "La portée doit être positive en mode tracking."}
 ```
 
-The editor would handle translation. In pseudocode, it could fall back to the original message like this.
-
-```text
-key = diagnostic.violation.GetMessageKey()
-message = translations.get(key, diagnostic.violation.GetMessage())
-```
-
 ### Networking (Future Work)
 
-Say a multiplayer game needs to replicate a turret's mode and range. A future generator could emit matching packet readers and writers for the client and server. The game would still decide which changes to send and how to encode them. The network transport would handle authentication and encryption.
+Say a multiplayer game needs to replicate a turret's mode and range.
+
+A future generator could emit matching packet readers and writers for the client and server: the game would still decide which changes to send and how to encode them, while the network transport would handle authentication and encryption.
