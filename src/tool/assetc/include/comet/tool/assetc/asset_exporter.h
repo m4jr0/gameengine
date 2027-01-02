@@ -45,6 +45,8 @@ using ResourceFiles = Array<resource::ResourceFile>;
 // changes to the target's own inputs and exporter revision.
 enum class DependencyKind : u8 { Reference, Content };
 
+// One context per source. Serialize writes to files and metadata, including
+// TrackDependency and GetValueCodec. Join every job before PopulateFiles returns.
 struct ResourceFilesContext {
   ResourceFilesContext(
       const ExporterRegistry& registry, const TString& root,

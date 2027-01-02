@@ -635,6 +635,8 @@ int main(int argc, char** argv) {
 
 Register everything on the main thread before the first cook. A failed registration returns `false` and leaves the original registration intact. Each cook constructs one exporter per registered type and destroys it after processing.
 
+The compiler walks source files and their content dependencies on one fiber. An exporter can schedule work in parallel. Keep the shared codec and game state read-only. Give each job its own scratch storage and synchronize any writes to the same context, including calls to `TrackDependency`. Join the jobs before returning from `PopulateFiles` so the compiler can safely publish the results.
+
 ##### Adding an exporter
 
 The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the contract in [AssetExporter](../assetc/include/comet/tool/assetc/asset_exporter.h).
@@ -642,7 +644,7 @@ The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the c
 - Declare `static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")}`. Each lowercase extension has one owner. The compiler reserves `meta` for its own files.
 - Declare the [source type](#source-types-and-subassets) each extension supplies through `DescribeAssetTypes`. Override `IsCompatible` to narrow the accepted extensions.
 - In `PopulateFiles`, read `context.asset_descr.asset_abs_path`. Call `context.TrackDependency("balance.txt")` **before** reading a sidecar. It returns the resolved path and records the dependency for incremental cooks. An empty path fails the export.
-- Pack resources using `context.allocator` and append them to `context.files`. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing. Join any nested jobs before returning.
+- Pack resources using `context.allocator`. Transfer a completed file with `context.files.PushLast(std::move(file))` to avoid copying its buffers. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing.
 - For exporter-specific invalidation, save a revision in `context.asset_descr.metadata` and check it in `AreInputsCurrent`. Returning `false` requests a recook. The compiler already checks the source, tracked dependencies, registered codec revisions and missing outputs.
 
 ##### Reference and content dependencies
@@ -652,7 +654,7 @@ Say a weapon reads a balance table and stores the path to its icon. A custom exp
 ```cpp
 const auto balance{context.TrackDependency("balance.cdata")};
 const auto icon{context.TrackDependency(
-    "icons/axe.png", assetc::DependencyKind::Reference)};
+    "icons/axe.png", comet::tool::assetc::DependencyKind::Reference)};
 if (balance.IsEmpty() || icon.IsEmpty()) return;
 ```
 
@@ -660,6 +662,8 @@ if (balance.IsEmpty() || icon.IsEmpty()) return;
 - **Content** is the default for `TrackDependency`. If a change to the balance table's inputs causes it to be re-exported, the weapon is rebuilt too. A raw file without an exporter has only its own timestamp.
 
 Both calls return source paths. Read those files directly during export. The compiler resolves content dependencies after `PopulateFiles` returns and before publishing the consumer. It processes each source once per cook and rejects content cycles. Stored paths may refer back to each other. When a file serves both purposes, content takes precedence.
+
+The compiler checks modification times for source files and dependencies. If you restore different bytes with the same timestamps, use `--force`. A change to a custom exporter's algorithm also needs a revision check in `AreInputsCurrent` or a forced cook.
 
 ##### Source types and subassets
 
@@ -702,6 +706,9 @@ comet_add_asset_compiler(
   IMPORT_DIRS imports
   SCHEMA_DIR "assets/schemas"
   SCHEMA_IMPORTS imports/native.prism
+    comet/src/comet/prism/types/array.prism
+    comet/src/comet/prism/types/asset.prism
+    comet/src/comet/prism/types/asset_ref.prism
 )
 ```
 
@@ -864,6 +871,54 @@ Comet's built-in model components use `AssetRef<Model>`. The alias keeps the JSO
 @alias("asset")
 @required @nonempty
 property AssetRef<Model> asset_path;
+```
+
+#### Game-defined references
+
+The [test game](../../tests/asset_compiler_game) equips a character with weapons. Here is a shortened version of its [loadout](../../tests/asset_compiler_game/types/loadout.prism).
+
+```prism
+namespace game;
+
+import comet.Array;
+import comet.AssetRef;
+import game.Weapon;
+
+@meta("scene.component")
+struct Loadout {
+  @required @nonempty property AssetRef<Weapon> primary;
+  @required @nonempty property AssetRef<Weapon> secondary;
+  @required property Array<@nonempty AssetRef<Weapon>> inventory;
+}
+```
+
+In an entity's `components` object, two formats can supply the same type.
+
+```json
+{
+  "game.Loadout": {
+    "primary": "axe.weapon",
+    "secondary": "sword.cdata",
+    "inventory": ["dagger.weapon", "axe.weapon"]
+  }
+}
+```
+
+The [game exporter](#source-types-and-subassets) declares that `.weapon` files represent `game.Weapon`. For `sword.cdata`, the Prism exporter reads the document's `"type": "game.Weapon"`. A game using only `.cdata` with supported native layouts can use stock `comet_assetc`.
+
+The [weapon](../../tests/asset_compiler_game/types/weapon.prism) also references a built-in prefab and a game-defined enchantment. The [integration test](../../tests/asset_compiler_game/cook.cmake) checks which files a single edit rebuilds.
+
+| Edited file | Recooked sources | Reason |
+|---|---|---|
+| `axe.weapon` | Axe and scene | The scene references the axe twice. One dependency covers both uses. |
+| `balance.txt` | Axe | The axe reads the balance file. The scene stores only the axe path. |
+| `fire.cdata` | Enchantment and sword | The sword references the enchantment. The scene still references the same sword source. |
+| `blade.cprefab` | Prefab and sword | The sword references the prefab as its appearance. |
+
+Diagnostics use authored keys and zero-based indices. For example, putting the enchantment in the second inventory slot gives the following error.
+
+```text
+game.Loadout.inventory[1]: expected game.Weapon, found game.Enchantment at fire.cdata
 ```
 
 #### Asset Dependencies

@@ -31,15 +31,22 @@ fn schema(compiler: &Path, root: &Path, input: &Path) -> Value {
     serde_json::from_slice(&fs::read(output).unwrap()).unwrap()
 }
 
-fn rust_type(ty: &str) -> &str {
-    match ty {
+fn rust_type(ty: &Value) -> &str {
+    // Prism keeps the target type in the schema. Authored JSON stores just the path.
+    if ty["name"] == "comet.AssetRef" {
+        return "String";
+    }
+    let Some(name) = ty.as_str() else {
+        panic!("Missing authored adapter for {ty}");
+    };
+    match name {
         "comet.scene.SceneEntityId" | "comet.TString" => "String",
         "comet.math.Vec3" => "[f32; 3]",
         "comet.math.Quat" => "[f32; 4]",
         // SceneReader represents Inherit by omission, Once/Loop by false/true.
         "comet.scene.SceneLoopMode" => "bool",
         "comet.light.LightType" => "LightType",
-        "f32" | "u32" | "bool" => ty,
+        "f32" | "u32" | "bool" => name,
         _ => panic!("Missing authored adapter for {ty}"),
     }
 }
@@ -133,14 +140,12 @@ fn main() {
                 // In authored JSON the sparse tables are grouped under each entity.
                 match id {
                     "entities" => code.push_str("pub entities: Vec<Node>,\n"),
-                    "version" | "name" => {
-                        field(&mut code, id, id, rust_type(prop["type"].as_str().unwrap()))
-                    }
+                    "version" | "name" => field(&mut code, id, id, rust_type(&prop["type"])),
                     _ => {}
                 }
                 continue;
             }
-            let ty = rust_type(prop["type"].as_str().unwrap());
+            let ty = rust_type(&prop["type"]);
             if name == "SceneEntity" && id == "id" {
                 code.push_str("pub id: String,\n");
                 continue;

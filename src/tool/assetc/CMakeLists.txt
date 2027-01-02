@@ -26,7 +26,6 @@ find_package(Threads REQUIRED)
 # Source files #################################################################
 set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/asset.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/asset_allocator.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_processor.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_processor.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_utils.cc"

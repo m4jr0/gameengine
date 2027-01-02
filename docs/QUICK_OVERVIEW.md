@@ -21,7 +21,8 @@ The engine is split into CMake targets so the asset compiler doesn't have to pul
 | `comet_platform` | Platform, window, and input integration. |
 | `comet_render` | Vulkan and OpenGL rendering. |
 | `comet_engine` | Brings the layers together and runs the engine loop. `comet` is the CMake target for consumers. |
-| `comet_assetc` | Standalone asset compiler. Only links core and data among Comet's targets. |
+| `comet_assetc_lib` | Static asset compiler library for Comet and game tools. Link it as `Comet::AssetCompiler`. |
+| `comet_assetc` | Command-line asset compiler with Comet's built-in exporters and Prism layouts. |
 | `comet_sandbox` | Playground for trying out the full engine. |
 
 ## Architecture
@@ -195,12 +196,11 @@ This keeps lighting fully data-driven and consistent with the engine's frame-bas
 
 ## Resources
 
-**Assets:** raw input files (from artists/programmers *(which are also artists, don't be shy!)*).
-**Resources:** engine-ready data generated from assets.
+Artists and programmers create **assets**. The [asset compiler](../src/tool/assetc) cooks them into **resources** that the engine can load. A single model can produce geometry, materials, a skeleton and several animation clips. A prefab expands into the scene during cooking. Exporters can apply LZ4 compression to resource files.
 
-* Conversion handled by [`comet_assetc`](https://github.com/m4jr0/gameengine/tree/master/src/tool/assetc).
-* Supported resource types: models, animations, shaders, materials, textures
-* Optional **LZ4** compression
+In [Prism](../src/tool/prism/README.md#typed-asset-paths), `AssetRef<Model>` stores a path such as `models/eve/eve.gltf`. The exporter for `.gltf` declares that the file is a model. The compiler checks that identity and records a dependency. Loading the cooked model and managing its lifetime remain the resource system's job.
+
+Use `comet_assetc` for game records and components that use supported formats and layouts. To add an exporter or native codec, [build a game asset compiler](../src/tool/prism/README.md#building-a-game-asset-compiler) with the same library and command line.
 
 Run these commands from the repository root. Replace `-release` with `-debug`
 throughout for a Debug build.

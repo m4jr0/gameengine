@@ -11,6 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <utility>
+
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -324,11 +326,16 @@ bool AssetReferences::Track(
 
   // Cache the actual identity, never just a successful match. Every use
   // must satisfy its own target, including uses after an unrestricted one.
-  auto& saved{types_[path]};
-  if (saved.is_null() && !Inspect(path, saved, error)) return false;
+  // A lookup avoids copying the path into a temporary JSON key on every hit.
+  auto saved{types_.find(path)};
+  if (saved == types_.end()) {
+    Json identity{};
+    if (!Inspect(path, identity, error)) return false;
+    saved = types_.emplace(path, std::move(identity)).first;
+  }
   if (!target) return true;
 
-  const auto entry{saved.begin()};
+  const auto entry{saved->begin()};
   const asset::AssetType actual{
       entry->get_ref<const std::string&>(),
       entry.key() == kNative ? asset::AssetTypeKind::Native

@@ -11,6 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <utility>
+
 #include "assimp/postprocess.h"
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -425,13 +427,13 @@ job::JobDescr ModelExporter::SceneContext::GenerateMaterialsProcessingJobDescr(
 }
 
 void ModelExporter::SceneContext::AddResourceFile(
-    const resource::ResourceFile& file) {
+    resource::ResourceFile&& file) {
   COMET_ASSERT(resource_files != nullptr,
                "ModelExporter::SceneContext::AddResourceFile",
                "resource files container is null");
 
   fiber::FiberLockGuard lock{resource_mutex};
-  resource_files->PushLast(file);
+  resource_files->PushLast(std::move(file));
 }
 }  // namespace assetc
 }  // namespace tool

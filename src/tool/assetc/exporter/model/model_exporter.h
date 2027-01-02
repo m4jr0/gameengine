@@ -52,7 +52,7 @@ class ModelExporter : public AssetExporter {
     job::JobDescr GenerateModelProcessingJobDescr(job::Counter* counter);
     job::JobDescr GenerateMaterialsProcessingJobDescr(job::Counter* counter);
 
-    void AddResourceFile(const resource::ResourceFile& file);
+    void AddResourceFile(resource::ResourceFile&& file);
 
     fiber::FiberMutex resource_mutex{};
     ResourceFiles* resource_files{nullptr};

@@ -185,7 +185,7 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshSource(
   // Only follow the old graph when the source and its direct inputs match.
   if (!config_.force && Exists(metadata_path)) {
     auto metadata = GetMetadata(metadata_path);
-    if (!IsRefreshNeeded(exporter, asset_abs_path, metadata_path, metadata)) {
+    if (!IsRefreshNeeded(exporter, asset_abs_path, metadata)) {
       const auto state{RefreshContent(metadata, depth)};
       if (state == State::Failed) return {State::Failed};
       if (state == State::Unchanged) {
@@ -218,7 +218,6 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshSource(
 
 bool AssetProcessor::IsRefreshNeeded(
     const AssetExporter& exporter, CTStringView asset_abs_path,
-    CTStringView metadata_file_path,
     const nlohmann::json& existing_metadata) const {
   if (!SourceMatches(asset_abs_path, existing_metadata) ||
       !InputsMatch(config_.paths.asset_path, existing_metadata) ||
@@ -238,8 +237,8 @@ bool AssetProcessor::IsRefreshNeeded(
   if (!resource_files.is_array()) {
     COMET_LOG_WARNING(
         LoggerType::External, "AssetProcessor::IsRefreshNeeded",
-        "resource files metadata is not an array", "metadata_path",
-        metadata_file_path);
+        "resource files metadata is not an array", "asset_path",
+        asset_abs_path);
     return true;
   }
 

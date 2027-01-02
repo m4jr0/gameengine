@@ -22,8 +22,6 @@ namespace assetc {
 constexpr unsigned short kCometEditorAssetMetadataIndent{2};
 static constexpr auto kCometEditorAssetMetadataFileExtension{
     COMET_CTSTRING_VIEW("meta")};
-static constexpr auto kCometEditorAssetFolderMetadataFileExtension{
-    COMET_CTSTRING_VIEW("dir.meta")};
 
 static constexpr auto kCometResourceCompressionModeNone{"none"sv};
 static constexpr auto kCometResourceCompressionModeLz4{"lz4"sv};

@@ -622,6 +622,15 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_model_reference_keeps_its_authored_path() {
+        let authored = serde_json::json!({"asset": "models/eve/eve.gltf"});
+        let skeleton: scene::SceneSkeleton = serde_json::from_value(authored.clone()).unwrap();
+        assert_eq!(skeleton.asset_path.as_deref(), Some("models/eve/eve.gltf"));
+        assert_eq!(serde_json::to_value(skeleton).unwrap(), authored);
+    }
+
     #[test]
     fn inspect_edit_and_reload() -> io::Result<()> {
         let path = root().join("assets/scenes/sandbox.cscene");

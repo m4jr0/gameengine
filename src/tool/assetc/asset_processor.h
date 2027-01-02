@@ -46,7 +46,7 @@ class AssetProcessor {
 
   [[nodiscard]] bool IsRefreshNeeded(
       const AssetExporter& exporter, CTStringView asset_abs_path,
-      CTStringView metadata_file_path, const nlohmann::json& metadata) const;
+      const nlohmann::json& metadata) const;
 
   const CookConfig& config_;
   ExporterRegistry exporters_;

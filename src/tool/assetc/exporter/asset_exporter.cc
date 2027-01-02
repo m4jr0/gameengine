@@ -10,21 +10,17 @@
 #include "comet/tool/assetc/asset_exporter.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <utility>
+////////////////////////////////////////////////////////////////////////////////
+
 #include "asset.h"
 #include "asset_utils.h"
-#include "comet/core/job/job_utils.h"
-#include "comet/core/job/scheduler.h"
 #include "comet/core/logger/logging.h"
 #include "comet/core/string/c_string.h"
-#include "comet/core/type_trait.h"
-#include "comet/data/resource/label/common_label.h"
 #include "comet/data/resource/resource_file.h"
 #include "exporter/exporter_registry.h"
 #include "exporter/prism/comet_bindings.h"
-
-#ifdef COMET_FIBER_DEBUG_LABEL
-#include "comet/core/fiber/fiber.h"
-#endif  // COMET_FIBER_DEBUG_LABEL
 
 namespace comet {
 namespace tool {
@@ -110,14 +106,15 @@ bool AssetExporter::Prepare(ResourceFilesContext& context) const {
 
 bool AssetExporter::Publish(ResourceFilesContext& context) const {
   auto& descr{context.asset_descr};
-  auto resource_files = nlohmann::json::array();
+  nlohmann::json::array_t resource_files{};
+  resource_files.reserve(context.files.GetSize());
   constexpr auto kBufferSize{GetCharCount<resource::RawResourceId>() + 1};
   schar buffer[kBufferSize]{'\0'};
   usize out_len{0};
 
   for (const auto& resource_file : context.files) {
     ConvertToStr(resource_file.resource_id, buffer, kBufferSize, &out_len);
-    resource_files.push_back(std::string{buffer, out_len});
+    resource_files.emplace_back(std::string{buffer, out_len});
 
     if (!resource::SaveResourceFile(
             GenerateResourcePath(GetRootResourcePath(),
@@ -131,7 +128,8 @@ bool AssetExporter::Publish(ResourceFilesContext& context) const {
     }
   }
 
-  descr.metadata[kCometEditorAssetMetadataKeyResourceFiles] = resource_files;
+  descr.metadata[kCometEditorAssetMetadataKeyResourceFiles] =
+      std::move(resource_files);
   return SaveMetadata(descr.metadata_path, descr.metadata);
 }
 }  // namespace assetc
