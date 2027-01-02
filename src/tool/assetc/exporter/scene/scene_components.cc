@@ -30,7 +30,8 @@ bool SceneComponents::Load(
   std::string error{};
   codec_ = &exporters.GetBindings().codec;
   if (PrismExporter::LoadSchemas(
-          exporters, root, paths, allocator, registry_, metadata, error) &&
+          exporters, root, paths, allocator, registry_, reference_schema_,
+          metadata, error) &&
       RegisterComponents(error))
     return true;
   COMET_LOG_ERROR(
@@ -90,7 +91,7 @@ bool SceneComponents::Read(
     field = {{"high", id.high}, {"low", id.low}};
     return true;
   }};
-  if (!VisitPrismReferences(*codec_, type, source, inputs, encode_id, error))
+  if (!reference_schema_.Visit(type, source, inputs, encode_id, error))
     return false;
 
   Row row{.owner = owner};
@@ -109,8 +110,8 @@ bool SceneComponents::Remap(
     const auto it{components_.find(key)};
     if (it == components_.end()) continue;
     std::string error{};
-    if (!VisitPrismReferences(
-            *codec_, *it->second, value, nullptr, remap, error)) {
+    if (!reference_schema_.Visit(
+            *it->second, value, nullptr, remap, error)) {
       COMET_LOG_ERROR(
           LoggerType::External, "SceneComponents::Remap",
           "invalid prefab reference", "error", error.c_str());

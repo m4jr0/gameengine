@@ -8,12 +8,15 @@
 // External. ///////////////////////////////////////////////////////////////////
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "nlohmann/json_fwd.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/string/tstring.h"
+#include "comet/data/asset/asset_type.h"
 #include "prism/schema/value.h"
 
 namespace comet {
@@ -25,6 +28,13 @@ class ExporterRegistry;
 inline constexpr schar kAssetReferenceKey[]{"asset.ref"};
 using EntityReferenceVisitor = std::function<bool(nlohmann::json&)>;
 
+// The path borrows the authored string during the visit. Any has no
+// concrete target. A record argument describes the expected source only.
+struct TypedAssetReference {
+  const std::string& path;
+  std::optional<asset::AssetType> target{};
+};
+
 // One dependency set per source, shared by built-in and game records.
 class AssetReferences {
  public:
@@ -34,6 +44,9 @@ class AssetReferences {
   [[nodiscard]] bool Track(
       const nlohmann::json& path, const schar* kind, std::string& error);
 
+  [[nodiscard]] bool Track(
+      const TypedAssetReference& reference, std::string& error);
+
  private:
   const TString& root_;
   const ExporterRegistry& exporters_;
@@ -42,15 +55,40 @@ class AssetReferences {
   nlohmann::json& inputs_;
 };
 
-[[nodiscard]] bool ValidateReferenceMetadata(
-    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
-    std::string& error);
+// Compile the shape of each field once per schema set. The registry owns
+// the declarations and must outlive the plan and all its visits.
+class ReferenceSchema {
+ public:
+  [[nodiscard]] bool Build(
+      const prism::schema::Registry& registry,
+      const ExporterRegistry& exporters, std::string& error);
 
-// Walk only authored fields. An empty visitor leaves entity IDs untouched.
-[[nodiscard]] bool VisitPrismReferences(
-    const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
-    nlohmann::json& source, AssetReferences* assets,
-    const EntityReferenceVisitor& visit_entity, std::string& error);
+  // Prefab remapping supplies only the entity visitor. The final expanded
+  // document supplies the asset sink after all overrides have been applied.
+  [[nodiscard]] bool Visit(
+      const prism::schema::Type& type, nlohmann::json& source,
+      AssetReferences* assets, const EntityReferenceVisitor& visit_entity,
+      std::string& error) const;
+
+ private:
+  enum class Kind : u8 { Value, Record, Entity, LegacyPath, Asset };
+  struct Field {
+    const prism::schema::Property* property{nullptr};
+    const prism::schema::Type* element{nullptr};
+    usize dimensions{0};
+    Kind kind{Kind::Value};
+    const schar* exporter_kind{nullptr};
+    std::optional<asset::AssetType> target{};
+  };
+
+  struct Visitor;
+  [[nodiscard]] static bool Describe(
+      const prism::schema::Property& property,
+      const ExporterRegistry& exporters, Field& field, std::string& error);
+
+  const prism::schema::ValueCodec* codec_{nullptr};
+  std::map<const prism::schema::Type*, std::vector<Field>> records_{};
+};
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

@@ -39,7 +39,8 @@ bool PrismExporter::InputsMatch(const TString& root, const Json& metadata) {
 bool PrismExporter::LoadSchemas(
     const ExporterRegistry& exporters, const TString& root,
     const Json& paths, memory::Allocator* allocator,
-    prism::schema::Registry& registry, Json& metadata, std::string& error) {
+    prism::schema::Registry& registry, ReferenceSchema& references,
+    Json& metadata, std::string& error) {
   auto& stamps{metadata[kPrismSchemasKey]};
   if (!paths.is_array()) {
     error = "expected a schemas array";
@@ -74,7 +75,7 @@ bool PrismExporter::LoadSchemas(
   }
   if (!registry.Load(sources, error)) return false;
   TrackCodecs(exporters.GetBindings(), registry, metadata);
-  return ValidateReferenceMetadata(registry, exporters, error);
+  return references.Build(registry, exporters, error);
 }
 
 bool PrismExporter::EncodeValue(
@@ -126,9 +127,10 @@ bool Cook(
   }
 
   prism::schema::Registry registry{};
+  ReferenceSchema references{};
   if (!PrismExporter::LoadSchemas(
           context.exporters, root, source["schemas"], context.allocator,
-          registry, asset.metadata, error))
+          registry, references, asset.metadata, error))
     return false;
   const auto& name{source["type"].get_ref<const std::string&>()};
   AssetReferences inputs{root, context.exporters, asset.metadata};
@@ -139,7 +141,7 @@ bool Cook(
   }
 
   const auto& codec{context.exporters.GetBindings().codec};
-  if (!VisitPrismReferences(codec, *type, source["value"], &inputs, {}, error))
+  if (!references.Visit(*type, source["value"], &inputs, {}, error))
     return false;
   std::vector<u8> payload{};
   if (!PrismExporter::EncodeValue(

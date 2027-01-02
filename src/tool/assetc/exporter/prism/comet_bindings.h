@@ -10,6 +10,9 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+inline constexpr schar kAssetRefName[]{"comet.AssetRef"};
+inline constexpr schar kAnyAssetName[]{"comet.asset.Any"};
+
 [[nodiscard]] bool AreCodecsCurrent(
     const internal::PrismBindings& bindings, const nlohmann::json& metadata);
 void TrackCodecs(

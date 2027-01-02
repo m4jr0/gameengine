@@ -16,6 +16,8 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+class ReferenceSchema;
+
 class PrismExporter final : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"data"};
@@ -32,7 +34,7 @@ class PrismExporter final : public AssetExporter {
       const ExporterRegistry& exporters, const TString& root,
       const nlohmann::json& paths,
       memory::Allocator* allocator, prism::schema::Registry& registry,
-      nlohmann::json& metadata, std::string& error);
+      ReferenceSchema& references, nlohmann::json& metadata, std::string& error);
   [[nodiscard]] static bool EncodeValue(
       const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
       const nlohmann::json& source, std::vector<u8>& payload,

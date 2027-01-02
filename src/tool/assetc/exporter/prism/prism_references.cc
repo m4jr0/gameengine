@@ -18,7 +18,9 @@
 #include "asset_utils.h"
 #include "comet/core/reflection/reflection.h"
 #include "comet/data/scene/scene_entity_id.h"
+#include "comet/tool/assetc/asset_types.h"
 #include "exporter/exporter_registry.h"
+#include "exporter/prism/comet_bindings.h"
 
 namespace comet {
 namespace tool {
@@ -40,32 +42,121 @@ bool IsArray(const prism::schema::ValueCodec& codec, const Type& type) {
                        *container == prism::schema::Container::FixedArray);
 }
 
-bool IsAssetPath(
-    const prism::schema::ValueCodec& codec, const TypeReference& field) {
-  const auto* element{&field};
-  while (IsArray(codec, *element->definition)) {
-    if (element->arguments.empty()) return false;
-    element = &element->arguments.front();
+bool ResolveTarget(
+    const TypeReference& reference, std::optional<asset::AssetType>& target) {
+  using prism::schema::Kind;
+  if (reference.definition->kind != Kind::External ||
+      reference.arguments.size() != 1 ||
+      reference.HasConstrainedArguments()) {
+    return false;
   }
-  return element->definition->kind == prism::schema::Kind::External &&
-         element->definition->name == "comet.TString";
+
+  const auto& argument{reference.arguments.front()};
+  if (!argument.definition || argument.value || !argument.arguments.empty()) {
+    return false;
+  }
+
+  const auto& type{*argument.definition};
+  if (type.kind == Kind::External && type.name == kAnyAssetName) {
+    return true;
+  }
+  if (type.kind != Kind::External && type.kind != Kind::Structure) return false;
+
+  target = asset::AssetType{
+      type.name, type.kind == Kind::Structure
+                     ? asset::AssetTypeKind::PrismRecord
+                     : asset::AssetTypeKind::Native};
+  return IsValidAssetType(*target);
+}
+}  // namespace
+
+bool ReferenceSchema::Describe(
+    const prism::schema::Property& property, const ExporterRegistry& exporters,
+    Field& field, std::string& error) {
+  field.property = &property;
+  const auto* leaf{&property.type};
+  while (IsArray(exporters.GetBindings().codec, *leaf->definition)) {
+    if (leaf->arguments.empty() || !leaf->arguments.front().definition) {
+      error = "missing array element type";
+      return false;
+    }
+    ++field.dimensions;
+    leaf = &leaf->arguments.front();
+  }
+
+  field.element = leaf->definition;
+  const auto& type{*field.element};
+  const auto* kind{property.metadata.Find(kAssetReferenceKey)};
+  if (type.name == kAssetRefName) {
+    if (kind) {
+      error =
+          "AssetRef already declares its target, remove @meta(\"asset.ref\")";
+      return false;
+    }
+    if (!ResolveTarget(*leaf, field.target)) {
+      error = "expected a named asset type or Prism record in AssetRef<T>";
+      return false;
+    }
+    field.kind = Kind::Asset;
+  } else if (kind) {
+    if (*kind && !exporters.FindByKind(kind)) {
+      error = std::string{"unknown asset.ref kind: "} + kind;
+      return false;
+    }
+    if (type.kind != prism::schema::Kind::External ||
+        type.name != "comet.TString") {
+      error = "invalid asset.ref path type";
+      return false;
+    }
+    field.kind = Kind::LegacyPath;
+    field.exporter_kind = kind;
+  } else if (type.name == kSceneEntityIdName) {
+    field.kind = Kind::Entity;
+  } else if (type.kind == prism::schema::Kind::Structure) {
+    field.kind = Kind::Record;
+  }
+  return true;
 }
 
-struct ReferenceVisitor {
-  const prism::schema::ValueCodec& codec;
+bool ReferenceSchema::Build(
+    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
+    std::string& error) {
+  codec_ = &exporters.GetBindings().codec;
+  records_.clear();
+  for (const auto& [name, type] : registry.Types()) {
+    if (type.metadata.Find(kAssetReferenceKey)) {
+      error = name + ": asset.ref belongs on a property";
+      return false;
+    }
+    if (type.kind != prism::schema::Kind::Structure) continue;
+    auto& fields{records_[&type]};
+    fields.reserve(type.properties.size());
+    for (const auto& property : type.properties) {
+      if (!Describe(property, exporters, fields.emplace_back(), error)) {
+        error = name + "." + property.GetAuthoredName() + ": " + error;
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+struct ReferenceSchema::Visitor {
+  const ReferenceSchema& schema;
   AssetReferences* assets;
   const EntityReferenceVisitor& visit_entity;
   std::string& error;
-  usize remaining{codec.max_values};
+  usize remaining{schema.codec_->max_values};
+  std::string path{};
 
-  bool Visit(const Type& type, Json& source, usize depth) {
-    for (const auto& property : type.properties) {
-      const auto& key{property.GetAuthoredName()};
+  bool Record(const Type& type, Json& source, usize depth) {
+    for (const auto& field : schema.records_.at(&type)) {
+      const auto& key{field.property->GetAuthoredName()};
       const auto it{source.find(key)};
       if (it == source.end()) continue;
-      const auto* kind{property.metadata.Find(kAssetReferenceKey)};
-      if (!VisitField(property.type, *it, kind, depth + 1)) {
-        error = type.name + "." + key + ": " + error;
+      if (!VisitField(field, *it, field.dimensions, depth + 1)) {
+        // Construct diagnostic paths only on failure, using authored aliases.
+        path.insert(0, "." + key);
         return false;
       }
     }
@@ -73,67 +164,61 @@ struct ReferenceVisitor {
   }
 
   bool VisitField(
-      const TypeReference& field, Json& value, const schar* kind, usize depth) {
-    // Match the codec's traversal limits even before the record is decoded.
-    if (depth > codec.max_depth || remaining == 0) {
+      const Field& field, Json& value, usize dimensions, usize depth) {
+    if (depth > schema.codec_->max_depth || remaining == 0) {
       error = "reference traversal limit exceeded";
       return false;
     }
     --remaining;
-    const auto& type{*field.definition};
-    if (IsArray(codec, type)) {
-      if (!value.is_array() ||
-          field.arguments.empty() ||
-          !field.arguments.front().definition) {
+
+    if (dimensions != 0) {
+      if (!value.is_array()) {
         error = "expected an array";
         return false;
       }
-      // Primitive buffers can be large and cannot contain references.
-      const auto& element{field.arguments.front()};
-      if (!kind &&
-          element.definition->kind != prism::schema::Kind::Structure &&
-          !IsArray(codec, *element.definition))
-        return true;
-      for (auto& item : value)
-        if (!VisitField(element, item, kind, depth + 1)) return false;
+      // Leave primitive buffers to the codec. Entity and asset references
+      // both need a visit even when the element is a native type.
+      if (dimensions == 1 && field.kind == Kind::Value) return true;
+      for (usize i{0}; i < value.size(); ++i) {
+        if (!VisitField(field, value[i], dimensions - 1, depth + 1)) {
+          path.insert(0, "[" + std::to_string(i) + "]");
+          return false;
+        }
+      }
       return true;
     }
 
-    if (kind) return !assets || assets->Track(value, kind, error);
-    if (type.name == kSceneEntityIdName && visit_entity) {
-      if (visit_entity(value)) return true;
-      error = "invalid scene entity reference";
-      return false;
+    switch (field.kind) {
+      case Kind::Value:
+        return true;
+      case Kind::Record:
+        return Record(*field.element, value, depth);
+      case Kind::Entity:
+        if (!visit_entity || visit_entity(value)) return true;
+        error = "invalid scene entity reference";
+        return false;
+      case Kind::LegacyPath:
+        return !assets || assets->Track(value, field.exporter_kind, error);
+      case Kind::Asset:
+        if (!assets) return true;
+        if (!value.is_string()) {
+          error = "expected a string for AssetRef";
+          return false;
+        }
+        const auto& name{value.get_ref<const std::string&>()};
+        return name.empty() || assets->Track({name, field.target}, error);
     }
-    if (type.kind == prism::schema::Kind::Structure)
-      return Visit(type, value, depth);
-    return true;
+    return false;
   }
 };
-}  // namespace
 
-bool ValidateReferenceMetadata(
-    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
-    std::string& error) {
-  for (const auto& [name, type] : registry.Types()) {
-    if (type.metadata.Find(kAssetReferenceKey)) {
-      error = name + ": asset.ref belongs on a property";
-      return false;
-    }
-    for (const auto& field : type.properties) {
-      const auto* kind{field.metadata.Find(kAssetReferenceKey)};
-      if (!kind) continue;
-      if (*kind && !exporters.FindByKind(kind)) {
-        error = name + "." + field.name + ": unknown asset.ref kind: " + kind;
-        return false;
-      }
-      if (!IsAssetPath(exporters.GetBindings().codec, field.type)) {
-        error = name + "." + field.name + ": invalid asset.ref path type";
-        return false;
-      }
-    }
-  }
-  return true;
+bool ReferenceSchema::Visit(
+    const Type& type, Json& source, AssetReferences* assets,
+    const EntityReferenceVisitor& visit_entity, std::string& error) const {
+  Visitor visitor{*this, assets, visit_entity, error};
+  if (visitor.Record(type, source, 0)) return true;
+  error = type.name + visitor.path + ": " + error;
+  return false;
 }
 
 AssetReferences::AssetReferences(
@@ -182,12 +267,11 @@ bool AssetReferences::Track(
   return true;
 }
 
-bool VisitPrismReferences(
-    const prism::schema::ValueCodec& codec, const Type& type, Json& source,
-    AssetReferences* assets, const EntityReferenceVisitor& visit_entity,
-    std::string& error) {
-  ReferenceVisitor visitor{codec, assets, visit_entity, error};
-  return visitor.Visit(type, source, 0);
+bool AssetReferences::Track(
+    const TypedAssetReference& reference, std::string& error) {
+  if (IsRelativeAssetPath(reference.path)) return true;
+  error = "expected a canonical asset-relative path";
+  return false;
 }
 }  // namespace assetc
 }  // namespace tool

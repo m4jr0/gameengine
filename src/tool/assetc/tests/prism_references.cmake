@@ -282,3 +282,75 @@ struct Bundle {
   file(REMOVE_RECURSE "${TEST_ROOT}")
 endfunction()
 test_reference_kinds()
+
+function(test_typed_references)
+  set(TEST_ROOT "${TEST_ROOT}/typed-references")
+  set(assets "${TEST_ROOT}/assets")
+  set(resources "${TEST_ROOT}/resources")
+  set(metadata "${TEST_ROOT}/metadata")
+  file(MAKE_DIRECTORY "${assets}/schemas" "${TEST_ROOT}/game")
+  foreach(name array asset asset_ref)
+    generate("${name}" "${TYPES}/${name}.prism")
+  endforeach()
+
+  set(source [=[
+namespace game;
+import comet.Array;
+import comet.AssetRef;
+import comet.StaticArray;
+import comet.asset.Any;
+import comet.asset.Prefab;
+
+struct Settings { property u32 id; }
+
+struct Slot {
+  @alias("choices") property Array<StaticArray<AssetRef<Settings>, 2>> alternatives;
+}
+
+@meta("scene.component", "game.Items")
+struct Inventory {
+  property AssetRef<Any> preview;
+  property AssetRef<Prefab> prefab;
+  @alias("slots") property Array<Slot> entries;
+}
+]=])
+  set(input "${TEST_ROOT}/game/inventory.prism")
+  file(WRITE "${input}" "${source}")
+  generate(inventory "${input}")
+  set(schemas [=[["schemas/inventory.schema.json","schemas/array.schema.json",
+                 "schemas/asset.schema.json","schemas/asset_ref.schema.json"]]=])
+  set(id "00000000-0000-0000-0000-000000000001")
+  set(settings [=[{"type":"game.Settings","schemas":@schemas@,"value":{"id":1}}]=])
+  set(data [=[{"type":"game.Inventory","schemas":@schemas@,"value":{
+    "preview":"item.cdata","prefab":"leaf.cprefab",
+    "slots":[{},{"choices":[["item.cdata","item.cdata"],["","item.cdata"]]}]}}]=])
+  foreach(name settings data)
+    string(CONFIGURE "${${name}}" ${name} @ONLY)
+  endforeach()
+  file(WRITE "${assets}/leaf.cprefab" "{\"version\":1,\"entities\":[{\"id\":\"${id}\"}]}")
+  file(WRITE "${assets}/item.cdata" "${settings}")
+  file(WRITE "${assets}/bag.cdata" "${data}")
+  cook(0)
+
+  # An indexed diagnostic uses authored aliases all the way to the leaf.
+  string(JSON invalid SET "${data}" value slots 1 choices 1 1 [["../item.cdata"]])
+  file(WRITE "${assets}/bag.cdata" "${invalid}")
+  cook(1 DIAGNOSTIC "game.Inventory.slots[1].choices[1][1]: expected a canonical asset-relative path")
+  file(WRITE "${assets}/bag.cdata" "${data}")
+
+  # Resolve target declarations even for absent fields.
+  foreach(bad IN ITEMS "AssetRef<u32>" "AssetRef<Array<Settings>>")
+    string(REPLACE "AssetRef<Settings>" "${bad}" invalid "${source}")
+    file(WRITE "${input}" "${invalid}")
+    generate(inventory "${input}")
+    cook(1 -f DIAGNOSTIC "game.Slot.choices: expected a named asset type")
+  endforeach()
+
+  string(REPLACE "property AssetRef<Any>" [[@meta("asset.ref") property AssetRef<Any>]]
+    invalid "${source}")
+  file(WRITE "${input}" "${invalid}")
+  generate(inventory "${input}")
+  cook(1 -f DIAGNOSTIC "game.Inventory.preview: AssetRef already declares its target")
+  file(REMOVE_RECURSE "${TEST_ROOT}")
+endfunction()
+test_typed_references()

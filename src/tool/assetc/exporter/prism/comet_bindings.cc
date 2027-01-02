@@ -129,7 +129,7 @@ bool ValidateAssetRef(const Value& value, std::string& error) {
 ValueCodec GenerateCometCodec() {
   ValueCodec codec{};
   codec.layouts["comet.TString"] = Container::Utf8;
-  codec.layouts["comet.AssetRef"] = prism::schema::NativeCodec{
+  codec.layouts[kAssetRefName] = prism::schema::NativeCodec{
       .layout = Container::TaggedUtf8, .validate = ValidateAssetRef};
   codec.layouts["comet.resource.ModelNodeName"] = Container::Utf8;
   codec.layouts["comet.render.ShaderName"] =

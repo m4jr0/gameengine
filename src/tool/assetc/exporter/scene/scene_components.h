@@ -70,6 +70,7 @@ class SceneComponents {
   std::set<std::pair<u64, u64>> references_{};
   const prism::schema::ValueCodec* codec_{nullptr};
   prism::schema::Registry registry_{};
+  ReferenceSchema reference_schema_{};
   // Authored keys can differ from the stable type names stored in the scene.
   std::map<std::string, const prism::schema::Type*> components_{};
   std::map<std::string, std::vector<Row>> tables_{};
