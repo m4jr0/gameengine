@@ -138,7 +138,6 @@ struct InvalidExtension : DialogueExporter {
 
 TEST_CASE("Exporter registration rejects conflicts atomically", "[assetc]") {
   Compiler compiler{};
-  compiler.RegisterBuiltins();
   REQUIRE(compiler.RegisterExporter<WeaponExporter>());
   CHECK_FALSE(compiler.RegisterExporter<WeaponExporter>());
   CHECK_FALSE(compiler.RegisterExporter<DuplicateKind>());
@@ -479,4 +478,44 @@ TEST_CASE(
   CHECK(compiler.Compile(options));
   CHECK(state.starts == 3);
   CHECK(state.stops == 2);
+}
+
+TEST_CASE(
+    "A game hook cannot start a second cook on the shared scheduler",
+    "[assetc]") {
+  namespace fs = std::filesystem;
+  using namespace comet::tool::assetc;
+
+  REQUIRE(fs::is_regular_file("input assets/test.vk.vert"));
+  fs::create_directories("nested-assets");
+  struct State {
+    Compiler nested{};
+    CompilerOptions options{
+        .asset_path = "nested-assets", .resource_path = "nested-resources"};
+    bool attempted{false};
+    bool succeeded{false};
+  } state{};
+
+  Compiler outer{};
+  CompilerOptions options{
+      .asset_path = "input assets",
+      .resource_path = "resources",
+      .metadata_path = "metadata",
+      .hooks = {
+          .user_data = &state,
+          .initialize = [](memory::Allocator&, void* data) noexcept {
+            auto& current{*static_cast<State*>(data)};
+            current.attempted = true;
+            current.succeeded = current.nested.Compile(current.options);
+            return true;
+          },
+      }};
+  REQUIRE(outer.Compile(options));
+  REQUIRE(state.attempted);
+  CHECK_FALSE(state.succeeded);
+
+  // The rejected cook never started. Its registrations are still open.
+  REQUIRE(state.nested.RegisterExporter<WeaponExporter>());
+  REQUIRE(state.nested.Compile(state.options));
+  CHECK(fs::is_regular_file("nested-assets/library.meta"));
 }

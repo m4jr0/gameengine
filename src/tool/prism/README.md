@@ -427,7 +427,7 @@ Array = { name = "::comet::Array", length = "GetSize", sequence = true, serializ
 
 #### Using an existing C++ class
 
-Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 Unicode code points (I didn't say 12 characters, since it's more complicated than that with Unicode).
+Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 Unicode code points.
 
 You can reference the class without duplicating its definition in Prism.
 
@@ -455,13 +455,11 @@ struct ScoreboardEntry {
 
 The generated validator compares `value.name.GetLength()` with `12`.
 
-**Note:** `GetLength()` should count **Unicode code points**. For example, `André` has five code points, even though its UTF-8 encoding takes six bytes (the accent adds one). 
+The class chooses what `GetLength()` counts. To agree with Prism's dynamic UTF-8 validation, it should count **Unicode code points**. For example, `André` has five code points and six UTF-8 bytes.
 
-This is not enough for `assetc` to process it. With just the binding above, it would report `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
+The TOML binding only guides C++ generation. Cooking this record with stock `comet_assetc` would report `game.ScoreboardEntry.name: missing layout for game.PlayerName`. The tool needs the **binary layout**, which specifies what bytes to write and in what order.
 
-The binding tells C++ how to measure a name, but the asset compiler also needs to know **which bytes to write and in what order**: that's the binary layout.
-
-For example, Comet's UTF-8 layout stores `André` in 14 bytes:
+For example, Comet's standard UTF-8 layout stores `André` in 14 bytes.
 
 | Part | Bytes in the cooked file (hex) |
 | --- | --- |
@@ -470,7 +468,7 @@ For example, Comet's UTF-8 layout stores `André` in 14 bytes:
 
 #### Registering a native layout or codec
 
-A game can link its own tool against `comet_assetc_lib` and register the UTF-8 layout before cooking. Comet's built-in layouts and exporters are available automatically.
+If your C++ reader already expects those 14 bytes, register that layout in a [game asset compiler](#building-a-game-asset-compiler). Comet installs its built-in layouts and exporters when you construct `Compiler`.
 
 ```cpp
 #include "comet/tool/assetc/compiler.h"
@@ -484,11 +482,11 @@ int main(int argc, char** argv) {
 }
 ```
 
-If names need a different encoding, replace the registration above with `compiler.RegisterCodec<PlayerNameCodec>()`. The [score example](../assetc/tests/tests_compiler.cc) shows a complete codec inside an array of records.
+Say the game instead stores the byte count in a single `u8`. Now `André` occupies seven bytes, starting with `06 41 6e`. Use `compiler.RegisterCodec<PlayerNameCodec>()` and implement the matching [C++ serialization](#serialization-and-deserialization) in the game. The [test game's RankCodec](../../tests/asset_compiler_game/main.cc) and [reader traits](../../tests/asset_compiler_game/native.h) show both sides of a custom encoding.
 
 - `kName` identifies the external type. `kLayout` describes its logical value, such as UTF-8 text, a scalar or a tuple.
 - An optional static `Validate` checks the value on JSON input, serialization and deserialization. It can also be the only callback.
-- Static `Encode` and `Decode` work in pairs. Each writes or reads one value. Prism handles surrounding records and arrays, including their element limits. The game's [C++ serialization](#serialization-and-deserialization) must use the same bytes.
+- Static `Encode` and `Decode` work in pairs. Each writes or reads one value. Prism handles surrounding records and arrays, including their element limits.
 - Registration closes when cooking starts. Callbacks can run concurrently and must be deterministic. Check lengths before allocating, including `CodecReader::MaxTextBytes()` when expanding text. Prism may call `Encode` to measure an array before writing it.
 - Start `kRevision` at 1 and increment it whenever callback behavior changes. The next cook checks the layout and revision for each game type declared in an asset's schemas. Custom exporters can track the same dependencies with `context.GetValueCodec(registry)`.
 
@@ -613,7 +611,9 @@ This target generates C++ headers. To generate JSON schemas in the same pass, ad
 
 #### Building a Game Asset Compiler
 
-Keep using `comet_assetc` when its exporters and native layouts already cover your game. A game with its own C++ exporters or codecs can build a small executable linked to Comet's static compiler library.
+**Use `comet_assetc` by default.** Adding a Prism record, enum or scene component only requires its schemas and imports if every native type already has a supported layout.
+
+**Build a game compiler** when cooking needs game code, such as a new file format, an external type with a new qualified name or a native validation callback. Link the same static library into your tool. The stock executable stays independent.
 
 For example, the [test game](../../tests/asset_compiler_game) registers a `.weapon` exporter, a bounded UTF-8 layout for `game.WeaponName` and a custom codec for `game.Rank`. Its entry point can share Comet's command line.
 
@@ -624,7 +624,6 @@ For example, the [test game](../../tests/asset_compiler_game) registers a `.weap
 
 int main(int argc, char** argv) {
   comet::tool::assetc::Compiler compiler{};
-  compiler.RegisterBuiltins();
   if (!compiler.RegisterExporter<WeaponExporter>() ||
       !compiler.RegisterLayout("game.WeaponName", prism::schema::BoundedUtf8{32}) ||
       !compiler.RegisterCodec<RankCodec>()) {
@@ -633,6 +632,20 @@ int main(int argc, char** argv) {
   return compiler.Run(argc, argv);
 }
 ```
+
+Register everything on the main thread before the first cook. A failed registration returns `false` and leaves the original registration intact. Each cook constructs one exporter per registered type and destroys it after processing.
+
+##### Adding an exporter
+
+The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the contract in [AssetExporter](../assetc/include/comet/tool/assetc/asset_exporter.h).
+
+- Declare `static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")}`. Each lowercase extension has one owner. The compiler reserves `meta` for its own files.
+- Optionally declare `static constexpr std::string_view kReferenceKind{"weapon"}` so [asset references](#cooking-assets-with-assetc) can request this exporter. Override `IsCompatible` to narrow the accepted extensions.
+- In `PopulateFiles`, read `context.asset_descr.asset_abs_path`. Call `context.TrackDependency("balance.txt")` **before** reading a sidecar. It returns the resolved path and records the dependency for incremental cooks. An empty path fails the export.
+- Pack resources using `context.allocator` and append them to `context.files`. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing. Join any nested jobs before returning.
+- For exporter-specific invalidation, save a revision in `context.asset_descr.metadata` and check it in `AreInputsCurrent`. Returning `false` requests a recook. The compiler already checks the source, tracked dependencies, registered codec revisions and missing outputs.
+
+##### Linking the tool
 
 In a separate project, configure Comet's dependencies in the parent build before adding Comet. A tools-only build can use the following setup with a Comet checkout under `comet/`.
 
@@ -663,7 +676,7 @@ Only `TARGET` and `SOURCES` are required. If you already have a tool target, you
 
 `Run(argc, argv, defaults)` accepts [CompilerOptions](../assetc/include/comet/tool/assetc/compiler.h). CLI paths override the defaults. For programmatic cooking, `Compile(options)` skips argument parsing.
 
-Optional hooks initialize game state before workers start and release it after workers join. Exporters can read that state through `context.user_data`. Both hooks run on the calling thread with Comet's allocator attached. If initialization fails, it must clean up its own partial state. Run one compiler at a time, outside a running engine.
+Optional hooks initialize game state before workers start and release it after workers join. Exporters can read that state through `context.user_data`. Both hooks run on the calling thread with Comet's allocator attached. If initialization fails, it must clean up its own partial state. Call the compiler outside a running engine. Overlapping or recursive cooks fail before initializing services.
 
 You can build the test game independently with the same dependencies as Comet. Its reader links only to `comet_data` and checks the cooked weapons and scene against the game's generated C++ types.
 
@@ -779,8 +792,10 @@ Say a turret has a model and several firing sounds...
 @meta("asset.ref") property Array<TString> shot_sounds;
 ```
 
-* **Typed references** specify an exporter kind. For `model_path`, `assetc` looks up `"model"` in the [exporter registry](../assetc/exporter/exporter_registry.cc) and checks that the file extension selects that exporter. So `models/turret.obj` passes the check and `sounds/shot1.wav` fails. An unknown kind is a schema error even if the property is omitted.
-* **Untyped references** track a file without requiring an exporter. This works for sidecar files and other inputs such as the firing sounds. Each entry in `shot_sounds` is tracked separately.
+* **Exporter-specific references** specify an exporter kind. For `model_path`, `assetc` looks up `"model"` in the [exporter registry](../assetc/exporter/exporter_registry.cc) and checks that the file extension selects that exporter. So `models/turret.obj` passes the check and `sounds/shot1.wav` fails. An unknown kind is a schema error even if the property is omitted.
+* **File references** track a file without requiring an exporter. This works for sidecar files and other inputs such as the firing sounds. Each entry in `shot_sounds` is tracked separately.
+
+The kind identifies the source format. For example, `"data"` accepts both a `game.Weapon` and a `game.ScoreboardEntry` stored in `.cdata` files. It does not check the record type inside the file.
 
 Both forms require existing files under the asset root. Paths are relative to that root. Use `TString` for one path, or `Array<TString>` or `StaticArray<TString, N>` for several.
 

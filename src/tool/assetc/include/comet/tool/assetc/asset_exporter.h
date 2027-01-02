@@ -20,20 +20,15 @@ namespace comet {
 namespace tool {
 namespace assetc {
 class ExporterRegistry;
+namespace internal {
+struct CompilerPaths;
+}  // namespace internal
 
 struct AssetDescr {
   TString asset_abs_path{};
   TString asset_path{};
   TString metadata_path{};
   nlohmann::json metadata{};
-};
-
-struct AssetExportDescr {
-  const tchar* asset_abs_path{nullptr};
-  const tchar* asset_path{nullptr};
-  const tchar* metadata_path{nullptr};
-  memory::Allocator* allocator{nullptr};
-  const void* user_data{nullptr};
 };
 
 using ResourceFiles = Array<resource::ResourceFile>;
@@ -91,29 +86,21 @@ class AssetExporter {
   // Called only for an extension declared in this exporter's kExtensions.
   [[nodiscard]] virtual bool IsCompatible(CTStringView) const { return true; }
 
+  // Available during exporter callbacks, after construction. Do not retain
+  // references past the cook.
   [[nodiscard]] const TString& GetRootResourcePath() const;
   [[nodiscard]] const TString& GetRootAssetPath() const;
+  [[nodiscard]] const TString& GetRootMetadataPath() const;
 
  private:
   friend class AssetProcessor;
   friend class ExporterRegistry;
 
-  [[nodiscard]] bool Process(
-      const AssetExportDescr& descr, const ExporterRegistry& exporters) const;
+  [[nodiscard]] bool Process(ResourceFilesContext& context) const;
 
-  template <typename ResourcePath>
-  void SetRootResourcePath(ResourcePath&& path) {
-    root_resource_path_ = std::forward<ResourcePath>(path);
-    Clean(root_resource_path_.GetTStr(), root_resource_path_.GetLength());
-  }
-
-  template <typename AssetPath>
-  void SetRootAssetPath(AssetPath&& path) {
-    root_asset_path_ = std::forward<AssetPath>(path);
-    Clean(root_asset_path_.GetTStr(), root_asset_path_.GetLength());
-  }
-
-  void SetRootMetadataPath(const TString& path) { root_metadata_path_ = path; }
+  // Prepared once before discovery. All exporters borrow the same paths
+  // until the cook and its nested jobs have finished.
+  const internal::CompilerPaths* paths_{nullptr};
 
  protected:
   // One instance per cook. Finish all nested jobs before returning.
@@ -121,9 +108,6 @@ class AssetExporter {
   virtual void PopulateFiles(ResourceFilesContext& context) const = 0;
 
   resource::CompressionMode compression_mode_{resource::CompressionMode::Lz4};
-  TString root_asset_path_{};
-  TString root_metadata_path_{};
-  TString root_resource_path_{};
 };
 }  // namespace assetc
 }  // namespace tool

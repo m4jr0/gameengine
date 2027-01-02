@@ -131,7 +131,6 @@ bool CheckRegistrations(assetc::Compiler& compiler, schema::BoundedUtf8 name) {
 
 int main(int argc, char** argv) {
   assetc::Compiler compiler{};
-  compiler.RegisterBuiltins();
   constexpr schema::BoundedUtf8 name{game::kNameBytes};
   if (!compiler.RegisterExporter<WeaponExporter>() ||
       !compiler.RegisterLayout("game.WeaponName", name) ||

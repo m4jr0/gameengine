@@ -12,33 +12,22 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-struct AssetcConfig {
-  CTStringView asset_root{};
-  CTStringView resource_root{};
-  CTStringView metadata_root{};
-  memory::Allocator* allocator{nullptr};
-  std::span<const internal::ExporterRegistration> registrations{};
-  const internal::PrismBindings* bindings{nullptr};
+struct CookConfig {
+  const internal::CompilerPaths& paths;
+  memory::Allocator& allocator;
+  std::span<const internal::ExporterRegistration> registrations;
+  const internal::PrismBindings& bindings;
   const void* user_data{nullptr};
   bool force{false};
 };
 
 class AssetProcessor {
  public:
-  AssetProcessor() = default;
+  explicit AssetProcessor(const CookConfig& config);
   AssetProcessor(const AssetProcessor&) = delete;
-  AssetProcessor(AssetProcessor&&) = delete;
   AssetProcessor& operator=(const AssetProcessor&) = delete;
-  AssetProcessor& operator=(AssetProcessor&&) = delete;
-  ~AssetProcessor() = default;
-
-  void Initialize(const AssetcConfig& config);
-  void Shutdown();
 
   [[nodiscard]] bool Refresh();
-
-  const TString& GetAssetsRootPath() const noexcept;
-  const TString& GetResourcesRootPath() const noexcept;
 
  private:
   enum class RefreshResult : u8 { Unchanged, Updated, Failed };
@@ -50,17 +39,8 @@ class AssetProcessor {
       const AssetExporter& exporter, CTStringView asset_abs_path,
       CTStringView metadata_file_path) const;
 
-  bool is_initialized_{false};
-  bool is_force_refresh_{false};
-
-  memory::Allocator* allocator_{nullptr};
-
-  TString root_asset_path_{};
-  TString root_resource_path_{};
-  TString root_metadata_path_{};
-
-  const void* user_data_{nullptr};
-  ExporterRegistry exporters_{};
+  const CookConfig& config_;
+  ExporterRegistry exporters_;
 };
 }  // namespace assetc
 }  // namespace tool

@@ -156,13 +156,13 @@ bool Cook(
 }  // namespace
 
 bool PrismExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
-  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  const auto& root{GetRootAssetPath()};
   return InputsMatch(root, metadata) && !metadata[kPrismSchemasKey].empty();
 }
 
 void PrismExporter::PopulateFiles(ResourceFilesContext& context) const {
   std::string error{};
-  if (!Cook(GetCanonicalPath(GetRootAssetPath()), context, error)) {
+  if (!Cook(GetRootAssetPath(), context, error)) {
     COMET_LOG_ERROR(
         LoggerType::External, "PrismExporter::PopulateFiles",
         "could not cook data asset", "asset_path",

@@ -322,7 +322,7 @@ void ModelExporter::OnMaterialsProcessing(job::JobParamsHandle params_handle) {
 void ModelExporter::LoadMaterials(SceneContext* scene_context) const {
   auto* scene{scene_context->scene};
   const auto directory_path{GetDirectoryPath(scene_context->asset_abs_path)};
-  const auto resource_path{GetRelativePath(directory_path, root_asset_path_)};
+  const auto resource_path{GetRelativePath(directory_path, GetRootAssetPath())};
 
   for (usize i{0}; i < scene->mNumMaterials; ++i) {
     auto* raw_material{scene->mMaterials[i]};

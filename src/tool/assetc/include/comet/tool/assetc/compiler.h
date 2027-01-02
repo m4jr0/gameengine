@@ -56,14 +56,11 @@ struct ExporterRegistration {
 // no engine or other compiler running.
 class Compiler {
  public:
+  // Construction installs Comet's exporters and native layouts. Extend them
+  // on the main thread before cooking. Failed additions leave them intact.
   Compiler();
   Compiler(const Compiler&) = delete;
   Compiler& operator=(const Compiler&) = delete;
-
-  // Built-ins are also registered automatically on first use. Register on
-  // the main thread before the first cook. A failed addition leaves the
-  // previous registrations intact.
-  void RegisterBuiltins();
 
   // Declare static constexpr CTStringView kExtensions[] with lowercase
   // suffixes without dots, and optionally a unique kReferenceKind.
@@ -71,7 +68,6 @@ class Compiler {
     requires(is_base_of_v<AssetExporter, T> && is_default_constructible_v<T>)
   [[nodiscard]] bool RegisterExporter() {
     if (frozen_) return false;
-    RegisterBuiltins();
     return AddExporter(Describe<T>());
   }
 
@@ -99,6 +95,8 @@ class Compiler {
       std::string_view name, const prism::schema::NativeCodec& native,
       u64 revision);
 
+  // Borrowed for this compiler's lifetime. Exporters should use the
+  // context overload so incremental cooks also track codec revisions.
   [[nodiscard]] const prism::schema::ValueCodec& GetValueCodec() const {
     return bindings_.codec;
   }
@@ -111,6 +109,8 @@ class Compiler {
       int argc, const char* const* argv, CompilerOptions defaults = {});
 
  private:
+  void RegisterBuiltinExporters();
+
   template <typename T>
   static consteval internal::ExporterRegistration Describe() {
     return {

@@ -49,29 +49,19 @@ TString ResourceFilesContext::TrackDependency(const std::string& path) {
 }
 
 const TString& AssetExporter::GetRootResourcePath() const {
-  return root_resource_path_;
+  return paths_->resource_path;
 }
 
 const TString& AssetExporter::GetRootAssetPath() const {
-  return root_asset_path_;
+  return paths_->asset_path;
 }
 
-bool AssetExporter::Process(
-    const AssetExportDescr& export_descr,
-    const ExporterRegistry& exporters) const {
-  COMET_ASSERT(export_descr.allocator != nullptr, "AssetExporter::Process",
-               "allocator is null");
-  ResourceFilesContext context{
-      exporters, root_asset_path_, export_descr.allocator};
+const TString& AssetExporter::GetRootMetadataPath() const {
+  return paths_->GetMetadataRoot();
+}
 
-  context.user_data = export_descr.user_data;
+bool AssetExporter::Process(ResourceFilesContext& context) const {
   auto& descr{context.asset_descr};
-  descr.asset_abs_path = export_descr.asset_abs_path;
-
-  Clean(descr.asset_abs_path.GetTStr(), descr.asset_abs_path.GetLength());
-
-  descr.asset_path = export_descr.asset_path;
-  descr.metadata_path = export_descr.metadata_path;
   const auto stamp{GetAssetStamp(descr.asset_abs_path)};
   if (!stamp) return false;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
@@ -109,7 +99,7 @@ bool AssetExporter::Process(
     resource_files.push_back(std::string{buffer, out_len});
 
     if (!resource::SaveResourceFile(
-            GenerateResourcePath(root_resource_path_,
+            GenerateResourcePath(GetRootResourcePath(),
                                  resource_file.resource_id),
             resource_file)) {
       COMET_LOG_ERROR(LoggerType::External, "AssetExporter::Process",

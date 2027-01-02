@@ -147,30 +147,10 @@ bool ReadJsonAsset(
   return !duplicate && !json.is_discarded();
 }
 
-TString GenerateAssetMetadataFilePath(CTStringView asset_file_path) {
-  if (IsEmpty(asset_file_path)) {
-    return {};
-  }
-
-  // + 1 to add the dot.
-  const auto total_len{asset_file_path.GetLength() +
-                       kCometEditorAssetMetadataFileExtension.GetLength() + 1};
-  TString path{};
-  path.Resize(total_len);
-  COMET_DISALLOW_STR_ALLOC(path);
-
-  for (usize i{0}; i < asset_file_path.GetLength(); ++i) {
-    path[i] = asset_file_path[i];
-  }
-
-  path[asset_file_path.GetLength()] = COMET_TCHAR('.');
-
-  for (usize i{0}; i < kCometEditorAssetMetadataFileExtension.GetLength();
-       ++i) {
-    path[i + asset_file_path.GetLength() + 1] =
-        kCometEditorAssetMetadataFileExtension[i];
-  }
-
+TString GenerateAssetMetadataFilePath(TString path) {
+  if (path.IsEmpty()) return {};
+  path += COMET_TCHAR('.');
+  path += kCometEditorAssetMetadataFileExtension;
   return path;
 }
 
@@ -257,10 +237,6 @@ nlohmann::json SetAndGetMetadata(CTStringView metadata_file_path) {
   metadata[kCometEditorAssetCometVersion] = version::GetVersionStr();
 
   return metadata;
-}
-
-bool IsMetadataFile(CTStringView file_path) {
-  return GetExtension(file_path) == kCometEditorAssetMetadataFileExtension;
 }
 
 TString GenerateResourcePath(CTStringView folder_path,

@@ -31,14 +31,12 @@ namespace assetc {
 [[nodiscard]] bool ReadJsonAsset(CTStringView path, memory::Allocator* allocator,
                                  nlohmann::json& json);
 
-TString GenerateAssetMetadataFilePath(CTStringView asset_file_path);
+[[nodiscard]] TString GenerateAssetMetadataFilePath(TString path);
 
 [[nodiscard]] bool SaveMetadata(CTStringView metadata_file_path,
                                 const nlohmann::json& metadata);
 nlohmann::json GetMetadata(CTStringView metadata_file_path);
 nlohmann::json SetAndGetMetadata(CTStringView metadata_file_path);
-
-bool IsMetadataFile(CTStringView file_path);
 
 TString GenerateResourcePath(CTStringView folder_path,
                              resource::RawResourceId resource_id);

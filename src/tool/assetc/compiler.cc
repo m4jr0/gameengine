@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <atomic>
 #include <cstdio>
 #include <exception>
 ////////////////////////////////////////////////////////////////////////////////
@@ -23,14 +24,10 @@ namespace comet {
 namespace tool {
 namespace assetc {
 namespace {
-struct CompilerPaths {
-  TString asset_path{};
-  TString resource_path{};
-  TString metadata_path{};
-};
+using internal::CompilerPaths;
 
 struct ExportRun {
-  AssetcConfig config{};
+  CookConfig config;
   bool success{false};
 };
 
@@ -115,6 +112,9 @@ bool PreparePaths(const CompilerOptions& options, CompilerPaths& paths) {
     return false;
   }
 
+  Clean(paths.asset_path);
+  Clean(paths.resource_path);
+  if (!paths.metadata_path.IsEmpty()) Clean(paths.metadata_path);
   return CreateOutputDirectories(paths);
 }
 
@@ -199,10 +199,8 @@ void OnExport(job::JobParamsHandle handle) {
   auto& run{*static_cast<ExportRun*>(handle)};
 
   try {
-    AssetProcessor processor{};
-    processor.Initialize(run.config);
+    AssetProcessor processor{run.config};
     run.success = processor.Refresh();
-    processor.Shutdown();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "Asset export failed: %s\n", error.what());
   } catch (...) {
@@ -214,21 +212,29 @@ void OnExport(job::JobParamsHandle handle) {
 }  // namespace
 
 bool Compiler::Compile(const CompilerOptions& options) {
+  // All compiler instances share the scheduler, logger and main thread.
+  // Reject overlapping calls, including a recursive cook from a game hook.
+  static std::atomic_flag active{};
+  if (active.test_and_set()) {
+    std::fputs("An asset compiler is already running\n", stderr);
+    return false;
+  }
+  struct Release {
+    ~Release() { active.clear(); }
+  } release{};
+
   CompilerPaths paths{};
   if (!PreparePaths(options, paths)) return false;
 
-  RegisterBuiltins();
   frozen_ = true;
 
   // The paths and allocator outlive the export fiber and its nested jobs.
   ExportRun run{
       .config = {
-          .asset_root = CTStringView{paths.asset_path},
-          .resource_root = CTStringView{paths.resource_path},
-          .metadata_root = CTStringView{paths.metadata_path},
-          .allocator = &allocator_,
+          .paths = paths,
+          .allocator = allocator_,
           .registrations = {registrations_.GetData(), registrations_.GetSize()},
-          .bindings = &bindings_,
+          .bindings = bindings_,
           .user_data = options.hooks.user_data,
           .force = options.force,
       }};

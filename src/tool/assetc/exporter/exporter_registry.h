@@ -14,26 +14,37 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+namespace internal {
+struct CompilerPaths {
+  TString asset_path{};
+  TString resource_path{};
+  TString metadata_path{};
+
+  [[nodiscard]] const TString& GetMetadataRoot() const {
+    return metadata_path.IsEmpty() ? asset_path : metadata_path;
+  }
+};
+}  // namespace internal
+
 // Own the exporters for one asset processor. Lookups borrow the same instances
 // throughout a cook, including jobs started by an exporter.
 class ExporterRegistry {
  public:
-  void Initialize(
+  ExporterRegistry(
       std::span<const internal::ExporterRegistration> registrations,
       const internal::PrismBindings& bindings, memory::Allocator* allocator,
-      const TString& assets, const TString& resources, const TString& metadata);
-  void Shutdown();
+      const internal::CompilerPaths& paths);
 
   [[nodiscard]] const AssetExporter* FindByExtension(
       CTStringView extension) const;
   [[nodiscard]] const AssetExporter* FindByKind(std::string_view kind) const;
 
   [[nodiscard]] const internal::PrismBindings& GetBindings() const {
-    return *bindings_;
+    return bindings_;
   }
 
  private:
-  const internal::PrismBindings* bindings_{nullptr};
+  const internal::PrismBindings& bindings_;
   struct Extension {
     CTStringView name{};
     const AssetExporter* owner{nullptr};

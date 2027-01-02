@@ -109,9 +109,7 @@ const AssetExporter* FindOwner(const Array<Entry>& entries, Key key) {
 }
 }  // namespace
 
-void Compiler::RegisterBuiltins() {
-  if (!registrations_.IsEmpty()) return;
-
+void Compiler::RegisterBuiltinExporters() {
   static constexpr ExporterRegistration kBuiltins[]{
       Describe<PrismExporter>(),        Describe<SceneExporter>(),
       Describe<ModelExporter>(),        Describe<ShaderExporter>(),
@@ -134,14 +132,14 @@ bool Compiler::AddExporter(const ExporterRegistration& entry) {
   return true;
 }
 
-void ExporterRegistry::Initialize(
+ExporterRegistry::ExporterRegistry(
     std::span<const ExporterRegistration> registrations,
     const internal::PrismBindings& bindings, memory::Allocator* allocator,
-    const TString& assets, const TString& resources, const TString& metadata) {
-  bindings_ = &bindings;
-  exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator};
-  extensions_ = Array<Extension>{allocator};
-  kinds_ = Array<Kind>{allocator};
+    const internal::CompilerPaths& paths)
+    : bindings_{bindings},
+      exporters_{allocator},
+      extensions_{allocator},
+      kinds_{allocator} {
   usize count{0};
   for (const auto& entry : registrations) count += entry.extensions.size();
   exporters_.Reserve(registrations.size());
@@ -150,9 +148,7 @@ void ExporterRegistry::Initialize(
 
   for (const auto& entry : registrations) {
     auto exporter{entry.create()};
-    exporter->SetRootAssetPath(assets);
-    exporter->SetRootResourcePath(resources);
-    exporter->SetRootMetadataPath(metadata);
+    exporter->paths_ = &paths;
     for (const auto extension : entry.extensions) {
       extensions_.PushLast(Extension{extension, exporter.get()});
     }
@@ -167,13 +163,6 @@ void ExporterRegistry::Initialize(
       [](const auto& a, const auto& b) { return a.name < b.name; }};
   Sort(extensions_, by_name);
   Sort(kinds_, by_name);
-}
-
-void ExporterRegistry::Shutdown() {
-  kinds_.Release();
-  extensions_.Release();
-  exporters_.Release();
-  bindings_ = nullptr;
 }
 
 const AssetExporter* ExporterRegistry::FindByExtension(

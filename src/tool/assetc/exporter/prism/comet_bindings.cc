@@ -177,7 +177,10 @@ Json DescribeLayout(const prism::schema::NativeLayout& layout) {
 }
 }  // namespace
 
-Compiler::Compiler() { bindings_.codec = GenerateCometCodec(); }
+Compiler::Compiler() {
+  bindings_.codec = GenerateCometCodec();
+  RegisterBuiltinExporters();
+}
 
 bool Compiler::RegisterLayout(
     std::string_view name, prism::schema::NativeLayout layout) {

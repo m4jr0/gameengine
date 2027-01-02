@@ -108,16 +108,16 @@ bool SceneExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
     return false;
   }
 
-  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  const auto& root{GetRootAssetPath()};
   return PrismExporter::InputsMatch(root, metadata) &&
          AssetInputsMatch(
              root, metadata, kCometEditorAssetMetadataKeyScenePrefabAssets);
 }
 
 void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {
-  const auto root{GetCanonicalPath(GetRootAssetPath())};
+  const auto& root{GetRootAssetPath()};
   try {
-    if (CookScene(context, root, root_metadata_path_)) return;
+    if (CookScene(context, root, GetRootMetadataPath())) return;
     COMET_LOG_ERROR(
         LoggerType::External, kExporterLabel, "invalid scene asset",
         "asset_path", context.asset_descr.asset_abs_path);
