@@ -133,7 +133,7 @@ bool ValidateReferenceMetadata(
 AssetReferences::AssetReferences(
     const TString& root, const ExporterRegistry& exporters, Json& metadata)
     : root_{root}, exporters_{exporters}, inputs_{metadata[kAssetInputsKey]} {
-  inputs_ = Json::object();
+  if (inputs_.is_null()) inputs_ = Json::object();
 }
 
 bool AssetReferences::Track(

@@ -23,11 +23,6 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-bool TextureExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("png") || extension == COMET_TCHAR("jpg") ||
-         extension == COMET_TCHAR("tga");
-}
-
 void TextureExporter::PopulateFiles(ResourceFilesContext& context) const {
   auto& asset_descr{context.asset_descr};
   auto& resource_files{context.files};

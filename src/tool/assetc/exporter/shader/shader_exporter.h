@@ -8,7 +8,7 @@
 #include "comet/core.h"
 #include "comet/core/essentials.h"
 #include "comet/data.h"
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 
 namespace comet {
 namespace tool {
@@ -16,6 +16,7 @@ namespace assetc {
 class ShaderExporter : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"shader"};
+  static constexpr CTStringView kExtensions[]{COMET_TCHAR("cshader")};
 
   ShaderExporter() = default;
   ShaderExporter(const ShaderExporter&) = delete;
@@ -23,8 +24,6 @@ class ShaderExporter : public AssetExporter {
   ShaderExporter& operator=(const ShaderExporter&) = delete;
   ShaderExporter& operator=(ShaderExporter&&) = delete;
   ~ShaderExporter() override = default;
-
-  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

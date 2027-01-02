@@ -2,22 +2,30 @@
 // Use of this source code is governed by the MIT
 // license that can be found in the LICENSE file.
 
-#ifndef COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
-#define COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
+#ifndef COMET_TOOL_ASSETC_ASSET_EXPORTER_H_
+#define COMET_TOOL_ASSETC_ASSET_EXPORTER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string>
 #include <string_view>
+
+#include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "asset.h"
-#include "comet/core.h"
-#include "comet/core/essentials.h"
-#include "comet/data.h"
+#include "comet/core/file_system/file_system.h"
+#include "comet/data/resource/resource_file.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
 class ExporterRegistry;
+
+struct AssetDescr {
+  TString asset_abs_path{};
+  TString asset_path{};
+  TString metadata_path{};
+  nlohmann::json metadata{};
+};
 
 struct AssetExportDescr {
   const tchar* asset_abs_path{nullptr};
@@ -29,12 +37,30 @@ struct AssetExportDescr {
 using ResourceFiles = Array<resource::ResourceFile>;
 
 struct ResourceFilesContext {
+  ResourceFilesContext(
+      const ExporterRegistry& registry, const TString& root,
+      memory::Allocator* storage)
+      : exporters{registry},
+        allocator{storage},
+        files{storage},
+        asset_root_{root} {}
+
+  // Register a canonical, asset-relative UTF-8 path before reading it.
+  // An invalid or missing input returns an empty path and fails this export.
+  [[nodiscard]] TString TrackDependency(const std::string& path);
+
   const ExporterRegistry& exporters;
   AssetDescr asset_descr{};
   memory::Allocator* allocator{nullptr};
   ResourceFiles files{};
   // Validated authoring-only inputs deliberately emit no runtime resources.
   bool source_only{false};
+
+ private:
+  friend class AssetExporter;
+
+  const TString& asset_root_;
+  bool dependency_failed_{false};
 };
 
 class AssetExporter {
@@ -53,7 +79,15 @@ class AssetExporter {
     return true;
   }
 
-  [[nodiscard]] virtual bool IsCompatible(CTStringView extension) const = 0;
+  // Called only for an extension declared in this exporter's kExtensions.
+  [[nodiscard]] virtual bool IsCompatible(CTStringView) const { return true; }
+
+  [[nodiscard]] const TString& GetRootResourcePath() const;
+  [[nodiscard]] const TString& GetRootAssetPath() const;
+
+ private:
+  friend class AssetProcessor;
+  friend class ExporterRegistry;
 
   [[nodiscard]] bool Process(
       const AssetExportDescr& descr, const ExporterRegistry& exporters) const;
@@ -72,10 +106,9 @@ class AssetExporter {
 
   void SetRootMetadataPath(const TString& path) { root_metadata_path_ = path; }
 
-  const TString& GetRootResourcePath() const;
-  const TString& GetRootAssetPath() const;
-
  protected:
+  // One instance per cook. Finish all nested jobs before returning.
+  // Append results to context.files or mark a validated source as source_only.
   virtual void PopulateFiles(ResourceFilesContext& context) const = 0;
 
   resource::CompressionMode compression_mode_{resource::CompressionMode::Lz4};
@@ -87,4 +120,4 @@ class AssetExporter {
 }  // namespace tool
 }  // namespace comet
 
-#endif  // COMET_TOOL_ASSETC_EXPORTER_ASSET_EXPORTER_H_
+#endif  // COMET_TOOL_ASSETC_ASSET_EXPORTER_H_

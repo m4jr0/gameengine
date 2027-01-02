@@ -5,6 +5,13 @@
 #ifndef COMET_TOOL_ASSETC_COMPILER_H_
 #define COMET_TOOL_ASSETC_COMPILER_H_
 
+// External. ///////////////////////////////////////////////////////////////////
+#include <span>
+////////////////////////////////////////////////////////////////////////////////
+
+#include "comet/core/memory/allocator/system_allocator.h"
+#include "comet/tool/assetc/asset_exporter.h"
+
 namespace comet {
 namespace tool {
 namespace assetc {
@@ -17,15 +24,59 @@ struct CompilerOptions {
   bool force{false};
 };
 
+namespace internal {
+// Registration borrows static declarations. Instances belong to a single cook.
+struct ExporterRegistration {
+  std::string_view kind{};
+  std::span<const CTStringView> extensions{};
+  memory::UniquePtr<AssetExporter> (*create)(){nullptr};
+};
+}  // namespace internal
+
 // Standalone compiler for tool executables. Compile owns Comet's process-wide
 // services until all export jobs finish. Call it from the main thread with
 // no engine or other compiler running.
 class Compiler {
  public:
+  Compiler() = default;
+  Compiler(const Compiler&) = delete;
+  Compiler& operator=(const Compiler&) = delete;
+
+  // Built-ins are also registered automatically on first use. Register on
+  // the main thread before the first cook. A failed addition leaves the
+  // previous registrations intact.
+  void RegisterBuiltins();
+
+  // Declare static constexpr CTStringView kExtensions[] with lowercase
+  // suffixes without dots, and optionally a unique kReferenceKind.
+  template <typename T>
+    requires(is_base_of_v<AssetExporter, T> && is_default_constructible_v<T>)
+  [[nodiscard]] bool RegisterExporter() {
+    if (frozen_) return false;
+    RegisterBuiltins();
+    return AddExporter(Describe<T>());
+  }
+
   [[nodiscard]] bool Compile(const CompilerOptions& options);
 
   // Parse the standard assetc options and return a process exit code.
   [[nodiscard]] int Run(int argc, const char* const* argv);
+
+ private:
+  template <typename T>
+  static consteval internal::ExporterRegistration Describe() {
+    return {
+        T::kReferenceKind, T::kExtensions,
+        []() -> memory::UniquePtr<AssetExporter> {
+          return memory::UniquePtr<AssetExporter>{new T{}};
+        }};
+  }
+
+  [[nodiscard]] bool AddExporter(const internal::ExporterRegistration& entry);
+
+  memory::SystemAllocator allocator_{};
+  Array<internal::ExporterRegistration> registrations_{&allocator_};
+  bool frozen_{false};
 };
 }  // namespace assetc
 }  // namespace tool

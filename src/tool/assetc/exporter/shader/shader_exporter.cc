@@ -23,10 +23,6 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-bool ShaderExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("cshader");
-}
-
 void ShaderExporter::PopulateFiles(ResourceFilesContext& context) const {
   resource::ShaderResource shader{};
   auto& asset_descr{context.asset_descr};

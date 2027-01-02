@@ -15,6 +15,7 @@
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "asset.h"
 #include "asset_utils.h"
 #include "comet/data/resource/resource_file.h"
 
@@ -59,7 +60,8 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   Clean(root_metadata_path_);
 
   exporters_.Initialize(
-      allocator_, root_asset_path_, root_resource_path_, root_metadata_path_);
+      config.registrations, allocator_, root_asset_path_, root_resource_path_,
+      root_metadata_path_);
   is_initialized_ = true;
 }
 
@@ -164,6 +166,9 @@ bool AssetProcessor::IsRefreshNeeded(
   // Brace initialization would wrap the JSON object in an array.
   const auto existing_metadata = GetMetadata(metadata_file_path);
   if (!SourceMatches(asset_abs_path, existing_metadata) ||
+      (existing_metadata.contains(kAssetInputsKey) &&
+       !AssetInputsMatch(
+           root_asset_path_, existing_metadata, kAssetInputsKey)) ||
       !exporter.AreInputsCurrent(existing_metadata)) {
     return true;
   }

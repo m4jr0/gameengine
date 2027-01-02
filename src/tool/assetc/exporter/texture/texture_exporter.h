@@ -6,7 +6,8 @@
 #define COMET_TOOL_ASSETC_EXPORTER_TEXTURE_TEXTURE_EXPORTER_H_
 
 #include "comet/core/essentials.h"
-#include "exporter/asset_exporter.h"
+#include "comet/core/job/job.h"
+#include "comet/tool/assetc/asset_exporter.h"
 
 namespace comet {
 namespace tool {
@@ -14,6 +15,8 @@ namespace assetc {
 class TextureExporter : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"texture"};
+  static constexpr CTStringView kExtensions[]{
+      COMET_TCHAR("png"), COMET_TCHAR("jpg"), COMET_TCHAR("tga")};
 
   TextureExporter() = default;
   TextureExporter(const TextureExporter&) = delete;
@@ -21,8 +24,6 @@ class TextureExporter : public AssetExporter {
   TextureExporter& operator=(const TextureExporter&) = delete;
   TextureExporter& operator=(TextureExporter&&) = delete;
   ~TextureExporter() override = default;
-
-  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

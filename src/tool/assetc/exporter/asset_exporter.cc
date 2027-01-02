@@ -7,9 +7,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Header. /////////////////////////////////////////////////////////////////////
-#include "asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "asset.h"
 #include "asset_utils.h"
 #include "comet/core/job/job_utils.h"
 #include "comet/core/job/scheduler.h"
@@ -26,6 +27,18 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+TString ResourceFilesContext::TrackDependency(const std::string& path) {
+  auto file{TrackAssetInput(
+      asset_root_, path, asset_descr.metadata[kAssetInputsKey])};
+  if (file.IsEmpty()) {
+    dependency_failed_ = true;
+    COMET_LOG_ERROR(
+        LoggerType::External, "ResourceFilesContext::TrackDependency",
+        "missing or invalid dependency", "path", path.c_str());
+  }
+  return file;
+}
+
 const TString& AssetExporter::GetRootResourcePath() const {
   return root_resource_path_;
 }
@@ -39,9 +52,8 @@ bool AssetExporter::Process(
     const ExporterRegistry& exporters) const {
   COMET_ASSERT(export_descr.allocator != nullptr, "AssetExporter::Process",
                "allocator is null");
-  ResourceFilesContext context{.exporters = exporters};
-  context.allocator = export_descr.allocator;
-  context.files = ResourceFiles{context.allocator};
+  ResourceFilesContext context{
+      exporters, root_asset_path_, export_descr.allocator};
 
   auto& descr{context.asset_descr};
   descr.asset_abs_path = export_descr.asset_abs_path;
@@ -53,6 +65,8 @@ bool AssetExporter::Process(
   const auto stamp{GetAssetStamp(descr.asset_abs_path)};
   if (!stamp) return false;
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
+  // Rebuild the dependency set on each cook, dropping obsolete inputs.
+  descr.metadata.erase(kAssetInputsKey);
   descr.metadata[kSourceStampKey] = *stamp;
   descr.metadata[kResourceFileVersionKey] = resource::kResourceFileVersion;
   descr.metadata[kCometEditorAssetMetadataKeyResourceLayout] =
@@ -65,6 +79,7 @@ bool AssetExporter::Process(
   // PopulateFiles may schedule jobs internally; it must finish before the
   // resource files and metadata are written or their storage is released.
   PopulateFiles(context);
+  if (context.dependency_failed_) return false;
 
   if (context.files.IsEmpty() && !context.source_only) {
     COMET_LOG_WARNING(LoggerType::External, "AssetExporter::Process",

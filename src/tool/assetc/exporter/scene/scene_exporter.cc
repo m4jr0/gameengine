@@ -17,6 +17,7 @@
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "asset.h"
 #include "asset_utils.h"
 #include "exporter/prism/prism_exporter.h"
 #include "exporter/prism/prism_references.h"
@@ -31,8 +32,6 @@ namespace tool {
 namespace assetc {
 namespace {
 using Json = nlohmann::json;
-inline constexpr auto kSceneExtension{COMET_CTSTRING_VIEW("cscene")};
-inline constexpr auto kPrefabExtension{COMET_CTSTRING_VIEW("cprefab")};
 
 constexpr schar kExporterLabel[]{"SceneExporter::PopulateFiles"};
 
@@ -62,7 +61,8 @@ bool CookScene(
     ResourceFilesContext& context, const TString& root,
     const TString& metadata_root) {
   auto& asset{context.asset_descr};
-  const bool is_prefab{GetExtension(asset.asset_abs_path) == kPrefabExtension};
+  const bool is_prefab{
+      GetExtension(asset.asset_abs_path) == SceneExporter::kPrefabExtension};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   SceneComponents custom{};
   AssetReferences inputs{root, context.exporters, asset.metadata};
@@ -112,10 +112,6 @@ bool SceneExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
   return PrismExporter::InputsMatch(root, metadata) &&
          AssetInputsMatch(
              root, metadata, kCometEditorAssetMetadataKeyScenePrefabAssets);
-}
-
-bool SceneExporter::IsCompatible(CTStringView extension) const {
-  return extension == kSceneExtension || extension == kPrefabExtension;
 }
 
 void SceneExporter::PopulateFiles(ResourceFilesContext& context) const {

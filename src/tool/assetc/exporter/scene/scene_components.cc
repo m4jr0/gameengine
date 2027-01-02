@@ -15,6 +15,7 @@
 #include <utility>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "comet/core/logger/logging.h"
 #include "exporter/prism/prism_exporter.h"
 #include "exporter/scene/scene_reader.h"
 

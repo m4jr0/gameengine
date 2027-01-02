@@ -15,7 +15,7 @@
 #include "comet/core.h"
 #include "comet/core/essentials.h"
 #include "comet/data.h"
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 
 namespace comet {
 namespace tool {
@@ -23,6 +23,9 @@ namespace assetc {
 class ModelExporter : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"model"};
+  static constexpr CTStringView kExtensions[]{
+      COMET_TCHAR("obj"), COMET_TCHAR("fbx"), COMET_TCHAR("dae"),
+      COMET_TCHAR("gltf"), COMET_TCHAR("glb")};
 
   ModelExporter() = default;
   ModelExporter(const ModelExporter&) = delete;
@@ -33,7 +36,6 @@ class ModelExporter : public AssetExporter {
 
   [[nodiscard]] bool AreInputsCurrent(
       const nlohmann::json& metadata) const override;
-  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

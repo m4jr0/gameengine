@@ -17,8 +17,8 @@ struct AssetcConfig {
   CTStringView resource_root{};
   CTStringView metadata_root{};
   memory::Allocator* allocator{nullptr};
+  std::span<const internal::ExporterRegistration> registrations{};
   bool force{false};
-  usize worker_count{0};
 };
 
 class AssetProcessor {

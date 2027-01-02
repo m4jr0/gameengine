@@ -9,7 +9,7 @@
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/compiler.h"
 
 namespace comet {
 namespace tool {
@@ -19,6 +19,7 @@ namespace assetc {
 class ExporterRegistry {
  public:
   void Initialize(
+      std::span<const internal::ExporterRegistration> registrations,
       memory::Allocator* allocator, const TString& assets,
       const TString& resources, const TString& metadata);
   void Shutdown();
@@ -28,15 +29,19 @@ class ExporterRegistry {
   [[nodiscard]] const AssetExporter* FindByKind(std::string_view kind) const;
 
  private:
-  struct Entry {
-    std::string_view kind{};
-    memory::UniquePtr<AssetExporter> exporter{};
+  struct Extension {
+    CTStringView name{};
+    const AssetExporter* owner{nullptr};
   };
 
-  template <typename... Exporters>
-  void RegisterAll();
+  struct Kind {
+    std::string_view name{};
+    const AssetExporter* owner{nullptr};
+  };
 
-  Array<Entry> entries_{};
+  Array<memory::UniquePtr<AssetExporter>> exporters_{};
+  Array<Extension> extensions_{};
+  Array<Kind> kinds_{};
 };
 }  // namespace assetc
 }  // namespace tool

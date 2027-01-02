@@ -51,13 +51,6 @@ static constexpr auto kCometEditorAssetMetadataKeyResourceFiles{
     "resource_files"sv};
 
 inline constexpr auto kMeshIdentityKey{"mesh_identity"};
-
-struct AssetDescr {
-  TString asset_abs_path{};
-  TString asset_path{};
-  TString metadata_path{};
-  nlohmann::json metadata{};
-};
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

@@ -20,7 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
 

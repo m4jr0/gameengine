@@ -5,7 +5,7 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_EXPORTER_H_
 #define COMET_TOOL_ASSETC_EXPORTER_SCENE_SCENE_EXPORTER_H_
 
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 
 namespace comet {
 namespace tool {
@@ -13,12 +13,14 @@ namespace assetc {
 class SceneExporter : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"scene"};
+  static constexpr CTStringView kPrefabExtension{COMET_TCHAR("cprefab")};
+  static constexpr CTStringView kExtensions[]{
+      COMET_TCHAR("cscene"), kPrefabExtension};
 
   SceneExporter() { compression_mode_ = resource::CompressionMode::None; }
 
   [[nodiscard]] bool AreInputsCurrent(
       const nlohmann::json& metadata) const override;
-  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

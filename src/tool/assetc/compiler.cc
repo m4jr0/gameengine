@@ -192,8 +192,9 @@ bool Compiler::Compile(const CompilerOptions& options) {
   CompilerPaths paths{};
   if (!PreparePaths(options, paths)) return false;
 
-  memory::SystemAllocator allocator{};
-  InitializeServices(&allocator);
+  RegisterBuiltins();
+  frozen_ = true;
+  InitializeServices(&allocator_);
 
   // The paths and allocator outlive the export fiber and its nested jobs.
   ExportRun run{
@@ -201,7 +202,8 @@ bool Compiler::Compile(const CompilerOptions& options) {
           .asset_root = CTStringView{paths.asset_path},
           .resource_root = CTStringView{paths.resource_path},
           .metadata_root = CTStringView{paths.metadata_path},
-          .allocator = &allocator,
+          .allocator = &allocator_,
+          .registrations = {registrations_.GetData(), registrations_.GetSize()},
           .force = options.force,
       }};
   job::Scheduler::Get().Run(

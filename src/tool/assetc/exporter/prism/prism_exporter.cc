@@ -15,6 +15,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "asset.h"
 #include "asset_utils.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "exporter/prism/comet_bindings.h"
@@ -29,7 +30,8 @@ using Json = nlohmann::json;
 }  // namespace
 
 bool PrismExporter::InputsMatch(const TString& root, const Json& metadata) {
-  return AssetInputsMatch(root, metadata, kAssetInputsKey) &&
+  // Prism records always persist the reference set, even when it is empty.
+  return metadata.contains(kAssetInputsKey) &&
          AssetInputsMatch(root, metadata, kPrismSchemasKey);
 }
 
@@ -153,10 +155,6 @@ bool Cook(
 bool PrismExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
   const auto root{GetCanonicalPath(GetRootAssetPath())};
   return InputsMatch(root, metadata) && !metadata[kPrismSchemasKey].empty();
-}
-
-bool PrismExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("cdata");
 }
 
 void PrismExporter::PopulateFiles(ResourceFilesContext& context) const {

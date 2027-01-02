@@ -17,11 +17,6 @@
 namespace comet {
 namespace tool {
 namespace assetc {
-bool ShaderModuleExporter::IsCompatible(CTStringView extension) const {
-  return extension == COMET_TCHAR("comp") || extension == COMET_TCHAR("vert") ||
-         extension == COMET_TCHAR("frag");
-}
-
 void ShaderModuleExporter::PopulateFiles(ResourceFilesContext& context) const {
   auto& asset_descr{context.asset_descr};
   const auto driver_keyword_pos{

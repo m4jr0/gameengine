@@ -10,7 +10,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "exporter/asset_exporter.h"
+#include "comet/tool/assetc/asset_exporter.h"
 #include "prism/schema/registry.h"
 
 namespace comet {
@@ -19,6 +19,7 @@ namespace assetc {
 class PrismExporter final : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"data"};
+  static constexpr CTStringView kExtensions[]{COMET_TCHAR("cdata")};
 
   PrismExporter() { compression_mode_ = resource::CompressionMode::None; }
   [[nodiscard]] static bool InputsMatch(
@@ -33,7 +34,6 @@ class PrismExporter final : public AssetExporter {
       std::vector<u8>& payload, std::string& error);
   [[nodiscard]] bool AreInputsCurrent(
       const nlohmann::json& metadata) const override;
-  [[nodiscard]] bool IsCompatible(CTStringView extension) const override;
 
  protected:
   void PopulateFiles(ResourceFilesContext& context) const override;

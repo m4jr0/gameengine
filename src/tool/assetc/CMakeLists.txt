@@ -33,10 +33,10 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/json_field.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/command_line.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/compiler.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/asset_exporter.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/compiler.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/exporter_registry.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/exporter_registry.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/assimp_utils.cc"
@@ -111,11 +111,12 @@ target_precompile_headers(${COMET_ASSETC_LIB_TARGET}
 
 # Linking ######################################################################
 target_link_libraries(${COMET_ASSETC_LIB_TARGET}
-  PRIVATE
+  PUBLIC
     ${COMET_CORE_TARGET}
     ${COMET_DATA_TARGET}
-    prism_schema
     nlohmann_json::nlohmann_json
+  PRIVATE
+    prism_schema
     assimp::assimp
     SPIRV-Tools-opt
     glslang::glslang
