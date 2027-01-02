@@ -5,12 +5,16 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_PRISM_COMET_BINDINGS_H_
 #define COMET_TOOL_ASSETC_EXPORTER_PRISM_COMET_BINDINGS_H_
 
-#include "prism/schema/value.h"
+#include "comet/tool/assetc/compiler.h"
 
 namespace comet {
 namespace tool {
 namespace assetc {
-[[nodiscard]] const prism::schema::ValueCodec& GetCometValueCodec();
+[[nodiscard]] bool AreCodecsCurrent(
+    const internal::PrismBindings& bindings, const nlohmann::json& metadata);
+void TrackCodecs(
+    const internal::PrismBindings& bindings,
+    const prism::schema::Registry& registry, nlohmann::json& metadata);
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

@@ -19,7 +19,7 @@
 #include "comet/data/resource/scene/scene_resource.h"
 #include "comet/data/scene/scene_document.h"
 #include "exporter/prism/prism_references.h"
-#include "prism/schema/registry.h"
+#include "prism/schema/value.h"
 #include "prism/semantic/metadata.h"
 
 namespace comet {
@@ -68,6 +68,7 @@ class SceneComponents {
 
   bool has_entity_ids_{false};
   std::set<std::pair<u64, u64>> references_{};
+  const prism::schema::ValueCodec* codec_{nullptr};
   prism::schema::Registry registry_{};
   // Authored keys can differ from the stable type names stored in the scene.
   std::map<std::string, const prism::schema::Type*> components_{};

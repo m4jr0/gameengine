@@ -115,8 +115,8 @@ target_link_libraries(${COMET_ASSETC_LIB_TARGET}
     ${COMET_CORE_TARGET}
     ${COMET_DATA_TARGET}
     nlohmann_json::nlohmann_json
-  PRIVATE
     prism_schema
+  PRIVATE
     assimp::assimp
     SPIRV-Tools-opt
     glslang::glslang
@@ -136,7 +136,7 @@ if(COMET_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_compiler.cc"
   )
   target_link_libraries(comet_assetc_lib_tests
-    PRIVATE Catch2::Catch2WithMain ${COMET_ASSETC_LIB_TARGET}
+    PRIVATE Catch2::Catch2WithMain ${COMET_ASSETC_LIB_TARGET} prism_compiler
   )
 
   set(compiler_test_dir "${CMAKE_CURRENT_BINARY_DIR}/compiler-test-$<CONFIG>")

@@ -136,8 +136,9 @@ bool Compiler::AddExporter(const ExporterRegistration& entry) {
 
 void ExporterRegistry::Initialize(
     std::span<const ExporterRegistration> registrations,
-    memory::Allocator* allocator, const TString& assets,
-    const TString& resources, const TString& metadata) {
+    const internal::PrismBindings& bindings, memory::Allocator* allocator,
+    const TString& assets, const TString& resources, const TString& metadata) {
+  bindings_ = &bindings;
   exporters_ = Array<memory::UniquePtr<AssetExporter>>{allocator};
   extensions_ = Array<Extension>{allocator};
   kinds_ = Array<Kind>{allocator};
@@ -172,6 +173,7 @@ void ExporterRegistry::Shutdown() {
   kinds_.Release();
   extensions_.Release();
   exporters_.Release();
+  bindings_ = nullptr;
 }
 
 const AssetExporter* ExporterRegistry::FindByExtension(

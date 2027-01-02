@@ -19,7 +19,6 @@
 #include "comet/core/reflection/reflection.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/exporter_registry.h"
-#include "exporter/prism/comet_bindings.h"
 
 namespace comet {
 namespace tool {
@@ -31,14 +30,20 @@ using prism::schema::TypeReference;
 constexpr auto* kSceneEntityIdName{
     reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName};
 
-bool IsArray(const Type& type) {
-  return type.kind == prism::schema::Kind::External &&
-         (type.name == "comet.Array" || type.name == "comet.StaticArray");
+bool IsArray(const prism::schema::ValueCodec& codec, const Type& type) {
+  if (type.kind != prism::schema::Kind::External) return false;
+  const auto it{codec.layouts.find(type.name)};
+  if (it == codec.layouts.end()) return false;
+  const auto* container{
+      std::get_if<prism::schema::Container>(&it->second.layout)};
+  return container && (*container == prism::schema::Container::Array ||
+                       *container == prism::schema::Container::FixedArray);
 }
 
-bool IsAssetPath(const TypeReference& field) {
+bool IsAssetPath(
+    const prism::schema::ValueCodec& codec, const TypeReference& field) {
   const auto* element{&field};
-  while (IsArray(*element->definition)) {
+  while (IsArray(codec, *element->definition)) {
     if (element->arguments.empty()) return false;
     element = &element->arguments.front();
   }
@@ -47,10 +52,11 @@ bool IsAssetPath(const TypeReference& field) {
 }
 
 struct ReferenceVisitor {
+  const prism::schema::ValueCodec& codec;
   AssetReferences* assets;
   const EntityReferenceVisitor& visit_entity;
   std::string& error;
-  usize remaining{GetCometValueCodec().max_values};
+  usize remaining{codec.max_values};
 
   bool Visit(const Type& type, Json& source, usize depth) {
     for (const auto& property : type.properties) {
@@ -69,13 +75,13 @@ struct ReferenceVisitor {
   bool VisitField(
       const TypeReference& field, Json& value, const schar* kind, usize depth) {
     // Match the codec's traversal limits even before the record is decoded.
-    if (depth > GetCometValueCodec().max_depth || remaining == 0) {
+    if (depth > codec.max_depth || remaining == 0) {
       error = "reference traversal limit exceeded";
       return false;
     }
     --remaining;
     const auto& type{*field.definition};
-    if (IsArray(type)) {
+    if (IsArray(codec, type)) {
       if (!value.is_array() ||
           field.arguments.empty() ||
           !field.arguments.front().definition) {
@@ -86,7 +92,7 @@ struct ReferenceVisitor {
       const auto& element{field.arguments.front()};
       if (!kind &&
           element.definition->kind != prism::schema::Kind::Structure &&
-          !IsArray(*element.definition))
+          !IsArray(codec, *element.definition))
         return true;
       for (auto& item : value)
         if (!VisitField(element, item, kind, depth + 1)) return false;
@@ -121,7 +127,7 @@ bool ValidateReferenceMetadata(
         error = name + "." + field.name + ": unknown asset.ref kind: " + kind;
         return false;
       }
-      if (!IsAssetPath(field.type)) {
+      if (!IsAssetPath(exporters.GetBindings().codec, field.type)) {
         error = name + "." + field.name + ": invalid asset.ref path type";
         return false;
       }
@@ -177,9 +183,10 @@ bool AssetReferences::Track(
 }
 
 bool VisitPrismReferences(
-    const Type& type, Json& source, AssetReferences* assets,
-    const EntityReferenceVisitor& visit_entity, std::string& error) {
-  ReferenceVisitor visitor{assets, visit_entity, error};
+    const prism::schema::ValueCodec& codec, const Type& type, Json& source,
+    AssetReferences* assets, const EntityReferenceVisitor& visit_entity,
+    std::string& error) {
+  ReferenceVisitor visitor{codec, assets, visit_entity, error};
   return visitor.Visit(type, source, 0);
 }
 }  // namespace assetc

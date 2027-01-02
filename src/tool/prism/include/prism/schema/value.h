@@ -42,12 +42,60 @@ struct BoundedUtf8 {
   std::size_t max_bytes{0};
 };
 
+using NativeLayout =
+    std::variant<PrimitiveType, Container, ScalarTuple, BoundedUtf8>;
+
+// A callback consumes exactly one value. Reads and writes past the current
+// budget throw and fail the whole traversal, including nested array elements.
+class CodecReader {
+ public:
+  CodecReader(const CodecReader&) = delete;
+  CodecReader& operator=(const CodecReader&) = delete;
+  CodecReader(std::span<const std::uint8_t> bytes, std::size_t text_limit)
+      : bytes_{bytes}, text_limit_{text_limit} {}
+
+  // Check decoded lengths against this budget before expanding text.
+  [[nodiscard]] std::size_t MaxTextBytes() const { return text_limit_; }
+  [[nodiscard]] std::span<const std::uint8_t> Read(std::size_t count);
+  [[nodiscard]] std::size_t Remaining() const { return bytes_.size(); }
+
+ private:
+  std::span<const std::uint8_t> bytes_{};
+  std::size_t text_limit_{0};
+};
+
+class CodecWriter {
+ public:
+  CodecWriter(const CodecWriter&) = delete;
+  CodecWriter& operator=(const CodecWriter&) = delete;
+  // A null destination measures an element for an array byte constraint.
+  CodecWriter(std::size_t limit, std::vector<std::uint8_t>* destination)
+      : limit_{limit}, destination_{destination} {}
+  void Write(std::span<const std::uint8_t> bytes);
+  [[nodiscard]] std::size_t Size() const { return size_; }
+
+ private:
+  std::size_t limit_{0};
+  std::vector<std::uint8_t>* destination_{nullptr};
+  std::size_t size_{0};
+};
+
+// The layout describes the logical value in JSON and in memory. An optional
+// pair of callbacks replaces its wire representation. Callbacks must be
+// deterministic, reentrant and must never retain borrowed values or buffers.
+struct NativeCodec {
+  NativeLayout layout{};
+  bool (*encode)(const Value&, CodecWriter&, std::string&){nullptr};
+  bool (*decode)(CodecReader&, Value&, std::string&){nullptr};
+  bool (*validate)(const Value&, std::string&){nullptr};
+
+  NativeCodec& operator=(NativeLayout binding) {
+    return *this = NativeCodec{.layout = binding};
+  }
+};
+
 struct ValueCodec {
-  std::map<
-      std::string,
-      std::variant<PrimitiveType, Container, ScalarTuple, BoundedUtf8>,
-      std::less<>>
-      layouts{};
+  std::map<std::string, NativeCodec, std::less<>> layouts{};
 
   std::map<std::string, PrimitiveValue, std::less<>> scalar_defaults{};
   std::function<Value(const Property&)> resolve_default{};

@@ -19,6 +19,8 @@
 #include "comet/core/type_trait.h"
 #include "comet/data/resource/label/common_label.h"
 #include "comet/data/resource/resource_file.h"
+#include "exporter/exporter_registry.h"
+#include "exporter/prism/comet_bindings.h"
 
 #ifdef COMET_FIBER_DEBUG_LABEL
 #include "comet/core/fiber/fiber.h"
@@ -27,6 +29,13 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+const prism::schema::ValueCodec& ResourceFilesContext::GetValueCodec(
+    const prism::schema::Registry& registry) {
+  const auto& bindings{exporters.GetBindings()};
+  TrackCodecs(bindings, registry, asset_descr.metadata);
+  return bindings.codec;
+}
+
 TString ResourceFilesContext::TrackDependency(const std::string& path) {
   auto file{TrackAssetInput(
       asset_root_, path, asset_descr.metadata[kAssetInputsKey])};
@@ -67,6 +76,7 @@ bool AssetExporter::Process(
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
   // Rebuild the dependency set on each cook, dropping obsolete inputs.
   descr.metadata.erase(kAssetInputsKey);
+  descr.metadata.erase(kPrismCodecsKey);
   descr.metadata[kSourceStampKey] = *stamp;
   descr.metadata[kResourceFileVersionKey] = resource::kResourceFileVersion;
   descr.metadata[kCometEditorAssetMetadataKeyResourceLayout] =

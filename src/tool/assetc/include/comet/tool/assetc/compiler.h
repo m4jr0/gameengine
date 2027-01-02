@@ -7,10 +7,12 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <span>
+#include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/tool/assetc/asset_exporter.h"
+#include "prism/schema/value.h"
 
 namespace comet {
 namespace tool {
@@ -25,6 +27,11 @@ struct CompilerOptions {
 };
 
 namespace internal {
+struct PrismBindings {
+  prism::schema::ValueCodec codec{};
+  nlohmann::json revisions = nlohmann::json::object();
+};
+
 // Registration borrows static declarations. Instances belong to a single cook.
 struct ExporterRegistration {
   std::string_view kind{};
@@ -38,7 +45,7 @@ struct ExporterRegistration {
 // no engine or other compiler running.
 class Compiler {
  public:
-  Compiler() = default;
+  Compiler();
   Compiler(const Compiler&) = delete;
   Compiler& operator=(const Compiler&) = delete;
 
@@ -55,6 +62,34 @@ class Compiler {
     if (frozen_) return false;
     RegisterBuiltins();
     return AddExporter(Describe<T>());
+  }
+
+  // Layouts are keyed by the fully qualified name of an extern type.
+  [[nodiscard]] bool RegisterLayout(
+      std::string_view name, prism::schema::NativeLayout layout);
+
+  // Supply kName, kLayout and a nonzero kRevision. Bump kRevision when
+  // changing callback behavior. Encode and Decode are a pair. Validate is
+  // optional and also works on its own with the standard wire layout.
+  template <typename T>
+  [[nodiscard]] bool RegisterCodec() {
+    static_assert(T::kRevision > 0, "A native codec needs a positive revision");
+    static_assert(
+        requires { &T::Validate; } || requires { &T::Encode; },
+        "Provide Validate or an Encode/Decode pair");
+    prism::schema::NativeCodec native{.layout = T::kLayout};
+    if constexpr (requires { &T::Encode; }) native.encode = T::Encode;
+    if constexpr (requires { &T::Decode; }) native.decode = T::Decode;
+    if constexpr (requires { &T::Validate; }) native.validate = T::Validate;
+    return RegisterCodec(T::kName, native, T::kRevision);
+  }
+
+  [[nodiscard]] bool RegisterCodec(
+      std::string_view name, const prism::schema::NativeCodec& native,
+      u64 revision);
+
+  [[nodiscard]] const prism::schema::ValueCodec& GetValueCodec() const {
+    return bindings_.codec;
   }
 
   [[nodiscard]] bool Compile(const CompilerOptions& options);
@@ -74,6 +109,11 @@ class Compiler {
 
   [[nodiscard]] bool AddExporter(const internal::ExporterRegistration& entry);
 
+  [[nodiscard]] bool AddBinding(
+      std::string_view name, const prism::schema::NativeCodec& native,
+      u64 revision);
+
+  internal::PrismBindings bindings_{};
   memory::SystemAllocator allocator_{};
   Array<internal::ExporterRegistration> registrations_{&allocator_};
   bool frozen_{false};

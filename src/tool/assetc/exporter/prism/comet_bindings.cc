@@ -11,9 +11,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <cstdio>
 #include <stdexcept>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "asset.h"
 #include "comet/core/essentials.h"
 #include "comet/data/render/shader_types.h"
 #include "comet/data/resource/common.h"
@@ -113,7 +115,7 @@ Value ResolveDefault(const prism::schema::Property& property) {
   throw std::runtime_error("unbound constructor for " + name);
 }
 
-ValueCodec MakeCodec() {
+ValueCodec GenerateCometCodec() {
   ValueCodec codec{};
   codec.layouts["comet.TString"] = Container::Utf8;
   codec.layouts["comet.resource.ModelNodeName"] = Container::Utf8;
@@ -145,11 +147,117 @@ ValueCodec MakeCodec() {
   codec.resolve_default = ResolveDefault;
   return codec;
 }
+using Json = nlohmann::json;
+
+// Persist the representation itself. Never use a callback address as a
+// cache key, since it can change every time the tool starts.
+Json DescribeLayout(const prism::schema::NativeLayout& layout) {
+  if (const auto* scalar{std::get_if<PrimitiveType>(&layout)}) {
+    const auto name{prism::PrimitiveName(*scalar)};
+    if (!name.empty()) return name;
+  } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
+    const auto name{prism::PrimitiveName(tuple->component)};
+    if (tuple->count != 0 && !name.empty()) {
+      return {"tuple", name, tuple->count};
+    }
+  } else if (const auto* text{
+                 std::get_if<prism::schema::BoundedUtf8>(&layout)}) {
+    return {"utf8", text->max_bytes};
+  } else {
+    switch (std::get<Container>(layout)) {
+      case Container::Utf8:
+        return "utf8";
+      case Container::Array:
+        return "array";
+      case Container::FixedArray:
+        return "fixed_array";
+    }
+  }
+  return nullptr;
+}
 }  // namespace
 
-const ValueCodec& GetCometValueCodec() {
-  static const auto codec{MakeCodec()};
-  return codec;
+Compiler::Compiler() { bindings_.codec = GenerateCometCodec(); }
+
+bool Compiler::RegisterLayout(
+    std::string_view name, prism::schema::NativeLayout layout) {
+  return AddBinding(name, {.layout = layout}, 0);
+}
+
+bool Compiler::RegisterCodec(
+    std::string_view name, const prism::schema::NativeCodec& native,
+    u64 revision) {
+  if (revision == 0) {
+    std::fprintf(stderr, "A native codec needs a positive revision.\n");
+    return false;
+  }
+  return AddBinding(name, native, revision);
+}
+
+bool Compiler::AddBinding(
+    std::string_view name, const prism::schema::NativeCodec& native,
+    u64 revision) {
+  if (frozen_) return false;
+  const std::string key{name};
+  const auto reject{[&](const char* reason) {
+    std::fprintf(
+        stderr, "Cannot register Prism codec '%s': %s\n", key.c_str(), reason);
+    return false;
+  }};
+  if (!prism::Metadata::IsValidKey(name) ||
+      name.find('.') == std::string_view::npos) {
+    return reject("expected a qualified type name");
+  }
+  if (bindings_.codec.layouts.contains(name)) return reject("duplicate type");
+  if ((native.encode == nullptr) != (native.decode == nullptr)) {
+    return reject("provide both Encode and Decode");
+  }
+
+  const auto* container{std::get_if<Container>(&native.layout)};
+  if (native.encode && container && *container != Container::Utf8) {
+    return reject("register custom encoding on the element type");
+  }
+  const auto* tuple{std::get_if<ScalarTuple>(&native.layout)};
+  if (tuple && tuple->json_index && revision == 0) {
+    return reject("custom component ordering needs a codec revision");
+  }
+  const auto layout = DescribeLayout(native.layout);
+  if (layout.is_null()) return reject("invalid layout");
+  bindings_.revisions[key] = {
+      {"layout", layout},
+      {"revision", revision},
+      {"custom_encoding", native.encode != nullptr},
+      {"custom_validation", native.validate != nullptr},
+  };
+  bindings_.codec.layouts.emplace(key, native);
+  return true;
+}
+
+void TrackCodecs(
+    const internal::PrismBindings& bindings,
+    const prism::schema::Registry& registry, Json& metadata) {
+  // A schema may import other native declarations. Restrict invalidation
+  // to assets whose schema set includes a changed registration.
+  for (const auto& [name, revision] : bindings.revisions.items()) {
+    const auto* type{registry.FindType(name)};
+    if (type && type->kind == prism::schema::Kind::External) {
+      metadata[kPrismCodecsKey][name] = revision;
+    }
+  }
+}
+
+bool AreCodecsCurrent(
+    const internal::PrismBindings& bindings, const Json& metadata) {
+  const auto saved{metadata.find(kPrismCodecsKey)};
+  if (saved == metadata.end()) return true;
+  if (!saved->is_object()) return false;
+  for (const auto& [name, revision] : saved->items()) {
+    const auto current{bindings.revisions.find(name)};
+    if (current == bindings.revisions.end() || *current != revision) {
+      return false;
+    }
+  }
+  return true;
 }
 }  // namespace assetc
 }  // namespace tool

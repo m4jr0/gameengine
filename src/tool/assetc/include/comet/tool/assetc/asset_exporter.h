@@ -14,6 +14,7 @@
 
 #include "comet/core/file_system/file_system.h"
 #include "comet/data/resource/resource_file.h"
+#include "prism/schema/value.h"
 
 namespace comet {
 namespace tool {
@@ -48,6 +49,11 @@ struct ResourceFilesContext {
   // Register a canonical, asset-relative UTF-8 path before reading it.
   // An invalid or missing input returns an empty path and fails this export.
   [[nodiscard]] TString TrackDependency(const std::string& path);
+
+  // Record this schema set's codec dependencies before launching any jobs.
+  // The returned codec is read-only and shared for the duration of the cook.
+  [[nodiscard]] const prism::schema::ValueCodec& GetValueCodec(
+      const prism::schema::Registry& registry);
 
   const ExporterRegistry& exporters;
   AssetDescr asset_descr{};

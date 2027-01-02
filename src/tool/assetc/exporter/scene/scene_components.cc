@@ -16,6 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/logger/logging.h"
+#include "exporter/exporter_registry.h"
 #include "exporter/prism/prism_exporter.h"
 #include "exporter/scene/scene_reader.h"
 
@@ -27,6 +28,7 @@ bool SceneComponents::Load(
     const nlohmann::json& paths,
     memory::Allocator* allocator, nlohmann::json& metadata) {
   std::string error{};
+  codec_ = &exporters.GetBindings().codec;
   if (PrismExporter::LoadSchemas(
           exporters, root, paths, allocator, registry_, metadata, error) &&
       RegisterComponents(error))
@@ -88,11 +90,12 @@ bool SceneComponents::Read(
     field = {{"high", id.high}, {"low", id.low}};
     return true;
   }};
-  if (!VisitPrismReferences(type, source, inputs, encode_id, error))
+  if (!VisitPrismReferences(*codec_, type, source, inputs, encode_id, error))
     return false;
 
   Row row{.owner = owner};
-  if (!PrismExporter::EncodeValue(type, source, row.bytes, error)) return false;
+  if (!PrismExporter::EncodeValue(*codec_, type, source, row.bytes, error))
+    return false;
   // Nested prefab checks enforce the same encoding limits, but only the
   // final expanded document needs to retain the encoded rows.
   if (inputs) tables_[type.name].push_back(std::move(row));
@@ -106,7 +109,8 @@ bool SceneComponents::Remap(
     const auto it{components_.find(key)};
     if (it == components_.end()) continue;
     std::string error{};
-    if (!VisitPrismReferences(*it->second, value, nullptr, remap, error)) {
+    if (!VisitPrismReferences(
+            *codec_, *it->second, value, nullptr, remap, error)) {
       COMET_LOG_ERROR(
           LoggerType::External, "SceneComponents::Remap",
           "invalid prefab reference", "error", error.c_str());

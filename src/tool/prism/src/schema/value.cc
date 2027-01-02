@@ -22,6 +22,23 @@
 
 namespace prism {
 namespace schema {
+std::span<const std::uint8_t> CodecReader::Read(std::size_t count) {
+  if (count > Remaining()) throw std::runtime_error("truncated native value");
+  const auto data{bytes_.first(count)};
+  bytes_ = bytes_.subspan(count);
+  return data;
+}
+
+void CodecWriter::Write(std::span<const std::uint8_t> bytes) {
+  if (bytes.size() > limit_ - size_) {
+    throw std::runtime_error("byte limit exceeded");
+  }
+  if (destination_ && !bytes.empty()) {
+    destination_->insert(destination_->end(), bytes.begin(), bytes.end());
+  }
+  size_ += bytes.size();
+}
+
 namespace {
 using Bytes = std::vector<std::uint8_t>;
 using detail::Json;
@@ -77,8 +94,7 @@ struct Text {
   }
 };
 
-using Layout =
-    std::variant<PrimitiveType, const Type*, Text, Sequence, ScalarTuple>;
+using Layout = std::variant<PrimitiveType, Text, Sequence, ScalarTuple>;
 
 [[noreturn]] void IncompatibleLayout(const Type& type) {
   throw std::runtime_error(Concatenate("incompatible layout for ", type.name));
@@ -119,14 +135,16 @@ void CheckComponents(const Type& type, const ScalarTuple* tuple) {
 }
 
 Layout ResolveExternal(
-    const ValueCodec& codec, const TypeReference& reference) {
+    const NativeCodec& native, const TypeReference& reference) {
   const auto& type{*reference.definition};
-  const auto it{codec.layouts.find(type.name)};
-  if (it == codec.layouts.end()) {
-    throw std::runtime_error(Concatenate("missing layout for ", type.name));
+  const auto& binding{native.layout};
+  // Keep sequences under Prism's control so element constraints and budgets
+  // are always applied, even when individual items have custom encodings.
+  if ((native.encode == nullptr) != (native.decode == nullptr) ||
+      (native.encode && !reference.arguments.empty()) ||
+      (type.is_sized && std::holds_alternative<PrimitiveType>(binding))) {
+    IncompatibleLayout(type);
   }
-
-  const auto& binding{it->second};
   const auto* tuple{std::get_if<ScalarTuple>(&binding)};
   CheckComponents(type, tuple);
 
@@ -150,13 +168,6 @@ Layout ResolveExternal(
   }
 
   return std::get<PrimitiveType>(binding);
-}
-
-Layout Resolve(const ValueCodec& codec, const TypeReference& reference) {
-  const auto& type{*reference.definition};
-  if (type.primitive) return *type.primitive;
-  if (type.kind == Kind::Structure) return &type;
-  return ResolveExternal(codec, reference);
 }
 
 struct Budget {
@@ -261,6 +272,7 @@ struct Reader {
 struct Writer {
   std::size_t limit;
   Bytes bytes{};
+  bool validate_only{false};
 
   void Require(std::size_t size) const {
     if (size > limit - bytes.size()) {
@@ -270,6 +282,7 @@ struct Writer {
 
   template <typename T>
   void Write(T value) {
+    if (validate_only) return;
     Require(sizeof(T));
     const auto bits{std::bit_cast<Bits<T>>(value)};
 
@@ -531,6 +544,7 @@ struct Encoder {
     const auto count{CountCodePoints(text)};
     CheckLength(layout.length, count);
 
+    if (writer.validate_only) return {count, text.size()};
     writer.Write<std::uint64_t>(text.size());
     writer.Require(text.size());
 
@@ -571,8 +585,6 @@ class Traversal {
       const TypeReference& reference, Cursor cursor, std::size_t depth = 0,
       Measurement* measured = nullptr) {
     budget_.Enter(depth);
-    const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
-
     const auto& type{*reference.definition};
     if (type.enumeration) {
       VisitEnum(*type.enumeration, cursor);
@@ -580,7 +592,38 @@ class Traversal {
       return;
     }
 
-    const auto layout{Resolve(budget_.codec, reference)};
+    if (type.primitive) {
+      VisitLayout(reference, *type.primitive, cursor, depth, measured);
+      return;
+    }
+    if (type.kind == Kind::Structure) {
+      VisitRecord(type, cursor, depth);
+      return;
+    }
+
+    const auto& bindings{budget_.codec.layouts};
+    const auto it{bindings.find(type.name)};
+    if (it == bindings.end()) {
+      throw std::runtime_error(Concatenate("missing layout for ", type.name));
+    }
+
+    const auto& native{it->second};
+    const auto layout{ResolveExternal(native, reference)};
+    if (native.encode) {
+      VisitCustom(native, reference, layout, cursor, depth, measured);
+    } else {
+      VisitLayout(reference, layout, cursor, depth, measured);
+      ValidateNative(native, type, cursor.Record());
+    }
+  }
+
+  template <typename Cursor>
+  void VisitLayout(
+      const TypeReference& reference, const Layout& layout, Cursor cursor,
+      std::size_t depth, Measurement* measured) {
+    const auto& type{*reference.definition};
+    const auto* length{std::get_if<LengthConstraints>(&reference.constraints)};
+
     // Validate at every use of a type, including sequence elements.
     // Encoders already have a value. Builders have to read it first.
     if constexpr (std::is_same_v<Cursor, Encoder>) {
@@ -595,8 +638,6 @@ class Traversal {
       MeasureScalar(*scalar);
     } else if (const auto* tuple{std::get_if<ScalarTuple>(&layout)}) {
       VisitTuple(*tuple, cursor, depth, length, measured);
-    } else if (const auto* record{std::get_if<const Type*>(&layout)}) {
-      VisitRecord(**record, cursor, depth);
     } else if (const auto* sequence{std::get_if<Sequence>(&layout)}) {
       VisitSequence(*sequence, cursor, depth, length, measured);
     } else {
@@ -642,6 +683,93 @@ class Traversal {
   }
 
  private:
+  [[noreturn]] static void CallbackError(
+      const Type& type, std::string_view operation, const std::string& error) {
+    throw std::runtime_error(Concatenate(
+        type.name, " ", operation, " failed", error.empty() ? "" : ": ",
+        error));
+  }
+
+  static void ValidateNative(
+      const NativeCodec& native, const Type& type, const Value& value) {
+    if (!native.validate) return;
+    std::string error{};
+    if (!native.validate(value, error)) {
+      CallbackError(type, "validation", error);
+    }
+  }
+
+  std::size_t DecodeNative(
+      const NativeCodec& native, const Type& type, Builder cursor) const {
+    auto& bytes{cursor.binary->bytes};
+    CodecReader reader{bytes, remaining_text_};
+    std::string error{};
+    if (!native.decode(reader, cursor.output, error)) {
+      CallbackError(type, "decoding", error);
+    }
+
+    const auto consumed{bytes.size() - reader.Remaining()};
+    bytes = bytes.subspan(consumed);
+    return consumed;
+  }
+
+  std::size_t EncodeNative(
+      const NativeCodec& native, const Type& type, const Value& value,
+      Bytes* destination) const {
+    const auto used{destination ? destination->size() : 0};
+    CodecWriter writer{budget_.codec.max_bytes - used, destination};
+    std::string error{};
+    if (!native.encode(value, writer, error)) {
+      CallbackError(type, "encoding", error);
+    }
+    return writer.Size();
+  }
+
+  template <typename Cursor>
+  void VisitCustom(
+      const NativeCodec& native, const TypeReference& reference,
+      const Layout& layout, Cursor cursor, std::size_t depth,
+      Measurement* measured) {
+    const auto& type{*reference.definition};
+    // A field's own limits describe its logical layout. Enclosing arrays
+    // count the actual wire bytes, including any custom framing.
+    const bool outer{measuring_};
+    measuring_ = false;
+    Writer check{.limit = budget_.codec.max_bytes, .validate_only = true};
+    if constexpr (std::is_same_v<Cursor, Builder>) {
+      if (cursor.binary) {
+        const auto consumed{DecodeNative(native, type, cursor)};
+        if (outer) AddBytes(consumed);
+        // Check the decoder's output against the declared logical type.
+        VisitLayout(
+            reference, layout, Encoder{cursor.output, check}, depth, measured);
+      } else {
+        VisitLayout(reference, layout, cursor, depth, measured);
+      }
+    } else {
+      VisitLayout(
+          reference, layout, Encoder{cursor.value, check}, depth, measured);
+    }
+    measuring_ = outer;
+
+    const auto& value{cursor.Record()};
+    if (const auto* text{std::get_if<std::string>(&value.data)}) {
+      if (text->size() > remaining_text_) {
+        throw std::runtime_error("native text byte limit exceeded");
+      }
+      remaining_text_ -= text->size();
+    }
+    ValidateNative(native, type, value);
+
+    if constexpr (std::is_same_v<Cursor, Encoder>) {
+      const auto size{EncodeNative(native, type, value, &cursor.writer.bytes)};
+      if (outer) AddBytes(size);
+    } else if (outer && !cursor.binary) {
+      // JSON and default values have no wire bytes to count yet.
+      AddBytes(EncodeNative(native, type, value, nullptr));
+    }
+  }
+
   // Measure only while inside a byte-limited sequence. The same traversal
   // handles JSON (including omitted defaults), binary input and encoding.
   void AddBytes(std::uint64_t size) {
@@ -828,9 +956,12 @@ class Traversal {
       return;
     }
 
-    CheckNumber(
-        *field.type.definition, rules, value,
-        Resolve(budget_.codec, field.type));
+    const auto& type{*field.type.definition};
+    const auto layout{
+        type.primitive
+            ? Layout{*type.primitive}
+            : ResolveExternal(budget_.codec.layouts.at(type.name), field.type)};
+    CheckNumber(type, rules, value, layout);
   }
 
   void CheckRelationships(
@@ -967,6 +1098,7 @@ class Traversal {
   }
 
   Budget budget_;
+  std::size_t remaining_text_{budget_.codec.max_bytes};
   bool measuring_{false};
   std::uint64_t offset_{0};
   // Only populated when unwinding a failed traversal.

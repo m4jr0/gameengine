@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/tool/assetc/asset_exporter.h"
-#include "prism/schema/registry.h"
+#include "prism/schema/value.h"
 
 namespace comet {
 namespace tool {
@@ -30,8 +30,9 @@ class PrismExporter final : public AssetExporter {
       memory::Allocator* allocator, prism::schema::Registry& registry,
       nlohmann::json& metadata, std::string& error);
   [[nodiscard]] static bool EncodeValue(
-      const prism::schema::Type& type, const nlohmann::json& source,
-      std::vector<u8>& payload, std::string& error);
+      const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
+      const nlohmann::json& source, std::vector<u8>& payload,
+      std::string& error);
   [[nodiscard]] bool AreInputsCurrent(
       const nlohmann::json& metadata) const override;
 

@@ -18,6 +18,7 @@
 #include "asset.h"
 #include "asset_utils.h"
 #include "comet/data/resource/resource_file.h"
+#include "exporter/prism/comet_bindings.h"
 
 namespace comet {
 namespace tool {
@@ -43,6 +44,9 @@ bool SourceMatches(CTStringView source, const nlohmann::json& metadata) {
 void AssetProcessor::Initialize(const AssetcConfig& config) {
   COMET_ASSERT(!is_initialized_, "AssetProcessor::Initialize",
                "asset manager is already initialized");
+  COMET_ASSERT(
+      config.bindings != nullptr, "AssetProcessor::Initialize",
+      "Prism bindings are null");
   COMET_ASSERT(config.allocator != nullptr, "AssetProcessor::Initialize",
                "allocator is null");
 
@@ -60,8 +64,8 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
   Clean(root_metadata_path_);
 
   exporters_.Initialize(
-      config.registrations, allocator_, root_asset_path_, root_resource_path_,
-      root_metadata_path_);
+      config.registrations, *config.bindings, allocator_, root_asset_path_,
+      root_resource_path_, root_metadata_path_);
   is_initialized_ = true;
 }
 
@@ -169,6 +173,7 @@ bool AssetProcessor::IsRefreshNeeded(
       (existing_metadata.contains(kAssetInputsKey) &&
        !AssetInputsMatch(
            root_asset_path_, existing_metadata, kAssetInputsKey)) ||
+      !AreCodecsCurrent(exporters_.GetBindings(), existing_metadata) ||
       !exporter.AreInputsCurrent(existing_metadata)) {
     return true;
   }

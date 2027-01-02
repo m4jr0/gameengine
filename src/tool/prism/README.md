@@ -468,7 +468,29 @@ For example, Comet's UTF-8 layout stores `André` in 14 bytes:
 | Number of UTF-8 bytes, stored as a little-endian `u64` | `06 00 00 00 00 00 00 00` |
 | UTF-8 text, without a trailing null | `41 6e 64 72 c3 a9` |
 
-To use this layout for `game.PlayerName`, register it as `Container::Utf8` in [assetc's bindings](../assetc/exporter/prism/comet_bindings.cc) and rebuild `assetc`. The game's [C++ serialization](#serialization-and-deserialization) must read and write that same byte sequence.
+#### Registering a native layout or codec
+
+A game can link its own tool against `comet_assetc_lib` and register the UTF-8 layout before cooking. Comet's built-in layouts and exporters are available automatically.
+
+```cpp
+#include "comet/tool/assetc/compiler.h"
+
+int main(int argc, char** argv) {
+  comet::tool::assetc::Compiler compiler{};
+  if (!compiler.RegisterLayout("game.PlayerName", prism::schema::Container::Utf8)) {
+    return 1;
+  }
+  return compiler.Run(argc, argv);
+}
+```
+
+If names need a different encoding, replace the registration above with `compiler.RegisterCodec<PlayerNameCodec>()`. The [score example](../assetc/tests/tests_compiler.cc) shows a complete codec inside an array of records.
+
+- `kName` identifies the external type. `kLayout` describes its logical value, such as UTF-8 text, a scalar or a tuple.
+- An optional static `Validate` checks the value on JSON input, serialization and deserialization. It can also be the only callback.
+- Static `Encode` and `Decode` work in pairs. Each writes or reads one value. Prism handles surrounding records and arrays, including their element limits. The game's [C++ serialization](#serialization-and-deserialization) must use the same bytes.
+- Registration closes when cooking starts. Callbacks can run concurrently and must be deterministic. Check lengths before allocating, including `CodecReader::MaxTextBytes()` when expanding text. Prism may call `Encode` to measure an array before writing it.
+- Start `kRevision` at 1 and increment it whenever callback behavior changes. The next cook checks the layout and revision for each game type declared in an asset's schemas. Custom exporters can track the same dependencies with `context.GetValueCodec(registry)`.
 
 #### Measuring an asset path
 

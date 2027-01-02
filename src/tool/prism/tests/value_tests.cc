@@ -909,4 +909,30 @@ TEST_CASE_METHOD(
       std::get<std::uint64_t>(diagnostic.violation.bound) ==
       std::numeric_limits<std::uint64_t>::max());
 }
+
+TEST_CASE_METHOD(
+    Fixture, "Native validation can retain the standard encoding",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.Label")};
+  auto& native{codec.layouts.at(type.name)};
+  native.validate = [](const Value& value, std::string& message) {
+    if (std::get<std::string>(value.data) != "reserved") return true;
+    message = "reserved label";
+    return false;
+  };
+
+  Value value{};
+  std::string failure{};
+  REQUIRE(codec.Parse(type, R"("a")", value, failure));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, failure));
+  CHECK(bytes == Bytes{1, 0, 0, 0, 0, 0, 0, 0, 'a'});
+  CHECK_FALSE(codec.Parse(type, R"("reserved")", value, failure));
+  CHECK(failure.find("reserved label") != std::string::npos);
+
+  native = prism::PrimitiveType::kU32;
+  CHECK_FALSE(codec.Parse(type, "2", value, failure));
+  CHECK(
+      failure.find("incompatible layout for game.Label") != std::string::npos);
+}
 }  // namespace

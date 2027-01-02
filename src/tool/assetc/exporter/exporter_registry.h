@@ -20,15 +20,20 @@ class ExporterRegistry {
  public:
   void Initialize(
       std::span<const internal::ExporterRegistration> registrations,
-      memory::Allocator* allocator, const TString& assets,
-      const TString& resources, const TString& metadata);
+      const internal::PrismBindings& bindings, memory::Allocator* allocator,
+      const TString& assets, const TString& resources, const TString& metadata);
   void Shutdown();
 
   [[nodiscard]] const AssetExporter* FindByExtension(
       CTStringView extension) const;
   [[nodiscard]] const AssetExporter* FindByKind(std::string_view kind) const;
 
+  [[nodiscard]] const internal::PrismBindings& GetBindings() const {
+    return *bindings_;
+  }
+
  private:
+  const internal::PrismBindings* bindings_{nullptr};
   struct Extension {
     CTStringView name{};
     const AssetExporter* owner{nullptr};

@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/string/tstring.h"
-#include "prism/schema/registry.h"
+#include "prism/schema/value.h"
 
 namespace comet {
 namespace tool {
@@ -48,9 +48,9 @@ class AssetReferences {
 
 // Walk only authored fields. An empty visitor leaves entity IDs untouched.
 [[nodiscard]] bool VisitPrismReferences(
-    const prism::schema::Type& type, nlohmann::json& source,
-    AssetReferences* assets, const EntityReferenceVisitor& visit_entity,
-    std::string& error);
+    const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
+    nlohmann::json& source, AssetReferences* assets,
+    const EntityReferenceVisitor& visit_entity, std::string& error);
 }  // namespace assetc
 }  // namespace tool
 }  // namespace comet

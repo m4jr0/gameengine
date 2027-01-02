@@ -10,9 +10,14 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <sstream>
 
 #include "catch2/catch_test_macros.hpp"
 ////////////////////////////////////////////////////////////////////////////////
+
+#include "prism/compiler.h"
+#include "prism/generator/schema_generator.h"
 
 TEST_CASE(
     "A standalone tool can cook and refresh through the public API",
@@ -198,4 +203,230 @@ TEST_CASE("Custom exporters participate in incremental cooking", "[assetc]") {
   CHECK_FALSE(compiler.Compile(options));
   CHECK(fs::last_write_time("game-metadata/rifle.WEAPON.meta") == metadata);
   CHECK(WeaponExporter::instances == 0);
+}
+
+namespace {
+namespace schema = prism::schema;
+
+// Scores fit in one byte despite the logical u16. Wire zero is reserved.
+struct ScoreCodec {
+  static constexpr auto kName{"game.Score"};
+  static constexpr auto kLayout{prism::PrimitiveType::kU16};
+  static constexpr u64 kRevision{1};
+
+  static std::uint64_t GetScore(const schema::Value& value) {
+    return std::get<std::uint64_t>(std::get<prism::PrimitiveValue>(value.data));
+  }
+
+  static bool Validate(const schema::Value& value, std::string& error) {
+    if (GetScore(value) <= 100) return true;
+    error = "score exceeds 100";
+    return false;
+  }
+
+  static bool Encode(
+      const schema::Value& value, schema::CodecWriter& writer, std::string&) {
+    const u8 score{static_cast<u8>(GetScore(value) + 1)};
+    writer.Write({&score, 1});
+    return true;
+  }
+
+  static bool Decode(
+      schema::CodecReader& reader, schema::Value& value, std::string& error) {
+    const auto score{reader.Read(1).front()};
+    if (score == 0) {
+      error = "reserved score";
+      return false;
+    }
+    value.data = prism::PrimitiveValue{static_cast<std::uint64_t>(score - 1)};
+    return true;
+  }
+};
+
+struct RevisedScoreCodec : ScoreCodec {
+  static constexpr u64 kRevision{2};
+};
+
+void RegisterLayouts(Compiler& compiler) {
+  REQUIRE(compiler.RegisterLayout("game.PlayerName", schema::Container::Utf8));
+  REQUIRE(compiler.RegisterLayout("game.List", schema::Container::Array));
+}
+
+std::string GenerateScoresSchema() {
+  const auto result{prism::Compile(R"(
+    namespace game;
+    @sized extern type PlayerName;
+    @sized extern type List<T>;
+    extern type Score;
+    struct Entry {
+      @max_length(4) property PlayerName name;
+      property Score score;
+    }
+    @meta("scene.component")
+    struct Scores {
+      @max_length_bytes(13) property List<Entry> players;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  std::ostringstream stream{};
+  std::string error{};
+  REQUIRE(prism::SchemaGenerator{}.Generate(result.model, {}, stream, error));
+  return stream.str();
+}
+}  // namespace
+
+TEST_CASE("Native registrations are local to a compiler", "[assetc][codec]") {
+  Compiler compiler{};
+  RegisterLayouts(compiler);
+  REQUIRE_FALSE(
+      compiler.RegisterLayout("comet.TString", schema::Container::Utf8));
+  REQUIRE_FALSE(compiler.RegisterLayout("game.", schema::Container::Utf8));
+  REQUIRE_FALSE(compiler.RegisterCodec(
+      ScoreCodec::kName,
+      {.layout = ScoreCodec::kLayout, .encode = ScoreCodec::Encode}, 1));
+  REQUIRE(compiler.RegisterCodec<ScoreCodec>());
+  REQUIRE_FALSE(compiler.RegisterCodec<ScoreCodec>());
+  REQUIRE_FALSE(compiler.RegisterLayout("game.Score", schema::Container::Utf8));
+
+  schema::Registry registry{};
+  const auto json{GenerateScoresSchema()};
+  const schema::Source sources[]{{"scores", json}};
+  std::string error{};
+  REQUIRE(registry.Load(sources, error));
+  REQUIRE(registry.FindType("game.Scores") != nullptr);
+  const auto& type{*registry.FindType("game.Scores")};
+  const auto& codec{compiler.GetValueCodec()};
+  schema::Value value{};
+  constexpr auto kPlayers{R"({"players":[{"name":"Alex","score":42}]})"};
+  REQUIRE(codec.Parse(type, kPlayers, value, error));
+  std::vector<u8> bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  REQUIRE(bytes.size() == 21);
+  CHECK(bytes.back() == 43);
+  schema::Value decoded{};
+  REQUIRE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(decoded == value);
+
+  // Element bytes include each name prefix and the compressed score.
+  // Two empty names already exceed the 13-byte limit.
+  CHECK_FALSE(codec.Parse(type, R"({"players":[{},{}]})", decoded, error));
+  CHECK(error.find("game.Scores.players:") != std::string::npos);
+
+  // Share a read-only configuration, keeping traversal state per call.
+  const auto round_trip{[&]() {
+    schema::Value result{};
+    std::vector<u8> output{};
+    std::string message{};
+    return codec.Deserialize(type, bytes, result, message) &&
+           codec.Serialize(type, result, output, message) &&
+           output == bytes;
+  }};
+  auto worker{std::async(std::launch::async, round_trip)};
+  CHECK(round_trip());
+  CHECK(worker.get());
+
+  Compiler other{};
+  RegisterLayouts(other);
+  CHECK_FALSE(other.GetValueCodec().Parse(type, kPlayers, decoded, error));
+  CHECK(error == "game.Scores.players[0].score: missing layout for game.Score");
+  CHECK_FALSE(
+      codec.Parse(type, R"({"players":[{"score":101}]})", decoded, error));
+  CHECK(error.find("players[0].score") != std::string::npos);
+  CHECK(error.find("score exceeds 100") != std::string::npos);
+
+  auto limited{codec};
+  limited.max_bytes = bytes.size() - 1;
+  std::vector<u8> output{77};
+  CHECK_FALSE(limited.Serialize(type, value, output, error));
+  CHECK(
+      error.find("players[0].score: byte limit exceeded") != std::string::npos);
+  REQUIRE(output.size() == 1);
+  CHECK(output.front() == 77);
+
+  limited = codec;
+  limited.max_values = 4;
+  CHECK_FALSE(limited.Deserialize(type, bytes, decoded, error));
+  CHECK(error.find("value limit exceeded") != std::string::npos);
+  limited = codec;
+  limited.max_depth = 2;
+  CHECK_FALSE(limited.Deserialize(type, bytes, decoded, error));
+  CHECK(error.find("depth limit exceeded") != std::string::npos);
+
+  bytes.back() = 0;
+  CHECK_FALSE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(error.find("reserved score") != std::string::npos);
+  bytes.back() = 102;
+  CHECK_FALSE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(error.find("score exceeds 100") != std::string::npos);
+  bytes.pop_back();
+  CHECK_FALSE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(error.find("truncated native value") != std::string::npos);
+  CHECK(decoded == value);
+}
+
+TEST_CASE(
+    "Game codecs participate in scene and data cooking", "[assetc][codec]") {
+  namespace fs = std::filesystem;
+  REQUIRE(fs::is_regular_file("input assets/test.vk.vert"));
+  fs::create_directories("scores");
+  std::ofstream{"scores/scores.schema.json"} << GenerateScoresSchema();
+  std::ofstream{"scores/high.cdata"} << R"({
+    "type":"game.Scores","schemas":["scores.schema.json"],
+    "value":{"players":[{"name":"Alex","score":42}]}
+  })";
+  std::ofstream{"scores/level.cscene"} << R"({
+    "version":1,"schemas":["scores.schema.json"],
+    "entities":[{"id":"00000000-0000-0000-0000-000000000001",
+      "components":{"game.Scores":{"players":[{"name":"Alex","score":42}]}}}]
+  })";
+
+  CompilerOptions options{
+      .asset_path = "scores",
+      .resource_path = "scores-resources",
+      .metadata_path = "scores-metadata",
+      .force = true,
+  };
+  Compiler compiler{};
+  RegisterLayouts(compiler);
+  REQUIRE(compiler.RegisterCodec<ScoreCodec>());
+  REQUIRE(compiler.Compile(options));
+  CHECK_FALSE(compiler.RegisterLayout("game.Other", schema::Container::Utf8));
+  constexpr auto kData{"scores-metadata/high.cdata.meta"};
+  constexpr auto kScene{"scores-metadata/level.cscene.meta"};
+  const auto previous{fs::last_write_time(kData) - std::chrono::seconds{10}};
+  fs::last_write_time(kData, previous);
+  fs::last_write_time(kScene, previous);
+
+  options.force = false;
+  REQUIRE(compiler.Compile(options));
+  CHECK(fs::last_write_time(kData) == previous);
+  CHECK(fs::last_write_time(kScene) == previous);
+
+  Compiler unrelated{};
+  RegisterLayouts(unrelated);
+  REQUIRE(unrelated.RegisterCodec<ScoreCodec>());
+  REQUIRE(unrelated.RegisterLayout("game.Unused", schema::Container::Utf8));
+  REQUIRE(unrelated.Compile(options));
+  CHECK(fs::last_write_time(kData) == previous);
+
+  Compiler revised{};
+  RegisterLayouts(revised);
+  REQUIRE(revised.RegisterCodec<RevisedScoreCodec>());
+  REQUIRE(revised.Compile(options));
+  CHECK(fs::last_write_time(kData) != previous);
+  CHECK(fs::last_write_time(kScene) != previous);
+
+  // A changed layout must run validation even with unchanged source files.
+  Compiler narrower{};
+  REQUIRE(narrower.RegisterLayout("game.PlayerName", schema::BoundedUtf8{3}));
+  REQUIRE(narrower.RegisterLayout("game.List", schema::Container::Array));
+  REQUIRE(narrower.RegisterCodec<RevisedScoreCodec>());
+  const auto cooked{fs::last_write_time(kData)};
+  CHECK_FALSE(narrower.Compile(options));
+  CHECK(fs::last_write_time(kData) == cooked);
+
+  Compiler missing{};
+  RegisterLayouts(missing);
+  CHECK_FALSE(missing.Compile(options));
+  CHECK(fs::last_write_time(kData) == cooked);
 }

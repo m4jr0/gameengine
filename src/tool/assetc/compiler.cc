@@ -204,6 +204,7 @@ bool Compiler::Compile(const CompilerOptions& options) {
           .metadata_root = CTStringView{paths.metadata_path},
           .allocator = &allocator_,
           .registrations = {registrations_.GetData(), registrations_.GetSize()},
+          .bindings = &bindings_,
           .force = options.force,
       }};
   job::Scheduler::Get().Run(

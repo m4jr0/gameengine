@@ -18,6 +18,7 @@ struct AssetcConfig {
   CTStringView metadata_root{};
   memory::Allocator* allocator{nullptr};
   std::span<const internal::ExporterRegistration> registrations{};
+  const internal::PrismBindings* bindings{nullptr};
   bool force{false};
 };
 

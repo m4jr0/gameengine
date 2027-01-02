@@ -41,6 +41,7 @@ static constexpr auto kCometEditorAssetMetadataKeyResourceLayout{
     "resource_layout"sv};
 inline constexpr auto kAssetInputsKey{"asset_inputs"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
+inline constexpr auto kPrismCodecsKey{"prism_codecs"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
 inline constexpr u32 kSceneSourceCompilerVersion{1};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{

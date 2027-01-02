@@ -18,6 +18,7 @@
 #include "asset.h"
 #include "asset_utils.h"
 #include "comet/data/resource/prism/prism_resource.h"
+#include "exporter/exporter_registry.h"
 #include "exporter/prism/comet_bindings.h"
 #include "exporter/prism/prism_references.h"
 #include "prism/schema/json.h"
@@ -71,14 +72,14 @@ bool PrismExporter::LoadSchemas(
     remaining -= bytes.GetSize();
     sources.push_back({path, {bytes.GetData(), bytes.GetSize()}});
   }
-  return registry.Load(sources, error) &&
-         ValidateReferenceMetadata(registry, exporters, error);
+  if (!registry.Load(sources, error)) return false;
+  TrackCodecs(exporters.GetBindings(), registry, metadata);
+  return ValidateReferenceMetadata(registry, exporters, error);
 }
 
 bool PrismExporter::EncodeValue(
-    const prism::schema::Type& type, const Json& source,
-    std::vector<u8>& payload, std::string& error) {
-  const auto& codec{GetCometValueCodec()};
+    const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
+    const Json& source, std::vector<u8>& payload, std::string& error) {
   prism::schema::Value value{};
   if (!prism::schema::ParseJsonValue(codec, type, source, value, error))
     return false;
@@ -137,10 +138,12 @@ bool Cook(
     return false;
   }
 
-  if (!VisitPrismReferences(*type, source["value"], &inputs, {}, error))
+  const auto& codec{context.exporters.GetBindings().codec};
+  if (!VisitPrismReferences(codec, *type, source["value"], &inputs, {}, error))
     return false;
   std::vector<u8> payload{};
-  if (!PrismExporter::EncodeValue(*type, source["value"], payload, error))
+  if (!PrismExporter::EncodeValue(
+          codec, *type, source["value"], payload, error))
     return false;
   if (!PackValue(context, name, payload)) {
     error = "could not pack Prism resource";
