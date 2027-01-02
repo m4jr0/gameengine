@@ -7,7 +7,6 @@
 
 // External. ///////////////////////////////////////////////////////////////////
 #include <string>
-#include <string_view>
 
 #include "nlohmann/json.hpp"
 ////////////////////////////////////////////////////////////////////////////////
@@ -94,9 +93,6 @@ class AssetExporter {
   AssetExporter& operator=(const AssetExporter&) = delete;
   AssetExporter& operator=(AssetExporter&&) = delete;
   virtual ~AssetExporter() = default;
-
-  // Exporters without a reference kind still participate in file dispatch.
-  static constexpr std::string_view kReferenceKind{};
 
   // Optional static declaration per supported extension. Keep it pure:
   // registration validates it before constructing any exporter instances.

@@ -147,16 +147,19 @@ file(WRITE "${leaf_path}" "${original_leaf}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
             --metadata "${test_dir}/metadata")
-# Old metadata without a source compiler version must also trigger recooking.
+# The old built-in dependency stamps had no target identity. Refresh them
+# without requiring an edit to the source scene or a forced cook.
 file(READ "${prefab_scene_meta}" current_prefab_metadata)
-string(JSON old_prefab_metadata REMOVE "${current_prefab_metadata}" scene_compiler_version)
+string(JSON old_prefab_metadata SET "${current_prefab_metadata}" scene_compiler_version 1)
+string(JSON old_prefab_metadata SET "${old_prefab_metadata}" asset_input_types "{}")
 file(WRITE "${prefab_scene_meta}" "${old_prefab_metadata}")
 run_checked("${ASSETC}" --assets "${test_dir}/assets"
             --resources "${test_dir}/resources"
             --metadata "${test_dir}/metadata")
 file(READ "${prefab_scene_meta}" current_prefab_metadata)
 string(JSON compiler_version GET "${current_prefab_metadata}" scene_compiler_version)
-if(NOT compiler_version EQUAL 1)
+string(JSON target GET "${current_prefab_metadata}" asset_input_types animated_rig.gltf native)
+if(NOT compiler_version EQUAL 2 OR NOT target STREQUAL "comet.asset.Model")
   message(FATAL_ERROR "Prefab source compiler metadata was not migrated")
 endif()
 run_checked("${IMPORT_TEST}")

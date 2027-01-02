@@ -30,6 +30,8 @@ namespace {
 using Json = nlohmann::json;
 using prism::schema::Type;
 using prism::schema::TypeReference;
+
+constexpr schar kAssetReferenceKey[]{"asset.ref"};
 constexpr auto* kSceneEntityIdName{
     reflection::ReflectionTraits<scene::SceneEntityId>::kPrismName};
 
@@ -72,11 +74,11 @@ bool ResolveTarget(
 }  // namespace
 
 bool ReferenceSchema::Describe(
-    const prism::schema::Property& property, const ExporterRegistry& exporters,
-    Field& field, std::string& error) {
+    const prism::schema::Property& property, Field& field,
+    std::string& error) const {
   field.property = &property;
   const auto* leaf{&property.type};
-  while (IsArray(exporters.GetBindings().codec, *leaf->definition)) {
+  while (IsArray(*codec_, *leaf->definition)) {
     if (leaf->arguments.empty() || !leaf->arguments.front().definition) {
       error = "missing array element type";
       return false;
@@ -87,9 +89,9 @@ bool ReferenceSchema::Describe(
 
   field.element = leaf->definition;
   const auto& type{*field.element};
-  const auto* kind{property.metadata.Find(kAssetReferenceKey)};
+  const auto* raw{property.metadata.Find(kAssetReferenceKey)};
   if (type.name == kAssetRefName) {
-    if (kind) {
+    if (raw) {
       error =
           "AssetRef already declares its target, remove @meta(\"asset.ref\")";
       return false;
@@ -99,9 +101,10 @@ bool ReferenceSchema::Describe(
       return false;
     }
     field.kind = Kind::Asset;
-  } else if (kind) {
-    if (*kind && !exporters.FindByKind(kind)) {
-      error = std::string{"unknown asset.ref kind: "} + kind;
+  } else if (raw) {
+    if (*raw) {
+      error =
+          "asset.ref takes no argument, use AssetRef<T> for typed references";
       return false;
     }
     if (type.kind != prism::schema::Kind::External ||
@@ -109,8 +112,7 @@ bool ReferenceSchema::Describe(
       error = "invalid asset.ref path type";
       return false;
     }
-    field.kind = Kind::LegacyPath;
-    field.exporter_kind = kind;
+    field.kind = Kind::RawPath;
   } else if (type.name == kSceneEntityIdName) {
     field.kind = Kind::Entity;
   } else if (type.kind == prism::schema::Kind::Structure) {
@@ -120,9 +122,9 @@ bool ReferenceSchema::Describe(
 }
 
 bool ReferenceSchema::Build(
-    const prism::schema::Registry& registry, const ExporterRegistry& exporters,
-    std::string& error) {
-  codec_ = &exporters.GetBindings().codec;
+    const prism::schema::Registry& registry,
+    const prism::schema::ValueCodec& codec, std::string& error) {
+  codec_ = &codec;
   records_.clear();
   for (const auto& [name, type] : registry.Types()) {
     if (type.metadata.Find(kAssetReferenceKey)) {
@@ -133,7 +135,7 @@ bool ReferenceSchema::Build(
     auto& fields{records_[&type]};
     fields.reserve(type.properties.size());
     for (const auto& property : type.properties) {
-      if (!Describe(property, exporters, fields.emplace_back(), error)) {
+      if (!Describe(property, fields.emplace_back(), error)) {
         error = name + "." + property.GetAuthoredName() + ": " + error;
         return false;
       }
@@ -198,16 +200,10 @@ struct ReferenceSchema::Visitor {
         if (!visit_entity || visit_entity(value)) return true;
         error = "invalid scene entity reference";
         return false;
-      case Kind::LegacyPath:
-        return !assets || assets->Track(value, field.exporter_kind, error);
+      case Kind::RawPath:
+        return !assets || assets->TrackRaw(value, error);
       case Kind::Asset:
-        if (!assets) return true;
-        if (!value.is_string()) {
-          error = "expected a string for AssetRef";
-          return false;
-        }
-        const auto& name{value.get_ref<const std::string&>()};
-        return name.empty() || assets->Track({name, field.target}, error);
+        return !assets || assets->Track(value, field.target, error);
     }
     return false;
   }
@@ -232,44 +228,17 @@ AssetReferences::AssetReferences(
   types_ = Json::object();
 }
 
-bool AssetReferences::Track(
-    const Json& path, const schar* kind, std::string& error) {
-  if (!path.is_string()) {
+bool AssetReferences::TrackRaw(const Json& value, std::string& error) {
+  if (!value.is_string()) {
     error = "expected an asset path";
     return false;
   }
 
-  const auto& name{path.get_ref<const std::string&>()};
-  const auto* expected{context_.exporters.FindByKind(kind)};
-  if (*kind && !expected) {
-    error = std::string{"unknown asset.ref kind: "} + kind;
-    return false;
-  }
-
-  // An untyped reference only needs a dependency stamp. A later typed use
-  // of the same file must still check which exporter owns its extension.
-  if (!expected && inputs_.contains(name)) return true;
-  if (expected) {
-    const auto checked{checked_kinds_.find(name)};
-    if (checked != checked_kinds_.end() && checked->second == expected) {
-      return true;
-    }
-  }
-
-  const auto file{TrackAssetInput(root_, name, inputs_)};
-  if (file.IsEmpty()) {
-    error = "missing or invalid asset: " + name;
-    return false;
-  }
-  if (!expected) return true;
-
-  if (context_.exporters.FindByExtension(GetExtension(file)) != expected) {
-    error = std::string{"expected a "} + kind + " asset: " + name;
-    return false;
-  }
-
-  checked_kinds_.emplace(name, expected);
-  return true;
+  const auto& path{value.get_ref<const std::string&>()};
+  if (inputs_.contains(path)) return true;
+  if (!TrackAssetInput(root_, path, inputs_).IsEmpty()) return true;
+  error = "missing or invalid asset: " + path;
+  return false;
 }
 
 namespace {
@@ -344,12 +313,20 @@ bool AssetReferences::Inspect(
 }
 
 bool AssetReferences::Track(
-    const TypedAssetReference& reference, std::string& error) {
+    const Json& value, std::optional<asset::AssetType> target,
+    std::string& error) {
+  if (!value.is_string()) {
+    error = "expected a string for AssetRef";
+    return false;
+  }
+  const auto& path{value.get_ref<const std::string&>()};
+  if (path.empty()) return true;
+
   // Cache the actual identity, never just a successful match. Every use
   // must satisfy its own target, including uses after an unrestricted one.
-  auto& saved{types_[reference.path]};
-  if (saved.is_null() && !Inspect(reference.path, saved, error)) return false;
-  if (!reference.target) return true;
+  auto& saved{types_[path]};
+  if (saved.is_null() && !Inspect(path, saved, error)) return false;
+  if (!target) return true;
 
   const auto entry{saved.begin()};
   const asset::AssetType actual{
@@ -357,23 +334,22 @@ bool AssetReferences::Track(
       entry.key() == kNative ? asset::AssetTypeKind::Native
                              : asset::AssetTypeKind::PrismRecord};
   const AssetTypes resolved{.source = actual};
-  if (resolved.CheckSource(*reference.target) ==
-      AssetCompatibility::Compatible) {
+  if (resolved.CheckSource(*target) == AssetCompatibility::Compatible) {
     return true;
   }
-  if (actual.name == reference.target->name) {
+  if (actual.name == target->name) {
     error = "native asset and Prism record share the name " +
             std::string{actual.name} +
             " but are distinct types at " +
-            reference.path;
+            path;
     return false;
   }
   error = "expected " +
-          std::string{reference.target->name} +
+          std::string{target->name} +
           ", found " +
           std::string{actual.name} +
           " at " +
-          reference.path;
+          path;
   return false;
 }
 }  // namespace assetc

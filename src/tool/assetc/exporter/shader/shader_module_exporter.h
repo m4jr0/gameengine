@@ -18,7 +18,6 @@ namespace tool {
 namespace assetc {
 class ShaderModuleExporter : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"shader_module"};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("comp"), COMET_TCHAR("vert"), COMET_TCHAR("frag")};
 

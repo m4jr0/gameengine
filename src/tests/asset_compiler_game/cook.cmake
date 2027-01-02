@@ -58,7 +58,7 @@ set(scene [=[
   "version": 1,
   "schemas": [
     "schemas/loadout.schema.json", "schemas/weapon.schema.json",
-    "schemas/native.schema.json", "schemas/tstring.schema.json",
+    "schemas/native.schema.json",
     "schemas/array.schema.json", "schemas/asset.schema.json",
     "schemas/asset_ref.schema.json"
   ],
@@ -117,7 +117,7 @@ run_tool(0)
 check_versions(2 1 1)
 check_game(120)
 
-# The scene tracks the .weapon source through its asset.ref metadata.
+# The scene tracks the .weapon source through AssetRef<Weapon>.
 file(APPEND "${assets}/axe.weapon" "\n")
 run_tool(0)
 check_versions(3 1 2)
@@ -158,7 +158,7 @@ string(REPLACE [=["sword.cdata"]=] [=[{"path":"sword.cdata"}]=] invalid "${scene
 expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a string")
 
 string(REPLACE "axe.weapon" "balance.txt" invalid "${scene}")
-expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a weapon asset")
+expect_rejection("${assets}/arena.cscene" "${invalid}" "game.Loadout.source: no declared asset type for balance.txt")
 
 expect_rejection("${assets}/axe.weapon" "42 Axe 3 missing.txt" "missing or invalid dependency")
 check_game(120)
@@ -184,7 +184,7 @@ if(DEFINED STOCK)
   file(REMOVE "${stock_input}/sword.cdata")
   file(COPY "${assets}/arena.cscene" DESTINATION "${stock_input}")
   run_tool(1 -a stock_input -r stock -m stock_metadata -f)
-  if(NOT log MATCHES "unknown asset.ref kind: weapon")
-    message(FATAL_ERROR "Expected an unknown game reference kind: ${log}")
+  if(NOT log MATCHES "no declared asset type for axe.weapon")
+    message(FATAL_ERROR "Expected an unregistered game asset type: ${log}")
   endif()
 endif()

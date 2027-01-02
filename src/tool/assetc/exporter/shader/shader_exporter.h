@@ -15,7 +15,6 @@ namespace tool {
 namespace assetc {
 class ShaderExporter : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"shader"};
   static constexpr CTStringView kExtensions[]{COMET_TCHAR("cshader")};
 
   [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {

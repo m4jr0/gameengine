@@ -44,12 +44,12 @@ SceneDocument MakeDocument(memory::Allocator* allocator) {
   transform.data.scale = math::Vec3{2.0f, 3.0f, 4.0f};
   auto& model{document.static_models.EmplaceLast()};
   model.entity_id = kGrandchild;
-  model.data.asset_path = TString::WithAllocator(allocator);
-  model.data.asset_path = COMET_TCHAR("models/box.obj");
+  model.data.asset_path.path = TString::WithAllocator(allocator);
+  model.data.asset_path.path = COMET_TCHAR("models/box.obj");
   auto& mesh{document.meshes.EmplaceLast()};
   mesh.entity_id = kChild;
-  mesh.data.asset_path = TString::WithAllocator(allocator);
-  mesh.data.asset_path = COMET_TCHAR("models/box.obj");
+  mesh.data.asset_path.path = TString::WithAllocator(allocator);
+  mesh.data.asset_path.path = COMET_TCHAR("models/box.obj");
   mesh.data.mesh_id = 7;
   return document;
 }
@@ -346,17 +346,17 @@ TEST_CASE(
   document.entities[1].parent_id = kChild;
   auto& skeleton{document.skeletons.EmplaceLast()};
   skeleton.entity_id = kRoot;
-  skeleton.data.asset_path = TString{path};
+  skeleton.data.asset_path.path = TString{path};
   for (const auto id : {kChild, kGrandchild}) {
     auto& mesh{document.skinned_meshes.EmplaceLast()};
     mesh.entity_id = id;
-    mesh.data.asset_path = TString{path};
+    mesh.data.asset_path.path = TString{path};
     mesh.data.mesh_id = 1;
     mesh.data.skeleton_entity_id = kRoot;
   }
   auto& animation{document.animations.EmplaceLast()};
   animation.entity_id = kRoot;
-  animation.data.asset_path = TString{path};
+  animation.data.asset_path.path = TString{path};
   animation.data.clip = TString{COMET_TCHAR("Walk")};
   animation.data.speed = 2.0f;
 

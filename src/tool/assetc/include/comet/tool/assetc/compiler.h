@@ -63,7 +63,6 @@ inline constexpr auto kExportFormats{[]() consteval {
 
 // Registration borrows static declarations. Instances belong to a single cook.
 struct ExporterRegistration {
-  std::string_view kind{};
   std::span<const ExportFormat> formats{};
   memory::UniquePtr<AssetExporter> (*create)(){nullptr};
 };
@@ -82,7 +81,6 @@ class Compiler {
 
   // Declare static constexpr CTStringView kExtensions[] with lowercase
   // suffixes without dots. DescribeAssetTypes supplies the semantic types.
-  // An optional kReferenceKind serves existing string-based references.
   template <typename T>
     requires(is_base_of_v<AssetExporter, T> && is_default_constructible_v<T>)
   [[nodiscard]] bool RegisterExporter() {
@@ -133,8 +131,7 @@ class Compiler {
   template <typename T>
   static consteval internal::ExporterRegistration Describe() {
     return {
-        T::kReferenceKind, internal::kExportFormats<T>,
-        []() -> memory::UniquePtr<AssetExporter> {
+        internal::kExportFormats<T>, []() -> memory::UniquePtr<AssetExporter> {
           return memory::UniquePtr<AssetExporter>{new T{}};
         }};
   }

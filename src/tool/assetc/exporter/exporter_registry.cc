@@ -82,14 +82,6 @@ constexpr const char* RegistrationError(
     const ExporterRegistration& entry,
     std::span<const ExporterRegistration> previous) {
   if (entry.formats.empty()) return "missing exporter extensions";
-  if (entry.kind.find('\0') != std::string_view::npos) {
-    return "invalid exporter kind";
-  }
-  for (const auto& prior : previous) {
-    if (!entry.kind.empty() && entry.kind == prior.kind) {
-      return "duplicate exporter kind";
-    }
-  }
 
   for (usize i{0}; i < entry.formats.size(); ++i) {
     const auto& format{entry.formats[i]};
@@ -115,15 +107,6 @@ consteval bool ValidBuiltins(std::span<const ExporterRegistration> entries) {
     if (RegistrationError(entries[i], entries.first(i))) return false;
   }
   return true;
-}
-
-template <typename Entry, typename Key>
-const Entry* FindEntry(const Array<Entry>& entries, Key key) {
-  const auto index{LowerBoundIndex(
-      entries, key,
-      [](const Entry& entry, Key value) { return entry.name < value; })};
-  if (index == entries.GetSize() || entries[index].name != key) return nullptr;
-  return &entries[index];
 }
 }  // namespace
 
@@ -154,15 +137,11 @@ ExporterRegistry::ExporterRegistry(
     std::span<const ExporterRegistration> registrations,
     const internal::PrismBindings& bindings, memory::Allocator* allocator,
     const internal::CompilerPaths& paths)
-    : bindings_{bindings},
-      exporters_{allocator},
-      extensions_{allocator},
-      kinds_{allocator} {
+    : bindings_{bindings}, exporters_{allocator}, extensions_{allocator} {
   usize count{0};
   for (const auto& entry : registrations) count += entry.formats.size();
   exporters_.Reserve(registrations.size());
   extensions_.Reserve(count);
-  kinds_.Reserve(registrations.size());
 
   for (const auto& entry : registrations) {
     auto exporter{entry.create()};
@@ -171,23 +150,28 @@ ExporterRegistry::ExporterRegistry(
       extensions_.PushLast(
           Extension{format.extension, exporter.get(), &format.types});
     }
-    if (!entry.kind.empty()) {
-      kinds_.PushLast(Kind{entry.kind, exporter.get()});
-    }
     exporters_.PushLast(std::move(exporter));
   }
 
-  // Sort once before any export jobs run. Both lookups are allocation-free.
-  const auto by_name{
-      [](const auto& a, const auto& b) { return a.name < b.name; }};
-  Sort(extensions_, by_name);
-  Sort(kinds_, by_name);
+  // Sort once before any export jobs run.
+  Sort(extensions_, [](const Extension& a, const Extension& b) {
+    return a.name < b.name;
+  });
 }
 
 const ExporterRegistry::Extension* ExporterRegistry::FindExtension(
     CTStringView extension) const {
-  const auto* entry{FindEntry(extensions_, extension)};
-  return entry && entry->owner->IsCompatible(extension) ? entry : nullptr;
+  const auto index{LowerBoundIndex(
+      extensions_, extension, [](const Extension& entry, CTStringView key) {
+        return entry.name < key;
+      })};
+  if (index == extensions_.GetSize()) return nullptr;
+
+  const auto& entry{extensions_[index]};
+  if (entry.name != extension || !entry.owner->IsCompatible(extension)) {
+    return nullptr;
+  }
+  return &entry;
 }
 
 const AssetExporter* ExporterRegistry::FindByExtension(
@@ -199,11 +183,6 @@ const AssetExporter* ExporterRegistry::FindByExtension(
 AssetTypes ExporterRegistry::GetAssetTypes(CTStringView extension) const {
   const auto* entry{FindExtension(extension)};
   return entry ? *entry->types : AssetTypes{};
-}
-
-const AssetExporter* ExporterRegistry::FindByKind(std::string_view kind) const {
-  const auto* entry{FindEntry(kinds_, kind)};
-  return entry ? entry->owner : nullptr;
 }
 }  // namespace assetc
 }  // namespace tool

@@ -14,7 +14,6 @@
 #include "comet/core/math/numeric_utils.h"
 #include "comet/core/math/quaternion.h"
 #include "comet/core/reflection/reflection_traits.h"
-#include "comet/data/resource/asset_path.h"
 #include "comet/data/resource/model/mesh_subasset_id.h"
 #include "comet/data/resource/scene/scene_data.h"
 #include "comet/data/scene/scene_document.h"
@@ -48,13 +47,6 @@ struct ComponentCheckFailure {
 };
 
 using ComponentCheckResult = Result<void, ComponentCheckFailure>;
-
-ComponentCheckResult ValidateAssetPath(const TString& path) {
-  if (!resource::IsCanonicalAssetPath(path.GetCTStr(), path.GetLength())) {
-    return ComponentCheckResult::Err({.error = Error::InvalidAssetPath});
-  }
-  return ComponentCheckResult::Ok();
-}
 
 struct ComponentValidator {
   SceneValidationContext& context;
@@ -164,7 +156,7 @@ struct ComponentValidator {
           {.error = Error::ConflictingGeometryComponents});
     }
 
-    const auto path_result{ValidateAssetPath(data.asset_path)};
+    const auto path_result{ValidateProperties(data, Error::InvalidAssetPath)};
     if (path_result.HasError()) return path_result;
 
     if constexpr (requires { data.mesh_id; }) {

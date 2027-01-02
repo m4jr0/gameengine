@@ -23,18 +23,9 @@ namespace comet {
 namespace tool {
 namespace assetc {
 struct ResourceFilesContext;
-class AssetExporter;
 class ExporterRegistry;
 
-inline constexpr schar kAssetReferenceKey[]{"asset.ref"};
 using EntityReferenceVisitor = std::function<bool(nlohmann::json&)>;
-
-// The path borrows the authored string during the visit. Any has no
-// concrete target. A record argument describes the expected source only.
-struct TypedAssetReference {
-  const std::string& path;
-  std::optional<asset::AssetType> target{};
-};
 
 // One dependency set per source, shared by built-in and game records.
 class AssetReferences {
@@ -43,11 +34,12 @@ class AssetReferences {
   [[nodiscard]] static bool AreTypesCurrent(
       const ExporterRegistry& exporters, const nlohmann::json& metadata);
 
+  // A raw dependency needs no exporter. AssetRef<Any> still requires a
+  // declared source, even though it has no specific target.
+  [[nodiscard]] bool TrackRaw(const nlohmann::json& value, std::string& error);
   [[nodiscard]] bool Track(
-      const nlohmann::json& path, const schar* kind, std::string& error);
-
-  [[nodiscard]] bool Track(
-      const TypedAssetReference& reference, std::string& error);
+      const nlohmann::json& value, std::optional<asset::AssetType> target,
+      std::string& error);
 
  private:
   [[nodiscard]] bool Inspect(
@@ -55,8 +47,6 @@ class AssetReferences {
 
   ResourceFilesContext& context_;
   const TString& root_;
-  // A dependency stamp alone says nothing about the requested kind.
-  std::map<std::string, const AssetExporter*> checked_kinds_{};
   nlohmann::json& inputs_;
   nlohmann::json& types_;
 };
@@ -67,7 +57,7 @@ class ReferenceSchema {
  public:
   [[nodiscard]] bool Build(
       const prism::schema::Registry& registry,
-      const ExporterRegistry& exporters, std::string& error);
+      const prism::schema::ValueCodec& codec, std::string& error);
 
   // Prefab remapping supplies only the entity visitor. The final expanded
   // document supplies the asset sink after all overrides have been applied.
@@ -77,20 +67,19 @@ class ReferenceSchema {
       std::string& error) const;
 
  private:
-  enum class Kind : u8 { Value, Record, Entity, LegacyPath, Asset };
+  enum class Kind : u8 { Value, Record, Entity, RawPath, Asset };
   struct Field {
     const prism::schema::Property* property{nullptr};
     const prism::schema::Type* element{nullptr};
     usize dimensions{0};
     Kind kind{Kind::Value};
-    const schar* exporter_kind{nullptr};
     std::optional<asset::AssetType> target{};
   };
 
   struct Visitor;
-  [[nodiscard]] static bool Describe(
-      const prism::schema::Property& property,
-      const ExporterRegistry& exporters, Field& field, std::string& error);
+  [[nodiscard]] bool Describe(
+      const prism::schema::Property& property, Field& field,
+      std::string& error) const;
 
   const prism::schema::ValueCodec* codec_{nullptr};
   std::map<const prism::schema::Type*, std::vector<Field>> records_{};

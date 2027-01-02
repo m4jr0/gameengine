@@ -4,7 +4,9 @@
 
 namespace comet.scene;
 
+import comet.AssetRef;
 import comet.TString;
+import comet.asset.Model;
 import comet.scene.SceneEntityId;
 
 enum SceneLoopMode : u8 {
@@ -16,9 +18,8 @@ enum SceneLoopMode : u8 {
 @meta("scene.component", "comet.scene.Animation")
 struct SceneAnimation {
   @alias("asset")
-  @meta("asset.ref", "model")
-  @required
-  property TString asset_path;
+  @required @nonempty
+  property AssetRef<Model> asset_path;
 
   @required @nonempty property TString clip;
 

@@ -12,7 +12,6 @@ namespace tool {
 namespace assetc {
 class SceneExporter : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"scene"};
   static constexpr CTStringView kPrefabExtension{COMET_TCHAR("cprefab")};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("cscene"), kPrefabExtension};

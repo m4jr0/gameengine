@@ -22,7 +22,6 @@ namespace tool {
 namespace assetc {
 class ModelExporter : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"model"};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("obj"), COMET_TCHAR("fbx"), COMET_TCHAR("dae"),
       COMET_TCHAR("gltf"), COMET_TCHAR("glb")};

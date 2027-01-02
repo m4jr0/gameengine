@@ -11,6 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <optional>
 #include <utility>
 
 #include "nlohmann/json.hpp"
@@ -19,6 +20,7 @@
 #include "comet/core/logger/logger.h"
 #include "comet/core/reflection/reflection.h"
 #include "comet/core/type_trait.h"
+#include "comet/data/asset/asset_ref.h"
 #include "comet/data/scene/scene_entity_id.h"
 #include "exporter/scene/scene_components.h"
 #include "exporter/scene/scene_keys.h"
@@ -46,6 +48,30 @@ struct BuiltInReader {
   AssetReferences* inputs;
   std::string& error;
 
+  template <typename Data, typename Target, typename FlagBits>
+  bool Decode(
+      const Json& field, Data& data,
+      const reflection::Property<Data, AssetRef<Target>, FlagBits>& property)
+      const {
+    // Nested prefab validation has no dependency sink. Track only the
+    // effective paths after applying overrides to the expanded scene.
+    if (inputs) {
+      std::optional<asset::AssetType> target{};
+      if constexpr (!AssetRef<Target>::kIsUnrestricted) {
+        target = AssetRef<Target>::GetAssetType();
+      }
+      if (!inputs->Track(field, target, error)) {
+        error = std::string{GetBuiltInComponentName<Data>()} +
+                "." +
+                property.GetAuthoredName() +
+                ": " +
+                error;
+        return false;
+      }
+    }
+    return ReadJsonField(field, (data.*property.member).path, allocator);
+  }
+
   template <typename Data, typename T, typename FlagBits>
   bool Decode(
       const Json& field, Data& data,
@@ -53,15 +79,6 @@ struct BuiltInReader {
     auto& out{data.*property.member};
 
     if constexpr (is_same_v<T, TString>) {
-      using Traits = reflection::ReflectionTraits<Data>;
-      if constexpr (requires {
-                      Traits::FindPropertyMetadata(
-                          property.name, kAssetReferenceKey);
-                    }) {
-        const auto* kind{
-            Traits::FindPropertyMetadata(property.name, kAssetReferenceKey)};
-        if (kind && inputs && !inputs->Track(field, kind, error)) return false;
-      }
       return ReadJsonField(field, out, allocator);
     } else if constexpr (is_same_v<T, scene::SceneEntityId>) {
       return ReadSceneEntityId(field, out);

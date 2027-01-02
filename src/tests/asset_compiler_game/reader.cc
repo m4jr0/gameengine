@@ -109,7 +109,7 @@ bool CheckScene(memory::Allocator* allocator) {
   if (!serialization::Deserialize(reader, loadout) ||
       reader.GetRemainingSize() != 0 ||
       !game::ValidatePrism(loadout) ||
-      loadout.source != COMET_TCHAR("axe.weapon") ||
+      loadout.source.path != COMET_TCHAR("axe.weapon") ||
       !Matches(loadout.fallback, "Blade", 7, 10)) {
     return false;
   }

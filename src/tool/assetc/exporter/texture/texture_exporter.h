@@ -14,7 +14,6 @@ namespace tool {
 namespace assetc {
 class TextureExporter : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"texture"};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("png"), COMET_TCHAR("jpg"), COMET_TCHAR("tga")};
 

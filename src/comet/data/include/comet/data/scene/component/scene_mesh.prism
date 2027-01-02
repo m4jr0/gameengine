@@ -4,15 +4,15 @@
 
 namespace comet.scene;
 
-import comet.TString;
+import comet.AssetRef;
+import comet.asset.Model;
 import comet.scene.SceneEntityId;
 
 @meta("scene.component", "comet.scene.Mesh")
 struct SceneMesh {
   @alias("asset")
-  @meta("asset.ref", "model")
-  @required
-  property TString asset_path;
+  @required @nonempty
+  property AssetRef<Model> asset_path;
 
   @required property u32 mesh_id;
 }

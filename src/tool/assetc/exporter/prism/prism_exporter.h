@@ -20,7 +20,6 @@ class ReferenceSchema;
 
 class PrismExporter final : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"data"};
   static constexpr CTStringView kExtensions[]{COMET_TCHAR("cdata")};
 
   [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {

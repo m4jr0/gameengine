@@ -134,7 +134,7 @@ function(test_references)
   if(before STREQUAL after OR NOT after STREQUAL standalone)
     message(FATAL_ERROR "Referenced file did not invalidate its consumers")
   endif()
-  # Even an omitted property must have a supported kind and path type.
+  # Even an omitted property must have valid dependency metadata.
   string(REPLACE "property u32 id;" [[@meta("asset.ref") property u32 id;]]
     invalid "${revised}")
   file(WRITE "${links}" "${invalid}")
@@ -144,7 +144,7 @@ function(test_references)
     invalid "${revised}")
   file(WRITE "${links}" "${invalid}")
   generate(links "${links}")
-  cook(1)
+  cook(1 DIAGNOSTIC "asset.ref takes no argument")
   file(WRITE "${links}" "${revised}")
   generate(links "${links}")
   cook(0)
@@ -191,8 +191,8 @@ endfunction()
 test_references()
 
 # Use an isolated asset root so failed cooks cannot affect the runtime fixture.
-function(test_reference_kinds)
-  set(TEST_ROOT "${TEST_ROOT}/reference-kinds")
+function(test_mixed_references)
+  set(TEST_ROOT "${TEST_ROOT}/mixed-references")
   set(assets "${TEST_ROOT}/assets")
   set(resources "${TEST_ROOT}/resources")
   set(metadata "${TEST_ROOT}/metadata")
@@ -200,27 +200,30 @@ function(test_reference_kinds)
   file(WRITE "${TEST_ROOT}/game/bundle.prism" [=[
 namespace game;
 import comet.Array;
+import comet.AssetRef;
 import comet.TString;
+import comet.asset.Prefab;
 
 struct Settings { property u32 id; }
 
 @meta("scene.component")
 struct Bundle {
   @meta("asset.ref") property TString raw;
-  @meta("asset.ref", "scene") property Array<TString> scenes;
-  @meta("asset.ref", "data") property TString settings;
+  property Array<AssetRef<Prefab>> prefabs;
+  property AssetRef<Settings> settings;
 }
 ]=])
   generate(bundle "${TEST_ROOT}/game/bundle.prism")
-  foreach(name array tstring)
+  foreach(name array asset asset_ref tstring)
     generate("${name}" "${TYPES}/${name}.prism")
   endforeach()
 
   set(schemas [=[["schemas/bundle.schema.json","schemas/array.schema.json",
+                 "schemas/asset.schema.json","schemas/asset_ref.schema.json",
                  "schemas/tstring.schema.json"]]=])
   set(id "00000000-0000-0000-0000-000000000001")
   set(settings [=[{"type":"game.Settings","schemas":@schemas@,"value":{"id":1}}]=])
-  set(bundle [=[{"raw":"notes.txt","scenes":["leaf.cprefab","leaf.cprefab"],
+  set(bundle [=[{"raw":"notes.txt","prefabs":["leaf.cprefab","leaf.cprefab"],
                  "settings":"settings.cdata"}]=])
   set(level [=[{"version":1,"schemas":@schemas@,"entities":[
     {"id":"@id@","components":{"game.Bundle":@bundle@}}]}]=])
@@ -257,8 +260,8 @@ struct Bundle {
 
   # An earlier untyped use or a different typed use must never bypass the check.
   file(READ "${metadata}/bundle.cdata.meta" valid_bundle)
-  foreach(wrong_kind notes.txt leaf.cprefab)
-    string(JSON invalid SET "${data}" value settings "\"${wrong_kind}\"")
+  foreach(wrong_target notes.txt leaf.cprefab)
+    string(JSON invalid SET "${data}" value settings "\"${wrong_target}\"")
     file(WRITE "${assets}/bundle.cdata" "${invalid}")
     cook(1)
   endforeach()
@@ -276,12 +279,12 @@ struct Bundle {
   cook(0)
   file(READ "${metadata}/bundle.cdata.meta" repaired)
   string(JSON count LENGTH "${repaired}" prism_schemas)
-  if(NOT count EQUAL 3)
+  if(NOT count EQUAL 5)
     message(FATAL_ERROR "Missing data schema stamps did not trigger a recook")
   endif()
   file(REMOVE_RECURSE "${TEST_ROOT}")
 endfunction()
-test_reference_kinds()
+test_mixed_references()
 
 function(test_typed_references)
   set(TEST_ROOT "${TEST_ROOT}/typed-references")
@@ -512,6 +515,21 @@ struct Base {
   if(NOT current STREQUAL original OR old_turret STREQUAL new_turret)
     message(FATAL_ERROR "Unexpected invalidation through a path-only reference")
   endif()
+
+  # All built-in model roles use the same typed check and JSON alias.
+  foreach(role StaticModel Mesh Skeleton SkinnedMesh Animation)
+    set(bad [=[
+{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000001","components":{
+    "comet.scene.@role@":{"asset":"textures/brick.png"}
+  }}
+]}
+]=])
+    string(CONFIGURE "${bad}" bad @ONLY)
+    file(WRITE "${assets}/bad.cscene" "${bad}")
+    cook(1 DIAGNOSTIC "comet.scene.${role}.asset: expected comet.asset.Model, found comet.asset.Texture at textures/brick.png")
+  endforeach()
+  file(REMOVE "${assets}/bad.cscene")
 
   string(JSON invalid SET "${turret}" value model [["textures/brick.png"]])
   file(WRITE "${assets}/turret.cdata" "${invalid}")

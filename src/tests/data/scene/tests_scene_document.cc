@@ -20,6 +20,7 @@
 #include "comet/core/serialization/string_serialization.h"
 #include "comet/core/string/c_string.h"
 #include "comet/core/type_trait.h"
+#include "comet/data/asset/asset_ref.h"
 
 namespace comet {
 namespace comettests {
@@ -147,13 +148,13 @@ SceneDocument GenerateTestDocument(memory::Allocator* allocator) {
 
   auto& model{document.static_models.EmplaceLast()};
   model.entity_id = kChildId;
-  model.data.asset_path = TString::WithAllocator(allocator);
-  model.data.asset_path = COMET_TCHAR("models/sponza/Sponza.gltf");
+  model.data.asset_path.path = TString::WithAllocator(allocator);
+  model.data.asset_path.path = COMET_TCHAR("models/sponza/Sponza.gltf");
 
   auto& mesh{document.meshes.EmplaceLast()};
   mesh.entity_id = kRootId;
-  mesh.data.asset_path = TString::WithAllocator(allocator);
-  mesh.data.asset_path = COMET_TCHAR("models/triangle.obj");
+  mesh.data.asset_path.path = TString::WithAllocator(allocator);
+  mesh.data.asset_path.path = COMET_TCHAR("models/triangle.obj");
   mesh.data.mesh_id = 1;
 
   return document;
@@ -209,6 +210,13 @@ TEST_CASE("Scene authoring declarations are reflected independently of ECS",
   static_assert(!IsValid(kInvalidSceneEntityId));
   static_assert(IsValid(kRootId));
   static_assert(kRootId != kChildId);
+
+  using ModelRef = AssetRef<asset::Model>;
+  static_assert(is_same_v<decltype(SceneStaticModel::asset_path), ModelRef>);
+  static_assert(is_same_v<decltype(SceneMesh::asset_path), ModelRef>);
+  static_assert(is_same_v<decltype(SceneSkeleton::asset_path), ModelRef>);
+  static_assert(is_same_v<decltype(SceneSkinnedMesh::asset_path), ModelRef>);
+  static_assert(is_same_v<decltype(SceneAnimation::asset_path), ModelRef>);
 
   const SceneTransform transform{};
   CHECK(transform.position == math::Vec3{0.0f});
@@ -373,11 +381,11 @@ TEST_CASE("Scene validation rejects malformed or conflicting mesh records",
       RequireValidationFailure(document, &allocator).error ==
       SceneValidationError::InvalidMeshId);
   mesh.data.mesh_id = 1;
-  mesh.data.asset_path = COMET_TCHAR("../model.obj");
+  mesh.data.asset_path.path = COMET_TCHAR("../model.obj");
   CHECK(
       RequireValidationFailure(document, &allocator).error ==
       SceneValidationError::InvalidAssetPath);
-  mesh.data.asset_path = COMET_TCHAR("models/triangle.obj");
+  mesh.data.asset_path.path = COMET_TCHAR("models/triangle.obj");
   const auto duplicate{mesh};
   document.meshes.PushLast(duplicate);
   CHECK(
@@ -396,7 +404,7 @@ TEST_CASE(
   document.entities.EmplaceLast().id = kRootId;
   auto& mesh{document.skinned_meshes.EmplaceLast()};
   mesh.entity_id = kChildId;
-  mesh.data.asset_path = TString{COMET_TCHAR("models/rig.gltf")};
+  mesh.data.asset_path.path = TString{COMET_TCHAR("models/rig.gltf")};
   mesh.data.mesh_id = 1;
   mesh.data.skeleton_entity_id = kMissingId;
 
@@ -418,7 +426,7 @@ TEST_CASE(
 
   auto& skeleton{document.skeletons.EmplaceLast()};
   skeleton.entity_id = kRootId;
-  skeleton.data.asset_path = TString{COMET_TCHAR("models/other.gltf")};
+  skeleton.data.asset_path.path = TString{COMET_TCHAR("models/other.gltf")};
   check_error(
       SceneValidationError::InvalidSkeletonReference,
       "skinned mesh and skeleton use different assets");
@@ -439,7 +447,7 @@ TEST_CASE(
   document.entities.EmplaceLast().id = kRootId;
   auto& animation{document.animations.EmplaceLast()};
   animation.entity_id = kRootId;
-  animation.data.asset_path = TString{COMET_TCHAR("models/rig.gltf")};
+  animation.data.asset_path.path = TString{COMET_TCHAR("models/rig.gltf")};
   animation.data.clip = TString{COMET_TCHAR("idle")};
 
   const auto missing{RequireValidationFailure(document, &allocator)};
@@ -450,7 +458,7 @@ TEST_CASE(
 
   auto& skeleton{document.skeletons.EmplaceLast()};
   skeleton.entity_id = kRootId;
-  skeleton.data.asset_path = TString{COMET_TCHAR("models/other.gltf")};
+  skeleton.data.asset_path.path = TString{COMET_TCHAR("models/other.gltf")};
   const auto mismatch{RequireValidationFailure(document, &allocator)};
   CHECK(mismatch.error == SceneValidationError::InvalidAnimation);
   CHECK(mismatch.entity_id == kRootId);
@@ -462,7 +470,7 @@ TEST_CASE("Scene model references use canonical asset-relative paths",
           "[comet][scene]") {
   memory::SystemAllocator allocator{};
   auto document{GenerateTestDocument(&allocator)};
-  auto& path{document.static_models[0].data.asset_path};
+  auto& path{document.static_models[0].data.asset_path.path};
 
   constexpr const tchar* kInvalidPaths[]{
       COMET_TCHAR(""),

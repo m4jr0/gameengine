@@ -640,7 +640,7 @@ Register everything on the main thread before the first cook. A failed registrat
 The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the contract in [AssetExporter](../assetc/include/comet/tool/assetc/asset_exporter.h).
 
 - Declare `static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")}`. Each lowercase extension has one owner. The compiler reserves `meta` for its own files.
-- Optionally declare `static constexpr std::string_view kReferenceKind{"weapon"}` so [asset references](#cooking-assets-with-assetc) can request this exporter. Override `IsCompatible` to narrow the accepted extensions.
+- Declare the [source type](#source-types-and-subassets) each extension supplies through `DescribeAssetTypes`. Override `IsCompatible` to narrow the accepted extensions.
 - In `PopulateFiles`, read `context.asset_descr.asset_abs_path`. Call `context.TrackDependency("balance.txt")` **before** reading a sidecar. It returns the resolved path and records the dependency for incremental cooks. An empty path fails the export.
 - Pack resources using `context.allocator` and append them to `context.files`. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing. Join any nested jobs before returning.
 - For exporter-specific invalidation, save a revision in `context.asset_descr.metadata` and check it in `AreInputsCurrent`. Returning `false` requests a recook. The compiler already checks the source, tracked dependencies, registered codec revisions and missing outputs.
@@ -680,7 +680,7 @@ Inside `PopulateFiles`, `context.GetAssetTypes(path)` queries the selected expor
 - `CheckSource(expected)` compares the whole source. A `.cdata` file needs inspection for a Prism record. Pass its actual root declaration to `MatchesRecord(expected, root)` to distinguish a weapon from another record in the same schema.
 - `CanContain(expected)` checks whether a format can expose a subasset of that type. For example, `eve.fbx` is a model. Selecting a mesh also requires a persistent mesh ID and a check that it exists in that model. A model can contain zero animation clips.
 
-A model may cook into a static or skeletal model resource and additional resources. Meshes can live inside the model. The source type stays the same regardless of the cooked resource types, and loading a resource gives it a separate runtime handle. Existing `@meta("asset.ref", ...)` checks still use exporter kinds.
+A model may cook into a static or skeletal model resource and additional resources. Meshes can live inside the model. The source type stays the same regardless of the cooked resource types, and loading a resource gives it a separate runtime handle.
 
 ##### Linking the tool
 
@@ -858,43 +858,37 @@ The compiler tracks each distinct path once per consumer and checks every use ag
 
 For example, a base references a turret that references a model. Editing the model rechecks the turret. The base still stores the same turret path, so it stays untouched. A scene that inspects the model's meshes or skeleton also depends on its [contents](#reference-and-content-dependencies). Changing an external geometry buffer rebuilds both the model and that scene.
 
-Use `AssetRef<T>` on its own. Combining it with `@meta("asset.ref")` is a schema error. The metadata form below remains available for existing declarations and plain files without exporters.
+Comet's built-in model components use `AssetRef<Model>`. The alias keeps the JSON key `"asset"` while the Prism property stays `asset_path`. Mesh IDs, skeleton owners and clip names select parts of that model separately.
+
+```prism
+@alias("asset")
+@required @nonempty
+property AssetRef<Model> asset_path;
+```
 
 #### Asset Dependencies
 
-Say a turret has a model and several firing sounds...
+Say a turret has a model and several firing sounds. The model must come from an exporter that declares `comet.asset.Model`. The game reads the sound files directly, so they only need to exist under the asset root.
 
 ```prism
-@meta("asset.ref", "model") property TString model_path;
+property AssetRef<Model> model_path;
 @meta("asset.ref") property Array<TString> shot_sounds;
 ```
 
-* **Exporter-specific references** specify an exporter kind. For `model_path`, `assetc` looks up `"model"` in the [exporter registry](../assetc/exporter/exporter_registry.cc) and checks that the file extension selects that exporter. So `models/turret.obj` passes the check and `sounds/shot1.wav` fails. An unknown kind is a schema error even if the property is omitted.
-* **File references** track a file without requiring an exporter. This works for sidecar files and other inputs such as the firing sounds. Each entry in `shot_sounds` is tracked separately.
-
-The kind identifies the source format. For example, `"data"` accepts both a `game.Weapon` and a `game.ScoreboardEntry` stored in `.cdata` files. It does not check the record type inside the file.
-
-Both forms require existing files under the asset root. Paths are relative to that root. Use `TString` for one path, or `Array<TString>` or `StaticArray<TString, N>` for several.
-
-| Kind | Accepted extensions |
-| --- | --- |
-| `model` | `.obj`, `.fbx`, `.dae`, `.gltf`, `.glb` |
-| `texture` | `.png`, `.jpg`, `.tga` |
-| `shader` | `.cshader` |
-| `shader_module` | `.comp`, `.vert`, `.frag` |
-| `scene` | `.cscene`, `.cprefab` |
-| `data` | `.cdata` |
+Use `@meta("asset.ref")` for raw file dependencies on a `TString` or an array of paths. It takes no argument. Use `AssetRef<Any>` when any declared source type will do. Combining either typed or unrestricted `AssetRef` with the metadata is a schema error.
 
 <details>
 <summary>Complete turret.prism and arena.cscene with asset references</summary>
 
-This version of `turret.prism` uses `TString` for one model path and `Array<TString>` for the sound paths.
+This version of `turret.prism` mixes a typed model reference with raw sound files.
 
 ```prism
 namespace game;
 
 import comet.Array;
+import comet.AssetRef;
 import comet.TString;
+import comet.asset.Model;
 
 enum Mode : u8 {
   @alias("fixed") Fixed = 1;
@@ -911,12 +905,12 @@ struct Turret {
   @message("tracking needs a positive range.", "turret.range.positive")
   property f32 range = 0.0;
 
-  @meta("asset.ref", "model") property TString model_path;
+  property AssetRef<Model> model_path;
   @meta("asset.ref") property Array<TString> shot_sounds;
 }
 ```
 
-The `-I` option lets `prismc` find the two imported types. Each import also needs its own schema.
+The `-I` option lets `prismc` find the imported types. Each import also needs its own schema.
 
 ```sh
 mkdir -p assets/schemas
@@ -929,17 +923,25 @@ build/linux-debug/prismc -i turret.prism -I src/comet/prism/types \
 build/linux-debug/prismc -i src/comet/prism/types/array.prism \
   -g schema -o assets/schemas/array.schema.json
 
+build/linux-debug/prismc -i src/comet/prism/types/asset.prism \
+  -g schema -o assets/schemas/asset.schema.json
+
+build/linux-debug/prismc -i src/comet/prism/types/asset_ref.prism \
+  -g schema -o assets/schemas/asset_ref.schema.json
+
 build/linux-debug/prismc -i src/comet/prism/types/tstring.prism \
   -g schema -o assets/schemas/tstring.schema.json
 ```
 
-The corresponding `assets/arena.cscene` references all three schemas and supplies the actual paths.
+The corresponding `assets/arena.cscene` references all five schemas and supplies the actual paths.
 
 ```json
 {
   "version": 1,
   "schemas": [
     "schemas/array.schema.json",
+    "schemas/asset.schema.json",
+    "schemas/asset_ref.schema.json",
     "schemas/tstring.schema.json",
     "schemas/turret.schema.json"
   ],

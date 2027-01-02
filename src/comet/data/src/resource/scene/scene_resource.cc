@@ -113,7 +113,7 @@ void CookStaticGeometry(
         SceneResourceStaticModel{
             .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<StaticModelResource>(
-                entry.data.asset_path),
+                entry.data.asset_path.path),
         });
   }
 
@@ -124,7 +124,7 @@ void CookStaticGeometry(
         SceneResourceMesh{
             .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<StaticModelResource>(
-                entry.data.asset_path),
+                entry.data.asset_path.path),
             .mesh_id = entry.data.mesh_id,
         });
   }
@@ -140,7 +140,7 @@ void CookRigComponents(
         SceneResourceSkeleton{
             .entity_index = entity_indices.Get(entry.entity_id),
             .skeleton_id = GenerateResourceIdFromPath<SkeletonResource>(
-                entry.data.asset_path),
+                entry.data.asset_path.path),
         });
   }
 
@@ -151,7 +151,7 @@ void CookRigComponents(
         SceneResourceSkinnedMesh{
             .entity_index = entity_indices.Get(entry.entity_id),
             .model_id = GenerateResourceIdFromPath<SkeletalModelResource>(
-                entry.data.asset_path),
+                entry.data.asset_path.path),
             .mesh_id = entry.data.mesh_id,
             .skeleton_index = entity_indices.Get(entry.data.skeleton_entity_id),
         });
@@ -164,7 +164,7 @@ void CookRigComponents(
         SceneResourceAnimation{
             .entity_index = entity_indices.Get(entry.entity_id),
             .clip_id = animation::GenerateQualifiedAnimationClipId(
-                entry.data.asset_path, entry.data.clip, allocator),
+                entry.data.asset_path.path, entry.data.clip, allocator),
             .speed = entry.data.speed,
             .loop_mode = entry.data.loop_mode,
         });

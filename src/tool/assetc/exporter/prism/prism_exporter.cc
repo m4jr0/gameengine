@@ -77,7 +77,7 @@ bool PrismExporter::LoadSchemas(
   }
   if (!registry.Load(sources, error)) return false;
   TrackCodecs(exporters.GetBindings(), registry, metadata);
-  return references.Build(registry, exporters, error);
+  return references.Build(registry, exporters.GetBindings().codec, error);
 }
 
 bool PrismExporter::EncodeValue(

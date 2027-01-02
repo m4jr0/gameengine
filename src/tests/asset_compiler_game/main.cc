@@ -69,7 +69,6 @@ class WeaponExporter final : public assetc::AssetExporter {
     compression_mode_ = comet::resource::CompressionMode::None;
   }
 
-  static constexpr std::string_view kReferenceKind{"weapon"};
   static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")};
 
   [[nodiscard]] static constexpr assetc::AssetTypes DescribeAssetTypes(

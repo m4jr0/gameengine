@@ -39,6 +39,8 @@ struct AssetRef {
 
   TString path{};
 
+  [[nodiscard]] bool operator==(const AssetRef&) const = default;
+
   // Defer reflection until use so the target can be declared in the same
   // Prism file as the referring record.
   [[nodiscard]] static constexpr asset::AssetType GetAssetType()

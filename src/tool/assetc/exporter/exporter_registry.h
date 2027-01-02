@@ -5,10 +5,6 @@
 #ifndef COMET_TOOL_ASSETC_EXPORTER_EXPORTER_REGISTRY_H_
 #define COMET_TOOL_ASSETC_EXPORTER_EXPORTER_REGISTRY_H_
 
-// External. ///////////////////////////////////////////////////////////////////
-#include <string_view>
-////////////////////////////////////////////////////////////////////////////////
-
 #include "comet/tool/assetc/compiler.h"
 
 namespace comet {
@@ -38,7 +34,6 @@ class ExporterRegistry {
   [[nodiscard]] const AssetExporter* FindByExtension(
       CTStringView extension) const;
   [[nodiscard]] AssetTypes GetAssetTypes(CTStringView extension) const;
-  [[nodiscard]] const AssetExporter* FindByKind(std::string_view kind) const;
 
   [[nodiscard]] const internal::PrismBindings& GetBindings() const {
     return bindings_;
@@ -54,14 +49,8 @@ class ExporterRegistry {
 
   [[nodiscard]] const Extension* FindExtension(CTStringView extension) const;
 
-  struct Kind {
-    std::string_view name{};
-    const AssetExporter* owner{nullptr};
-  };
-
   Array<memory::UniquePtr<AssetExporter>> exporters_{};
   Array<Extension> extensions_{};
-  Array<Kind> kinds_{};
 };
 }  // namespace assetc
 }  // namespace tool

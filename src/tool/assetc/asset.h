@@ -46,7 +46,8 @@ inline constexpr auto kAssetInputTypesKey{"asset_input_types"};
 inline constexpr auto kSourceStampKey{"source_stamp"};
 inline constexpr auto kPrismCodecsKey{"prism_codecs"};
 inline constexpr auto kPrismSchemasKey{"prism_schemas"};
-inline constexpr u32 kSceneSourceCompilerVersion{1};
+// Refresh scene and prefab stamps when switching built-in fields to AssetRef.
+inline constexpr u32 kSceneSourceCompilerVersion{2};
 static constexpr auto kCometEditorAssetMetadataKeySceneCompilerVersion{
     "scene_compiler_version"sv};
 static constexpr auto kCometEditorAssetMetadataKeyScenePrefabAssets{

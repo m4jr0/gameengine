@@ -21,6 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "asset_utils.h"
+#include "comet/data/asset/asset_ref.h"
 #include "comet/tool/assetc/asset_exporter.h"
 #include "exporter/assimp_utils.h"
 #include "exporter/model/mesh_identity.h"
@@ -37,10 +38,12 @@ struct MeshCatalog {
   std::set<resource::RawResourceId> clips{};
 };
 
+using ModelRef = AssetRef<asset::Model>;
 using Catalogs = Map<resource::StaticModelResourceId, MeshCatalog>;
 
-resource::StaticModelResourceId ModelKey(const TString& path) {
-  return resource::GenerateResourceIdFromPath<resource::StaticModelResource>(path);
+resource::StaticModelResourceId ModelKey(const ModelRef& model) {
+  return resource::GenerateResourceIdFromPath<resource::StaticModelResource>(
+      model.path);
 }
 
 bool ValidateInverseBinds(const aiScene& scene, memory::Allocator* allocator) {
@@ -159,7 +162,7 @@ bool ValidateRigReferences(
   for (const auto& entry : document.animations) {
     const auto* catalog{catalogs.TryGet(ModelKey(entry.data.asset_path))};
     const auto clip{animation::GenerateQualifiedAnimationClipId(
-        entry.data.asset_path, entry.data.clip, allocator)};
+        entry.data.asset_path.path, entry.data.clip, allocator)};
     if (!catalog || !catalog->clips.contains(resource::GetRaw(clip))) return false;
   }
   return true;
@@ -171,12 +174,13 @@ bool ResolveSceneModels(
     const TString& metadata_root, const scene::SceneDocument& document,
     resource::SceneResource& cooked) {
   Catalogs catalogs{context.allocator};
-  const auto load{[&](const TString& path, bool needs_skeleton) {
-    const auto key{ModelKey(path)};
+  const auto load{[&](const ModelRef& model, bool needs_skeleton) {
+    const auto key{ModelKey(model)};
     if (catalogs.TryGet(key)) return true;
 
     // Mesh and rig checks inspect the source and its persistent mesh IDs.
     // A whole-model reference that only stores the path skips this step.
+    const auto& path{model.path};
     const auto utf8{std::filesystem::path{path.GetCTStr()}.generic_u8string()};
     const auto source{
         context.TrackDependency(std::string{utf8.begin(), utf8.end()})};

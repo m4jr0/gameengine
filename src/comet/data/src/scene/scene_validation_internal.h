@@ -7,7 +7,7 @@
 
 #include "comet/core/container/array.h"
 #include "comet/core/container/map.h"
-#include "comet/core/string/tstring.h"
+#include "comet/data/asset/asset_ref.h"
 #include "comet/data/scene/scene_validation.h"
 
 namespace comet {
@@ -30,7 +30,7 @@ enum class ModelRole : u8 { None, StaticModel, Mesh, Skeleton, SkinnedMesh };
 
 // Temporary facts about one document row. The document owns the asset path.
 struct SceneEntityState {
-  const TString* skeleton_asset{nullptr};
+  const AssetRef<asset::Model>* skeleton_asset{nullptr};
   u32 parent_index{kNoParent};
   VisitState visit{VisitState::Unvisited};
   ModelRole model_role{ModelRole::None};

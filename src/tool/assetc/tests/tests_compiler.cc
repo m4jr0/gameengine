@@ -57,7 +57,6 @@ constexpr asset::AssetType kWeapon{
 
 class WeaponExporter final : public AssetExporter {
  public:
-  static constexpr std::string_view kReferenceKind{"weapon"};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("weapon"), COMET_TCHAR("disabled")};
 
@@ -114,10 +113,6 @@ struct DialogueExporter : AssetExporter {
   void PopulateFiles(ResourceFilesContext& context) const override {
     context.source_only = true;
   }
-};
-
-struct DuplicateKind : DialogueExporter {
-  static constexpr std::string_view kReferenceKind{"weapon"};
 };
 
 struct OverlappingExtensions : DialogueExporter {
@@ -199,7 +194,6 @@ TEST_CASE("Exporter registration rejects conflicts atomically", "[assetc]") {
   Compiler compiler{};
   REQUIRE(compiler.RegisterExporter<WeaponExporter>());
   CHECK_FALSE(compiler.RegisterExporter<WeaponExporter>());
-  CHECK_FALSE(compiler.RegisterExporter<DuplicateKind>());
   CHECK_FALSE(compiler.RegisterExporter<OverlappingExtensions>());
   CHECK_FALSE(compiler.RegisterExporter<DuplicateExtension>());
   CHECK_FALSE(compiler.RegisterExporter<BuiltinConflict>());
