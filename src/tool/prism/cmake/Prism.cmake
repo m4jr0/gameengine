@@ -9,7 +9,12 @@ endfunction()
 
 # Discover definitions within a single target's source root.
 function(comet_generate_prism)
-  cmake_parse_arguments(PARSE_ARGV 0 PRISM "PUBLIC_HEADERS" "TARGET;SOURCE_DIR" "BINDINGS;IMPORT_DIRS")
+  cmake_parse_arguments(PARSE_ARGV 0 PRISM "PUBLIC_HEADERS" "TARGET;SOURCE_DIR;SCHEMA_DIR"
+    "BINDINGS;IMPORT_DIRS;SCHEMA_IMPORTS")
+
+  if(PRISM_SCHEMA_IMPORTS AND NOT PRISM_SCHEMA_DIR)
+    message(FATAL_ERROR "SCHEMA_IMPORTS requires SCHEMA_DIR")
+  endif()
 
   if(PRISM_UNPARSED_ARGUMENTS OR NOT PRISM_TARGET OR NOT PRISM_SOURCE_DIR)
     message(FATAL_ERROR "comet_generate_prism requires TARGET and SOURCE_DIR")
@@ -33,6 +38,7 @@ function(comet_generate_prism)
     file(GLOB_RECURSE public_headers CONFIGURE_DEPENDS "${source_dir}/*.h")
   endif()
 
+  set(schema_paths "")
   set(headers "")
   set(guards "")
 
@@ -60,7 +66,7 @@ function(comet_generate_prism)
   set(manifest "${generated_root}/batch-$<CONFIG>.tsv")
   set(manifest_content "")
   set(generated_headers "")
-  set(header_dirs "")
+  set(output_dirs "")
   set(prism_arguments --batch "${manifest}" --generator cpp)
 
   foreach(path IN LISTS import_roots)
@@ -99,7 +105,7 @@ function(comet_generate_prism)
 
     string(APPEND manifest_content "${definition}\t${header}\t${header_path}\n")
     list(APPEND generated_headers "${header}")
-    list(APPEND header_dirs "${header_dir}")
+    list(APPEND output_dirs "${header_dir}")
 
     if(PRISM_PUBLIC_HEADERS)
       string(REGEX REPLACE "\\.prism$" ".h" wrapper_path "${relative}")
@@ -169,6 +175,50 @@ function(comet_generate_prism)
 
   file(GENERATE OUTPUT "${manifest}" CONTENT "${manifest_content}")
 
+  # Use one prismc invocation so both generators share the module resolver.
+  # Only explicitly requested imports need a standalone schema in the assets.
+  set(manifests "${manifest}")
+  if(PRISM_SCHEMA_DIR)
+    get_filename_component(schema_dir "${PRISM_SCHEMA_DIR}" ABSOLUTE
+      BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+    set(schema_manifest "${generated_root}/schemas-$<CONFIG>.tsv")
+    set(schema_content "")
+    set(schema_inputs "${definitions}")
+
+    foreach(path IN LISTS PRISM_SCHEMA_IMPORTS)
+      get_filename_component(path "${path}" ABSOLUTE)
+      if(NOT EXISTS "${path}" OR NOT path MATCHES "\\.prism$")
+        message(FATAL_ERROR "Invalid Prism schema import: ${path}")
+      endif()
+      list(APPEND schema_inputs "${path}")
+      list(APPEND native_definitions "${path}")
+    endforeach()
+
+    list(REMOVE_DUPLICATES schema_inputs)
+    foreach(path IN LISTS schema_inputs)
+      if(path IN_LIST definitions)
+        file(RELATIVE_PATH relative "${source_dir}" "${path}")
+      else()
+        get_filename_component(relative "${path}" NAME)
+      endif()
+
+      string(REGEX REPLACE "\\.prism$" ".schema.json" relative "${relative}")
+      set(schema "${schema_dir}/${relative}")
+      if(schema IN_LIST schema_paths OR schema MATCHES "[\t\r\n]" OR path MATCHES "[\t\r\n]")
+        message(FATAL_ERROR "Duplicate or invalid Prism schema path: ${schema}")
+      endif()
+
+      string(APPEND schema_content "${path}\t${schema}\t${relative}\n")
+      list(APPEND schema_paths "${schema}")
+      get_filename_component(directory "${schema}" DIRECTORY)
+      list(APPEND output_dirs "${directory}")
+    endforeach()
+
+    file(GENERATE OUTPUT "${schema_manifest}" CONTENT "${schema_content}")
+    list(APPEND manifests "${schema_manifest}")
+    list(APPEND prism_arguments --generator schema --batch "${schema_manifest}")
+  endif()
+
   # Track dependency membership as well as individual file timestamps.
   set(inventory "${generated_root}/dependencies-$<CONFIG>.txt")
   set(inventory_content "")
@@ -183,25 +233,25 @@ function(comet_generate_prism)
 
   file(GENERATE OUTPUT "${inventory}" CONTENT "${inventory_content}")
 
-  list(REMOVE_DUPLICATES header_dirs)
+  list(REMOVE_DUPLICATES output_dirs)
   set(stamp "${generated_dir}/generation.stamp")
 
   # Ninja tracks missing byproducts and preserves downstream timestamps.
   # Other generators use an explicit output list and refresh the stamp only.
   if(CMAKE_GENERATOR MATCHES "Ninja")
     add_custom_command(OUTPUT "${stamp}"
-      BYPRODUCTS ${generated_headers}
-      COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
+      BYPRODUCTS ${generated_headers} ${schema_paths}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory ${output_dirs}
       COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
       COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
-      DEPENDS prismc "${manifest}" "${inventory}" ${definitions} ${native_definitions} ${binding_files}
+      DEPENDS prismc ${manifests} "${inventory}" ${definitions} ${native_definitions} ${binding_files}
       VERBATIM)
   else()
-    add_custom_command(OUTPUT "${stamp}" ${generated_headers}
-      COMMAND "${CMAKE_COMMAND}" -E make_directory ${header_dirs}
+    add_custom_command(OUTPUT "${stamp}" ${generated_headers} ${schema_paths}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory ${output_dirs}
       COMMAND $<TARGET_FILE:prismc> ${prism_arguments}
       COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
-      DEPENDS prismc "${manifest}" "${inventory}" ${definitions} ${native_definitions} ${binding_files}
+      DEPENDS prismc ${manifests} "${inventory}" ${definitions} ${native_definitions} ${binding_files}
       VERBATIM)
   endif()
 
@@ -222,7 +272,7 @@ function(comet_generate_prism)
   add_executable(${debug_target} EXCLUDE_FROM_ALL "${debug_main}")
   target_link_libraries(${debug_target} PRIVATE prism_cli_driver)
 
-  add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS "${stamp}" ${headers})
+  add_custom_target(${PRISM_TARGET}_prism_generated DEPENDS "${stamp}" ${headers} ${schema_paths})
   add_dependencies(${PRISM_TARGET} ${PRISM_TARGET}_prism_generated)
 
   target_sources(${PRISM_TARGET} PRIVATE ${definitions} ${headers})

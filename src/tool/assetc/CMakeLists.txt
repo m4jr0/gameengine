@@ -9,6 +9,8 @@
 ################################################################################
 
 add_library(${COMET_ASSETC_LIB_TARGET} STATIC)
+add_library(Comet::AssetCompiler ALIAS ${COMET_ASSETC_LIB_TARGET})
+include("cmake/AssetCompiler.cmake")
 
 comet_configure_target(${COMET_ASSETC_LIB_TARGET})
 
@@ -125,12 +127,11 @@ target_link_libraries(${COMET_ASSETC_LIB_TARGET}
 )
 
 # Standalone compiler ##########################################################
-add_executable(${COMET_ASSETC_TARGET} "${CMAKE_CURRENT_SOURCE_DIR}/main.cc")
-comet_configure_target(${COMET_ASSETC_TARGET})
-target_link_libraries(${COMET_ASSETC_TARGET} PRIVATE ${COMET_ASSETC_LIB_TARGET})
+comet_add_asset_compiler(TARGET ${COMET_ASSETC_TARGET} SOURCES main.cc)
 
 if(COMET_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)
+  add_subdirectory(tests/game)
 
   add_executable(comet_assetc_lib_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_compiler.cc"

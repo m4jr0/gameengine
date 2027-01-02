@@ -19,6 +19,7 @@ struct AssetcConfig {
   memory::Allocator* allocator{nullptr};
   std::span<const internal::ExporterRegistration> registrations{};
   const internal::PrismBindings* bindings{nullptr};
+  const void* user_data{nullptr};
   bool force{false};
 };
 
@@ -58,6 +59,7 @@ class AssetProcessor {
   TString root_resource_path_{};
   TString root_metadata_path_{};
 
+  const void* user_data_{nullptr};
   ExporterRegistry exporters_{};
 };
 }  // namespace assetc

@@ -51,6 +51,7 @@ void AssetProcessor::Initialize(const AssetcConfig& config) {
                "allocator is null");
 
   allocator_ = config.allocator;
+  user_data_ = config.user_data;
   is_force_refresh_ = config.force;
 
   root_asset_path_ = config.asset_root;
@@ -79,6 +80,7 @@ void AssetProcessor::Shutdown() {
   root_resource_path_.Release();
   root_metadata_path_.Release();
 
+  user_data_ = nullptr;
   allocator_ = nullptr;
   is_force_refresh_ = false;
   is_initialized_ = false;
@@ -153,6 +155,7 @@ AssetProcessor::RefreshResult AssetProcessor::RefreshAsset(
       .asset_path = asset_path.GetCTStr(),
       .metadata_path = metadata_path.GetCTStr(),
       .allocator = allocator_,
+      .user_data = user_data_,
   };
 
   return exporter->Process(descr, exporters_) ? RefreshResult::Updated

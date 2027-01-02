@@ -33,6 +33,7 @@ struct AssetExportDescr {
   const tchar* asset_path{nullptr};
   const tchar* metadata_path{nullptr};
   memory::Allocator* allocator{nullptr};
+  const void* user_data{nullptr};
 };
 
 using ResourceFiles = Array<resource::ResourceFile>;
@@ -56,6 +57,8 @@ struct ResourceFilesContext {
       const prism::schema::Registry& registry);
 
   const ExporterRegistry& exporters;
+  // Borrowed from CompilerHooks. Export jobs may read it concurrently.
+  const void* user_data{nullptr};
   AssetDescr asset_descr{};
   memory::Allocator* allocator{nullptr};
   ResourceFiles files{};

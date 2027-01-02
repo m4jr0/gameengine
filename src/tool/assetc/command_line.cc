@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "comet/core/command_line/command_line.h"
@@ -32,14 +33,26 @@ enum OptionIndex : usize {
   kMetadataOptionIndex,
 };
 
-void PrintUsage() {
-  std::puts("Usage: assetc [-a PATH] [-r PATH] [-m PATH] [-f] [-h]");
+void PrintUsage(const char* executable, const CompilerOptions& defaults) {
+  const std::string_view path{executable ? executable : ""};
+  const auto separator{path.find_last_of("/\\")};
+  const auto* name{
+      separator == std::string_view::npos ? executable
+                                          : executable + separator + 1};
+  std::printf(
+      "Usage: %s [-a PATH] [-r PATH] [-m PATH] [-f] [-h]\n",
+      name && *name ? name : "assetc");
   std::puts("  -f, --force       Reprocess assets even when unchanged");
   std::puts("  -h, --help        Show this help");
-  std::puts("  -a, --assets      Asset input directory (default: assets)");
-  std::puts(
-      "  -r, --resources   Compiled resource directory (default: resources)");
-  std::puts("  -m, --metadata    Generated metadata (default: beside assets)");
+  std::printf(
+      "  -a, --assets      Asset input directory (default: %s)\n",
+      defaults.asset_path ? defaults.asset_path : "unset");
+  std::printf(
+      "  -r, --resources   Compiled resource directory (default: %s)\n",
+      defaults.resource_path ? defaults.resource_path : "unset");
+  std::printf(
+      "  -m, --metadata    Generated metadata (default: %s)\n",
+      defaults.metadata_path ? defaults.metadata_path : "beside assets");
 }
 
 ArgumentResult ParseArguments(
@@ -109,16 +122,16 @@ ArgumentResult ParseArguments(
     arguments.metadata_path = options[kMetadataOptionIndex].value;
   }
 
-  arguments.force = options[kForceOptionIndex].is_present;
+  if (options[kForceOptionIndex].is_present) arguments.force = true;
   return ArgumentResult::Success;
 }
 }  // namespace
 
-int Compiler::Run(int argc, const char* const* argv) {
-  CompilerOptions options{};
+int Compiler::Run(int argc, const char* const* argv, CompilerOptions defaults) {
+  auto options{defaults};
   const auto result{ParseArguments(argc, argv, options)};
   if (result == ArgumentResult::Help) {
-    PrintUsage();
+    PrintUsage(argc > 0 && argv ? argv[0] : nullptr, defaults);
     return EXIT_SUCCESS;
   }
 

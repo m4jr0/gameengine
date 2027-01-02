@@ -162,15 +162,38 @@ void InitializeServices(memory::Allocator* allocator) {
 }
 
 void ShutdownServices() {
-  auto& scheduler{job::Scheduler::Get()};
-  scheduler.Shutdown();
-
   memory::DetachDefaultAllocator();
 
   COMET_LOG_DESTROY();
   stringid::DestroyLabels();
   thread::Thread::DetachMainThread();
 }
+
+// Keep service teardown paired with initialization across early returns.
+class CompilerSession {
+ public:
+  CompilerSession(memory::Allocator& allocator, const CompilerHooks& hooks)
+      : hooks_{hooks} {
+    InitializeServices(&allocator);
+    ready_ =
+        !hooks_.initialize || hooks_.initialize(allocator, hooks_.user_data);
+  }
+
+  CompilerSession(const CompilerSession&) = delete;
+  CompilerSession& operator=(const CompilerSession&) = delete;
+
+  ~CompilerSession() {
+    job::Scheduler::Get().Shutdown();
+    if (ready_ && hooks_.shutdown) hooks_.shutdown(hooks_.user_data);
+    ShutdownServices();
+  }
+
+  [[nodiscard]] bool IsReady() const { return ready_; }
+
+ private:
+  CompilerHooks hooks_{};
+  bool ready_{false};
+};
 
 void OnExport(job::JobParamsHandle handle) {
   auto& run{*static_cast<ExportRun*>(handle)};
@@ -182,6 +205,8 @@ void OnExport(job::JobParamsHandle handle) {
     processor.Shutdown();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "Asset export failed: %s\n", error.what());
+  } catch (...) {
+    std::fputs("Asset export failed with an unknown exception\n", stderr);
   }
 
   job::Scheduler::Get().RequestShutdown();
@@ -194,7 +219,6 @@ bool Compiler::Compile(const CompilerOptions& options) {
 
   RegisterBuiltins();
   frozen_ = true;
-  InitializeServices(&allocator_);
 
   // The paths and allocator outlive the export fiber and its nested jobs.
   ExportRun run{
@@ -205,14 +229,24 @@ bool Compiler::Compile(const CompilerOptions& options) {
           .allocator = &allocator_,
           .registrations = {registrations_.GetData(), registrations_.GetSize()},
           .bindings = &bindings_,
+          .user_data = options.hooks.user_data,
           .force = options.force,
       }};
-  job::Scheduler::Get().Run(
-      job::GenerateJobDescr(
-          job::JobPriority::High, OnExport, &run,
-          job::JobStackSize::ExternalLibrary, nullptr, "asset_export"));
+  // The export job can finish on a worker. Join it before reading its
+  // result or releasing the borrowed configuration.
+  {
+    const CompilerSession session{allocator_, options.hooks};
+    if (!session.IsReady()) {
+      std::fputs("Game asset compiler initialization failed\n", stderr);
+      return false;
+    }
 
-  ShutdownServices();
+    job::Scheduler::Get().Run(
+        job::GenerateJobDescr(
+            job::JobPriority::High, OnExport, &run,
+            job::JobStackSize::ExternalLibrary, nullptr, "asset_export"));
+  }
+
   return run.success;
 }
 }  // namespace assetc

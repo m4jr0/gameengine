@@ -430,3 +430,53 @@ TEST_CASE(
   CHECK_FALSE(missing.Compile(options));
   CHECK(fs::last_write_time(kData) == cooked);
 }
+
+TEST_CASE(
+    "Game hooks bracket each cook, including failed exports", "[assetc]") {
+  namespace fs = std::filesystem;
+  REQUIRE(fs::is_regular_file("input assets/test.vk.vert"));
+  fs::create_directories("hook-assets");
+  std::ofstream{"hook-assets/broken.cdata"} << "{}";
+
+  struct State {
+    int starts{0};
+    int stops{0};
+    bool ready{false};
+  } state{};
+
+  Compiler compiler{};
+  CompilerOptions options{
+      .asset_path = "hook-assets",
+      .resource_path = "hook-resources",
+      .metadata_path = "hook-metadata",
+      .hooks = {
+          .user_data = &state,
+          .initialize =
+              [](memory::Allocator&, void* data) noexcept {
+                auto& current{*static_cast<State*>(data)};
+                ++current.starts;
+                return current.ready;
+              },
+          .shutdown =
+              [](void* data) noexcept { ++static_cast<State*>(data)->stops; },
+      }};
+  const char* help[]{"game_assetc", "--help"};
+  const char* invalid[]{"game_assetc", "--unknown"};
+  CHECK(compiler.Run(2, help, options) == 0);
+  CHECK(compiler.Run(2, invalid, options) != 0);
+  CHECK(state.starts == 0);
+
+  CHECK_FALSE(compiler.Compile(options));
+  CHECK(state.starts == 1);
+  CHECK(state.stops == 0);
+
+  state.ready = true;
+  CHECK_FALSE(compiler.Compile(options));
+  CHECK(state.starts == 2);
+  CHECK(state.stops == 1);
+
+  REQUIRE(fs::remove("hook-assets/broken.cdata"));
+  CHECK(compiler.Compile(options));
+  CHECK(state.starts == 3);
+  CHECK(state.stops == 2);
+}

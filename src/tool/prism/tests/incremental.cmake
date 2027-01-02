@@ -59,6 +59,8 @@ include("${PRISM_CMAKE}")
 comet_generate_prism(TARGET fixture PUBLIC_HEADERS
   SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/definitions"
   IMPORT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/imports"
+  SCHEMA_DIR "input assets/schemas"
+  SCHEMA_IMPORTS imports/native.prism
   BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/game.toml")
 target_include_directories(fixture PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(fixture PRIVATE cxx_std_20)
@@ -135,7 +137,10 @@ set(stamp "${generated}/generation.stamp")
 set(header "${generated}/item.generated.h")
 set(wrapper "${generated}/item.h")
 
-foreach(path IN ITEMS "${stamp}" "${header}" "${wrapper}")
+set(schema "${build}/input assets/schemas/item.schema.json")
+set(import_schema "${build}/input assets/schemas/native.schema.json")
+
+foreach(path IN ITEMS "${stamp}" "${header}" "${wrapper}" "${schema}" "${import_schema}")
   if(NOT EXISTS "${path}")
     message(FATAL_ERROR "Missing fixture output: ${path}")
   endif()
@@ -144,11 +149,13 @@ endforeach()
 file(TIMESTAMP "${stamp}" stamp_time UTC)
 file(TIMESTAMP "${header}" header_time UTC)
 file(TIMESTAMP "${wrapper}" wrapper_time UTC)
+file(TIMESTAMP "${schema}" schema_time UTC)
 
 # A no-op build must not run Prism.
 wait_for_timestamp()
 build_fixture()
 require_timestamp("${stamp}" "${stamp_time}")
+require_timestamp("${schema}" "${schema_time}")
 
 # Comment-only changes to a used import and binding must trigger generation.
 file(APPEND "${import}" "\n// Comment-only change.\n")
@@ -180,6 +187,19 @@ if(NOT content MATCHES "::std::uint64_t id")
 endif()
 
 file(TIMESTAMP "${header}" header_time UTC)
+
+# C++ binding changes leave the logical schema untouched.
+require_timestamp("${schema}" "${schema_time}")
+file(SHA256 "${import_schema}" expected)
+file(REMOVE "${import_schema}")
+build_fixture()
+file(SHA256 "${import_schema}" actual)
+
+if(NOT actual STREQUAL expected)
+  message(FATAL_ERROR "Recovered import schema differs")
+endif()
+
+file(TIMESTAMP "${stamp}" stamp_time UTC)
 
 # Adding and removing an unused import must invalidate the dependency inventory.
 set(extra "${source}/imports/extra.prism")

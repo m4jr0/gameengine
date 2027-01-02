@@ -64,6 +64,7 @@ bool AssetExporter::Process(
   ResourceFilesContext context{
       exporters, root_asset_path_, export_descr.allocator};
 
+  context.user_data = export_descr.user_data;
   auto& descr{context.asset_descr};
   descr.asset_abs_path = export_descr.asset_abs_path;
 

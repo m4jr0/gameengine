@@ -17,6 +17,16 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+// Optional game state borrowed for one cook. Both hooks run on the calling
+// thread with Comet's default allocator attached. Initialize runs before the
+// workers start. After successful setup, Shutdown runs once after they join,
+// including on export failure. Failed setup must unwind its own work.
+struct CompilerHooks {
+  void* user_data{nullptr};
+  bool (*initialize)(memory::Allocator&, void*) noexcept {nullptr};
+  void (*shutdown)(void*) noexcept {nullptr};
+};
+
 // Paths are borrowed, null-terminated UTF-8 strings. A null metadata path
 // keeps metadata beside the source assets.
 struct CompilerOptions {
@@ -24,6 +34,7 @@ struct CompilerOptions {
   const char* resource_path{"resources"};
   const char* metadata_path{nullptr};
   bool force{false};
+  CompilerHooks hooks{};
 };
 
 namespace internal {
@@ -94,8 +105,10 @@ class Compiler {
 
   [[nodiscard]] bool Compile(const CompilerOptions& options);
 
-  // Parse the standard assetc options and return a process exit code.
-  [[nodiscard]] int Run(int argc, const char* const* argv);
+  // CLI paths override the supplied defaults. Help and invalid arguments
+  // return before starting Comet or invoking game hooks.
+  [[nodiscard]] int Run(
+      int argc, const char* const* argv, CompilerOptions defaults = {});
 
  private:
   template <typename T>
