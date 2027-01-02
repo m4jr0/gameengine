@@ -31,8 +31,10 @@ using Json = nlohmann::json;
 }  // namespace
 
 bool PrismExporter::InputsMatch(const TString& root, const Json& metadata) {
-  // Prism records always persist the reference set, even when it is empty.
+  // Refresh older cooks once. Their stamps can omit typed references.
+  // Both sets are present even when a document has no references.
   return metadata.contains(kAssetInputsKey) &&
+         metadata.contains(kAssetInputTypesKey) &&
          AssetInputsMatch(root, metadata, kPrismSchemasKey);
 }
 
@@ -108,45 +110,62 @@ bool PackValue(
   return true;
 }
 
+struct RecordSource {
+  Json document{};
+  prism::schema::Registry registry{};
+  ReferenceSchema references{};
+  const prism::schema::Type* type{nullptr};
+
+  bool Load(
+      CTStringView path, const TString& root, ResourceFilesContext& context,
+      Json& metadata, std::string& error) {
+    if (!IsPathWithin(path, root) ||
+        !ReadJsonAsset(path, context.allocator, document) ||
+        !document.is_object() ||
+        document.size() != 3 ||
+        !document.contains("schemas") ||
+        document["schemas"].empty() ||
+        !document.contains("type") ||
+        !document["type"].is_string() ||
+        !document.contains("value")) {
+      error = "expected a .cdata object containing schemas, type and value";
+      return false;
+    }
+
+    if (!PrismExporter::LoadSchemas(
+            context.exporters, root, document["schemas"], context.allocator,
+            registry, references, metadata, error)) {
+      return false;
+    }
+
+    const auto& name{document["type"].get_ref<const std::string&>()};
+    type = registry.FindType(name);
+    if (!type || type->kind != prism::schema::Kind::Structure) {
+      error = "unknown or non-structure root type: " + name;
+      return false;
+    }
+    return true;
+  }
+};
+
 bool Cook(
     const TString& root, ResourceFilesContext& context, std::string& error) {
   auto& asset{context.asset_descr};
-  Json source{};
   const auto path{GetCanonicalPath(asset.asset_abs_path)};
-  if (!IsPathWithin(path, root) ||
-      !ReadJsonAsset(path, context.allocator, source) ||
-      !source.is_object() ||
-      source.size() != 3 ||
-      !source.contains("schemas") ||
-      source["schemas"].empty() ||
-      !source.contains("type") ||
-      !source["type"].is_string() ||
-      !source.contains("value")) {
-    error = "expected a .cdata object containing schemas, type and value";
-    return false;
-  }
+  RecordSource record{};
+  if (!record.Load(path, root, context, asset.metadata, error)) return false;
 
-  prism::schema::Registry registry{};
-  ReferenceSchema references{};
-  if (!PrismExporter::LoadSchemas(
-          context.exporters, root, source["schemas"], context.allocator,
-          registry, references, asset.metadata, error))
-    return false;
-  const auto& name{source["type"].get_ref<const std::string&>()};
-  AssetReferences inputs{root, context.exporters, asset.metadata};
-  const auto* type{registry.FindType(name)};
-  if (!type || type->kind != prism::schema::Kind::Structure) {
-    error = "unknown or non-structure root type: " + name;
-    return false;
-  }
+  AssetReferences inputs{root, context};
+  const auto& type{*record.type};
+  auto& value{record.document["value"]};
+  if (!record.references.Visit(type, value, &inputs, {}, error)) return false;
 
   const auto& codec{context.exporters.GetBindings().codec};
-  if (!references.Visit(*type, source["value"], &inputs, {}, error))
-    return false;
   std::vector<u8> payload{};
-  if (!PrismExporter::EncodeValue(
-          codec, *type, source["value"], payload, error))
+  if (!PrismExporter::EncodeValue(codec, type, value, payload, error)) {
     return false;
+  }
+  const auto& name{type.name};
   if (!PackValue(context, name, payload)) {
     error = "could not pack Prism resource";
     return false;
@@ -156,6 +175,28 @@ bool Cook(
   return true;
 }
 }  // namespace
+
+bool PrismExporter::InspectRecord(
+    CTStringView path, const TString& root, ResourceFilesContext& context,
+    std::string& name, std::string& error) {
+  RecordSource record{};
+  Json metadata{};
+  if (!record.Load(path, root, context, metadata, error)) return false;
+
+  // A referenced record may use a different schema set than its consumer.
+  // Keep the stamps separately from the consumer's declaration registry.
+  auto& schemas{context.asset_descr.metadata[kPrismSchemasKey]};
+  for (const auto& [key, stamp] : metadata[kPrismSchemasKey].items()) {
+    const auto found{schemas.find(key)};
+    if (found != schemas.end() && *found != stamp) {
+      error = "schema changed during inspection: " + key;
+      return false;
+    }
+    schemas[key] = stamp;
+  }
+  name = record.type->name;
+  return true;
+}
 
 bool PrismExporter::AreInputsCurrent(const nlohmann::json& metadata) const {
   const auto& root{GetRootAssetPath()};

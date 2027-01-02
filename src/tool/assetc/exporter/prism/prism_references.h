@@ -22,6 +22,7 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+struct ResourceFilesContext;
 class AssetExporter;
 class ExporterRegistry;
 
@@ -38,9 +39,10 @@ struct TypedAssetReference {
 // One dependency set per source, shared by built-in and game records.
 class AssetReferences {
  public:
-  AssetReferences(
-      const TString& root, const ExporterRegistry& exporters,
-      nlohmann::json& metadata);
+  AssetReferences(const TString& root, ResourceFilesContext& context);
+  [[nodiscard]] static bool AreTypesCurrent(
+      const ExporterRegistry& exporters, const nlohmann::json& metadata);
+
   [[nodiscard]] bool Track(
       const nlohmann::json& path, const schar* kind, std::string& error);
 
@@ -48,11 +50,15 @@ class AssetReferences {
       const TypedAssetReference& reference, std::string& error);
 
  private:
+  [[nodiscard]] bool Inspect(
+      const std::string& path, nlohmann::json& identity, std::string& error);
+
+  ResourceFilesContext& context_;
   const TString& root_;
-  const ExporterRegistry& exporters_;
   // A dependency stamp alone says nothing about the requested kind.
   std::map<std::string, const AssetExporter*> checked_kinds_{};
   nlohmann::json& inputs_;
+  nlohmann::json& types_;
 };
 
 // Compile the shape of each field once per schema set. The registry owns

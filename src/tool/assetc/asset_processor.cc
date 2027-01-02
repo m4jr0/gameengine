@@ -21,6 +21,7 @@
 #include "asset_utils.h"
 #include "comet/data/resource/resource_file.h"
 #include "exporter/prism/comet_bindings.h"
+#include "exporter/prism/prism_references.h"
 
 namespace comet {
 namespace tool {
@@ -131,6 +132,7 @@ bool AssetProcessor::IsRefreshNeeded(
       (existing_metadata.contains(kAssetInputsKey) &&
        !AssetInputsMatch(
            config_.paths.asset_path, existing_metadata, kAssetInputsKey)) ||
+      !AssetReferences::AreTypesCurrent(exporters_, existing_metadata) ||
       !AreCodecsCurrent(exporters_.GetBindings(), existing_metadata) ||
       !exporter.AreInputsCurrent(existing_metadata)) {
     return true;

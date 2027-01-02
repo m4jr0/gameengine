@@ -21,6 +21,7 @@
 #include "comet/tool/assetc/asset_types.h"
 #include "exporter/exporter_registry.h"
 #include "exporter/prism/comet_bindings.h"
+#include "exporter/prism/prism_exporter.h"
 
 namespace comet {
 namespace tool {
@@ -222,9 +223,13 @@ bool ReferenceSchema::Visit(
 }
 
 AssetReferences::AssetReferences(
-    const TString& root, const ExporterRegistry& exporters, Json& metadata)
-    : root_{root}, exporters_{exporters}, inputs_{metadata[kAssetInputsKey]} {
+    const TString& root, ResourceFilesContext& context)
+    : context_{context},
+      root_{root},
+      inputs_{context.asset_descr.metadata[kAssetInputsKey]},
+      types_{context.asset_descr.metadata[kAssetInputTypesKey]} {
   if (inputs_.is_null()) inputs_ = Json::object();
+  types_ = Json::object();
 }
 
 bool AssetReferences::Track(
@@ -235,7 +240,7 @@ bool AssetReferences::Track(
   }
 
   const auto& name{path.get_ref<const std::string&>()};
-  const auto* expected{exporters_.FindByKind(kind)};
+  const auto* expected{context_.exporters.FindByKind(kind)};
   if (*kind && !expected) {
     error = std::string{"unknown asset.ref kind: "} + kind;
     return false;
@@ -258,7 +263,7 @@ bool AssetReferences::Track(
   }
   if (!expected) return true;
 
-  if (exporters_.FindByExtension(GetExtension(file)) != expected) {
+  if (context_.exporters.FindByExtension(GetExtension(file)) != expected) {
     error = std::string{"expected a "} + kind + " asset: " + name;
     return false;
   }
@@ -267,10 +272,108 @@ bool AssetReferences::Track(
   return true;
 }
 
+namespace {
+// A dynamic source obtains its record name from the file. The other
+// two identities are fixed by the exporter declaration.
+constexpr auto kNative{"native"};
+constexpr auto kRecord{"record"};
+constexpr auto kDynamic{"dynamic"};
+
+const char* SourceKind(const AssetTypes& types) {
+  if (types.source_from_record) return kDynamic;
+  return types.source.kind == asset::AssetTypeKind::Native ? kNative : kRecord;
+}
+}  // namespace
+
+bool AssetReferences::AreTypesCurrent(
+    const ExporterRegistry& exporters, const Json& metadata) {
+  const auto types{metadata.find(kAssetInputTypesKey)};
+  if (types == metadata.end()) return true;
+  if (!types->is_object() || !metadata.contains(kAssetInputsKey)) return false;
+
+  // Source and schema stamps cover record changes. Recheck exporter
+  // declarations too, since a game can change them without editing a file.
+  for (const auto& [path, saved] : types->items()) {
+    if (!metadata[kAssetInputsKey].contains(path)) return false;
+    const auto current{
+        exporters.GetAssetTypes(GetExtension(GetPathFromUtf8(path.c_str())))};
+    if (!current.HasSource() || !saved.is_object() || saved.size() != 1)
+      return false;
+    const auto name{saved.find(SourceKind(current))};
+    if (name == saved.end() || !name->is_string()) return false;
+    if (current.source_from_record) {
+      const asset::AssetType root{
+          name->get_ref<const std::string&>(),
+          asset::AssetTypeKind::PrismRecord};
+      if (!IsValidAssetType(root)) return false;
+    } else if (*name != current.source.name) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool AssetReferences::Inspect(
+    const std::string& path, Json& identity, std::string& error) {
+  if (!IsRelativeAssetPath(path)) {
+    error = "expected a canonical asset-relative path";
+    return false;
+  }
+  const auto file{TrackAssetInput(root_, path, inputs_)};
+  if (file.IsEmpty()) {
+    error = "missing or invalid asset: " + path;
+    return false;
+  }
+  const auto types{context_.GetAssetTypes(GetPathFromUtf8(path.c_str()))};
+  if (!types.HasSource()) {
+    error = "no declared asset type for " + path;
+    return false;
+  }
+
+  if (types.source_from_record) {
+    std::string name{};
+    if (!PrismExporter::InspectRecord(file, root_, context_, name, error)) {
+      error = path + ": " + error;
+      return false;
+    }
+    identity[kDynamic] = std::move(name);
+  } else {
+    identity[SourceKind(types)] = types.source.name;
+  }
+  return true;
+}
+
 bool AssetReferences::Track(
     const TypedAssetReference& reference, std::string& error) {
-  if (IsRelativeAssetPath(reference.path)) return true;
-  error = "expected a canonical asset-relative path";
+  // Cache the actual identity, never just a successful match. Every use
+  // must satisfy its own target, including uses after an unrestricted one.
+  auto& saved{types_[reference.path]};
+  if (saved.is_null() && !Inspect(reference.path, saved, error)) return false;
+  if (!reference.target) return true;
+
+  const auto entry{saved.begin()};
+  const asset::AssetType actual{
+      entry->get_ref<const std::string&>(),
+      entry.key() == kNative ? asset::AssetTypeKind::Native
+                             : asset::AssetTypeKind::PrismRecord};
+  const AssetTypes resolved{.source = actual};
+  if (resolved.CheckSource(*reference.target) ==
+      AssetCompatibility::Compatible) {
+    return true;
+  }
+  if (actual.name == reference.target->name) {
+    error = "native asset and Prism record share the name " +
+            std::string{actual.name} +
+            " but are distinct types at " +
+            reference.path;
+    return false;
+  }
+  error = "expected " +
+          std::string{reference.target->name} +
+          ", found " +
+          std::string{actual.name} +
+          " at " +
+          reference.path;
   return false;
 }
 }  // namespace assetc

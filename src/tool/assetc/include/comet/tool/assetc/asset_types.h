@@ -36,6 +36,8 @@ enum class AssetCompatibility : u8 {
 struct AssetTypes {
   asset::AssetType source{};
   std::span<const asset::AssetType> subassets{};
+  // Use the Prism .cdata envelope (schemas, type, value). The root
+  // structure declared by that document supplies the source identity.
   bool source_from_record{false};
 
   // An unrestricted source still needs a declared exporter. Plain file

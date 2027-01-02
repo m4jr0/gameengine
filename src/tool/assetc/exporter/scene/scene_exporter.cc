@@ -65,7 +65,7 @@ bool CookScene(
       GetExtension(asset.asset_abs_path) == SceneExporter::kPrefabExtension};
   auto document{scene::GenerateSceneDocument(context.allocator)};
   SceneComponents custom{};
-  AssetReferences inputs{root, context.exporters, asset.metadata};
+  AssetReferences inputs{root, context};
   if (!ReadScene(context, root, is_prefab, document, custom, inputs))
     return false;
 

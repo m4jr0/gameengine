@@ -332,11 +332,121 @@ struct Inventory {
   file(WRITE "${assets}/bag.cdata" "${data}")
   cook(0)
 
+  # Only the effective value of an override belongs to the expanded scene.
+  set(base [=[
+{"version":1,"schemas":@schemas@,"entities":[
+  {"id":"@id@","components":{"game.Items":{
+    "slots":[{"choices":[["item.cdata","item.cdata"]]}]}}}
+]}
+]=])
+  set(level [=[
+{"version":1,"entities":[
+  {"id":"00000000-0000-0000-0000-000000000002","prefab":"base.cprefab",
+   "overrides":{"@id@":{"game.Items":{"slots":[{"choices":[["other.cdata",""]]}]}}}}
+]}
+]=])
+  foreach(name base level)
+    string(CONFIGURE "${${name}}" ${name} @ONLY)
+  endforeach()
+  # This record uses its own schema file, outside the scene's schema list.
+  configure_file("${assets}/schemas/inventory.schema.json"
+    "${assets}/schemas/other.schema.json" COPYONLY)
+  string(REPLACE "inventory.schema.json" "other.schema.json" other "${settings}")
+  file(WRITE "${assets}/other.cdata" "${other}")
+  file(WRITE "${assets}/base.cprefab" "${base}")
+  file(WRITE "${assets}/arena.cscene" "${level}")
+  cook(0)
+
+  function(check_inputs file)
+    file(READ "${metadata}/${file}.meta" meta)
+    string(JSON count LENGTH "${meta}" asset_inputs)
+    list(LENGTH ARGN expected)
+    if(NOT count EQUAL expected)
+      message(FATAL_ERROR "Unexpected dependency count for ${file}: ${count}")
+    endif()
+    foreach(path IN LISTS ARGN)
+      string(JSON stamp GET "${meta}" asset_inputs "${path}")
+      string(JSON identity GET "${meta}" asset_input_types "${path}")
+    endforeach()
+  endfunction()
+  check_inputs(bag.cdata item.cdata leaf.cprefab)
+  check_inputs(base.cprefab item.cdata)
+  check_inputs(arena.cscene other.cdata)
+  file(READ "${metadata}/bag.cdata.meta" original)
+  file(READ "${metadata}/arena.cscene.meta" original_scene)
+  cook(0)
+  file(READ "${metadata}/bag.cdata.meta" unchanged)
+  if(NOT original STREQUAL unchanged)
+    message(FATAL_ERROR "Typed references recooked an unchanged inventory")
+  endif()
+
+  # Old cooks do not have type metadata. Rebuild once and also invalidate
+  # an exporter declaration that changed while the source files stayed put.
+  string(JSON stale REMOVE "${original}" asset_input_types)
+  file(WRITE "${metadata}/bag.cdata.meta" "${stale}")
+  cook(0)
+  check_inputs(bag.cdata item.cdata leaf.cprefab)
+  file(READ "${metadata}/bag.cdata.meta" original)
+  string(JSON stale SET "${original}" asset_input_types leaf.cprefab native [["comet.asset.Scene"]])
+  file(WRITE "${metadata}/bag.cdata.meta" "${stale}")
+  cook(0)
+  file(READ "${metadata}/bag.cdata.meta" original)
+  string(JSON repaired GET "${original}" asset_input_types leaf.cprefab native)
+  if(NOT repaired STREQUAL "comet.asset.Prefab")
+    message(FATAL_ERROR "Stale exporter identity was reused")
+  endif()
+
+  # An unrestricted earlier use cannot mask the wrong root record.
+  # Both records are defined in the exact same schema set.
+  string(JSON changed SET "${settings}" type [["game.Slot"]])
+  string(JSON changed SET "${changed}" value "{}")
+  file(WRITE "${assets}/item.cdata" "${changed}")
+  cook(1 DIAGNOSTIC "game.Inventory.slots[1].choices[0][0]: expected game.Settings, found game.Slot")
+  file(READ "${metadata}/bag.cdata.meta" retained)
+  if(NOT original STREQUAL retained)
+    message(FATAL_ERROR "Type mismatch replaced valid dependency metadata")
+  endif()
+  file(WRITE "${assets}/item.cdata" "${settings}")
+  cook(0)
+
+  file(APPEND "${assets}/other.cdata" " ")
+  cook(0)
+  file(READ "${metadata}/arena.cscene.meta" updated_scene)
+  if(original_scene STREQUAL updated_scene)
+    message(FATAL_ERROR "Updated override dependency didn't invalidate the scene")
+  endif()
+
+  file(APPEND "${assets}/schemas/other.schema.json" " ")
+  cook(0)
+  file(READ "${metadata}/arena.cscene.meta" schema_update)
+  if(schema_update STREQUAL updated_scene)
+    message(FATAL_ERROR "Referenced record schema didn't invalidate the scene")
+  endif()
+
+  # The scene and prefab formats share an exporter but have distinct types.
+  string(JSON invalid SET "${data}" value prefab [["arena.cscene"]])
+  file(WRITE "${assets}/bag.cdata" "${invalid}")
+  cook(1 DIAGNOSTIC "game.Inventory.prefab: expected comet.asset.Prefab, found comet.asset.Scene")
+  file(WRITE "${assets}/notes.txt" "sidecar")
+  string(JSON invalid SET "${data}" value preview [["notes.txt"]])
+  file(WRITE "${assets}/bag.cdata" "${invalid}")
+  cook(1 DIAGNOSTIC "game.Inventory.preview: no declared asset type")
+  string(JSON invalid SET "${data}" value preview [["missing.cdata"]])
+  file(WRITE "${assets}/bag.cdata" "${invalid}")
+  cook(1 DIAGNOSTIC "game.Inventory.preview: missing or invalid asset")
+
   # An indexed diagnostic uses authored aliases all the way to the leaf.
   string(JSON invalid SET "${data}" value slots 1 choices 1 1 [["../item.cdata"]])
   file(WRITE "${assets}/bag.cdata" "${invalid}")
   cook(1 DIAGNOSTIC "game.Inventory.slots[1].choices[1][1]: expected a canonical asset-relative path")
   file(WRITE "${assets}/bag.cdata" "${data}")
+
+  # Removing an authored reference removes its old dependency.
+  string(JSON reduced SET "${data}" value slots "[]")
+  string(JSON reduced REMOVE "${reduced}" value preview)
+  file(WRITE "${assets}/bag.cdata" "${reduced}")
+  cook(0)
+  check_inputs(bag.cdata leaf.cprefab)
 
   # Resolve target declarations even for absent fields.
   foreach(bad IN ITEMS "AssetRef<u32>" "AssetRef<Array<Settings>>")

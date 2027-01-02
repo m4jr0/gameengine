@@ -127,6 +127,18 @@ file(APPEND "${assets}/schemas/native.schema.json" "\n")
 run_tool(0)
 check_versions(3 2 3)
 
+# Only the typed paths refer to sword.cdata. A change to this record must
+# invalidate the scene even if the exporter-specific source stays the same.
+file(APPEND "${assets}/sword.cdata" " ")
+run_tool(0)
+check_versions(3 3 4)
+check_game(120)
+
+# A previously accepted game record cannot satisfy a native model target.
+string(REPLACE [=["preview": "sword.cdata"]=]
+  [=["model": "axe.weapon", "preview": "sword.cdata"]=] invalid "${scene}")
+expect_rejection("${assets}/arena.cscene" "${invalid}" "expected comet.asset.Model, found game.Weapon")
+
 string(REPLACE [=["rank": 4]=] [=["rank": 11]=] invalid "${data}")
 expect_rejection("${assets}/sword.cdata" "${invalid}" "weapon rank exceeds 10")
 

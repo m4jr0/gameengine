@@ -35,6 +35,12 @@ class PrismExporter final : public AssetExporter {
       const nlohmann::json& paths,
       memory::Allocator* allocator, prism::schema::Registry& registry,
       ReferenceSchema& references, nlohmann::json& metadata, std::string& error);
+  // Read only the source and its schema declarations. Never cook the
+  // referenced value recursively or depend on the order of directory scans.
+  [[nodiscard]] static bool InspectRecord(
+      CTStringView path, const TString& root, ResourceFilesContext& context,
+      std::string& name, std::string& error);
+
   [[nodiscard]] static bool EncodeValue(
       const prism::schema::ValueCodec& codec, const prism::schema::Type& type,
       const nlohmann::json& source, std::vector<u8>& payload,

@@ -836,7 +836,11 @@ The C++ field `turret.model.path` is a `TString`. Copying the reference copies i
 
 `AssetRef<Any>` corresponds to `comet::AssetRef<>`. Empty paths mean unset. Use `@required` for explicit presence and `@nonempty` to require a path. Nonempty paths must be canonical, such as `models/turret.obj`. Include the schemas for `asset_ref.prism`, `asset.prism` and any other imports when cooking.
 
-**Current scope.** Validation checks path syntax and declared constraints. Automatic discovery, file compatibility checks and dependency tracking for typed paths are pending. Existing projects can continue using the metadata below.
+`assetc` discovers these paths in Prism records and scene components, including nested arrays. It checks each nonempty path against the source type declared by its exporter. For `AssetRef<Weapon>`, a `.cdata` file must declare `game.Weapon` as its root record. Importing the weapon schema alone is insufficient. `AssetRef<Any>` accepts any declared source, including prefabs.
+
+The compiler tracks each distinct path once per consumer and checks every use against its own target. In a scene, the effective path after prefab overrides determines the dependency. If the file or a referenced record's schema changes, the next incremental cook rebuilds the consumer.
+
+Use `AssetRef<T>` on its own. Combining it with `@meta("asset.ref")` is a schema error. The metadata form below remains available for existing declarations and plain files without exporters.
 
 #### Asset Dependencies
 

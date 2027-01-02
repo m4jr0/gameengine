@@ -71,6 +71,7 @@ bool AssetExporter::Process(ResourceFilesContext& context) const {
   descr.metadata = SetAndGetMetadata(descr.metadata_path);
   // Rebuild the dependency set on each cook, dropping obsolete inputs.
   descr.metadata.erase(kAssetInputsKey);
+  descr.metadata.erase(kAssetInputTypesKey);
   descr.metadata.erase(kPrismCodecsKey);
   descr.metadata[kSourceStampKey] = *stamp;
   descr.metadata[kResourceFileVersionKey] = resource::kResourceFileVersion;
