@@ -156,7 +156,8 @@ TEST_CASE("Prism parser rejects malformed type expressions",
           R"(struct Foo { property Array<@alias("key") u8> values; })",
           R"(struct Foo { property Array<@meta("key") u8> values; })",
           "struct Foo { property Array<@less_than(other) u8> values; }",
-          "struct Foo { property Array<@positive_if(mode, 1) u8> values; }",
+          "struct Foo { property Array<@when(mode == 1) @positive u8> values; "
+          "}",
           R"(struct Foo { @nonempty property Array<@message("bad") u8> values; })",
           R"(struct Foo { property Map<@min(1) u8, @message("bad") u8> values; })",
           R"(struct Foo { property Array<@min(1) @message("a") @message("b") u8> values; })",
@@ -189,7 +190,7 @@ TEST_CASE(
     struct Example {
       property Mode mode = Mode.Active;
       @required @max(10) @message("Too large.")
-      @positive_if(mode, Mode.Active) @message("Must be \u003e 0", "value.min")
+      @when(mode == Mode.Active) @positive @message("Must be \u003e 0", "value.min")
       property f32 value = 2;
     }
   )prism"};
@@ -224,15 +225,21 @@ TEST_CASE(
   CHECK(property.type.constraints.front().name == "max");
   CHECK(property.type.constraints.front().message.text == "Too large.");
 
-  REQUIRE(property.relations.size() == 1);
-  const auto& constraint{property.relations.front()};
-  CHECK(constraint.enum_qualifier == "Mode");
+  REQUIRE(property.guarded.size() == 1);
+  const auto& guard{property.guarded.front()};
+  CHECK(guard.condition.qualifier == "Mode");
+  CHECK(guard.condition.value == "Active");
+  const auto& constraint{guard.constraint};
   CHECK(constraint.message.text == "Must be > 0");
   CHECK(constraint.message.key == "value.min");
 
   CHECK(
+      kSource.substr(
+          guard.condition.span.start.offset, guard.condition.span.length) ==
+      "@when(mode == Mode.Active)");
+  CHECK(
       kSource.substr(constraint.span.start.offset, constraint.span.length) ==
-      "@positive_if(mode, Mode.Active)");
+      "@positive");
   CHECK(
       kSource.substr(property.span.start.offset, property.span.length) ==
       "property f32 value = 2;");
@@ -330,7 +337,6 @@ TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
         "struct S { @when(x == Mode.) @positive property u8 n; }",
         "struct S { @when(x != 0) property u8 n; }",
         "struct S { @when(x == 1) @when(y == 2) @positive property u8 n; }",
-        "struct S { @when(x == 1) @positive_if(y, 2) property u8 n; }",
         R"(struct S { @when(x == 1) @alias("a") property u8 n; })",
         R"(struct S { @when(x == 1) @meta("x") property u8 n; })",
         R"(struct S { @when(x == 1) @message("x") property u8 n; })",

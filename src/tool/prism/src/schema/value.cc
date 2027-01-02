@@ -792,53 +792,24 @@ class Traversal {
     CheckByteLength(length, offset_ - start);
   }
 
-  static std::uint64_t GetLength(const Value& value) {
-    if (const auto* text{std::get_if<std::string>(&value.data)}) {
-      return text->size();
-    }
-
-    return std::get<Value::Array>(value.data).size();
-  }
-
-  void CheckComparisons(
+  static void CheckComparisons(
       const Property& field, const std::vector<PropertyRelation>& relations,
-      const Value::Object& fields, const Json* authored) {
+      const Value::Object& fields) {
     if (relations.empty()) return;
-    const auto& field_value{fields.at(field.name)};
+    const auto& value{std::get<PrimitiveValue>(fields.at(field.name).data)};
     for (const auto& relation : relations) {
-      // Only the original JSON distinguishes omission from an explicit
-      // default. Check after decoding so forward triggers work too.
-      if (relation.ChecksPresence() && !authored) continue;
-
       const auto& reference{
           std::get<PrimitiveValue>(fields.at(relation.other).data)};
-
-      PrimitiveValue value{};
-
-      if (relation.ChecksPresence()) {
-        value = authored->contains(field.GetAuthoredName());
-      } else if (relation.ChecksLength()) {
-        value = GetLength(field_value);
-      } else {
-        value = std::get<PrimitiveValue>(field_value.data);
-      }
-
       if (relation.Accepts(value, reference)) continue;
 
       std::visit(
-          [&](auto actual, auto bound) {
-            Violation violation{
-                relation.kind->rule, actual, bound, relation.other};
-
-            if (relation.ChecksEquality()) {
-              violation.expected = std::visit(
-                  [](auto number) { return Violation::Number(number); },
-                  relation.expected);
-            }
-
-            throw detail::ConstraintError(violation, relation.message);
+          [&](auto actual) {
+            const auto bound{std::get<decltype(actual)>(reference)};
+            throw detail::ConstraintError(
+                {relation.kind->rule, actual, bound, relation.other},
+                relation.message);
           },
-          value, reference);
+          value);
     }
   }
 
@@ -879,19 +850,19 @@ class Traversal {
               : &measurements.at(next++)};
 
       try {
-        CheckComparisons(field, field.relations, fields, authored);
+        CheckComparisons(field, field.relations, fields);
         for (const auto& group : field.conditional) {
           if (!group.condition.Evaluate(lookup).value()) continue;
           if (authored &&
               group.required &&
               !authored->contains(field.GetAuthoredName())) {
             throw detail::ConstraintError(
-                {ValidationRule::RequiredIf, false}, *group.required);
+                {ValidationRule::Required, false}, *group.required);
           }
 
           CheckGuardedValue(
               field, group.constraints, fields.at(field.name), measured);
-          CheckComparisons(field, group.relations, fields, authored);
+          CheckComparisons(field, group.relations, fields);
         }
       } catch (...) {
         suffix_.insert(0, Concatenate(".", field.name));

@@ -20,7 +20,6 @@
 namespace prism {
 struct ConstraintAnnotation {
   std::string_view name{};
-  std::string_view enum_qualifier{};
   std::vector<std::string_view> arguments{};
   ConstraintMessage message{};
   SourceSpan span{};

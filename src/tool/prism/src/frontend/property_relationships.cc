@@ -37,8 +37,7 @@ const Property* FindSibling(
   return other == fields.end() ? nullptr : &*other;
 }
 
-// Both @when and the original *_if rules compare a sibling against a
-// literal of its declared type. Keep qualified enum names for C++ emission.
+// Keep qualified enum names for C++ emission.
 bool ResolveConditionValue(
     const ConditionExpression& expression, const Type& type,
     PrimitiveValue& value, std::string& enum_member,
@@ -75,63 +74,9 @@ bool ResolveConditionValue(
   return ReportError(diagnostics, expression.span, "invalid condition value");
 }
 
-bool ResolveOperands(
-    const ConstraintAnnotation& annotation, const Property& field,
-    const Property& other, PropertyRelation& relation,
-    std::vector<Diagnostic>& diagnostics) {
-  const auto* source{std::get_if<PrimitiveType>(&field.type.definition)};
-  const auto* owner{std::get_if<DeclaredType>(&field.type.definition)};
-  const auto* target{std::get_if<PrimitiveType>(&other.type.definition)};
-  const auto* declared{std::get_if<DeclaredType>(&other.type.definition)};
-
-  // Conditional rules may test an enum member using its underlying integer.
-  // Ordinary comparisons require two properties of the same primitive type.
-  if (relation.IsConditional() && declared && declared->enumeration) {
-    target = &declared->enumeration->underlying;
-  }
-
-  if (!target ||
-      !relation.AcceptsTypes(source, owner && owner->is_sized, *target)) {
-    return ReportError(
-        diagnostics, annotation.span, "incompatible property comparison types");
-  }
-
-  if (!relation.IsConditional()) return true;
-
-  if (relation.ChecksEquality()) {
-    DefaultValue value{};
-
-    const auto expected{
-        AnalyzeDefault(annotation.arguments[2], *source, value)
-            ? GetLiteral(value)
-            : std::nullopt};
-
-    if (!expected) {
-      return ReportError(
-          diagnostics, annotation.span,
-          "expected a numeric literal of the property type");
-    }
-
-    relation.expected = *expected;
-  }
-
-  return ResolveConditionValue(
-      {.qualifier = annotation.enum_qualifier,
-       .value = annotation.arguments[1],
-       .span = annotation.span},
-      other.type.definition, relation.trigger, relation.enum_member,
-      diagnostics);
-}
-
 bool CheckConflicts(
     const Property& field, const PropertyRelation& relation, SourceSpan span,
     std::vector<Diagnostic>& diagnostics) {
-  if (relation.ConflictsWith(
-          field.type.constraints, field.authoring.is_required,
-          std::get_if<PrimitiveType>(&field.type.definition))) {
-    return ReportError(diagnostics, span, "conflicting property constraint");
-  }
-
   for (const auto& prior : field.relations) {
     if (relation.ConflictsWith(prior)) {
       return ReportError(
@@ -146,9 +91,6 @@ bool CheckDefaults(
     const Property& field, const Property& other,
     const PropertyRelation& relation, SourceSpan span,
     std::vector<Diagnostic>& diagnostics) {
-  // A default says nothing about whether an author supplied the property.
-  if (relation.ChecksPresence()) return true;
-
   const auto value{GetLiteral(field.default_value)};
   const auto reference{GetLiteral(other.default_value)};
   if (value && reference && !relation.Accepts(*value, *reference)) {
@@ -165,7 +107,7 @@ bool AnalyzeRelationship(
     std::vector<Diagnostic>& diagnostics, ConditionalRules* group = nullptr,
     bool check_defaults = true) {
   PropertyRelation relation{.kind = &kind, .message = annotation.message};
-  if (annotation.arguments.size() != relation.ArgumentCount()) {
+  if (annotation.arguments.size() != 1) {
     return ReportError(
         diagnostics, annotation.span, "invalid property comparison arguments");
   }
@@ -178,8 +120,11 @@ bool AnalyzeRelationship(
         "expected another property in this record");
   }
 
-  if (!ResolveOperands(annotation, field, *other, relation, diagnostics)) {
-    return false;
+  const auto* source{std::get_if<PrimitiveType>(&field.type.definition)};
+  const auto* target{std::get_if<PrimitiveType>(&other->type.definition)};
+  if (!source || !target || !PropertyRelation::AcceptsTypes(*source, *target)) {
+    return ReportError(
+        diagnostics, annotation.span, "incompatible property comparison types");
   }
 
   if (!CheckConflicts(field, relation, annotation.span, diagnostics)) {

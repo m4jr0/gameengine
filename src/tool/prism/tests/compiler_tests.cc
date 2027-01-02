@@ -109,7 +109,7 @@ TEST_CASE("Prism rejects ambiguous or invalid enums", "[prism][compiler]") {
         "enum E : u8 { @reserved A = 0; B = 1; } struct S { property E e = "
         "E.A; }",
         "enum E : u8 { A = 1; } struct S { property E e; "
-        "@positive_if(e, E.B) property u8 x = 1; }"}) {
+        "@when(e == E.B) @positive property u8 x = 1; }"}) {
     CAPTURE(source);
     CHECK_FALSE(prism::Compile(source).Succeeded());
   }
@@ -798,10 +798,11 @@ TEST_CASE(
         "@max(s64_min) @not_equal(s64_min) property s64 n;",
         "@range(1, 1.0000001192092896) @not_equal(1) "
         "@not_equal(1.0000001192092896) property f32 n;",
-        "@zero @positive_if(mode, 1) property f32 n;",
-        "@nonzero @zero_if(mode, 1) property f32 n;",
-        "@not_equal(2) @equal_if(mode, 1, 2) property u8 n;",
-        "@range(1, 2) @not_equal(1) @not_equal_if(mode, 1, 2) property u8 n;",
+        "@zero @when(mode == 1) @positive property f32 n;",
+        "@nonzero @when(mode == 1) @zero property f32 n;",
+        "@not_equal(2) @when(mode == 1) @equal(2) property u8 n;",
+        "@range(1, 2) @not_equal(1) @when(mode == 1) @not_equal(2) property u8 "
+        "n;",
         "property List<@zero @nonzero f32> items;"}) {
     CAPTURE(field);
     const auto result{prism::Compile(
@@ -977,6 +978,25 @@ TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
 }
 
 TEST_CASE(
+    "Prism directs removed conditional annotations to @when",
+    "[prism][compiler]") {
+  for (const auto* rule :
+       {"@required_if(mode, 1)", "@nonempty_if(mode, 1)",
+        "@positive_if(mode, 1)", "@negative_if(mode, 1)", "@zero_if(mode, 1)",
+        "@nonzero_if(mode, 1)", "@equal_if(mode, 1, 3)",
+        "@not_equal_if(mode, 1, 3)"}) {
+    CAPTURE(rule);
+    const auto result{prism::Compile(
+        prism::Concatenate(
+            "struct S { property u8 mode; ", rule, " property s32 value; }"))};
+    REQUIRE_FALSE(result.Succeeded());
+    CHECK(
+        std::string_view{result.diagnostics.at(0).message}.find("@when") !=
+        std::string_view::npos);
+  }
+}
+
+TEST_CASE(
     "Prism resolves typed sibling relationships and literal defaults",
     "[prism]") {
   for (const auto* field :
@@ -985,26 +1005,28 @@ TEST_CASE(
         "@less_equal(limit) property s8 x;",
         "@greater_equal(limit) property f32 x;",
         "@less_than(limit) property u8 x = 1;",
-        "@negative_if(limit, 1) property u8 x;",
-        "@negative_if(limit, 1) property s32 x = 0;",
-        "@nonzero_if(limit, 1) property f32 x = -0.0;",
-        "@zero_if(limit, 1) property s32 x = -1;",
-        "@zero_if(limit, 1) @nonzero_if(limit, 1) property s32 x;",
-        "@nonempty_if(limit, 1) property u8 x;",
-        "@required @required_if(limit, 1) property bool x;",
-        "@required_if(unknown, 1) property bool x;",
-        "@not_equal_if(limit, 1) property u8 x;",
-        "@not_equal_if(limit, 1, 256) property u8 x;",
-        "@not_equal_if(limit, 1, u8_max) property u8 x = 255;",
-        "@equal_if(limit, 1, 4) @not_equal_if(limit, 1, 4) property u8 x;",
-        "@equal_if(limit, 1) property u8 x;",
-        "@equal_if(limit, 1, 256) property u8 x;",
-        "@equal_if(limit, 1, 4) property u8 x = 3;",
-        "@max(3) @equal_if(limit, 1, 4) property u8 x;",
-        "@equal_if(limit, 1, 4) @equal_if(limit, 1, 5) property u8 x;",
-        "@positive_if(limit, 1) property f32 x = -1;",
-        "@positive_if(limit, 1) property f32 x = 0;",
-        "@positive_if(limit, 256) property f32 x;",
+        "@when(limit == 1) @negative property u8 x;",
+        "@when(limit == 1) @negative property s32 x = 0;",
+        "@when(limit == 1) @nonzero property f32 x = -0.0;",
+        "@when(limit == 1) @zero property s32 x = -1;",
+        "@when(limit == 1) @zero @when(limit == 1) @nonzero property s32 x;",
+        "@when(limit == 1) @nonempty property u8 x;",
+        "@required @when(limit == 1) @required property bool x;",
+        "@when(unknown == 1) @required property bool x;",
+        "@when(limit == 1) @not_equal property u8 x;",
+        "@when(limit == 1) @not_equal(256) property u8 x;",
+        "@when(limit == 1) @not_equal(u8_max) property u8 x = 255;",
+        "@when(limit == 1) @equal(4) @when(limit == 1) @not_equal(4) property "
+        "u8 x;",
+        "@when(limit == 1) @equal property u8 x;",
+        "@when(limit == 1) @equal(256) property u8 x;",
+        "@when(limit == 1) @equal(4) property u8 x = 3;",
+        "@max(3) @when(limit == 1) @equal(4) property u8 x;",
+        "@when(limit == 1) @equal(4) @when(limit == 1) @equal(5) property u8 "
+        "x;",
+        "@when(limit == 1) @positive property f32 x = -1;",
+        "@when(limit == 1) @positive property f32 x = 0;",
+        "@when(limit == 256) @positive property f32 x;",
         "@less_than(limit) @less_than(limit) property u8 x;",
         "@greater_than(limit, 2) property u8 x;"}) {
     CAPTURE(field);

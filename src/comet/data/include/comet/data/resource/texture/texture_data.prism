@@ -14,8 +14,8 @@ struct TextureResourceDescr {
   property StaticArray<u32, 3> resolution;
 
   @positive
-  @equal_if(format, TextureFormat.Rgb8, 3)
-  @equal_if(format, TextureFormat.Rgba8, 4)
+  @when(format == TextureFormat.Rgb8) @equal(3)
+  @when(format == TextureFormat.Rgba8) @equal(4)
   property u8 channel_count;
 }
 

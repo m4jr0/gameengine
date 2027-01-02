@@ -149,18 +149,21 @@ TEST_CASE(
 }
 
 TEST_CASE("Prism rejects unsupported C++ identifiers", "[prism][generator]") {
-  const auto invalid{prism::Compile("struct class {}")};
-  REQUIRE(invalid.Succeeded());
+  for (const auto* source :
+       {"struct class {}", "struct ValidatePrismPresence {}"}) {
+    CAPTURE(source);
+    const auto invalid{prism::Compile(source)};
+    REQUIRE(invalid.Succeeded());
 
-  std::string error{};
-  std::ostringstream rejected{};
+    std::string error{};
+    std::ostringstream rejected{};
+    CHECK_FALSE(
+        prism::CppGenerator{}.Generate(
+            invalid.model, "game/health.generated.h", rejected, error));
 
-  CHECK_FALSE(
-      prism::CppGenerator{}.Generate(
-          invalid.model, "game/health.generated.h", rejected, error));
-
-  CHECK_FALSE(error.empty());
-  CHECK(rejected.str().empty());
+    CHECK_FALSE(error.empty());
+    CHECK(rejected.str().empty());
+  }
 }
 
 TEST_CASE(
@@ -691,7 +694,7 @@ TEST_CASE(
   CHECK(code.find("value.full") == std::string::npos);
   CHECK(code.find("value.interior > ") != std::string::npos);
   CHECK(code.find("value.interior < ") != std::string::npos);
-  CHECK(code.find("ValidatePrismRequiredIf") == std::string::npos);
+  CHECK(code.find("ValidatePrismPresence") == std::string::npos);
 }
 
 TEST_CASE("Prism generates standalone validation", "[prism][generator]") {

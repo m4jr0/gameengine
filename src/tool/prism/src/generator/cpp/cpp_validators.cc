@@ -89,7 +89,7 @@ struct FieldCheck {
   void WriteFailure(
       const ConstraintMessage& message, std::string_view rule,
       std::string_view actual, std::string_view bound = {},
-      std::string_view other = {}, std::string_view expected = {}) const {
+      std::string_view other = {}) const {
     out << indent << "  return context.";
 
     if (message.text.empty()) {
@@ -106,7 +106,6 @@ struct FieldCheck {
         << "\", ::prism::ValidationRule::" << rule << ", " << actual;
     if (!bound.empty()) out << ", " << bound;
     if (!other.empty()) out << ", \"" << other << '"';
-    if (!expected.empty()) out << ", " << expected;
     out << ");\n";
   }
 
@@ -272,21 +271,6 @@ struct FieldCheck {
         length.max_length_bytes_message);
   }
 
-  std::string GenerateRelationOperand(const PropertyRelation& relation) const {
-    if (relation.ChecksPresence()) {
-      const auto& alias{field.authoring.alias};
-      return Concatenate(
-          "has_key(\"", alias.empty() ? field.name : alias, "\")");
-    }
-
-    if (relation.ChecksLength()) {
-      return Concatenate(
-          "value.", field.name, ".", Binding().length_method, "()");
-    }
-
-    return Concatenate("value.", field.name);
-  }
-
   void WriteTrigger(
       const PrimitiveValue& value, std::string_view member,
       std::string_view other) const {
@@ -329,8 +313,8 @@ struct FieldCheck {
     if (presence) {
       const auto& alias{field.authoring.alias};
       nested.Emit(
-          {"has_key(\"", alias.empty() ? field.name : alias, "\")"},
-          "RequiredIf", "false", *group.required);
+          {"has_key(\"", alias.empty() ? field.name : alias, "\")"}, "Required",
+          "false", *group.required);
     } else {
       std::visit(nested, group.constraints);
       for (const auto& relation : group.relations) {
@@ -341,45 +325,14 @@ struct FieldCheck {
   }
 
   void WriteRelation(const PropertyRelation& relation) const {
-    const auto value{GenerateRelationOperand(relation)};
+    const auto value{Expression()};
     const auto other{Concatenate("value.", relation.other)};
     const auto rule{relation.kind->cpp_name};
 
-    out << indent << "if (";
-
-    if (relation.IsConditional()) {
-      out << other << " == ";
-      WriteTrigger(relation.trigger, relation.enum_member, other);
-      if (relation.ChecksEquality()) {
-        const auto expected{std::visit(
-            [this](auto number) { return Literal(number); },
-            relation.expected)};
-
-        const auto* comparison{
-            relation.kind->rule == ValidationRule::EqualIf ? " != " : " == "};
-
-        out << " && " << value << comparison << expected << ")\n";
-
-        WriteFailure(
-            relation.message, rule, value, other, relation.other, expected);
-
-        return;
-      }
-
-      out << " && !::prism::SatisfiesConditionalRule(";
-    } else {
-      out << "!::prism::SatisfiesComparisonRule(";
-    }
-
-    out << "::prism::ValidationRule::" << rule << ", " << value;
-    if (!relation.IsConditional()) out << ", " << other;
-    out << "))\n";
-
-    // A failed presence check already tells us the key was absent.
-    // Avoid calling has_key a second time just to report the failure.
-    const std::string_view actual{
-        relation.ChecksPresence() ? "false" : std::string_view{value}};
-    WriteFailure(relation.message, rule, actual, other, relation.other);
+    out << indent << "if (!::prism::SatisfiesComparisonRule("
+        << "::prism::ValidationRule::" << rule << ", " << value << ", " << other
+        << "))\n";
+    WriteFailure(relation.message, rule, value, other, relation.other);
   }
 
   void operator()(std::monostate) const {}
@@ -388,50 +341,25 @@ struct FieldCheck {
 void WritePresenceHeader(const Structure& structure, std::ostream& output) {
   output
       << "\ntemplate <typename HasKey>\n"
-      << "[[nodiscard]] inline bool ValidatePrismRequiredIf(\n"
+      << "[[nodiscard]] inline bool ValidatePrismPresence(\n"
       << "    const " << structure.name
       << "& value, HasKey&& has_key, ::prism::ValidationContext context) {\n";
 }
 
-// A record may need two different validation functions.
-//
-// The authoring reader supplies has_key for presence checks.
-// Value checks also run on cooked records, AFTER defaults have erased which
-// keys were supplied.
-//
-// Visit the same relations in each pass to keep their declaration order.
-enum class RelationPass { Presence, Value };
-
-void WriteRelations(
+// Only the authoring reader knows which keys were present before defaults
+// were applied. Emit its entry point only for guarded @required rules.
+void WritePresenceChecks(
     const Structure& structure, const CppBindings& bindings,
-    const std::string& record, RelationPass pass, std::ostream& output) {
-  const bool presence{pass == RelationPass::Presence};
+    const std::string& record, std::ostream& output) {
   bool opened{false};
-  const auto ensure_header{[&]() {
-    if (presence && !opened) {
-      WritePresenceHeader(structure, output);
-      opened = true;
-    }
-  }};
-
   for (const auto& field : structure.properties) {
-    const FieldCheck check{field, bindings, record, output};
-    for (const auto& relation : field.relations) {
-      if (relation.ChecksPresence() != presence) continue;
-      ensure_header();
-      check.WriteRelation(relation);
-    }
-
     for (const auto& group : field.conditional) {
-      if (presence && !group.required) continue;
-      if (!presence &&
-          group.relations.empty() &&
-          std::holds_alternative<std::monostate>(group.constraints)) {
-        continue;
+      if (!group.required) continue;
+      if (!opened) {
+        WritePresenceHeader(structure, output);
+        opened = true;
       }
-
-      ensure_header();
-      check.WriteGuard(group, presence);
+      FieldCheck{field, bindings, record, output}.WriteGuard(group, true);
     }
   }
 
@@ -539,7 +467,19 @@ void WriteValueChecks(
     WriteTypeChecks({field, bindings, record, output});
   }
 
-  WriteRelations(structure, bindings, record, RelationPass::Value, output);
+  // Check relationships only after validating their operands.
+  for (const auto& field : structure.properties) {
+    const FieldCheck check{field, bindings, record, output};
+    for (const auto& relation : field.relations) check.WriteRelation(relation);
+    for (const auto& group : field.conditional) {
+      if (group.relations.empty() &&
+          std::holds_alternative<std::monostate>(group.constraints)) {
+        continue;
+      }
+      check.WriteGuard(group, false);
+    }
+  }
+
   output << "  return true;\n}\n";
 }
 
@@ -635,7 +575,7 @@ void WriteValidators(
   for (const auto& structure : model.structures) {
     const auto record{Concatenate(prefix, structure.name)};
 
-    WriteRelations(structure, bindings, record, RelationPass::Presence, output);
+    WritePresenceChecks(structure, bindings, record, output);
     WriteValueChecks(structure, bindings, record, output);
     WriteValidationOverloads(structure, record, output);
   }

@@ -68,7 +68,6 @@ inline constexpr char kNegated[]{"negated"};
 inline constexpr char kRelations[]{"relations"};
 inline constexpr char kRule[]{"rule"};
 inline constexpr char kProperty[]{"property"};
-inline constexpr char kExpected[]{"expected"};
 inline constexpr char kEquals[]{"equals"};
 inline constexpr char kMessage[]{"message"};
 inline constexpr char kKey[]{"key"};

@@ -155,6 +155,7 @@ bool ValidateTypeName(const std::string& name, std::string& error) {
   if (!ValidateIdentifier(name, error)) return false;
 
   if (name == "ValidatePrism" ||
+      name == "ValidatePrismPresence" ||
       name == "GetPrismEnumName" ||
       name == "TryParsePrismEnum" ||
       name == "TryParsePrismFlag") {

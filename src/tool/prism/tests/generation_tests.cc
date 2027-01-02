@@ -1320,14 +1320,13 @@ TEST_CASE(
   prism::ValidationDiagnostic diagnostic{};
   transfer.count = 0;
   REQUIRE_FALSE(ValidatePrism(transfer, diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqualIf);
-  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 0);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqual);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 0);
 
   transfer.mode = Mode::Reverse;
   REQUIRE_FALSE(ValidatePrism(transfer, diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::EqualIf);
-  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 3);
-  CHECK(std::get<std::int64_t>(diagnostic.violation.bound) == -2);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Equal);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 3);
 
   transfer.count = 3;
   REQUIRE(ValidatePrism(transfer));
@@ -1356,8 +1355,8 @@ TEST_CASE(
 
   REQUIRE_FALSE(codec.Parse(
       *type, R"({"access":["all"],"count":0})", value, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqualIf);
-  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 0);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::NotEqual);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 0);
 
   for (const auto* invalid :
        {R"({"access":[]})", R"({"access":["read","read"]})",
@@ -1371,8 +1370,8 @@ TEST_CASE(
   REQUIRE(codec.Deserialize(*type, bytes, value, error));
   bytes[2] = 4;
   REQUIRE_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::EqualIf);
-  CHECK(std::get<std::uint64_t>(diagnostic.violation.expected) == 3);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Equal);
+  CHECK(std::get<std::uint64_t>(diagnostic.violation.bound) == 3);
   CHECK(diagnostic.GetProperty() == "count");
 
   bytes[2] = 3;
@@ -1547,12 +1546,12 @@ TEST_CASE(
 
   settings.mode = Mode::Reverse;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
-  CHECK(diagnostic.violation.rule == ValidationRule::NegativeIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::ExclusiveMaximum);
 
   settings.delta = -1;
   settings.gain = -0.0f;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
-  CHECK(diagnostic.violation.rule == ValidationRule::NonzeroIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::NotEqual);
 
   settings.gain = std::numeric_limits<float>::quiet_NaN();
   CHECK_FALSE(ValidatePrism(settings));
@@ -1560,7 +1559,7 @@ TEST_CASE(
   settings.gain = -1;
   settings.delay = 1;
   CHECK_FALSE(ValidatePrism(settings, diagnostic));
-  CHECK(diagnostic.violation.rule == ValidationRule::ZeroIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::Equal);
 
   settings.delay = 0;
   REQUIRE(ValidatePrism(settings));
@@ -1574,15 +1573,14 @@ TEST_CASE(
   }};
 
   diagnostic.Clear();
-  CHECK_FALSE(
-      ValidatePrismRequiredIf(settings, missing, {nullptr, &diagnostic}));
+  CHECK_FALSE(ValidatePrismPresence(settings, missing, {nullptr, &diagnostic}));
   CHECK(lookups == 1);
-  CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::Required);
   CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
-  CHECK(ValidatePrismRequiredIf(settings, present, {}));
+  CHECK(ValidatePrismPresence(settings, present, {}));
 
   settings.mode = Mode::Forward;
-  CHECK(ValidatePrismRequiredIf(settings, missing, {}));
+  CHECK(ValidatePrismPresence(settings, missing, {}));
   CHECK(lookups == 1);
 
   std::ifstream input{PRISM_VALUE_SCHEMA_PATH, std::ios::binary};
@@ -1604,7 +1602,7 @@ TEST_CASE(
   CHECK_FALSE(codec.Parse(
       *type, R"({"mode":"reverse","delta":-1,"gain":-1})", value, error,
       &diagnostic));
-  CHECK(diagnostic.violation.rule == ValidationRule::RequiredIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::Required);
   CHECK(diagnostic.GetPath() == "prism_test.values.ConditionalSettings.flag");
   CHECK(diagnostic.violation.GetMessageKey() == "settings.flag");
 
@@ -1620,7 +1618,7 @@ TEST_CASE(
   // Corrupt the first byte of delay. Presence has no on-wire state.
   bytes[8] = 1;
   CHECK_FALSE(codec.Deserialize(*type, bytes, value, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == ValidationRule::ZeroIf);
+  CHECK(diagnostic.violation.rule == ValidationRule::Equal);
 }
 
 TEST_CASE(
@@ -1633,7 +1631,7 @@ TEST_CASE(
   list.mode = 1;
   prism::ValidationDiagnostic diagnostic{};
   CHECK_FALSE(ValidatePrism(list, diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
   CHECK(diagnostic.GetProperty() == "label");
 
   list.label = TString{COMET_TCHAR("ok")};
@@ -2171,11 +2169,11 @@ TEST_CASE(
 
   const auto missing{[](const char*) { return false; }};
   REQUIRE(ValidatePrism(motor));
-  REQUIRE(ValidatePrismRequiredIf(motor, missing, {}));
+  REQUIRE(ValidatePrismPresence(motor, missing, {}));
   REQUIRE(codec.Parse(*type, "{}", value, error));
 
   motor.mode = Mode::Reverse;
-  CHECK_FALSE(ValidatePrismRequiredIf(motor, missing, {nullptr, &diagnostic}));
+  CHECK_FALSE(ValidatePrismPresence(motor, missing, {nullptr, &diagnostic}));
   CHECK(diagnostic.violation.GetMessageKey() == "motor.required");
   CHECK_FALSE(
       codec.Parse(*type, R"({"gear":"reverse"})", value, error, &diagnostic));
@@ -2183,7 +2181,7 @@ TEST_CASE(
   CHECK(diagnostic.GetPath() == "prism_test.values.GuardedMotor.speed");
 
   const auto present{[](std::string_view key) { return key == "rpm"; }};
-  REQUIRE(ValidatePrismRequiredIf(motor, present, {}));
+  REQUIRE(ValidatePrismPresence(motor, present, {}));
   CHECK_FALSE(ValidatePrism(motor, diagnostic));
   CHECK(diagnostic.violation.GetMessageKey() == "motor.positive");
   CHECK_FALSE(codec.Parse(
@@ -2199,7 +2197,7 @@ TEST_CASE(
 
   motor.paused = true;
   REQUIRE(ValidatePrism(motor));
-  REQUIRE(ValidatePrismRequiredIf(motor, missing, {}));
+  REQUIRE(ValidatePrismPresence(motor, missing, {}));
   REQUIRE(
       codec.Parse(*type, R"({"gear":"reverse","paused":true})", value, error));
 

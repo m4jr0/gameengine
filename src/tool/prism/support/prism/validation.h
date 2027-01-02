@@ -35,55 +35,20 @@ enum class ValidationRule : std::uint8_t {
   EnumMember,
   Flags,  // Only declared, non-reserved flags may be set.
 
-  PositiveIf,  // Value > 0.
-  NegativeIf,  // Value < 0.
-  NonzeroIf,   // Value != 0 (excluding NaN).
-  ZeroIf,      // Value == 0.
-  NonemptyIf,  // Collection or text must contain something.
-  RequiredIf,  // Property must be explicitly authored.
-  EqualIf,     // Value must match the specified literal.
-  NotEqualIf,  // Value must differ from the specified literal.
+  Required,  // Property must be explicitly authored.
   Equal,
   NotEqual
 };
 
-[[nodiscard]] constexpr bool IsConditional(ValidationRule rule) noexcept {
-  switch (rule) {
-    case ValidationRule::NotEqualIf:
-    case ValidationRule::EqualIf:
-    case ValidationRule::PositiveIf:
-    case ValidationRule::NegativeIf:
-    case ValidationRule::NonzeroIf:
-    case ValidationRule::ZeroIf:
-    case ValidationRule::NonemptyIf:
-    case ValidationRule::RequiredIf:
-      return true;
-    default:
-      return false;
-  }
-}
-
 [[nodiscard]] constexpr bool IsEqualityRule(ValidationRule rule) noexcept {
-  return rule == ValidationRule::Equal ||
-         rule == ValidationRule::NotEqual ||
-         rule == ValidationRule::EqualIf ||
-         rule == ValidationRule::NotEqualIf;
-}
-
-[[nodiscard]] constexpr bool IsPresenceRule(ValidationRule rule) noexcept {
-  return rule == ValidationRule::RequiredIf;
+  return rule == ValidationRule::Equal || rule == ValidationRule::NotEqual;
 }
 
 [[nodiscard]] constexpr bool IsLengthRule(ValidationRule rule) noexcept {
   return rule == ValidationRule::Nonempty ||
          rule == ValidationRule::MaxLength ||
          rule == ValidationRule::MaxLengthBytes ||
-         rule == ValidationRule::InvalidMeasurement ||
-         rule == ValidationRule::NonemptyIf;
-}
-
-[[nodiscard]] constexpr bool RequiresSignedValue(ValidationRule rule) noexcept {
-  return rule == ValidationRule::NegativeIf;
+         rule == ValidationRule::InvalidMeasurement;
 }
 
 // Numeric constraints require an ordered value. A plain != would let NaN
@@ -115,35 +80,6 @@ template <typename T>
   }
 }
 
-// The caller has already matched the trigger against the other property.
-// Generated C++ and dynamic validation share the same predicate.
-template <typename T>
-[[nodiscard]] constexpr bool SatisfiesConditionalRule(
-    ValidationRule rule, T value) noexcept {
-  switch (rule) {
-    case ValidationRule::PositiveIf:
-    case ValidationRule::NonemptyIf:  // Element or byte count.
-    case ValidationRule::RequiredIf:  // Authored key presence.
-      return value > 0;
-
-    case ValidationRule::NegativeIf:
-      if constexpr (std::is_unsigned_v<T>) {
-        return false;
-      } else {
-        return value < 0;
-      }
-
-    case ValidationRule::NonzeroIf:
-      return SatisfiesNotEqual(value, T{0});
-
-    case ValidationRule::ZeroIf:
-      return value == 0;
-
-    default:
-      return false;
-  }
-}
-
 // Preserve integer precision, including the full unsigned 64-bit range.
 using ValidationNumber =
     std::variant<std::monostate, std::int64_t, std::uint64_t, float, double>;
@@ -159,7 +95,6 @@ struct Violation {
 
   ValidationNumber actual{};
   ValidationNumber bound{};
-  ValidationNumber expected{};
 
   // Owned so diagnostics can outlive a dynamically loaded schema.
   char related_property[65]{};
@@ -193,14 +128,6 @@ struct Violation {
     constexpr auto capacity{sizeof(related_property) - 1};
     related_property_truncated = other.size() > capacity;
     other.copy(related_property, capacity);
-  }
-
-  template <typename T, typename U, typename V>
-  Violation(
-      ValidationRule rule, T value, U trigger, std::string_view other,
-      V required) noexcept
-      : Violation{rule, value, trigger, other} {
-    expected = Number(required);
   }
 
   // Copy on failure only. A diagnostic may outlive its schema or editor
@@ -308,33 +235,8 @@ struct Violation {
       case ValidationRule::EnumMember:
         append("expected a declared enum member");
         break;
-      case ValidationRule::NotEqualIf:
-      case ValidationRule::EqualIf:
-        append(
-            rule == ValidationRule::EqualIf ? "expected "
-                                            : "expected a value other than ");
-        std::visit(number, expected);
-        append(" when ");
-        break;
-      case ValidationRule::PositiveIf:
-        append("expected a positive value when ");
-        break;
-      case ValidationRule::NegativeIf:
-        append("expected a negative value when ");
-        break;
-      case ValidationRule::NonzeroIf:
-        append("expected a nonzero value when ");
-        break;
-      case ValidationRule::ZeroIf:
-        append("expected zero when ");
-        break;
-      case ValidationRule::NonemptyIf:
-        append("expected a nonempty value when ");
-        break;
-      case ValidationRule::RequiredIf:
-        // Compound guards have no single trigger to display.
+      case ValidationRule::Required:
         append("expected an explicit field");
-        if (related_property[0]) append(" when ");
         break;
       case ValidationRule::Nonempty:
         append("expected a nonempty value");
@@ -353,15 +255,16 @@ struct Violation {
     if (related_property[0]) {
       append(related_property);
       if (related_property_truncated) append("...");
-      append(IsConditional(rule) ? " equals " : " (");
+      append(" (");
     }
 
     std::visit(number, bound);
 
-    if (related_property[0] && !IsConditional(rule)) append(")");
+    if (related_property[0]) append(")");
 
     if (rule != ValidationRule::None &&
-        rule != ValidationRule::InvalidMeasurement && !IsPresenceRule(rule)) {
+        rule != ValidationRule::InvalidMeasurement &&
+        rule != ValidationRule::Required) {
       append(", got ");
       std::visit(number, actual);
     }

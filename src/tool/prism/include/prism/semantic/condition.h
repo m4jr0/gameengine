@@ -12,6 +12,7 @@
 #include <vector>
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "prism/semantic/constraints.h"
 #include "prism/semantic/property_relation.h"
 
 namespace prism {

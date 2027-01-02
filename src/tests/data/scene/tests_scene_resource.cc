@@ -492,7 +492,7 @@ TEST_CASE(
   prism::ValidationDiagnostic diagnostic{};
   REQUIRE_FALSE(ValidatePrism(light, diagnostic));
   CHECK(diagnostic.GetProperty() == "outer_angle");
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
   light.outer_angle = .5f;
   light.inner_angle = .5f;
   CHECK(IsValidSceneLight(light));

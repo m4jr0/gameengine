@@ -25,7 +25,7 @@ struct SceneLight {
   @finite
   @min(0)
   @exclusive_max(half_pi)
-  @positive_if(type, LightType.Spot)
+  @when(type == LightType.Spot) @positive
   property f32 outer_angle = 0.0;
 
   property bool shadows = false;

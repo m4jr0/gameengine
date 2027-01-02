@@ -244,13 +244,6 @@ Json EncodeRelation(const PropertyRelation& relation) {
   Json item{
       {keys::kRule, relation.kind->name}, {keys::kProperty, relation.other}};
 
-  if (relation.IsConditional()) {
-    item[keys::kEquals] = EncodeLiteral(relation.trigger);
-    if (relation.ChecksEquality()) {
-      item[keys::kExpected] = EncodeLiteral(relation.expected);
-    }
-  }
-
   if (!relation.message.text.empty()) {
     EncodeMessage(item, relation.message);
   }

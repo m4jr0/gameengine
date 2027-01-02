@@ -117,11 +117,11 @@ struct BuiltInReader {
     const auto has_key{
         [this](const schar* key) { return value.contains(key); }};
     if constexpr (requires {
-                    ValidatePrismRequiredIf(
+                    ValidatePrismPresence(
                         entry.data, has_key, prism::ValidationContext{});
                   }) {
       prism::ValidationDiagnostic diagnostic{};
-      if (!ValidatePrismRequiredIf(
+      if (!ValidatePrismPresence(
               entry.data, has_key,
               prism::ValidationContext{nullptr, &diagnostic})) {
         schar reason[512]{};

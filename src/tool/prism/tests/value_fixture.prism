@@ -36,16 +36,16 @@ enum Mode : s8 {
 
 struct Motor {
   property Mode mode = Mode.Forward;
-  @positive_if(mode, Mode.Reverse) property u8 speed = 0;
+  @when(mode == Mode.Reverse) @positive property u8 speed = 0;
 }
 
 struct ConditionalSettings {
-  @negative_if(mode, Mode.Reverse) property s32 delta = 0;
-  @nonzero_if(mode, Mode.Reverse) property f32 gain = 0;
-  @zero_if(mode, Mode.Reverse) property u32 delay = 0;
+  @when(mode == Mode.Reverse) @negative property s32 delta = 0;
+  @when(mode == Mode.Reverse) @nonzero property f32 gain = 0;
+  @when(mode == Mode.Reverse) @zero property u32 delay = 0;
 
   @alias("explicit")
-  @required_if(mode, Mode.Reverse)
+  @when(mode == Mode.Reverse) @required
   @message("Specify the flag.", "settings.flag")
   property bool flag = false;
 
@@ -64,8 +64,8 @@ enum Access : u8 {
 struct Transfer {
   @required property Access access;
   property Mode mode = Mode.Forward;
-  @equal_if(mode, Mode.Reverse, 3)
-  @not_equal_if(mode, Mode.Forward, 0)
+  @when(mode == Mode.Reverse) @equal(3)
+  @when(mode == Mode.Forward) @not_equal(0)
   property u8 count = u8_max;
 }
 
@@ -78,7 +78,7 @@ enum SwitchFlags : u8 {
 struct MaskPair {
   property Access access = Access.All;
   property SwitchFlags options;
-  @not_equal_if(options, SwitchFlags.Active, u8_max)
+  @when(options == SwitchFlags.Active) @not_equal(u8_max)
   property u8 count;
 }
 

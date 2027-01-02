@@ -281,22 +281,13 @@ TypeConstraints DecodeConstraints(const Json& rules, const Type& type) {
 }
 
 namespace {
-// Validate fields by name. An unknown field cannot stand in for a missing
-// trigger, and ordinary comparisons never take an "equals" argument.
-void ValidateRelationFields(
-    const Json& item, const PropertyRelation& relation) {
-  if (item.contains(keys::kEquals) != relation.IsConditional() ||
-      item.contains(keys::kExpected) != relation.ChecksEquality() ||
-      (item.contains(keys::kKey) && !item.contains(keys::kMessage))) {
-    throw std::runtime_error("invalid comparison arguments");
+void ValidateRelationFields(const Json& item) {
+  if (item.contains(keys::kKey) && !item.contains(keys::kMessage)) {
+    throw std::runtime_error("comparison key requires a message");
   }
 
   for (const auto& [key, value] : item.items()) {
-    if (key != keys::kRule &&
-        key != keys::kProperty &&
-        key != keys::kExpected &&
-        key != keys::kEquals &&
-        !IsMessageField(key)) {
+    if (key != keys::kRule && key != keys::kProperty && !IsMessageField(key)) {
       throw std::runtime_error("invalid comparison arguments");
     }
   }
@@ -313,52 +304,8 @@ const Property& ResolveSibling(
   return *other;
 }
 
-PrimitiveType ResolveTarget(
-    const Type& source, const Type& reference,
-    const PropertyRelation& relation) {
-  auto target{reference.primitive};
-  if (relation.IsConditional() && reference.enumeration) {
-    target = reference.enumeration->underlying;
-  }
-
-  const auto* primitive{source.primitive ? &*source.primitive : nullptr};
-  if (!target || !relation.AcceptsTypes(primitive, source.is_sized, *target)) {
-    throw std::runtime_error("incompatible property comparison types");
-  }
-
-  return *target;
-}
-
-void DecodeRelationArguments(
-    const Json& item, const Type& source, const Type& reference,
-    PropertyRelation& relation) {
-  const auto target{ResolveTarget(source, reference, relation)};
-  ValidateRelationFields(item, relation);
-  if (item.contains(keys::kMessage)) {
-    relation.message = DecodeMessage(item);
-  }
-
-  if (!relation.IsConditional()) return;
-  if (relation.ChecksEquality()) {
-    relation.expected =
-        DecodeLiteral(item.at(keys::kExpected), *source.primitive);
-  }
-  relation.trigger = DecodeLiteral(item.at(keys::kEquals), target);
-  if (reference.enumeration &&
-      !reference.enumeration->FindValue(relation.trigger)) {
-    throw std::runtime_error("invalid enum condition");
-  }
-}
-
 void CheckRelationConflicts(
     const Property& field, const PropertyRelation& relation) {
-  if (relation.ConflictsWith(
-          field.type.constraints, field.authoring.is_required,
-          field.type.definition->primitive ? &*field.type.definition->primitive
-                                           : nullptr)) {
-    throw std::runtime_error("conflicting property constraint");
-  }
-
   for (const auto& prior : field.relations) {
     if (relation.ConflictsWith(prior)) {
       throw std::runtime_error("duplicate or conflicting property comparison");
@@ -369,10 +316,6 @@ void CheckRelationConflicts(
 void CheckRelationDefaults(
     const Property& field, const Property& other,
     const PropertyRelation& relation) {
-  // Presence requires the authored keys. Constants and constructors also
-  // have no primitive value to compare at schema load time.
-  if (relation.ChecksPresence()) return;
-
   const auto* value{std::get_if<PrimitiveValue>(&field.default_value)};
   const auto* reference{std::get_if<PrimitiveValue>(&other.default_value)};
   if (!value || !reference) {
@@ -393,12 +336,19 @@ PropertyRelation DecodeRelation(
   };
 
   const auto& other{ResolveSibling(record, field, relation)};
-  DecodeRelationArguments(
-      item, *field.type.definition, *other.type.definition, relation);
+  const auto& source{field.type.definition->primitive};
+  const auto& target{other.type.definition->primitive};
+  if (!source || !target || !PropertyRelation::AcceptsTypes(*source, *target)) {
+    throw std::runtime_error("incompatible property comparison types");
+  }
+
+  ValidateRelationFields(item);
+  if (item.contains(keys::kMessage)) relation.message = DecodeMessage(item);
   CheckRelationConflicts(field, relation);
   if (check_defaults) CheckRelationDefaults(field, other, relation);
   return relation;
 }
+
 void DecodeComparisons(
     const Json& rules, const Type& record, Property& field,
     ConditionalRules* group = nullptr, bool active = true) {
@@ -415,9 +365,6 @@ void DecodeComparisons(
       continue;
     }
 
-    if (relation.IsConditional()) {
-      throw std::runtime_error("nested conditional comparison");
-    }
     for (const auto& prior : group->relations) {
       if (relation.ConflictsWith(prior)) {
         throw std::runtime_error("duplicate guarded comparison");

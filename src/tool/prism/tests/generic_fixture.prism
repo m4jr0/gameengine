@@ -72,8 +72,8 @@ struct OpenInterval {
 
 struct ConditionalList {
   property u8 mode = 0;
-  @nonempty_if(mode, 1) @max_length(5) property TString label;
-  @nonempty_if(mode, 1) property Array<u32> ids;
+  @when(mode == 1) @nonempty @max_length(5) property TString label;
+  @when(mode == 1) @nonempty property Array<u32> ids;
 }
 
 struct PacketRow {

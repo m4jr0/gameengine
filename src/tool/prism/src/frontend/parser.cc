@@ -664,51 +664,14 @@ bool Parser::ParseMessage(
       TokenType::kRightParen, "expected ')' after message", diagnostics);
 }
 
-bool Parser::ParseEnumTrigger(
-    const Token& qualifier, ConstraintAnnotation& annotation,
-    std::vector<Diagnostic>& diagnostics) {
-  // Only a conditional constraint can take a qualified enum member.
-  const auto* relation{FindRelation(annotation.name)};
-  if (!relation || !IsConditional(relation->rule)) {
-    return Error(
-        "expected a conditional constraint for enum trigger", diagnostics);
-  }
-
-  // In @positive_if(type, LightType.Spot), the trigger follows the field.
-  // The declaration index consumes arguments without storing them.
-  if (mode_ == Mode::kFull && annotation.arguments.size() != 1) {
-    return Error(
-        "expected an enum trigger as the second argument", diagnostics);
-  }
-
-  if (qualifier.type != TokenType::kIdentifier ||
-      !Check(TokenType::kIdentifier)) {
-    return Error("expected a qualified enum condition", diagnostics);
-  }
-
-  if (mode_ == Mode::kFull) {
-    annotation.enum_qualifier = qualifier.lexeme;
-    annotation.arguments.push_back(current_.lexeme);
-  }
-
-  Advance();
-  return true;
-}
-
 bool Parser::ParseAnnotationArgument(
     ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics) {
   if (!Check(TokenType::kNumber) && !Check(TokenType::kIdentifier)) {
     return Error("expected number or property name", diagnostics);
   }
 
-  const auto argument{current_};
+  if (mode_ == Mode::kFull) annotation.arguments.push_back(current_.lexeme);
   Advance();
-
-  if (Match(TokenType::kDot)) {
-    return ParseEnumTrigger(argument, annotation, diagnostics);
-  }
-
-  if (mode_ == Mode::kFull) annotation.arguments.push_back(argument.lexeme);
   return true;
 }
 
@@ -825,12 +788,10 @@ bool Parser::ParseWhen(
   }
 
   const auto name{current_.lexeme};
-  const auto* relation{FindRelation(name)};
   if (name == spelling::kWhen ||
       name == spelling::kMessage ||
       name == spelling::kMeta ||
-      name == spelling::kAlias ||
-      (relation && IsConditional(relation->rule))) {
+      name == spelling::kAlias) {
     return Error(
         "expected an unconditional validation rule after @when", diagnostics);
   }
@@ -841,6 +802,9 @@ bool Parser::ParseConstraint(
     ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics) {
   annotation.span.start = previous_.span.start;
   annotation.name = current_.lexeme;
+  if (annotation.name.ends_with("_if")) {
+    return Error("use @when(condition) before the constraint", diagnostics);
+  }
   if (!Expect(
           TokenType::kIdentifier, "expected annotation name after '@'",
           diagnostics)) {

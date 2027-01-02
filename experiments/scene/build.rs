@@ -45,7 +45,7 @@ fn rust_type(ty: &str) -> &str {
 }
 
 fn field(code: &mut String, name: &str, key: &str, ty: &str) {
-    // Omission is meaningful for defaults, overrides and @required_if.
+    // Omission is meaningful for defaults, overrides and conditional @required rules.
     code.push_str(&format!("#[serde(rename={key:?}, skip_serializing_if=\"Option::is_none\")] pub r#{name}: Option<{ty}>,\n"));
 }
 

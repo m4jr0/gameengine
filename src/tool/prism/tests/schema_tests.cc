@@ -36,7 +36,7 @@ TEST_CASE(
     namespace game;
     @sized extern type List<T>;
     struct Loadout {
-      @max_length(1) @nonempty_if(active, 1) property List<u8> primary;
+      @max_length(1) @when(active == 1) @nonempty property List<u8> primary;
       @max_length(3) property List<u8> reserve;
       property List<u8> extra;
       property u8 active = 0;
@@ -65,9 +65,11 @@ TEST_CASE(
     CHECK(
         std::holds_alternative<std::monostate>(
             fields[0].type.arguments.front().constraints));
-    REQUIRE(fields[0].relations.size() == 1);
-    CHECK(fields[0].relations.front().other == "active");
-    CHECK(fields[1].relations.empty());
+    REQUIRE(fields[0].conditional.size() == 1);
+    const auto& group{fields[0].conditional.front()};
+    CHECK(group.condition.property == "active");
+    CHECK(std::get<prism::LengthConstraints>(group.constraints).nonempty);
+    CHECK(fields[1].conditional.empty());
   }};
 
   check(result.model.structures.at(0).properties);
@@ -166,28 +168,35 @@ TEST_CASE(
     "Prism rejects inconsistent conditional schema rules", "[prism][schema]") {
   auto document = nlohmann::json::parse(Generate(prism::Compile(R"(
     struct S {
-      @zero_if(mode, 1) property u8 delay = 0;
+      @when(mode == 1) @zero property u8 delay = 0;
       property u8 mode = 0;
     }
   )")));
 
   auto& field = document["types"][0]["properties"][0];
-  auto& relations = field["constraints"]["relations"];
+  auto& group{field["constraints"]["when"][0]};
+  auto& rules{group["constraints"]};
 
-  SECTION("missing expected value") { relations[0]["rule"] = "equal_if"; }
-  SECTION("missing excluded value") { relations[0]["rule"] = "not_equal_if"; }
-  SECTION("unexpected expected value") { relations[0]["expected"] = 3; }
-  SECTION("expected value overflows property") {
-    relations[0]["rule"] = "equal_if";
-    relations[0]["expected"] = 256;
+  SECTION("missing expected value") { rules.erase("equal"); }
+  SECTION("missing excluded value") {
+    rules["not_equal"] = nlohmann::json::array();
+  }
+  SECTION("expected value overflows property") { rules["equal"] = 256; }
+  SECTION("negative unsigned operand") { rules["exclusive_max"] = 0; }
+  SECTION("unexpected field") { group["extra"] = true; }
+  SECTION("message key without a message") {
+    rules["equal"] = {{"value", 0}, {"key", "mode"}};
   }
 
-  SECTION("negative unsigned operand") { relations[0]["rule"] = "negative_if"; }
-  SECTION("unexpected field") { relations[0]["extra"] = true; }
-  SECTION("message key without a message") { relations[0]["key"] = "mode"; }
+  SECTION("removed conditional relationship") {
+    field["constraints"] = {
+        {"relations",
+         {{{"rule", "zero_if"}, {"property", "mode"}, {"equals", 1}}}}};
+  }
 
-  SECTION("trigger on an ordinary comparison") {
-    relations[0]["rule"] = "less_equal";
+  SECTION("unexpected trigger on an ordinary comparison") {
+    rules["relations"] = {
+        {{"rule", "less_equal"}, {"property", "mode"}, {"equals", 1}}};
   }
 
   SECTION("defaults violate trigger") {
@@ -200,18 +209,15 @@ TEST_CASE(
     field.erase("default");
   }
 
-  SECTION("missing trigger") { relations[0].erase("equals"); }
-  SECTION("length of a scalar") { relations[0]["rule"] = "nonempty_if"; }
-
+  SECTION("missing trigger") { group["condition"].erase("equals"); }
+  SECTION("length of a scalar") { rules["nonempty"] = true; }
   SECTION("conflicting signs") {
-    auto other = relations[0];
-    other["rule"] = "nonzero_if";
-    relations.push_back(other);
+    rules["not_equal"] = nlohmann::json::array({0});
   }
 
   SECTION("redundant presence") {
     field["required"] = true;
-    relations[0]["rule"] = "required_if";
+    group["required"] = true;
   }
 
   const auto json{document.dump()};

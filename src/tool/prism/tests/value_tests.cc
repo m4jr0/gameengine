@@ -37,15 +37,15 @@ struct Fixture {
       extern type Id { constructor(u32); }
       extern const u32 Limit;
       struct Delivery {
-        @max_length(5) @nonempty_if(mode, 1) property Label label;
-        @nonempty_if(mode, 1) property List<u8> ids;
-        @required_if(mode, 1) property u8 count = 0;
+        @max_length(5) @when(mode == 1) @nonempty property Label label;
+        @when(mode == 1) @nonempty property List<u8> ids;
+        @when(mode == 1) @required property u8 count = 0;
         property u8 mode = 0;
       }
       struct Window {
         @less_than(end) property u64 start = 1;
         @greater_equal(start) property u64 end = 2;
-        @positive_if(mode, 2) property f32 amount = 0;
+        @when(mode == 2) @positive property f32 amount = 0;
         property u8 mode = 1;
       }
       struct Options {
@@ -843,7 +843,7 @@ TEST_CASE_METHOD(
 
   CHECK_FALSE(codec.Parse(type, R"({"mode":1})", value, error, &diagnostic));
   CHECK(diagnostic.GetPath() == "game.Delivery.label");
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
 
   CHECK_FALSE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[]})", value, error, &diagnostic));
@@ -851,9 +851,7 @@ TEST_CASE_METHOD(
 
   CHECK_FALSE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[0]})", value, error, &diagnostic));
-  CHECK(
-      error.find("expected an explicit field when mode equals 1") !=
-      std::string::npos);
+  CHECK(error.find("expected an explicit field") != std::string::npos);
 
   REQUIRE(codec.Parse(
       type, R"({"mode":1,"label":"A","ids":[0],"count":0})", value, error));
@@ -863,7 +861,7 @@ TEST_CASE_METHOD(
   auto& fields{std::get<Value::Object>(value.data)};
   std::get<Value::Array>(fields.at("ids").data).clear();
   CHECK_FALSE(codec.Serialize(type, value, bytes, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::NonemptyIf);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::Nonempty);
 }
 
 TEST_CASE_METHOD(
@@ -878,7 +876,7 @@ TEST_CASE_METHOD(
   CHECK(codec.Parse(type, R"({"mode":1,"amount":-1})", value, error));
   CHECK_FALSE(codec.Parse(
       type, R"({"mode":2,"amount":-1})", value, error, &diagnostic));
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
   CHECK(codec.Parse(type, R"({"mode":2,"amount":1})", value, error));
 
   CHECK_FALSE(codec.Parse(type, R"({"start":2})", value, error, &diagnostic));
@@ -897,8 +895,10 @@ TEST_CASE_METHOD(
   bytes.back() = 2;
   CHECK_FALSE(codec.Deserialize(type, bytes, value, error, &diagnostic));
   CHECK(value == original);
-  CHECK(diagnostic.violation.rule == prism::ValidationRule::PositiveIf);
-  CHECK(error.find("when mode equals 2") != std::string::npos);
+  CHECK(diagnostic.violation.rule == prism::ValidationRule::ExclusiveMinimum);
+  CHECK(
+      error.find("expected a value greater than 0, got 0") !=
+      std::string::npos);
 
   auto& fields{std::get<Value::Object>(value.data)};
   fields["start"] = fields.at("end");

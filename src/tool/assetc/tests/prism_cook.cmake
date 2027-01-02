@@ -36,8 +36,10 @@ namespace game;
 import game.Mode;
 struct Movement {
   property Mode mode = Mode.Walk;
-  @positive_if(mode, Mode.Dash) property u8 speed = 0;
-  @required_if(mode, Mode.Dash) @zero_if(mode, Mode.Dash) property u8 delay = 0;
+  @when(mode == Mode.Dash) @positive property u8 speed = 0;
+  @when(mode == Mode.Dash) @required
+  @when(mode == Mode.Dash) @zero
+  property u8 delay = 0;
 }
 ]=])
 generate(mode "${TEST_ROOT}/game/mode.prism")

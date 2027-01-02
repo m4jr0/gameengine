@@ -28,7 +28,7 @@ struct Turret {
 
   @finite
   @min(0)
-  @positive_if(targeting, Mode.Tracking)
+  @when(targeting == Mode.Tracking) @positive
   property f32 range = 0.0;
 }
 ```
@@ -40,7 +40,7 @@ A fixed turret fires in one direction. A tracking turret aims at nearby targets,
 * `@required` means the input must specify `targeting`, even though the generated C++ member defaults to `Mode::Fixed`.
 * `@finite` rejects infinity and NaN.
 * `@min(0)` allows zero but rejects negative ranges.
-* `@positive_if(targeting, Mode.Tracking)` rules out zero when tracking.
+* `@when(targeting == Mode.Tracking) @positive` rules out zero when tracking.
 
 ### Try It!
 
@@ -149,7 +149,7 @@ Use these in compatible defaults and bounds without importing anything.
 
 ### Annotations
 
-Place annotations before the declaration they describe. Each `*_if` rule applies only when `field` equals `trigger`, an integer or enum member.
+Place annotations before the declaration they describe.
 
 | Annotation | Meaning |
 | --- | --- |
@@ -180,14 +180,6 @@ Place annotations before the declaration they describe. Each `*_if` rule applies
 | `@greater_than(other)` | Value > `other`. Both properties must have the same numeric type. |
 | `@greater_equal(other)` | Value ≥ `other`. Both properties must have the same numeric type. |
 | `@when(condition)` | Apply the next property constraint only when the condition is true. |
-| `@required_if(field, trigger)` | Require an explicit key. |
-| `@nonempty_if(field, trigger)` | Require a nonzero length. |
-| `@positive_if(field, trigger)` | Require a positive value. |
-| `@negative_if(field, trigger)` | Require a negative value. |
-| `@zero_if(field, trigger)` | Require zero. |
-| `@nonzero_if(field, trigger)` | Reject zero. |
-| `@equal_if(field, trigger, n)` | Require the value `n`. |
-| `@not_equal_if(field, trigger, n)` | Reject the value `n`. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
 You can combine annotations on the same property. For example, `@min(0) @max(10)` accepts values from 0 through 10.
@@ -216,7 +208,7 @@ struct Turret {
 
 Each `@when` applies to one rule. Here `@message` belongs to `@positive`, and `@finite` always applies. Conditions use Prism property names, including fields declared later. Compare a sibling with a literal or enum member using `==` or `!=`. Boolean properties can stand alone. Combine conditions with `!`, `&&`, `||` and parentheses, as in `@when(enabled && !(paused || broken))`.
 
-Both generated C++ and dynamic schemas check values. Only an authoring reader can check `@required`, since a cooked record no longer says which keys the designer supplied. In C++, that reader passes its key lookup to `ValidatePrismRequiredIf`.
+Both generated C++ and dynamic schemas check values. Only an authoring reader can check `@required`, since a cooked record no longer says which keys the designer supplied. In C++, that reader passes its key lookup to `ValidatePrismPresence`.
 
 #### `@max_length` and `@max_length_bytes`
 
@@ -333,12 +325,12 @@ In `Turret`, `@message` customizes the constraint immediately above it.
 ```prism
 @finite
 @min(0)
-@positive_if(targeting, Mode.Tracking)
+@when(targeting == Mode.Tracking) @positive
 @message("tracking needs a positive range.")
 property f32 range = 0.0;
 ```
 
-If a tracking turret omits `range`, it defaults to zero and fails `@positive_if`. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic.
+If a tracking turret omits `range`, it defaults to zero and fails the guarded `@positive` check. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic.
 
 You can also supply a key, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
 
@@ -603,7 +595,7 @@ struct Turret {
 
   @finite
   @min(0)
-  @positive_if(targeting, Mode.Tracking)
+  @when(targeting == Mode.Tracking) @positive
   @message("tracking needs a positive range.", "turret.range.positive")
   property f32 range = 0.0;
 }
@@ -724,7 +716,7 @@ struct Turret {
 
   @finite
   @min(0)
-  @positive_if(targeting, Mode.Tracking)
+  @when(targeting == Mode.Tracking) @positive
   @message("tracking needs a positive range.", "turret.range.positive")
   property f32 range = 0.0;
 
@@ -844,7 +836,7 @@ struct Turret {
 
   @finite
   @min(0)
-  @positive_if(targeting, Mode.Tracking)
+  @when(targeting == Mode.Tracking) @positive
   property f32 range = 0.0;
 }
 ```
