@@ -13,7 +13,7 @@ Since Prism generates Comet structures, it builds independently of Comet to avoi
 
 ## Quick Start
 
-Save this as `turret.prism` in the repository root.
+To try Prism out, save this as `turret.prism` in the repository root:
 
 ```prism
 namespace game;
@@ -35,11 +35,11 @@ struct Turret {
 
 ### Constraints
 
-A fixed turret fires in one direction. A tracking turret aims at nearby targets, so it needs a positive detection range.
+A fixed turret fires in one direction. A tracking turret aims at nearby targets, so it needs a **positive** detection range.
 
-* `@required` means the input must specify `targeting`, even though the generated C++ member defaults to `Mode::Fixed`.
+* `@required` means the input **must** specify `targeting`, even though the generated C++ member defaults to `Mode::Fixed`.
 * `@finite` rejects infinity and NaN.
-* `@min(0)` allows zero but rejects negative ranges.
+* `@min(0)` allows zero, but rejects negative ranges.
 * `@when(targeting == Mode.Tracking) @positive` rules out zero when tracking.
 
 ### Try It!
@@ -85,7 +85,9 @@ A valid file passes silently. If you want to see validation in action, try chang
 
 ##### Structs
 
-A `struct` groups properties. Put annotations above each property and use `=` to supply a default. Here, the minimum range can't exceed the maximum.
+A `struct` groups properties together. Put annotations above each property, and use `=` to supply a default.
+
+For example, in the code block below, the minimum range can't exceed the maximum:
 
 ```prism
 namespace game;
@@ -99,7 +101,7 @@ struct DetectionRange {
 }
 ```
 
-To use this type in another file, add `import game.DetectionRange;` after the namespace. You can then declare `property DetectionRange range;` inside a struct.
+To use the `DetectionRange` in another file, add `import game.DetectionRange;` after the namespace. You can then declare `property DetectionRange range;` inside a `struct`.
 
 ##### Enums
 
@@ -119,7 +121,11 @@ struct Sensor {
 }
 ```
 
-Without an explicit default, Prism picks the first non-reserved member, `Target.Ground`. Omit `@reserved` if a sensor can have no target. To let a sensor target both ground and air units, see [`@flags`](#flags).
+Without an explicit default, Prism picks the **first non-reserved member**, `Target.Ground`. 
+
+In this example, `@reserved` prevents `Target` from having `None` as an authored value.
+
+If you want to let a sensor target both ground and air units, you can use [`@flags`](#flags) instead.
 
 ##### External Types
 
@@ -179,21 +185,45 @@ Place annotations before the declaration they describe.
 | `@less_equal(other)` | Value ≤ `other`. Both properties must have the same numeric type. |
 | `@greater_than(other)` | Value > `other`. Both properties must have the same numeric type. |
 | `@greater_equal(other)` | Value ≥ `other`. Both properties must have the same numeric type. |
-| `@when(condition)` | Apply one property constraint or a braced group of constraints when the condition is true. |
+| `@when(condition)` | Apply **one property constraint** or a **braced group of constraints** when the condition is true. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
-You can combine annotations on the same property. For example, `@min(0) @max(10)` accepts values from 0 through 10.
+You can combine annotations on the same property. For example, `@min(0) @max(10)` accepts values from `0` through `10`.
 
-* **Duplicates.** `prismc` rejects `@required @required`. Two lower bounds such as `@min(0) @min(5)` also fail with `duplicate validation bound`. The second one doesn't replace the first.
+* **Duplicates.** `prismc` rejects `@required @required`. Two lower bounds such as `@min(0) @min(5)` also fail with `duplicate validation bound`. **The second one doesn't replace the first.**
 * **Contradictions.** No number can satisfy `@min(10) @max(5)` or `@positive @max(0)`. Both fail with `validation bounds admit no representable value`.
 
-The examples below explain selected annotations. See [Scene Management](#scene-management) for a complete example.
+#### Constraints on array items
 
-#### `@when`
+A constraint above `property` applies to the whole array. A constraint inside `<…>` applies to each item. For instance:
 
-The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies. Line breaks don't change the scope. For readability, put unconditional rules first and start each `@when` on its own line.
+```prism
+namespace game;
 
-Use braces when several rules share a condition. Here an enabled tracking turret needs an explicit, positive range. A disabled turret can keep its default range.
+import comet.Array;
+
+struct Scores {
+  property bool ranked = false;
+
+  @when(ranked) @nonempty
+  @max_length(4)
+  property Array<@nonempty Array<@range(1, 10) u8>> rounds;
+}
+```
+
+A ranked game needs at least one round. The four-round limit and all item rules apply to every game. Each round needs at least one score, and each score must be between `1` and `10`.
+
+Prism supports item constraints on `Array` and `StaticArray`.
+
+#### Annotation Specifics
+
+The section below explains some annotations that might need more details on how they work.
+
+##### `@when`
+
+The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies. **Line breaks don't change the scope.** For readability, put unconditional rules first and start each `@when` on its own line.
+
+Use braces when several rules share a condition. For instance, here is an enabled tracking turret needs an explicit, positive range:
 
 ```prism
 namespace game;
@@ -213,107 +243,20 @@ struct Turret {
 }
 ```
 
-The closing brace restores the property's unconditional scope. Here `@finite` always applies. A message belongs to the rule immediately before it and must stay inside the same block.
+The closing brace restores the property's unconditional scope. Here, `@finite` always applies. A message belongs to the rule immediately before it (see `@message` below) and must stay inside the same block.
 
-A block needs at least one constraint. Keep `@alias` and `@meta` outside it. To combine conditions, use `@when(a && b)` instead of nesting blocks.
+You can also use logical operators, as in any programming language:
 
-| Input | Result |
-| --- | --- |
-| `{"targeting":"Tracking"}` | Missing `range`. The default doesn't count as an explicit key. |
-| `{"targeting":"Tracking","range":0}` | The key is present, but zero fails `@positive`. |
-| `{"targeting":"Tracking","enabled":false}` | Valid. The range defaults to zero. |
-
-Use the Prism name of another property in the same record, even if it's declared later or has a JSON alias. Compare it with a literal or enum member using `==` or `!=`. A Boolean can stand alone. Negation applies to a comparison or group, and `&&` binds more tightly than `||`. For example, `a || b && !c` means `a || (b && !c)`. Evaluation short-circuits from left to right.
-
-**Migrating older declarations.** Replace `@positive_if(targeting, Mode.Tracking)` with `@when(targeting == Mode.Tracking) @positive`. A rule with a value keeps that argument, so `@equal_if(targeting, Mode.Fixed, 3)` becomes `@when(targeting == Mode.Fixed) @equal(3)`. Regenerate the C++ headers and schemas together.
+```prism
+@when((mode == Mode.Tracking || mode == Mode.Manual) && !disabled) @required
+property f32 range;
+```
 
 Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
 
-* `@positive @when(enabled) @exclusive_min(0)` repeats the same lower bound. Use `@min(0) @when(enabled) @positive` to allow zero only when disabled.
-* `@less_than(limit) @when(enabled) @greater_equal(limit)` leaves no valid value when enabled. Changing `@less_than` to `@less_equal` allows equality.
+**Note:** `@alias` and `@meta` annotations are not supported with `@when`, since it would obviously make things weird really fast.
 
-Prism preserves operand order and checks distinct conditions separately. If several conditions hold at runtime, the value must satisfy all their rules.
-
-Both generated C++ and dynamic schemas check values. Only an authoring reader can check `@required`, since a cooked record no longer says which keys the designer supplied. In C++, that reader passes its key lookup to `ValidatePrismPresence`.
-
-#### `@max_length` and `@max_length_bytes`
-
-Say a manifest stores a path and a list of related files. You can limit both the number of entries and the space they take in the cooked resource.
-
-```prism
-namespace game;
-
-import comet.Array;
-import comet.TString;
-
-struct Manifest {
-  @max_length(8) @max_length_bytes(9)
-  property TString path;
-
-  @max_length(2) @max_length_bytes(26)
-  property Array<TString> files;
-}
-```
-
-**Paths.** Comet uses `TString` for asset paths. Its C++ storage uses `tchar`, which is narrow on Linux and wide on Windows. Prism applies the same limits on both platforms.
-
-| `path` | Unicode code points | UTF-8 bytes | Result |
-| --- | ---: | ---: | --- |
-| `café.txt` | 8 | 9 | Fits both limits |
-| `cafe1.txt` | 9 | 9 | Exceeds the code point limit |
-| `café.été` | 8 | 11 | Exceeds the byte limit |
-
-A visible character can contain several code points. For example, writing `é` as `e` followed by the combining accent U+0301 uses two code points and three bytes. Prism preserves that spelling.
-
-**Arrays.** `["a.txt", "b.txt"]` fits exactly. Each path takes five UTF-8 bytes plus its eight-byte length prefix. The array's own count is outside its 26-byte budget. Empty arrays use zero payload bytes. C++ padding and allocator storage don't count.
-
-If you used `@max_length` to cap UTF-8 bytes on `TString`, switch that limit to `@max_length_bytes`. Regenerate the schemas and C++ headers together.
-
-#### Numeric equality
-
-Say a game reserves the first and last slot numbers. Each excluded value can have its own message.
-
-```prism
-struct Loadout {
-  @nonzero @message("Select a slot.")
-  @not_equal(u8_max) @message("The last slot is reserved.")
-  property u8 slot = 1;
-}
-```
-
-Equality is exact at the declared precision. Both signs of floating-point zero satisfy `@zero`. All four rules reject NaN. For a tolerance around zero, use a range such as `@range(-0.001, 0.001)`.
-
-#### Constraints on array items
-
-A constraint above `property` applies to the whole array. A constraint inside `<…>` applies to each item.
-
-```prism
-namespace game;
-
-import comet.Array;
-
-struct Scores {
-  property bool ranked = false;
-
-  @when(ranked) @nonempty
-  @max_length(4)
-  property Array<@nonempty Array<@range(1, 10) u8>> rounds;
-}
-```
-
-A ranked game needs at least one round. The four-round limit and all item rules apply to every game. Each round needs at least one score, and each score must be between 1 and 10.
-
-| `rounds` | Result |
-| --- | --- |
-| `[]` | Valid only when `ranked` is false. |
-| `[[8], []]` | The second round fails `@nonempty` at `game.Scores.rounds[1]`. |
-| `[[8], [5, 11]]` | The score 11 fails `@range` at `game.Scores.rounds[1][1]`. |
-
-Both generated C++ and the schema reader use zero-based indices. Put `@when` on a property. To give each item its own condition, use an array of structs and put the condition on a property inside that struct.
-
-Comet supports item constraints on `Array` and `StaticArray`. A custom C++ sequence needs a `sequence = true` binding, with the element type as its first argument. Tools using the schema also need a matching array layout.
-
-#### `@alias`
+##### `@alias`
 
 Say your existing levels store the targeting mode under `"mode"`, but you'd like to call the member `targeting` in C++ without editing every level.
 
@@ -349,15 +292,17 @@ bool IsTracking(const game::Turret& turret) {
 }
 ```
 
-#### `@required`
+##### `@required`
 
-Use `@required` when you want the designer to make an explicit choice. In the example above, `game::Turret{}` starts in fixed mode because we set the default to `Mode.Fixed`. As explained in [Enums](#enums), Prism would also pick `Fixed` here if we omitted the default.
+Use `@required` when you want the designer to make an explicit choice.
 
-In JSON, `{}` fails because the `"mode"` key is missing. Remove `@required` to let the default apply when the key is absent.
+For instance, in the previous example, the JSON value`{}` would fail since the `"mode"` key is missing.
 
-#### `@message`
+In C++, `game::Turret{}` would compile and run with a fixed mode, the default being `Mode.Fixed` (since annotations are used for validation only).
 
-In `Turret`, `@message` customizes the constraint immediately above it.
+##### `@message`
+
+In `Turret`, `@message` customizes the constraint immediately before it.
 
 ```prism
 @finite
@@ -367,17 +312,29 @@ In `Turret`, `@message` customizes the constraint immediately above it.
 property f32 range = 0.0;
 ```
 
-If a tracking turret omits `range`, it defaults to zero and fails the guarded `@positive` check. A negative range fails `@min(0)` first, so you get the standard minimum diagnostic.
+If a tracking turret omits `range`, it defaults to zero and fails the guarded `@positive` check while displaying a `"tracking needs a positive range"` error. A negative range fails `@min(0)` first, so you get the default error message associated to it.
 
-You can also supply a key, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
+You can also supply a key for i18n, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
 
-#### `@reserved`
+##### `@reserved`
+
+Here:
+
+```prism
+namespace game;
+
+enum Target : u8 {
+  @reserved @alias("none") None = 0;
+  @alias("ground") Ground = 1;
+  @alias("air") Air = 2;
+}
+```
 
 Say the engine uses `Target.None` to signal that a sensor has lost its target. That state is useful at runtime, but a designer **must** choose which units the sensor can detect. Marking `None` with `@reserved` keeps the member available in C++ while excluding it from valid data and Prism defaults.
 
-#### `@flags`
+##### `@flags`
 
-Use `@flags` on an unsigned enum when several options can apply at once. Give each option one bit and combine them with `|`.
+Use `@flags` on an unsigned `enum` when several options can apply at once. Give each option one bit and combine them with `|`.
 
 ```prism
 namespace game;
@@ -393,9 +350,9 @@ enum TargetFlags : u8 {
 
 Here, `Both` combines `Ground` and `Air`, so its value is `0x3`.
 
-#### `@meta`
+##### `@meta`
 
-`@meta` attaches a key and an optional string value to a struct or property. The tool reading the metadata decides what it means. For instance, Comet uses `@meta("scene.component")` to [identify components](#scene-management) and `assetc` uses `@meta("asset.ref")` to [track dependencies](#asset-dependencies).
+`@meta` attaches a key and an optional string value to a `struct` or property. The tool reading the metadata decides what it means. For instance, Comet uses `@meta("scene.component")` to [identify components](#scene-management) and `assetc` uses `@meta("asset.ref")` to [track dependencies](#asset-dependencies).
 
 ### Public Headers
 
@@ -526,7 +483,7 @@ Use `--directory PATH` to override the editor's per-user installation directory.
 
 #### Integrating Prism into a Game
 
-Say you're building *Turrets Everywhere* as part of Comet's build. Here's a minimal target that checks a turret's default settings.
+Say you're building a game named *Turrets, Turrets Everywhere!* as part of Comet's build. Here's a minimal target that checks a turret's default settings.
 
 1. Put the [Quick Start](#quick-start) definition in `games/turrets_everywhere/types/turret.prism` and the [public header example](#public-headers) in `games/turrets_everywhere/main.cc`.
 2. Add `add_subdirectory(games/turrets_everywhere)` to the root `CMakeLists.txt` after the `src/tool` subdirectory.
