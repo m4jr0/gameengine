@@ -27,6 +27,7 @@ set(COMET_ASSETC_TARGET "comet_assetc")
 
 set(COMET_TARGET "comet")
 set(COMET_BUILD_TARGET "comet_build")
+set(COMET_ASSETC_LIB_TARGET "comet_assetc_lib")
 set(COMET_CORE_TARGET "comet_core")
 set(COMET_DATA_TARGET "comet_data")
 set(COMET_RUNTIME_TARGET "comet_runtime")
@@ -390,7 +391,7 @@ function(comet_validate_dependencies target_name)
       # Static PRIVATE dependencies can appear as LINK_ONLY entries.
       string(REPLACE "$<LINK_ONLY:" "" dependency "${dependency}")
       string(REPLACE ">" "" dependency "${dependency}")
-      if(dependency MATCHES "^comet_(core|data|runtime|platform|render|engine)$"
+      if(dependency MATCHES "^comet_(core|data|runtime|platform|render|engine|assetc_lib)$"
           OR dependency STREQUAL "${COMET_TARGET}")
         if(NOT dependency IN_LIST ARGN)
           message(FATAL_ERROR
@@ -403,7 +404,8 @@ endfunction()
 
 comet_validate_dependencies(${COMET_CORE_TARGET})
 comet_validate_dependencies(${COMET_DATA_TARGET} ${COMET_CORE_TARGET})
-comet_validate_dependencies(${COMET_ASSETC_TARGET}
+comet_validate_dependencies(${COMET_ASSETC_TARGET} ${COMET_ASSETC_LIB_TARGET})
+comet_validate_dependencies(${COMET_ASSETC_LIB_TARGET}
   ${COMET_CORE_TARGET} ${COMET_DATA_TARGET})
 if(COMET_BUILD_PRISM)
   comet_validate_dependencies(prism_compiler)

@@ -8,9 +8,9 @@
 #
 ################################################################################
 
-add_executable(${COMET_ASSETC_TARGET})
+add_library(${COMET_ASSETC_LIB_TARGET} STATIC)
 
-comet_configure_target(${COMET_ASSETC_TARGET})
+comet_configure_target(${COMET_ASSETC_LIB_TARGET})
 
 # Packages #####################################################################
 find_package(nlohmann_json CONFIG REQUIRED)
@@ -31,7 +31,9 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/asset_utils.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/json_field.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/json_field.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/main.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/command_line.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/compiler.cc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/compiler.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.h"
@@ -87,26 +89,28 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/texture/texture_exporter.h"
 )
 
-target_sources(${COMET_ASSETC_TARGET}
+target_sources(${COMET_ASSETC_LIB_TARGET}
   PRIVATE
     ${COMET_ASSETC_SOURCES}
 )
 
 # Compiling ####################################################################
-target_include_directories(${COMET_ASSETC_TARGET}
+target_include_directories(${COMET_ASSETC_LIB_TARGET}
+  PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
   PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${Stb_INCLUDE_DIR}"
 )
 
 # Precompiled headers ##########################################################
-target_precompile_headers(${COMET_ASSETC_TARGET}
+target_precompile_headers(${COMET_ASSETC_LIB_TARGET}
   PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/assetc_pch.h"
 )
 
 # Linking ######################################################################
-target_link_libraries(${COMET_ASSETC_TARGET}
+target_link_libraries(${COMET_ASSETC_LIB_TARGET}
   PRIVATE
     ${COMET_CORE_TARGET}
     ${COMET_DATA_TARGET}
@@ -119,8 +123,32 @@ target_link_libraries(${COMET_ASSETC_TARGET}
     Threads::Threads
 )
 
+# Standalone compiler ##########################################################
+add_executable(${COMET_ASSETC_TARGET} "${CMAKE_CURRENT_SOURCE_DIR}/main.cc")
+comet_configure_target(${COMET_ASSETC_TARGET})
+target_link_libraries(${COMET_ASSETC_TARGET} PRIVATE ${COMET_ASSETC_LIB_TARGET})
+
 if(COMET_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)
+
+  add_executable(comet_assetc_lib_tests
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_compiler.cc"
+  )
+  target_link_libraries(comet_assetc_lib_tests
+    PRIVATE Catch2::Catch2WithMain ${COMET_ASSETC_LIB_TARGET}
+  )
+
+  set(compiler_test_dir "${CMAKE_CURRENT_BINARY_DIR}/compiler-test-$<CONFIG>")
+  file(GENERATE OUTPUT "${compiler_test_dir}/input assets/test.vk.vert"
+    CONTENT [=[#version 460
+void main() { gl_Position = vec4(0.0); }
+]=]
+  )
+  add_test(NAME comet_assetc_lib COMMAND comet_assetc_lib_tests
+    WORKING_DIRECTORY "${compiler_test_dir}"
+  )
+  set_tests_properties(comet_assetc_lib PROPERTIES TIMEOUT 60)
+
   set(prism_runtime_argument "")
   if(TARGET comet_prism_resource_tests)
     set(prism_runtime_argument "-DRUNTIME_TEST=$<TARGET_FILE:comet_prism_resource_tests>")
