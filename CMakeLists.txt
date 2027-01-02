@@ -377,6 +377,9 @@ if(COMET_BUILD_TESTS)
   add_subdirectory("${PROJECT_SOURCE_DIR}/src/tests")
 endif()
 add_subdirectory("${PROJECT_SOURCE_DIR}/src/tool")
+if(COMET_BUILD_TESTS)
+  add_subdirectory("${PROJECT_SOURCE_DIR}/src/tests/asset_compiler_game")
+endif()
 
 
 # Validate the internal CMake dependency graph after all targets exist.

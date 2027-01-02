@@ -5,3 +5,4 @@
 namespace game;
 
 extern type Rank;
+extern type WeaponName;

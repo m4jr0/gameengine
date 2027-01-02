@@ -5,8 +5,10 @@
 namespace game;
 
 import game.Rank;
+import game.WeaponName;
 
 struct Weapon {
+  @required property WeaponName name;
   @positive property u32 damage = 1;
   property Rank rank;
 }

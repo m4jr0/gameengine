@@ -3,7 +3,8 @@
 # license that can be found in the LICENSE file.
 
 [native."game"]
-include = "cstdint"
+include = "native.h"
 
 [native."game".types]
-Rank = "::std::uint16_t"
+Rank = "::game::Rank"
+WeaponName = "::game::WeaponName"

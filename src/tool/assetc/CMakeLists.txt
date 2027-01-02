@@ -131,7 +131,6 @@ comet_add_asset_compiler(TARGET ${COMET_ASSETC_TARGET} SOURCES main.cc)
 
 if(COMET_BUILD_TESTS)
   find_package(Catch2 3 CONFIG REQUIRED)
-  add_subdirectory(tests/game)
 
   add_executable(comet_assetc_lib_tests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests_compiler.cc"

@@ -615,7 +615,7 @@ This target generates C++ headers. To generate JSON schemas in the same pass, ad
 
 Keep using `comet_assetc` when its exporters and native layouts already cover your game. A game with its own C++ exporters or codecs can build a small executable linked to Comet's static compiler library.
 
-For example, the [test game](../assetc/tests/game) has a `.weapon` exporter and a native `game.Rank` type. Its entry point can share Comet's command line.
+For example, the [test game](../../tests/asset_compiler_game) registers a `.weapon` exporter, a bounded UTF-8 layout for `game.WeaponName` and a custom codec for `game.Rank`. Its entry point can share Comet's command line.
 
 ```cpp
 #include "comet/tool/assetc/compiler.h"
@@ -626,6 +626,7 @@ int main(int argc, char** argv) {
   comet::tool::assetc::Compiler compiler{};
   compiler.RegisterBuiltins();
   if (!compiler.RegisterExporter<WeaponExporter>() ||
+      !compiler.RegisterLayout("game.WeaponName", prism::schema::BoundedUtf8{32}) ||
       !compiler.RegisterCodec<RankCodec>()) {
     return 1;
   }
@@ -650,19 +651,30 @@ comet_add_asset_compiler(
   BINDINGS game.toml
   IMPORT_DIRS imports
   SCHEMA_DIR "assets/schemas"
-  SCHEMA_IMPORTS imports/rank.prism
+  SCHEMA_IMPORTS imports/native.prism
 )
 ```
 
 Only `TARGET` and `SOURCES` are required. If you already have a tool target, you can link it directly with `target_link_libraries(turrets_assetc PRIVATE Comet::AssetCompiler)`.
 
 - `PRISM_DIR` selects game declarations for C++ generation. `BINDINGS` adds your TOML files to Comet's bindings. `IMPORT_DIRS` adds search roots.
-- `SCHEMA_DIR` selects a generated output directory relative to the current **build** directory. A file under `types/weapons/axe.prism` produces `assets/schemas/weapons/axe.schema.json`. `SCHEMA_IMPORTS` also emits schemas for explicitly listed imports, such as `assets/schemas/rank.schema.json`.
+- `SCHEMA_DIR` selects a generated output directory relative to the current **build** directory. A file under `types/weapons/axe.prism` produces `assets/schemas/weapons/axe.schema.json`. `SCHEMA_IMPORTS` also emits schemas for explicitly listed imports, such as `assets/schemas/native.schema.json`.
 - With the example above, stage the game's authored files under the build's `assets/` directory and run the tool from the build directory. Scenes and data files list paths relative to that asset root, including imported schemas.
 
 `Run(argc, argv, defaults)` accepts [CompilerOptions](../assetc/include/comet/tool/assetc/compiler.h). CLI paths override the defaults. For programmatic cooking, `Compile(options)` skips argument parsing.
 
 Optional hooks initialize game state before workers start and release it after workers join. Exporters can read that state through `context.user_data`. Both hooks run on the calling thread with Comet's allocator attached. If initialization fails, it must clean up its own partial state. Run one compiler at a time, outside a running engine.
+
+You can build the test game independently with the same dependencies as Comet. Its reader links only to `comet_data` and checks the cooked weapons and scene against the game's generated C++ types.
+
+```sh
+cmake -S src/tests/asset_compiler_game -B build/weapon-game \
+  -DCOMET_SOURCE_DIR="$PWD" -DCMAKE_BUILD_TYPE=Debug
+
+cmake --build build/weapon-game --config Debug
+
+ctest --test-dir build/weapon-game -C Debug --output-on-failure
+```
 
 #### Generating Files Manually
 
