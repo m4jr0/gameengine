@@ -4,11 +4,16 @@
 
 namespace game;
 
+import comet.AssetRef;
+import comet.asset.Prefab;
+import game.Enchantment;
 import game.Rank;
 import game.WeaponName;
 
 struct Weapon {
   @required property WeaponName name;
   @positive property u32 damage = 1;
+  property AssetRef<Prefab> appearance;
+  property AssetRef<Enchantment> enchantment;
   property Rank rank;
 }

@@ -13,6 +13,7 @@
 #include "comet/core/memory/allocator/system_allocator.h"
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/data/resource/scene/scene_resource.h"
+#include "enchantment.h"
 #include "loadout.h"
 #include "weapon.h"
 
@@ -54,6 +55,18 @@ bool CheckExport(memory::Allocator* allocator, u32 damage) {
          Matches(weapon.value, "Axe", damage, 3);
 }
 
+bool CheckEnchantment(
+    memory::Allocator* allocator, const AssetRef<game::Enchantment>& ref) {
+  using EnchantmentResource = PrismResource<game::Enchantment>;
+  const auto id{GenerateResourceIdFromPath<EnchantmentResource>(ref.path)};
+  ResourceFile file{};
+  EnchantmentResource enchantment{};
+  return Read(GetRaw(id), allocator, file) &&
+         TryUnpackPrismResource(file, allocator, enchantment) &&
+         enchantment.GetId() == id &&
+         enchantment.value.bonus == 5;
+}
+
 bool CheckData(memory::Allocator* allocator) {
   const auto id{
       GenerateResourceIdFromPath<WeaponResource>(COMET_TCHAR("sword.cdata"))};
@@ -62,7 +75,10 @@ bool CheckData(memory::Allocator* allocator) {
   if (!Read(GetRaw(id), allocator, file) ||
       !TryUnpackPrismResource(file, allocator, sword) ||
       sword.GetId() != id ||
-      !Matches(sword.value, "Sword", 17, 4)) {
+      !Matches(sword.value, "Sword", 17, 4) ||
+      sword.value.appearance.path != COMET_TCHAR("blade.cprefab") ||
+      sword.value.enchantment.path != COMET_TCHAR("fire.cdata") ||
+      !CheckEnchantment(allocator, sword.value.enchantment)) {
     return false;
   }
 
@@ -109,24 +125,30 @@ bool CheckScene(memory::Allocator* allocator) {
   if (!serialization::Deserialize(reader, loadout) ||
       reader.GetRemainingSize() != 0 ||
       !game::ValidatePrism(loadout) ||
-      loadout.source.path != COMET_TCHAR("axe.weapon") ||
+      loadout.primary.path != COMET_TCHAR("axe.weapon") ||
+      loadout.secondary.path != COMET_TCHAR("sword.cdata") ||
+      loadout.inventory.GetSize() != 2 ||
+      loadout.inventory[0].path != COMET_TCHAR("dagger.weapon") ||
+      loadout.inventory[1].path != COMET_TCHAR("axe.weapon") ||
       !Matches(loadout.fallback, "Blade", 7, 10)) {
     return false;
   }
 
   auto& equipment{loadout.equipment};
-  auto& weapons{equipment.weapons};
+  const auto& presets{equipment.presets};
   if (!equipment.model.path.IsEmpty() || !equipment.icon.path.IsEmpty() ||
       equipment.preview.path != COMET_TCHAR("sword.cdata") ||
-      weapons.GetSize() != 2 ||
-      weapons[0].path != COMET_TCHAR("axe.weapon") ||
-      weapons[1].path != COMET_TCHAR("sword.cdata")) {
+      presets.GetSize() != 2 ||
+      presets[0][0].path != COMET_TCHAR("axe.weapon") ||
+      presets[0][1].path != COMET_TCHAR("sword.cdata") ||
+      presets[1][0].path != COMET_TCHAR("dagger.weapon") ||
+      presets[1][1].path != COMET_TCHAR("bow.weapon")) {
     return false;
   }
 
-  weapons[1].path = COMET_TCHAR("../sword.cdata");
+  loadout.inventory[1].path = COMET_TCHAR("../sword.cdata");
   if (game::ValidatePrism(loadout)) return false;
-  weapons[1].path = COMET_TCHAR("");
+  loadout.inventory[1].path = COMET_TCHAR("");
   return !game::ValidatePrism(loadout);
 }
 }  // namespace

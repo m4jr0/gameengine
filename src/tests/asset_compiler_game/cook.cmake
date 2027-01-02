@@ -26,7 +26,8 @@ function(expect_rejection path content diagnostic)
   run_tool(1 -f)
   file(WRITE "${path}" "${original}")
 
-  if(NOT log MATCHES "${diagnostic}")
+  string(FIND "${log}" "${diagnostic}" position)
+  if(position EQUAL -1)
     message(FATAL_ERROR "Missing diagnostic '${diagnostic}': ${log}")
   endif()
 endfunction()
@@ -46,19 +47,47 @@ run_tool(0 --test-registrations)
 
 file(WRITE "${assets}/axe.weapon" "42 Axe 3 balance.txt")
 file(WRITE "${assets}/balance.txt" "15")
+file(WRITE "${assets}/dagger.weapon" "43 Dagger 1 spares.txt")
+file(WRITE "${assets}/bow.weapon" "44 Bow 2 spares.txt")
+file(WRITE "${assets}/spares.txt" "8")
+
+file(WRITE "${assets}/blade.cprefab" [=[
+{
+  "version": 1,
+  "entities": [{"id": "00000000-0000-0000-0000-000000000002"}]
+}
+]=])
+file(WRITE "${assets}/fire.cdata" [=[
+{
+  "type": "game.Enchantment",
+  "schemas": ["schemas/enchantment.schema.json"],
+  "value": {"bonus": 5}
+}
+]=])
+
+# Both the game exporter and the dynamic Prism exporter produce game.Weapon.
+
 set(data [=[
 {
   "type": "game.Weapon",
-  "schemas": ["schemas/weapon.schema.json", "schemas/native.schema.json"],
-  "value": {"name": "Sword", "damage": 17, "rank": 4}
+  "schemas": [
+    "schemas/weapon.schema.json", "schemas/native.schema.json",
+    "schemas/enchantment.schema.json",
+    "schemas/asset.schema.json", "schemas/asset_ref.schema.json"
+  ],
+  "value": {
+    "name": "Sword", "damage": 17, "rank": 4,
+    "appearance": "blade.cprefab", "enchantment": "fire.cdata"
+  }
 }
 ]=])
+
 set(scene [=[
 {
   "version": 1,
   "schemas": [
     "schemas/loadout.schema.json", "schemas/weapon.schema.json",
-    "schemas/native.schema.json",
+    "schemas/native.schema.json", "schemas/enchantment.schema.json",
     "schemas/array.schema.json", "schemas/asset.schema.json",
     "schemas/asset_ref.schema.json"
   ],
@@ -66,11 +95,16 @@ set(scene [=[
     "id": "00000000-0000-0000-0000-000000000001",
     "components": {
       "game.Loadout": {
-        "source": "axe.weapon",
+        "primary": "axe.weapon",
+        "secondary": "sword.cdata",
+        "inventory": ["dagger.weapon", "axe.weapon"],
         "fallback": {"name": "Blade", "damage": 7, "rank": 10},
         "equipment": {
           "preview": "sword.cdata",
-          "weapons": ["axe.weapon", "sword.cdata"]
+          "sets": [
+            ["axe.weapon", "sword.cdata"],
+            ["dagger.weapon", "bow.weapon"]
+          ]
         }
       }
     }
@@ -88,50 +122,88 @@ if(NOT EXISTS "${ROOT}/override/42" OR NOT EXISTS "${ROOT}/metadata/sword.cdata.
   message(FATAL_ERROR "CLI flags did not override the game defaults")
 endif()
 
-# asset_version increments on each successful export, even if its output
-# bytes stay the same. Check exactly which assets each cook invalidated.
-function(check_version asset expected)
+# Repeated paths share one identity, even across nested and unrestricted uses.
+function(check_references asset expected)
   file(READ "${metadata}/${asset}.meta" document)
-  string(JSON version GET "${document}" asset_version)
-  if(NOT version EQUAL expected)
-    message(FATAL_ERROR "${asset}: expected version ${expected}, got ${version}")
+  string(JSON actual GET "${document}" asset_input_types)
+  string(JSON matches EQUAL "${actual}" "${expected}")
+  string(JSON inputs LENGTH "${document}" asset_inputs)
+  string(JSON count LENGTH "${expected}")
+  if(NOT matches OR NOT inputs EQUAL count)
+    message(FATAL_ERROR "${asset}: unexpected references in ${document}")
   endif()
 endfunction()
 
-function(check_versions axe sword scene)
-  check_version(axe.weapon ${axe})
-  check_version(sword.cdata ${sword})
-  check_version(arena.cscene ${scene})
+check_references(arena.cscene [=[
+{
+  "axe.weapon": {"record": "game.Weapon"},
+  "dagger.weapon": {"record": "game.Weapon"},
+  "bow.weapon": {"record": "game.Weapon"},
+  "sword.cdata": {"dynamic": "game.Weapon"}
+}
+]=])
+
+check_references(sword.cdata [=[
+{
+  "fire.cdata": {"dynamic": "game.Enchantment"},
+  "blade.cprefab": {"native": "comet.asset.Prefab"}
+}
+]=])
+
+# asset_version increments even if the exporter produces identical bytes.
+function(check_recook)
+  set(sources axe.weapon dagger.weapon bow.weapon sword.cdata fire.cdata
+    blade.cprefab arena.cscene)
+  foreach(asset IN LISTS sources)
+    file(READ "${metadata}/${asset}.meta" document)
+    string(JSON before_${asset} GET "${document}" asset_version)
+  endforeach()
+
+  run_tool(0)
+  foreach(asset IN LISTS sources)
+    set(expected "${before_${asset}}")
+    if(asset IN_LIST ARGN)
+      math(EXPR expected "${expected} + 1")
+    endif()
+
+    file(READ "${metadata}/${asset}.meta" document)
+    string(JSON version GET "${document}" asset_version)
+    if(NOT version EQUAL expected)
+      message(FATAL_ERROR "${asset}: expected version ${expected}, got ${version}")
+    endif()
+  endforeach()
 endfunction()
 
-check_versions(1 1 1)
-run_tool(0)
-check_versions(1 1 1)
+check_recook()
 
 # Separate the edits from the initial cook on coarse timestamp filesystems.
 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
 
 # Only the custom exporter reads balance.txt through TrackDependency.
 file(WRITE "${assets}/balance.txt" "120")
-run_tool(0)
-check_versions(2 1 1)
+check_recook(axe.weapon)
 check_game(120)
 
-# The scene tracks the .weapon source through AssetRef<Weapon>.
+# A reference tracks its target's source, without inheriting its inputs.
+file(APPEND "${assets}/fire.cdata" " ")
+check_recook(fire.cdata sword.cdata)
+
+file(APPEND "${assets}/blade.cprefab" " ")
+check_recook(blade.cprefab sword.cdata)
+
+# The bow is reachable only through equipment.sets[1][1].
+file(WRITE "${assets}/bow.weapon" "44 Bow 4 spares.txt")
+check_recook(bow.weapon arena.cscene)
+
 file(APPEND "${assets}/axe.weapon" "\n")
-run_tool(0)
-check_versions(3 1 2)
+check_recook(axe.weapon arena.cscene)
 
-# Both dynamic records use the native schema. The exporter uses C++.
 file(APPEND "${assets}/schemas/native.schema.json" "\n")
-run_tool(0)
-check_versions(3 2 3)
+check_recook(sword.cdata arena.cscene)
 
-# Only the typed paths refer to sword.cdata. A change to this record must
-# invalidate the scene even if the exporter-specific source stays the same.
 file(APPEND "${assets}/sword.cdata" " ")
-run_tool(0)
-check_versions(3 3 4)
+check_recook(sword.cdata arena.cscene)
+check_recook()
 check_game(120)
 
 # A previously accepted game record cannot satisfy a native model target.
@@ -148,7 +220,7 @@ expect_rejection("${assets}/sword.cdata" "${invalid}" "native buffer capacity")
 string(REPLACE [=["rank": 10]=] [=["rank": 111]=] invalid "${scene}")
 expect_rejection("${assets}/arena.cscene" "${invalid}" "weapon rank exceeds 10")
 
-string(REPLACE [=["axe.weapon", "sword.cdata"]=] [=["", "sword.cdata"]=] invalid "${scene}")
+string(JSON invalid SET "${scene}" entities 0 components game.Loadout inventory 0 [[""]])
 expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a nonempty value")
 
 string(REPLACE [=["sword.cdata"]=] [=["../sword.cdata"]=] invalid "${scene}")
@@ -157,8 +229,25 @@ expect_rejection("${assets}/arena.cscene" "${invalid}" "canonical asset-relative
 string(REPLACE [=["sword.cdata"]=] [=[{"path":"sword.cdata"}]=] invalid "${scene}")
 expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a string")
 
-string(REPLACE "axe.weapon" "balance.txt" invalid "${scene}")
-expect_rejection("${assets}/arena.cscene" "${invalid}" "game.Loadout.source: no declared asset type for balance.txt")
+string(JSON invalid SET "${scene}" entities 0 components game.Loadout primary [["balance.txt"]])
+expect_rejection("${assets}/arena.cscene" "${invalid}"
+  "game.Loadout.primary: no declared asset type for balance.txt")
+
+string(JSON invalid SET "${scene}" entities 0 components game.Loadout inventory 1 [["missing.weapon"]])
+expect_rejection("${assets}/arena.cscene" "${invalid}"
+  "game.Loadout.inventory[1]: missing or invalid asset: missing.weapon")
+
+string(JSON invalid SET "${scene}" entities 0 components game.Loadout equipment sets 1 1 [["fire.cdata"]])
+expect_rejection("${assets}/arena.cscene" "${invalid}"
+  "game.Loadout.equipment.sets[1][1]: expected game.Weapon, found game.Enchantment at fire.cdata")
+
+string(JSON invalid SET "${data}" value enchantment [["axe.weapon"]])
+expect_rejection("${assets}/sword.cdata" "${invalid}"
+  "game.Weapon.enchantment: expected game.Enchantment, found game.Weapon at axe.weapon")
+
+string(JSON invalid SET "${data}" value appearance [["fire.cdata"]])
+expect_rejection("${assets}/sword.cdata" "${invalid}"
+  "game.Weapon.appearance: expected comet.asset.Prefab, found game.Enchantment at fire.cdata")
 
 expect_rejection("${assets}/axe.weapon" "42 Axe 3 missing.txt" "missing or invalid dependency")
 check_game(120)
@@ -175,16 +264,20 @@ if(DEFINED STOCK)
     message(FATAL_ERROR "The stock compiler exported a game-only extension")
   endif()
 
-  file(COPY "${assets}/schemas" "${assets}/sword.cdata" DESTINATION "${stock_input}")
+  file(COPY "${assets}/schemas" "${assets}/sword.cdata"
+    "${assets}/fire.cdata" "${assets}/blade.cprefab" DESTINATION "${stock_input}")
   run_tool(1 -a stock_input -r stock -m stock_metadata -f)
   if(NOT log MATCHES "missing layout for game[.](WeaponName|Rank)")
     message(FATAL_ERROR "Expected a missing game layout: ${log}")
   endif()
 
   file(REMOVE "${stock_input}/sword.cdata")
-  file(COPY "${assets}/arena.cscene" DESTINATION "${stock_input}")
+  string(JSON stock_scene REMOVE "${scene}" entities 0 components game.Loadout equipment)
+  string(REPLACE "sword.cdata" "axe.weapon" stock_scene "${stock_scene}")
+  string(REPLACE "dagger.weapon" "axe.weapon" stock_scene "${stock_scene}")
+  file(WRITE "${stock_input}/arena.cscene" "${stock_scene}")
   run_tool(1 -a stock_input -r stock -m stock_metadata -f)
-  if(NOT log MATCHES "no declared asset type for axe.weapon")
+  if(NOT log MATCHES "game[.]Loadout[.]primary: no declared asset type for axe[.]weapon")
     message(FATAL_ERROR "Expected an unregistered game asset type: ${log}")
   endif()
 endif()

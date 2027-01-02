@@ -6,6 +6,7 @@ namespace game;
 
 import comet.Array;
 import comet.AssetRef;
+import comet.StaticArray;
 import comet.asset.Any;
 import comet.asset.Model;
 import comet.asset.Texture;
@@ -15,12 +16,17 @@ struct Equipment {
   property AssetRef<Model> model;
   property AssetRef<Texture> icon;
   @max_length(32) property AssetRef<Any> preview;
-  property Array<@nonempty AssetRef<Weapon>> weapons;
+
+  @alias("sets")
+  property Array<StaticArray<AssetRef<Weapon>, 2>> presets;
 }
 
 @meta("scene.component")
 struct Loadout {
-  @required @nonempty property AssetRef<Weapon> source;
+  @required @nonempty property AssetRef<Weapon> primary;
+  @required @nonempty property AssetRef<Weapon> secondary;
+  @required property Array<@nonempty AssetRef<Weapon>> inventory;
+
   @required property Weapon fallback;
   property Equipment equipment;
 }

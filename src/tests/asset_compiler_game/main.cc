@@ -16,6 +16,7 @@
 
 #include "comet/data/resource/prism/prism_resource.h"
 #include "comet/tool/assetc/compiler.h"
+#include "enchantment.h"
 #include "weapon.h"
 
 namespace {
@@ -106,8 +107,23 @@ class WeaponExporter final : public assetc::AssetExporter {
   }
 };
 
+// Different source identities cannot claim the same extension.
+class ConflictingExporter final : public assetc::AssetExporter {
+ public:
+  static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")};
+
+  [[nodiscard]] static constexpr assetc::AssetTypes DescribeAssetTypes(
+      comet::CTStringView) {
+    return {.source = comet::asset::kPrismAssetType<game::Enchantment>};
+  }
+
+ private:
+  void PopulateFiles(assetc::ResourceFilesContext&) const override {}
+};
+
 bool CheckRegistrations(assetc::Compiler& compiler, schema::BoundedUtf8 name) {
   if (compiler.RegisterExporter<WeaponExporter>() ||
+      compiler.RegisterExporter<ConflictingExporter>() ||
       compiler.RegisterLayout("game.WeaponName", name) ||
       compiler.RegisterCodec<RankCodec>()) {
     return false;
