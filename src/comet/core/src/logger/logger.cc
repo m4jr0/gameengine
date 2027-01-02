@@ -166,10 +166,9 @@ void Logger::ShutdownInternal() {
 }
 
 void Logger::ListenToFlushRequests() {
-  while (!is_initialized_.load(std::memory_order_acquire)) {
-    thread::Yield();
-  }
-
+  // Initialize publishes both flags before launching this thread. A short
+  // cook can already be shutting down when the thread first runs. Waiting
+  // for is_initialized_ here would then block the caller joining us.
   flush_chrono_.Start(kFlushIntervalInMs_);
 
   while (is_running_.load(std::memory_order_acquire)) {
