@@ -17,6 +17,13 @@ class SceneExporter : public AssetExporter {
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("cscene"), kPrefabExtension};
 
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(
+      CTStringView extension) {
+    return {
+        .source = IsSameExtension(extension, kPrefabExtension) ? asset::kPrefab
+                                                               : asset::kScene};
+  }
+
   SceneExporter() { compression_mode_ = resource::CompressionMode::None; }
 
   [[nodiscard]] bool AreInputsCurrent(

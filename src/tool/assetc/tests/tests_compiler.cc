@@ -52,11 +52,18 @@ namespace {
 using namespace comet;
 using namespace comet::tool::assetc;
 
+constexpr asset::AssetType kWeapon{
+    "game.Weapon", asset::AssetTypeKind::PrismRecord};
+
 class WeaponExporter final : public AssetExporter {
  public:
   static constexpr std::string_view kReferenceKind{"weapon"};
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("weapon"), COMET_TCHAR("disabled")};
+
+  static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = kWeapon};
+  }
 
   inline static int exports{0};
   inline static int instances{0};
@@ -134,6 +141,58 @@ struct ReservedExtension : DialogueExporter {
 struct InvalidExtension : DialogueExporter {
   static constexpr CTStringView kExtensions[]{COMET_TCHAR(".weapon")};
 };
+
+struct UnqualifiedType : DialogueExporter {
+  static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = {"Dialogue"}};
+  }
+};
+
+struct AmbiguousSource : DialogueExporter {
+  static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = kWeapon, .source_from_record = true};
+  }
+};
+
+struct DuplicateSubasset : DialogueExporter {
+  static constexpr asset::AssetType kItems[]{asset::kMesh, asset::kMesh};
+
+  static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = kWeapon, .subassets = kItems};
+  }
+};
+
+// Query through the public exporter API during a cook. Inspect the captured
+// results after the workers and exporter instances have been torn down.
+struct TypeProbe : AssetExporter {
+  static constexpr CTStringView kExtensions[]{COMET_TCHAR("probe")};
+  inline static AssetTypes model{};
+  inline static AssetTypes texture{};
+  inline static AssetTypes shader{};
+  inline static AssetTypes module{};
+  inline static AssetTypes scene{};
+  inline static AssetTypes prefab{};
+  inline static AssetTypes data{};
+  inline static AssetTypes weapon{};
+  inline static AssetTypes disabled{};
+  inline static AssetTypes sidecar{};
+  inline static AssetTypes undeclared{};
+
+  void PopulateFiles(ResourceFilesContext& context) const override {
+    model = context.GetAssetTypes(COMET_TCHAR("models/eve.FBX"));
+    texture = context.GetAssetTypes(COMET_TCHAR("brick.png"));
+    shader = context.GetAssetTypes(COMET_TCHAR("pbr.cshader"));
+    module = context.GetAssetTypes(COMET_TCHAR("pbr.vk.vert"));
+    scene = context.GetAssetTypes(COMET_TCHAR("arena.cscene"));
+    prefab = context.GetAssetTypes(COMET_TCHAR("tower.cprefab"));
+    data = context.GetAssetTypes(COMET_TCHAR("item.cdata"));
+    weapon = context.GetAssetTypes(COMET_TCHAR("rifle.weapon"));
+    disabled = context.GetAssetTypes(COMET_TCHAR("ignored.disabled"));
+    sidecar = context.GetAssetTypes(COMET_TCHAR("damage.txt"));
+    undeclared = context.GetAssetTypes(COMET_TCHAR("self.probe"));
+    context.source_only = true;
+  }
+};
 }  // namespace
 
 TEST_CASE("Exporter registration rejects conflicts atomically", "[assetc]") {
@@ -146,8 +205,68 @@ TEST_CASE("Exporter registration rejects conflicts atomically", "[assetc]") {
   CHECK_FALSE(compiler.RegisterExporter<BuiltinConflict>());
   CHECK_FALSE(compiler.RegisterExporter<ReservedExtension>());
   CHECK_FALSE(compiler.RegisterExporter<InvalidExtension>());
+  CHECK_FALSE(compiler.RegisterExporter<UnqualifiedType>());
+  CHECK_FALSE(compiler.RegisterExporter<AmbiguousSource>());
+  CHECK_FALSE(compiler.RegisterExporter<DuplicateSubasset>());
   CHECK(compiler.RegisterExporter<DialogueExporter>());
   CHECK(WeaponExporter::instances == 0);
+}
+
+TEST_CASE(
+    "Source compatibility distinguishes records and subassets", "[assetc]") {
+  namespace fs = std::filesystem;
+  REQUIRE(fs::is_regular_file("input assets/test.vk.vert"));
+  fs::create_directories("type-assets");
+  std::ofstream{"type-assets/test.probe"} << "probe";
+
+  Compiler compiler{};
+  REQUIRE(compiler.RegisterExporter<WeaponExporter>());
+  REQUIRE(compiler.RegisterExporter<TypeProbe>());
+  REQUIRE(compiler.Compile({
+      .asset_path = "type-assets",
+      .resource_path = "type-resources",
+      .metadata_path = "type-metadata",
+      .force = true,
+  }));
+
+  using Probe = TypeProbe;
+  using enum AssetCompatibility;
+  CHECK(Probe::model.HasSource());
+  CHECK(Probe::model.CheckSource(asset::kModel) == Compatible);
+  CHECK(Probe::model.CheckSource(asset::kTexture) == Incompatible);
+  CHECK_FALSE(Probe::model.CanContain(asset::kTexture));
+  for (const auto type :
+       {asset::kMesh, asset::kSkeleton, asset::kAnimationClip,
+        asset::kMaterial}) {
+    CAPTURE(type.name);
+    CHECK(Probe::model.CanContain(type));
+    CHECK(Probe::model.CheckSource(type) == Incompatible);
+  }
+
+  CHECK(Probe::texture.CheckSource(asset::kTexture) == Compatible);
+  CHECK(Probe::shader.CheckSource(asset::kShader) == Compatible);
+  CHECK(Probe::module.CheckSource(asset::kShaderModule) == Compatible);
+  CHECK(Probe::scene.CheckSource(asset::kScene) == Compatible);
+  CHECK(Probe::prefab.CheckSource(asset::kPrefab) == Compatible);
+  CHECK(Probe::prefab.CheckSource(asset::kScene) == Incompatible);
+  CHECK_FALSE(Probe::disabled.HasSource());
+  CHECK_FALSE(Probe::sidecar.HasSource());
+  CHECK_FALSE(Probe::undeclared.HasSource());
+
+  CHECK(Probe::weapon.CheckSource(kWeapon) == Compatible);
+  CHECK(Probe::weapon.CheckSource({"game.Weapon"}) == Incompatible);
+  CHECK(Probe::data.HasSource());
+  CHECK(Probe::data.CheckSource(asset::kModel) == Incompatible);
+  CHECK(Probe::data.CheckSource(kWeapon) == NeedsInspection);
+
+  prism::schema::Type root{};
+  root.name = "game.Weapon";
+  CHECK(Probe::data.MatchesRecord(kWeapon, root));
+  root.name = "game.WeaponStats";
+  CHECK_FALSE(Probe::data.MatchesRecord(kWeapon, root));
+  root.name = "game.Weapon";
+  root.kind = prism::schema::Kind::Enum;
+  CHECK_FALSE(Probe::data.MatchesRecord(kWeapon, root));
 }
 
 TEST_CASE("Custom exporters participate in incremental cooking", "[assetc]") {

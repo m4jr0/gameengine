@@ -36,6 +36,7 @@ set(COMET_ASSETC_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/command_line.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/compiler.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/asset_exporter.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/asset_types.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/tool/assetc/compiler.h"
 
   "${CMAKE_CURRENT_SOURCE_DIR}/exporter/asset_exporter.cc"

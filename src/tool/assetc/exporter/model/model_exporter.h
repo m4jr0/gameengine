@@ -27,6 +27,13 @@ class ModelExporter : public AssetExporter {
       COMET_TCHAR("obj"), COMET_TCHAR("fbx"), COMET_TCHAR("dae"),
       COMET_TCHAR("gltf"), COMET_TCHAR("glb")};
 
+  static constexpr asset::AssetType kSubassets[]{
+      asset::kMesh, asset::kSkeleton, asset::kAnimationClip, asset::kMaterial};
+
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = asset::kModel, .subassets = kSubassets};
+  }
+
   ModelExporter() = default;
   ModelExporter(const ModelExporter&) = delete;
   ModelExporter(ModelExporter&&) = delete;

@@ -645,6 +645,27 @@ The [weapon exporter](../../tests/asset_compiler_game/main.cc) illustrates the c
 - Pack resources using `context.allocator` and append them to `context.files`. An empty result signals failure unless you set `context.source_only` for a validated input that intentionally emits nothing. Join any nested jobs before returning.
 - For exporter-specific invalidation, save a revision in `context.asset_descr.metadata` and check it in `AreInputsCurrent`. Returning `false` requests a recook. The compiler already checks the source, tracked dependencies, registered codec revisions and missing outputs.
 
+##### Source types and subassets
+
+The extension selects an exporter. The exporter describes what each format represents. For example, the test game's `.weapon` files represent the Prism record `game.Weapon`. Inside `WeaponExporter`, the declaration uses the qualified name from generated reflection.
+
+```cpp
+static constexpr comet::tool::assetc::AssetTypes DescribeAssetTypes(
+    comet::CTStringView) {
+  return {.source = comet::asset::kPrismAssetType<game::Weapon>};
+}
+```
+
+A game can also declare a native type with `comet::asset::AssetType{"game.Dialogue"}`. Compatibility requires the same domain (native or Prism record) and the same case-sensitive qualified name. Several formats can share an identity. Each exporter supplies its declarations at compile time alongside its extensions.
+
+Inside `PopulateFiles`, `context.GetAssetTypes(path)` queries the selected exporter without opening the file or tracking a dependency.
+
+- `HasSource()` accepts any declared source, including authoring-only prefabs. Ordinary sidecars can still be tracked with `TrackDependency`.
+- `CheckSource(expected)` compares the whole source. A `.cdata` file needs inspection for a Prism record. Pass its actual root declaration to `MatchesRecord(expected, root)` to distinguish a weapon from another record in the same schema.
+- `CanContain(expected)` checks whether a format can expose a subasset of that type. For example, `eve.fbx` is a model. Selecting a mesh also requires a persistent mesh ID and a check that it exists in that model. A model can contain zero animation clips.
+
+A model may cook into a static or skeletal model resource and additional resources. Meshes can live inside the model. The source type stays the same regardless of the cooked resource types, and loading a resource gives it a separate runtime handle. Existing `@meta("asset.ref", ...)` checks still use exporter kinds.
+
 ##### Linking the tool
 
 In a separate project, configure Comet's dependencies in the parent build before adding Comet. A tools-only build can use the following setup with a Comet checkout under `comet/`.

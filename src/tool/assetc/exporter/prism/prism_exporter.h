@@ -21,6 +21,10 @@ class PrismExporter final : public AssetExporter {
   static constexpr std::string_view kReferenceKind{"data"};
   static constexpr CTStringView kExtensions[]{COMET_TCHAR("cdata")};
 
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source_from_record = true};
+  }
+
   PrismExporter() { compression_mode_ = resource::CompressionMode::None; }
   [[nodiscard]] static bool InputsMatch(
       const TString& root, const nlohmann::json& metadata);

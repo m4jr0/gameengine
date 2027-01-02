@@ -29,6 +29,10 @@
 namespace comet {
 namespace tool {
 namespace assetc {
+AssetTypes ResourceFilesContext::GetAssetTypes(CTStringView path) const {
+  return exporters.GetAssetTypes(GetExtension(path));
+}
+
 const prism::schema::ValueCodec& ResourceFilesContext::GetValueCodec(
     const prism::schema::Registry& registry) {
   const auto& bindings{exporters.GetBindings()};

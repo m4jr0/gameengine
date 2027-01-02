@@ -6,6 +6,7 @@
 #define COMET_TOOL_ASSETC_COMPILER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <array>
 #include <span>
 #include <string_view>
 ////////////////////////////////////////////////////////////////////////////////
@@ -43,10 +44,27 @@ struct PrismBindings {
   nlohmann::json revisions = nlohmann::json::object();
 };
 
+struct ExportFormat {
+  CTStringView extension{COMET_TCHAR("")};
+  AssetTypes types{};
+};
+
+// Evaluate each declaration once. Registration and all subsequent cooks
+// share the exact same immutable types, including their backing storage.
+template <typename T>
+inline constexpr auto kExportFormats{[]() consteval {
+  std::array<ExportFormat, std::size(T::kExtensions)> formats{};
+  for (usize i{0}; i < formats.size(); ++i) {
+    const auto extension{T::kExtensions[i]};
+    formats[i] = {extension, T::DescribeAssetTypes(extension)};
+  }
+  return formats;
+}()};
+
 // Registration borrows static declarations. Instances belong to a single cook.
 struct ExporterRegistration {
   std::string_view kind{};
-  std::span<const CTStringView> extensions{};
+  std::span<const ExportFormat> formats{};
   memory::UniquePtr<AssetExporter> (*create)(){nullptr};
 };
 }  // namespace internal
@@ -63,7 +81,8 @@ class Compiler {
   Compiler& operator=(const Compiler&) = delete;
 
   // Declare static constexpr CTStringView kExtensions[] with lowercase
-  // suffixes without dots, and optionally a unique kReferenceKind.
+  // suffixes without dots. DescribeAssetTypes supplies the semantic types.
+  // An optional kReferenceKind serves existing string-based references.
   template <typename T>
     requires(is_base_of_v<AssetExporter, T> && is_default_constructible_v<T>)
   [[nodiscard]] bool RegisterExporter() {
@@ -114,7 +133,7 @@ class Compiler {
   template <typename T>
   static consteval internal::ExporterRegistration Describe() {
     return {
-        T::kReferenceKind, T::kExtensions,
+        T::kReferenceKind, internal::kExportFormats<T>,
         []() -> memory::UniquePtr<AssetExporter> {
           return memory::UniquePtr<AssetExporter>{new T{}};
         }};

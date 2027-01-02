@@ -18,6 +18,10 @@ class ShaderExporter : public AssetExporter {
   static constexpr std::string_view kReferenceKind{"shader"};
   static constexpr CTStringView kExtensions[]{COMET_TCHAR("cshader")};
 
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = asset::kShader};
+  }
+
   ShaderExporter() = default;
   ShaderExporter(const ShaderExporter&) = delete;
   ShaderExporter(ShaderExporter&&) = delete;

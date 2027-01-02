@@ -18,6 +18,10 @@ class TextureExporter : public AssetExporter {
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("png"), COMET_TCHAR("jpg"), COMET_TCHAR("tga")};
 
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = asset::kTexture};
+  }
+
   TextureExporter() = default;
   TextureExporter(const TextureExporter&) = delete;
   TextureExporter(TextureExporter&&) = delete;

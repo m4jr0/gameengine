@@ -61,6 +61,8 @@ struct GameState {
   comet::memory::Allocator* allocator{nullptr};
 };
 
+static_assert(comet::asset::kPrismAssetType<game::Weapon>.name == "game.Weapon");
+
 class WeaponExporter final : public assetc::AssetExporter {
  public:
   WeaponExporter() {
@@ -69,6 +71,11 @@ class WeaponExporter final : public assetc::AssetExporter {
 
   static constexpr std::string_view kReferenceKind{"weapon"};
   static constexpr comet::CTStringView kExtensions[]{COMET_TCHAR("weapon")};
+
+  [[nodiscard]] static constexpr assetc::AssetTypes DescribeAssetTypes(
+      comet::CTStringView) {
+    return {.source = comet::asset::kPrismAssetType<game::Weapon>};
+  }
 
  private:
   void PopulateFiles(assetc::ResourceFilesContext& context) const override {

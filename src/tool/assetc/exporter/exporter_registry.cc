@@ -30,16 +30,8 @@ namespace assetc {
 namespace {
 using internal::ExporterRegistration;
 
-constexpr bool SameExtension(CTStringView a, CTStringView b) {
-  if (a.GetLength() != b.GetLength()) return false;
-  for (usize i{0}; i < a.GetLength(); ++i) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
-
 // GetExtension returns the last suffix without its dot, in lowercase.
-// Metadata files are consumed by the processor before exporter dispatch.
+// Reserve the metadata suffix so generated sidecars never dispatch.
 constexpr bool IsValidExtension(CTStringView extension) {
   if (extension.IsEmpty() || !extension.GetCTStr()) return false;
   for (usize i{0}; i < extension.GetLength(); ++i) {
@@ -53,21 +45,43 @@ constexpr bool IsValidExtension(CTStringView extension) {
       return false;
     }
   }
-  return !SameExtension(extension, kCometEditorAssetMetadataFileExtension);
+  return !IsSameExtension(extension, kCometEditorAssetMetadataFileExtension);
 }
 
 constexpr bool ClaimsExtension(
-    std::span<const CTStringView> extensions, CTStringView candidate) {
-  for (const auto extension : extensions) {
-    if (SameExtension(extension, candidate)) return true;
+    std::span<const internal::ExportFormat> formats, CTStringView candidate) {
+  for (const auto& format : formats) {
+    if (IsSameExtension(format.extension, candidate)) return true;
   }
   return false;
+}
+
+constexpr const char* AssetTypeError(const AssetTypes& types) {
+  // Exporters without declarations still support ordinary extension dispatch.
+  if (types.source_from_record && types.source != asset::AssetType{}) {
+    return "a dynamic source cannot declare a fixed type";
+  }
+  if (types.source != asset::AssetType{} && !IsValidAssetType(types.source)) {
+    return "invalid source type";
+  }
+  if (!types.HasSource() && !types.subassets.empty()) {
+    return "subassets require a source type";
+  }
+
+  for (usize i{0}; i < types.subassets.size(); ++i) {
+    const auto type{types.subassets[i]};
+    if (!IsValidAssetType(type)) return "invalid subasset type";
+    for (const auto& prior : types.subassets.first(i)) {
+      if (type == prior) return "duplicate subasset type";
+    }
+  }
+  return nullptr;
 }
 
 constexpr const char* RegistrationError(
     const ExporterRegistration& entry,
     std::span<const ExporterRegistration> previous) {
-  if (entry.extensions.empty()) return "missing exporter extensions";
+  if (entry.formats.empty()) return "missing exporter extensions";
   if (entry.kind.find('\0') != std::string_view::npos) {
     return "invalid exporter kind";
   }
@@ -77,14 +91,18 @@ constexpr const char* RegistrationError(
     }
   }
 
-  for (usize i{0}; i < entry.extensions.size(); ++i) {
-    const auto extension{entry.extensions[i]};
+  for (usize i{0}; i < entry.formats.size(); ++i) {
+    const auto& format{entry.formats[i]};
+    const auto extension{format.extension};
     if (!IsValidExtension(extension)) return "invalid exporter extension";
-    if (ClaimsExtension(entry.extensions.first(i), extension)) {
+    if (const auto* error{AssetTypeError(format.types)}) {
+      return error;
+    }
+    if (ClaimsExtension(entry.formats.first(i), extension)) {
       return "duplicate exporter extension";
     }
     for (const auto& prior : previous) {
-      if (ClaimsExtension(prior.extensions, extension)) {
+      if (ClaimsExtension(prior.formats, extension)) {
         return "ambiguous exporter extension";
       }
     }
@@ -100,12 +118,12 @@ consteval bool ValidBuiltins(std::span<const ExporterRegistration> entries) {
 }
 
 template <typename Entry, typename Key>
-const AssetExporter* FindOwner(const Array<Entry>& entries, Key key) {
+const Entry* FindEntry(const Array<Entry>& entries, Key key) {
   const auto index{LowerBoundIndex(
       entries, key,
       [](const Entry& entry, Key value) { return entry.name < value; })};
   if (index == entries.GetSize() || entries[index].name != key) return nullptr;
-  return entries[index].owner;
+  return &entries[index];
 }
 }  // namespace
 
@@ -141,7 +159,7 @@ ExporterRegistry::ExporterRegistry(
       extensions_{allocator},
       kinds_{allocator} {
   usize count{0};
-  for (const auto& entry : registrations) count += entry.extensions.size();
+  for (const auto& entry : registrations) count += entry.formats.size();
   exporters_.Reserve(registrations.size());
   extensions_.Reserve(count);
   kinds_.Reserve(registrations.size());
@@ -149,8 +167,9 @@ ExporterRegistry::ExporterRegistry(
   for (const auto& entry : registrations) {
     auto exporter{entry.create()};
     exporter->paths_ = &paths;
-    for (const auto extension : entry.extensions) {
-      extensions_.PushLast(Extension{extension, exporter.get()});
+    for (const auto& format : entry.formats) {
+      extensions_.PushLast(
+          Extension{format.extension, exporter.get(), &format.types});
     }
     if (!entry.kind.empty()) {
       kinds_.PushLast(Kind{entry.kind, exporter.get()});
@@ -165,14 +184,26 @@ ExporterRegistry::ExporterRegistry(
   Sort(kinds_, by_name);
 }
 
+const ExporterRegistry::Extension* ExporterRegistry::FindExtension(
+    CTStringView extension) const {
+  const auto* entry{FindEntry(extensions_, extension)};
+  return entry && entry->owner->IsCompatible(extension) ? entry : nullptr;
+}
+
 const AssetExporter* ExporterRegistry::FindByExtension(
     CTStringView extension) const {
-  const auto* owner{FindOwner(extensions_, extension)};
-  return owner && owner->IsCompatible(extension) ? owner : nullptr;
+  const auto* entry{FindExtension(extension)};
+  return entry ? entry->owner : nullptr;
+}
+
+AssetTypes ExporterRegistry::GetAssetTypes(CTStringView extension) const {
+  const auto* entry{FindExtension(extension)};
+  return entry ? *entry->types : AssetTypes{};
 }
 
 const AssetExporter* ExporterRegistry::FindByKind(std::string_view kind) const {
-  return FindOwner(kinds_, kind);
+  const auto* entry{FindEntry(kinds_, kind)};
+  return entry ? entry->owner : nullptr;
 }
 }  // namespace assetc
 }  // namespace tool

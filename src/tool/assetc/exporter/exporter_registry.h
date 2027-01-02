@@ -37,6 +37,7 @@ class ExporterRegistry {
 
   [[nodiscard]] const AssetExporter* FindByExtension(
       CTStringView extension) const;
+  [[nodiscard]] AssetTypes GetAssetTypes(CTStringView extension) const;
   [[nodiscard]] const AssetExporter* FindByKind(std::string_view kind) const;
 
   [[nodiscard]] const internal::PrismBindings& GetBindings() const {
@@ -48,7 +49,10 @@ class ExporterRegistry {
   struct Extension {
     CTStringView name{};
     const AssetExporter* owner{nullptr};
+    const AssetTypes* types{nullptr};
   };
+
+  [[nodiscard]] const Extension* FindExtension(CTStringView extension) const;
 
   struct Kind {
     std::string_view name{};

@@ -14,6 +14,7 @@
 
 #include "comet/core/file_system/file_system.h"
 #include "comet/data/resource/resource_file.h"
+#include "comet/tool/assetc/asset_types.h"
 #include "prism/schema/value.h"
 
 namespace comet {
@@ -23,6 +24,14 @@ class ExporterRegistry;
 namespace internal {
 struct CompilerPaths;
 }  // namespace internal
+
+[[nodiscard]] constexpr bool IsSameExtension(CTStringView a, CTStringView b) {
+  if (a.GetLength() != b.GetLength()) return false;
+  for (usize i{0}; i < a.GetLength(); ++i) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 struct AssetDescr {
   TString asset_abs_path{};
@@ -41,6 +50,9 @@ struct ResourceFilesContext {
         allocator{storage},
         files{storage},
         asset_root_{root} {}
+
+  // Query support without opening the file or adding a dependency.
+  [[nodiscard]] AssetTypes GetAssetTypes(CTStringView path) const;
 
   // Register a canonical, asset-relative UTF-8 path before reading it.
   // An invalid or missing input returns an empty path and fails this export.
@@ -78,6 +90,12 @@ class AssetExporter {
 
   // Exporters without a reference kind still participate in file dispatch.
   static constexpr std::string_view kReferenceKind{};
+
+  // Optional static declaration per supported extension. Keep it pure:
+  // registration validates it before constructing any exporter instances.
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {};
+  }
 
   [[nodiscard]] virtual bool AreInputsCurrent(const nlohmann::json&) const {
     return true;

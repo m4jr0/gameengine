@@ -22,6 +22,10 @@ class ShaderModuleExporter : public AssetExporter {
   static constexpr CTStringView kExtensions[]{
       COMET_TCHAR("comp"), COMET_TCHAR("vert"), COMET_TCHAR("frag")};
 
+  [[nodiscard]] static constexpr AssetTypes DescribeAssetTypes(CTStringView) {
+    return {.source = asset::kShaderModule};
+  }
+
   ShaderModuleExporter() = default;
   ShaderModuleExporter(const ShaderModuleExporter&) = delete;
   ShaderModuleExporter(ShaderModuleExporter&&) = delete;
