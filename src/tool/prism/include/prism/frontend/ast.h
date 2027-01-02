@@ -39,6 +39,7 @@ struct ConditionExpression {
 struct GuardedAnnotations {
   ConditionExpression condition{};
   std::vector<ConstraintAnnotation> constraints{};
+  std::vector<GuardedAnnotations> nested{};
 };
 
 struct TypeExpression {

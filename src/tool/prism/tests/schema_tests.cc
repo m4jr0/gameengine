@@ -188,10 +188,9 @@ TEST_CASE(
     rules["equal"] = {{"value", 0}, {"key", "mode"}};
   }
 
-  SECTION("removed conditional relationship") {
+  SECTION("unknown comparison") {
     field["constraints"] = {
-        {"relations",
-         {{{"rule", "zero_if"}, {"property", "mode"}, {"equals", 1}}}}};
+        {"relations", {{{"rule", "unknown"}, {"property", "mode"}}}}};
   }
 
   SECTION("unexpected trigger on an ordinary comparison") {

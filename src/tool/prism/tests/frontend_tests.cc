@@ -6,6 +6,7 @@
 #include "prism/frontend/ast.h"
 #include "prism/frontend/lexer.h"
 #include "prism/frontend/parser.h"
+#include "prism/semantic/condition.h"
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
@@ -383,8 +384,9 @@ TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
        "struct S { @when(x != 0) property u8 n; }",
        "struct S { @when(x) {} property u8 n; }",
        "struct S { @when(x) { @positive property u8 n; }",
-       "struct S { @when(x) { @when(y) @zero } property u8 n; }",
-       "struct S { @when(x) { @when(y) { @zero } } property u8 n; }",
+       "struct S { @when(x) { @when(y) {} } property u8 n; }",
+       "struct S { @when(x) { @when(y) { @zero } property u8 n; }",
+       R"(struct S { @when(x) { @when(y) { @zero } @message("x") } property u8 n; })",
        R"(struct S { @when(x) { @alias("a") } property u8 n; })",
        R"(struct S { @when(x) { @meta("m") } property u8 n; })",
        R"(struct S { @min(0) @when(x) { @message("x") } property u8 n; })",
@@ -429,4 +431,30 @@ TEST_CASE(
   std::string chain{"x"};
   for (int i{0}; i < 100; ++i) chain += " || x";
   CHECK(parse(chain));
+}
+
+TEST_CASE(
+    "Prism bounds nested @when blocks in both parser modes",
+    "[prism][parser]") {
+  constexpr auto limit{prism::kMaxConditionDepth};
+  for (const auto depth : {limit, limit + 1}) {
+    CAPTURE(depth);
+    std::string source{"struct S { "};
+    for (std::size_t i{0}; i < depth; ++i) source += "@when(x) { ";
+    source += "@zero" + std::string(depth, '}') + " property u8 n; }";
+
+    prism::Lexer lexer{source};
+    prism::Parser parser{lexer};
+    prism::CompilationUnit unit{};
+    std::vector<prism::Diagnostic> diagnostics{};
+    CHECK(parser.ParseCompilationUnit(unit, diagnostics) == (depth <= limit));
+
+    prism::Lexer index_lexer{source};
+    prism::Parser index_parser{index_lexer};
+    prism::DeclarationIndex index{};
+    diagnostics.clear();
+    CHECK(
+        index_parser.ParseDeclarationIndex(index, diagnostics) ==
+        (depth <= limit));
+  }
 }

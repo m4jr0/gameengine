@@ -121,7 +121,7 @@ struct Sensor {
 }
 ```
 
-Without an explicit default, Prism picks the **first non-reserved member**, `Target.Ground`. 
+Without an explicit default, Prism picks the **first non-reserved member**, `Target.Ground`.
 
 In this example, `@reserved` prevents `Target` from having `None` as an authored value.
 
@@ -205,8 +205,8 @@ import comet.Array;
 struct Scores {
   property bool ranked = false;
 
-  @when(ranked) @nonempty
   @max_length(4)
+  @when(ranked) @nonempty
   property Array<@nonempty Array<@range(1, 10) u8>> rounds;
 }
 ```
@@ -217,13 +217,11 @@ Prism supports item constraints on `Array` and `StaticArray`.
 
 #### Annotation Specifics
 
-The section below explains some annotations that might need more details on how they work.
-
 ##### `@when`
 
 The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies. **Line breaks don't change the scope.** For readability, put unconditional rules first and start each `@when` on its own line.
 
-Use braces when several rules share a condition. For instance, here is an enabled tracking turret needs an explicit, positive range:
+Use braces when several rules share a condition. You can nest another `@when` inside the block. Say every enabled turret needs a nonnegative range, and tracking turrets also need the designer to enter a positive value.
 
 ```prism
 namespace game;
@@ -235,26 +233,26 @@ struct Turret {
   property Mode targeting = Mode.Fixed;
 
   @finite
-  @when(enabled && targeting == Mode.Tracking) {
-    @required
-    @positive @message("tracking needs a positive range", "turret.range.positive")
+  @when(enabled) {
+    @min(0)
+    @when(targeting == Mode.Tracking) {
+      @required
+      @positive @message("tracking needs a positive range.", "turret.range.positive")
+    }
   }
   property f32 range = 0.0;
 }
 ```
 
-The closing brace restores the property's unconditional scope. Here, `@finite` always applies. A message belongs to the rule immediately before it (see `@message` below) and must stay inside the same block.
+* `@finite` always applies, even to a disabled turret.
+* `@min(0)` applies whenever the turret is enabled.
+* `@required` and `@positive` apply only when **both** conditions hold, just as if you'd written `@when(enabled && targeting == Mode.Tracking)`.
 
-You can also use logical operators, as in any programming language:
+Each `}` takes you back to the enclosing scope. The inner `@when` can also use the short form if it guards just one constraint. Keep `@message` next to its constraint, inside the same block.
 
-```prism
-@when((mode == Mode.Tracking || mode == Mode.Manual) && !disabled) @required
-property f32 range;
-```
+Conditions support `!`, `&&`, `||` and parentheses. Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
 
-Rules with the same condition share a scope. For example, `@when(enabled)` and `@when(enabled != false)` refer to the same Boolean case. Within each scope, Prism also checks the rules that always apply.
-
-**Note:** `@alias` and `@meta` annotations are not supported with `@when`, since it would obviously make things weird really fast.
+`@alias` and `@meta` describe how tools interpret a property, so they must be unconditional.
 
 ##### `@alias`
 
@@ -296,9 +294,7 @@ bool IsTracking(const game::Turret& turret) {
 
 Use `@required` when you want the designer to make an explicit choice.
 
-For instance, in the previous example, the JSON value`{}` would fail since the `"mode"` key is missing.
-
-In C++, `game::Turret{}` would compile and run with a fixed mode, the default being `Mode.Fixed` (since annotations are used for validation only).
+In the previous example, `{}` fails because the JSON key `"mode"` is missing. In C++, `game::Turret{}` still initializes `targeting` to `Mode::Fixed`. The presence check runs while reading the input, when the tool can tell whether a key was supplied.
 
 ##### `@message`
 
@@ -312,25 +308,25 @@ In `Turret`, `@message` customizes the constraint immediately before it.
 property f32 range = 0.0;
 ```
 
-If a tracking turret omits `range`, it defaults to zero and fails the guarded `@positive` check while displaying a `"tracking needs a positive range"` error. A negative range fails `@min(0)` first, so you get the default error message associated to it.
+If a tracking turret omits `range`, it defaults to zero. The guarded `@positive` check then reports `tracking needs a positive range.` A negative range fails `@min(0)` first, so you get its default diagnostic.
 
 You can also supply a key for i18n, as in `@message("tracking needs a positive range.", "turret.range.positive")`. See [Editor Tools](#editor-tools-future-work) for a translation example.
 
 ##### `@reserved`
 
-Here:
+Say the engine uses `Target.None` to signal that a sensor has lost its target. A designer still needs to choose which units the sensor can detect.
 
 ```prism
 namespace game;
 
 enum Target : u8 {
-  @reserved @alias("none") None = 0;
+  @reserved None = 0;
   @alias("ground") Ground = 1;
   @alias("air") Air = 2;
 }
 ```
 
-Say the engine uses `Target.None` to signal that a sensor has lost its target. That state is useful at runtime, but a designer **must** choose which units the sensor can detect. Marking `None` with `@reserved` keeps the member available in C++ while excluding it from valid data and Prism defaults.
+Marking `None` with `@reserved` keeps it available in C++ while excluding it from valid data and Prism defaults. Only non-reserved members can have an alias.
 
 ##### `@flags`
 
@@ -409,7 +405,7 @@ Array = { name = "::comet::Array", length = "GetSize", sequence = true, serializ
 
 #### Using an existing C++ class
 
-Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 characters. You can reference the class without duplicating its definition in Prism.
+Say your game already has a `game::PlayerName` class. You want to use it in a Prism `ScoreboardEntry` and limit names to 12 Unicode code points. You can reference the class without duplicating its definition in Prism.
 
 Here's the binding in `game.toml`. Pass `--bindings game.toml` after Comet's bindings.
 
@@ -433,15 +429,34 @@ struct ScoreboardEntry {
 }
 ```
 
-The generated validator will call `value.name.GetLength()` to enforce the limit. The class chooses the unit returned by this method.
+The generated validator compares `value.name.GetLength()` with `12`. What does `GetLength()` count? For this example it should count Unicode code points. `André` has five code points, even though its UTF-8 encoding takes six bytes. Both counts fit in the same integer type.
 
-**Can `assetc` cook this entry?** The binding tells the C++ generator how to use `PlayerName`. It doesn't describe how to encode a name in a binary file. With this definition, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`.
+**Can `assetc` cook this entry?** With just the binding above, `assetc` reports `game.ScoreboardEntry.name: missing layout for game.PlayerName`. The binding tells C++ how to measure a name. The asset compiler also needs to know **which bytes to write and in what order**. That's the binary layout.
 
-To cook `ScoreboardEntry` with this field, register the binary layout of `game.PlayerName` in `assetc`, rebuild the tool and provide matching [C++ serialization](#serialization-and-deserialization) in the game.
+For example, Comet's UTF-8 layout stores `André` in 14 bytes.
+
+| Part | Bytes in the cooked file (hex) |
+| --- | --- |
+| Number of UTF-8 bytes, stored as a little-endian `u64` | `06 00 00 00 00 00 00 00` |
+| UTF-8 text, without a trailing null | `41 6e 64 72 c3 a9` |
+
+To use this layout for `game.PlayerName`, register it as `Container::Utf8` in [assetc's bindings](../assetc/exporter/prism/comet_bindings.cc) and rebuild `assetc`. The game's [C++ serialization](#serialization-and-deserialization) must read and write that same byte sequence.
 
 #### Measuring an asset path
 
-The `path` in the [manifest example](#max_length-and-max_length_bytes) has two limits. Comet supplies both measurements through its `TString` binding.
+With Comet's `TString` you can limit both measurements. The path `café.txt` fits exactly, with eight code points and nine UTF-8 bytes.
+
+```prism
+namespace game;
+
+import comet.TString;
+
+struct Manifest {
+  @max_length(8) @max_length_bytes(9) property TString path;
+}
+```
+
+Comet supplies both measurements through its `TString` binding.
 
 ```toml
 [native."comet".types]

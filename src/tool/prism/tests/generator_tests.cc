@@ -698,29 +698,41 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "A @when block generates the same validators and schema as repeated guards",
+    "Nested @when blocks generate the same C++ and schema as flat guards",
     "[prism][generator]") {
   const auto block{prism::Compile(R"(
     struct Motor {
-      @when(active) {
-        @required @message("Missing speed.")
-        @positive @message("Invalid speed.", "speed.low")
+      @when(active || manual) {
+        @when(!paused) {
+          @finite
+          @when(remote) @required @message("Missing speed.")
+          @positive @message("Invalid speed.", "speed.low")
+        }
         @less_than(limit)
       }
-      @max(10) property u8 speed = 0;
+      @max(10) property f32 speed = 0.0;
       property bool active = false;
-      property u8 limit = 8;
+      property bool manual;
+      property bool paused;
+      property bool remote;
+      property f32 limit = 8.0;
     }
   )")};
   const auto single{prism::Compile(R"(
     struct Motor {
       @max(10)
-      @when(active) @required @message("Missing speed.")
-      @when(active) @positive @message("Invalid speed.", "speed.low")
-      @when(active) @less_than(limit)
-      property u8 speed = 0;
+      @when((active || manual) && !paused) @finite
+      @when((active || manual) && !paused && remote) @required
+      @message("Missing speed.")
+      @when((active || manual) && !paused) @positive
+      @message("Invalid speed.", "speed.low")
+      @when(active || manual) @less_than(limit)
+      property f32 speed = 0.0;
       property bool active = false;
-      property u8 limit = 8;
+      property bool manual;
+      property bool paused;
+      property bool remote;
+      property f32 limit = 8.0;
     }
   )")};
   REQUIRE(block.Succeeded());

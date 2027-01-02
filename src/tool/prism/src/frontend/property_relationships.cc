@@ -206,15 +206,32 @@ bool AnalyzeGuardedRule(
   return true;
 }
 
-bool AnalyzeGuardedGroup(
-    const GuardedAnnotations& guarded, const Structure& record, Property& field,
-    ConditionIndex& groups, std::vector<Diagnostic>& diagnostics) {
-  PropertyCondition condition{};
-  if (!ResolveCondition(
-          guarded.condition, record, field, condition, diagnostics)) {
-    return false;
+// A nested guard is an ordered conjunction. Flatten unnegated AND chains
+// so a nested rule and its equivalent flat spelling use the same group.
+// A disjunction or a negated group must remain a single operand.
+PropertyCondition CombineConditions(
+    const PropertyCondition& parent, PropertyCondition child) {
+  PropertyCondition result{.kind = ConditionKind::All};
+  if (parent.kind == ConditionKind::All && !parent.negated) {
+    result.operands = parent.operands;
+  } else {
+    result.operands.push_back(parent);
   }
 
+  if (child.kind == ConditionKind::All && !child.negated) {
+    for (auto& operand : child.operands) {
+      result.operands.push_back(std::move(operand));
+    }
+  } else {
+    result.operands.push_back(std::move(child));
+  }
+  return result;
+}
+
+bool AnalyzeGuardedConstraints(
+    const GuardedAnnotations& guarded, PropertyCondition condition,
+    const Structure& record, Property& field, ConditionIndex& groups,
+    std::vector<Diagnostic>& diagnostics) {
   auto& group{groups.FindOrAdd(std::move(condition)).first};
   // Resolve the guard once per block. Inactive rules still need type and
   // conflict checks, but they do not constrain the default value.
@@ -228,6 +245,41 @@ bool AnalyzeGuardedGroup(
     }
   }
   return true;
+}
+
+bool AnalyzeGuardedGroup(
+    const GuardedAnnotations& guarded, const Structure& record, Property& field,
+    ConditionIndex& groups, std::vector<Diagnostic>& diagnostics,
+    const PropertyCondition* parent = nullptr) {
+  PropertyCondition condition{};
+  if (!ResolveCondition(
+          guarded.condition, record, field, condition, diagnostics)) {
+    return false;
+  }
+  if (parent) condition = CombineConditions(*parent, std::move(condition));
+
+  // Emit each group at its first rule. A block containing only nested
+  // guards contributes its condition but has no rules of its own.
+  bool pending{!guarded.constraints.empty()};
+  for (const auto& nested : guarded.nested) {
+    if (pending && guarded.constraints.front().span.start.offset <
+                       nested.condition.span.start.offset) {
+      if (!AnalyzeGuardedConstraints(
+              guarded, condition, record, field, groups, diagnostics)) {
+        return false;
+      }
+      pending = false;
+    }
+
+    if (!AnalyzeGuardedGroup(
+            nested, record, field, groups, diagnostics, &condition)) {
+      return false;
+    }
+  }
+
+  return !pending ||
+         AnalyzeGuardedConstraints(
+             guarded, std::move(condition), record, field, groups, diagnostics);
 }
 }  // namespace
 

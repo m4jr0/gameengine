@@ -388,7 +388,8 @@ PropertyCondition DecodeCondition(
     const Json& node, const Type& record, const Property& field,
     std::size_t depth = 0) {
   // Each pair of parentheses can introduce one OR group and one AND group.
-  constexpr auto kMaxLevels{2 * (kMaxConditionDepth + 1)};
+  // Nested @when blocks can add one outer AND around the whole expression.
+  constexpr auto kMaxLevels{2 * (kMaxConditionDepth + 1) + 1};
   if (depth > kMaxLevels || !node.is_object()) {
     throw std::runtime_error("invalid or excessively nested condition");
   }

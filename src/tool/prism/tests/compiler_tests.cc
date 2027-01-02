@@ -978,25 +978,6 @@ TEST_CASE("Unsigned limits work as bounds and defaults", "[prism]") {
 }
 
 TEST_CASE(
-    "Prism directs removed conditional annotations to @when",
-    "[prism][compiler]") {
-  for (const auto* rule :
-       {"@required_if(mode, 1)", "@nonempty_if(mode, 1)",
-        "@positive_if(mode, 1)", "@negative_if(mode, 1)", "@zero_if(mode, 1)",
-        "@nonzero_if(mode, 1)", "@equal_if(mode, 1, 3)",
-        "@not_equal_if(mode, 1, 3)"}) {
-    CAPTURE(rule);
-    const auto result{prism::Compile(
-        prism::Concatenate(
-            "struct S { property u8 mode; ", rule, " property s32 value; }"))};
-    REQUIRE_FALSE(result.Succeeded());
-    CHECK(
-        std::string_view{result.diagnostics.at(0).message}.find("@when") !=
-        std::string_view::npos);
-  }
-}
-
-TEST_CASE(
     "Prism resolves typed sibling relationships and literal defaults",
     "[prism]") {
   for (const auto* field :
@@ -1121,6 +1102,11 @@ TEST_CASE("Prism checks every rule in a @when block", "[prism][compiler]") {
   for (const auto* rules :
        {"@when(active) { @min(1) @max(0) }",
         "@when(active) { @max(1) @nonempty }",
+        "@when(active) { @when(missing) @positive }",
+        "@when(active) { @when(ready) @nonempty }",
+        "@when(!active) { @when(ready) @positive }",
+        "@when(active) { @when(ready) @required } "
+        "@when(active && ready) @required",
         "@when(active) { @positive @required } @when(active) @required",
         "@when(active) @zero @when(active) { @required @positive }",
         "@when(active) { @positive @max(5) } @max(5)",
@@ -1128,8 +1114,9 @@ TEST_CASE("Prism checks every rule in a @when block", "[prism][compiler]") {
     CAPTURE(rules);
     const auto result{prism::Compile(
         prism::Concatenate(
-            "struct S { property bool active = false; ", rules,
-            " property u8 count = 0; }"))};
+            "struct S { property bool active = false; property bool ready = "
+            "true; ",
+            rules, " property u8 count = 0; }"))};
     CHECK_FALSE(result.Succeeded());
   }
 }

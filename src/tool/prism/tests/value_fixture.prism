@@ -94,10 +94,12 @@ struct LiteralRules {
 
 struct GuardedMotor {
   @alias("rpm")
-  @when((mode == Mode.Reverse || options == SwitchFlags.Active) && !paused) {
-    @required @message("Specify speed.", "motor.required")
-    @positive @message("Increase speed.", "motor.positive")
-    @less_than(limit)
+  @when(mode == Mode.Reverse || options == SwitchFlags.Active) {
+    @when(!paused) {
+      @required @message("Specify speed.", "motor.required")
+      @positive @message("Increase speed.", "motor.positive")
+      @less_than(limit)
+    }
   }
   property u8 speed = 0;
 
