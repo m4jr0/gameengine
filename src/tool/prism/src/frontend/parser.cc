@@ -767,7 +767,7 @@ bool Parser::ParseCondition(
   return true;
 }
 
-bool Parser::ParseWhen(
+bool Parser::ParseWhenCondition(
     ConditionExpression& condition, std::vector<Diagnostic>& diagnostics) {
   const auto start{previous_.span.start};
   Advance();
@@ -781,19 +781,60 @@ bool Parser::ParseWhen(
 
   condition.span.start = start;
   FinishSpan(condition.span);
+  return true;
+}
 
-  if (!Expect(
-          TokenType::kAt, "expected a constraint after @when", diagnostics)) {
-    return false;
+bool Parser::ParseAttachedMessage(
+    ConstraintAnnotation* previous, std::vector<Diagnostic>& diagnostics) {
+  if (!previous) {
+    return Error("@message must immediately follow a constraint", diagnostics);
   }
 
+  Advance();
+  return ParseMessage(previous->message, diagnostics);
+}
+
+bool Parser::ParseGuardedConstraint(
+    ConstraintAnnotation& rule, std::vector<Diagnostic>& diagnostics) {
   const auto name{current_.lexeme};
-  if (name == spelling::kWhen ||
-      name == spelling::kMessage ||
-      name == spelling::kMeta ||
-      name == spelling::kAlias) {
+  if (name == spelling::kWhen) {
+    return Error("nested @when is unsupported", diagnostics);
+  }
+  if (name == spelling::kMeta || name == spelling::kAlias) {
+    return Error("@meta and @alias must be unconditional", diagnostics);
+  }
+  if (name == spelling::kMessage) {
+    return Error("expected a validation rule after @when", diagnostics);
+  }
+  return ParseConstraint(rule, diagnostics);
+}
+
+bool Parser::ParseWhenBlock(
+    GuardedAnnotations& group, std::vector<Diagnostic>& diagnostics) {
+  if (Check(TokenType::kRightBrace)) {
     return Error(
-        "expected an unconditional validation rule after @when", diagnostics);
+        "expected at least one constraint in @when block", diagnostics);
+  }
+
+  // A message can only attach to a rule within these braces.
+  ConstraintAnnotation skipped{};
+  ConstraintAnnotation* previous{nullptr};
+  while (!Match(TokenType::kRightBrace)) {
+    if (!Expect(
+            TokenType::kAt, "expected a constraint or '}' in @when block",
+            diagnostics)) {
+      return false;
+    }
+
+    if (current_.lexeme == spelling::kMessage) {
+      if (!ParseAttachedMessage(previous, diagnostics)) return false;
+      previous = nullptr;
+      continue;
+    }
+
+    previous =
+        mode_ == Mode::kFull ? &group.constraints.emplace_back() : &skipped;
+    if (!ParseGuardedConstraint(*previous, diagnostics)) return false;
   }
   return true;
 }
@@ -842,31 +883,28 @@ bool Parser::ParseAnnotations(
       }
       if (!ParseAuthoring(property->authoring, diagnostics)) return false;
     } else if (name == spelling::kMessage) {
-      if (!previous) {
-        return Error(
-            "@message must immediately follow a constraint", diagnostics);
-      }
-
-      Advance();
-      ConstraintMessage message{};
-      if (!ParseMessage(message, diagnostics)) return false;
-      if (mode_ == Mode::kFull) {
-        previous->message = std::move(message);
-      }
+      if (!ParseAttachedMessage(previous, diagnostics)) return false;
     } else if (name == spelling::kWhen) {
       if (!property) return Error("@when requires a property", diagnostics);
 
-      ConditionExpression condition{};
-      if (!ParseWhen(condition, diagnostics)) return false;
+      GuardedAnnotations scratch{};
+      auto& group{
+          mode_ == Mode::kFull ? property->guarded.emplace_back() : scratch};
+      if (!ParseWhenCondition(group.condition, diagnostics)) return false;
 
-      previous = &skipped;
-      if (mode_ == Mode::kFull) {
-        auto& guarded{property->guarded.emplace_back()};
-        guarded.condition = std::move(condition);
-        previous = &guarded.constraint;
+      if (Match(TokenType::kLeftBrace)) {
+        if (!ParseWhenBlock(group, diagnostics)) return false;
+      } else {
+        if (!Expect(
+                TokenType::kAt, "expected a constraint or '{' after @when",
+                diagnostics)) {
+          return false;
+        }
+        previous =
+            mode_ == Mode::kFull ? &group.constraints.emplace_back() : &skipped;
+        if (!ParseGuardedConstraint(*previous, diagnostics)) return false;
+        continue;
       }
-      if (!ParseConstraint(*previous, diagnostics)) return false;
-      continue;
     } else {
       const bool relation{FindRelation(name) != nullptr};
       if (relation && !property) {

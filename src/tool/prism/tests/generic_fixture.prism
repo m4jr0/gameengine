@@ -72,7 +72,10 @@ struct OpenInterval {
 
 struct ConditionalList {
   property u8 mode = 0;
-  @when(mode == 1) @nonempty @max_length(5) property TString label;
+  @max_length(5)
+  @when(mode == 1) @nonempty
+  property TString label;
+
   @when(mode == 1) @nonempty property Array<u32> ids;
 }
 
@@ -110,15 +113,19 @@ struct ItemEquality {
 }
 
 struct GuardedPacket {
-  @when(active) @max_length(1)
-  @when(active) @max_length_bytes(3)
+  @when(active) {
+    @max_length(1)
+    @max_length_bytes(3)
+  }
   property TString name;
 
   @when(active) @max_length_bytes(4)
   property Array<u16> ids;
 
-  @when(active) @finite
-  @when(active) @min(0)
+  @when(active) {
+    @finite
+    @min(0)
+  }
   property Vec3 color;
   property bool active;
 }

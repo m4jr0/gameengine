@@ -172,16 +172,9 @@ bool ResolveCondition(
 }
 
 bool AnalyzeGuardedRule(
-    const GuardedAnnotation& guarded, const Structure& record, Property& field,
-    ConditionIndex& groups, std::vector<Diagnostic>& diagnostics) {
-  PropertyCondition condition{};
-  if (!ResolveCondition(
-          guarded.condition, record, field, condition, diagnostics)) {
-    return false;
-  }
-
-  auto& group{groups.FindOrAdd(std::move(condition)).first};
-  const auto& rule{guarded.constraint};
+    const ConstraintAnnotation& rule, const Structure& record, Property& field,
+    ConditionalRules& group, bool active,
+    std::vector<Diagnostic>& diagnostics) {
   if (rule.name == spelling::kRequired) {
     if (!rule.arguments.empty()) {
       return ReportError(
@@ -195,12 +188,6 @@ bool AnalyzeGuardedRule(
     return true;
   }
 
-  // Check literal defaults only if the condition is known to hold. The
-  // rule itself must still be well typed when the condition is false.
-  const auto lookup{[&](std::string_view name) {
-    return GetLiteral(FindSibling(record, field, name)->default_value);
-  }};
-  const bool active{group.condition.Evaluate(lookup).value_or(false)};
   if (const auto* kind{FindRelation(rule.name)}) {
     return AnalyzeRelationship(
         rule, *kind, record, field, diagnostics, &group, active);
@@ -216,6 +203,30 @@ bool AnalyzeGuardedRule(
         diagnostics, rule.span, "default value violates guarded constraint");
   }
 
+  return true;
+}
+
+bool AnalyzeGuardedGroup(
+    const GuardedAnnotations& guarded, const Structure& record, Property& field,
+    ConditionIndex& groups, std::vector<Diagnostic>& diagnostics) {
+  PropertyCondition condition{};
+  if (!ResolveCondition(
+          guarded.condition, record, field, condition, diagnostics)) {
+    return false;
+  }
+
+  auto& group{groups.FindOrAdd(std::move(condition)).first};
+  // Resolve the guard once per block. Inactive rules still need type and
+  // conflict checks, but they do not constrain the default value.
+  const auto lookup{[&](std::string_view name) {
+    return GetLiteral(FindSibling(record, field, name)->default_value);
+  }};
+  const bool active{group.condition.Evaluate(lookup).value_or(false)};
+  for (const auto& rule : guarded.constraints) {
+    if (!AnalyzeGuardedRule(rule, record, field, group, active, diagnostics)) {
+      return false;
+    }
+  }
   return true;
 }
 }  // namespace
@@ -239,8 +250,8 @@ bool AnalyzeRelationships(
     if (guarded.empty()) continue;
 
     ConditionIndex groups{field.conditional};
-    for (const auto& rule : guarded) {
-      if (!AnalyzeGuardedRule(rule, record, field, groups, diagnostics)) {
+    for (const auto& group : guarded) {
+      if (!AnalyzeGuardedGroup(group, record, field, groups, diagnostics)) {
         return false;
       }
     }

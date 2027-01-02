@@ -1117,6 +1117,23 @@ TEST_CASE(
       "no representable value");
 }
 
+TEST_CASE("Prism checks every rule in a @when block", "[prism][compiler]") {
+  for (const auto* rules :
+       {"@when(active) { @min(1) @max(0) }",
+        "@when(active) { @max(1) @nonempty }",
+        "@when(active) { @positive @required } @when(active) @required",
+        "@when(active) @zero @when(active) { @required @positive }",
+        "@when(active) { @positive @max(5) } @max(5)",
+        "@when(!active) { @max(5) @positive }"}) {
+    CAPTURE(rules);
+    const auto result{prism::Compile(
+        prism::Concatenate(
+            "struct S { property bool active = false; ", rules,
+            " property u8 count = 0; }"))};
+    CHECK_FALSE(result.Succeeded());
+  }
+}
+
 TEST_CASE(
     "Prism keeps independent guards and nonempty intersections",
     "[prism][compiler]") {

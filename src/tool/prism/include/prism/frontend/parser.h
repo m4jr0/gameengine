@@ -99,8 +99,14 @@ class Parser {
   bool ParseCondition(
       ConditionExpression& condition, ConditionKind level, std::size_t depth,
       std::vector<Diagnostic>& diagnostics);
-  bool ParseWhen(
+  bool ParseWhenCondition(
       ConditionExpression& condition, std::vector<Diagnostic>& diagnostics);
+  bool ParseWhenBlock(
+      GuardedAnnotations& group, std::vector<Diagnostic>& diagnostics);
+  bool ParseGuardedConstraint(
+      ConstraintAnnotation& rule, std::vector<Diagnostic>& diagnostics);
+  bool ParseAttachedMessage(
+      ConstraintAnnotation* previous, std::vector<Diagnostic>& diagnostics);
   bool ParseConstraint(
       ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotations(

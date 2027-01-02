@@ -179,7 +179,7 @@ Place annotations before the declaration they describe.
 | `@less_equal(other)` | Value ≤ `other`. Both properties must have the same numeric type. |
 | `@greater_than(other)` | Value > `other`. Both properties must have the same numeric type. |
 | `@greater_equal(other)` | Value ≥ `other`. Both properties must have the same numeric type. |
-| `@when(condition)` | Apply the next property constraint only when the condition is true. |
+| `@when(condition)` | Apply one property constraint or a braced group of constraints when the condition is true. |
 | `@message("text", "key")` | Customize the preceding constraint's diagnostic. The localization key is optional. |
 
 You can combine annotations on the same property. For example, `@min(0) @max(10)` accepts values from 0 through 10.
@@ -191,7 +191,9 @@ The examples below explain selected annotations. See [Scene Management](#scene-m
 
 #### `@when`
 
-An enabled tracking turret needs an explicit, positive range. A disabled turret can keep its default range.
+The short form guards **one constraint**. In `@when(enabled) @positive @max(100)`, the maximum always applies. Line breaks don't change the scope. For readability, put unconditional rules first and start each `@when` on its own line.
+
+Use braces when several rules share a condition. Here an enabled tracking turret needs an explicit, positive range. A disabled turret can keep its default range.
 
 ```prism
 namespace game;
@@ -202,15 +204,18 @@ struct Turret {
   property bool enabled = true;
   property Mode targeting = Mode.Fixed;
 
-  @when(enabled && targeting == Mode.Tracking) @required
-  @when(enabled && targeting == Mode.Tracking) @positive
-  @message("tracking needs a positive range", "turret.range.positive")
   @finite
+  @when(enabled && targeting == Mode.Tracking) {
+    @required
+    @positive @message("tracking needs a positive range", "turret.range.positive")
+  }
   property f32 range = 0.0;
 }
 ```
 
-Each `@when` applies to **one** rule. Repeat the condition to guard both `@required` and `@positive`. The message belongs to `@positive`, and `@finite` always applies.
+The closing brace restores the property's unconditional scope. Here `@finite` always applies. A message belongs to the rule immediately before it and must stay inside the same block.
+
+A block needs at least one constraint. Keep `@alias` and `@meta` outside it. To combine conditions, use `@when(a && b)` instead of nesting blocks.
 
 | Input | Result |
 | --- | --- |

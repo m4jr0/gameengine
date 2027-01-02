@@ -697,6 +697,47 @@ TEST_CASE(
   CHECK(code.find("ValidatePrismPresence") == std::string::npos);
 }
 
+TEST_CASE(
+    "A @when block generates the same validators and schema as repeated guards",
+    "[prism][generator]") {
+  const auto block{prism::Compile(R"(
+    struct Motor {
+      @when(active) {
+        @required @message("Missing speed.")
+        @positive @message("Invalid speed.", "speed.low")
+        @less_than(limit)
+      }
+      @max(10) property u8 speed = 0;
+      property bool active = false;
+      property u8 limit = 8;
+    }
+  )")};
+  const auto single{prism::Compile(R"(
+    struct Motor {
+      @max(10)
+      @when(active) @required @message("Missing speed.")
+      @when(active) @positive @message("Invalid speed.", "speed.low")
+      @when(active) @less_than(limit)
+      property u8 speed = 0;
+      property bool active = false;
+      property u8 limit = 8;
+    }
+  )")};
+  REQUIRE(block.Succeeded());
+  REQUIRE(single.Succeeded());
+
+  const auto compare{[&](const prism::Generator& generator) {
+    std::ostringstream actual{};
+    std::ostringstream expected{};
+    std::string error{};
+    REQUIRE(generator.Generate(block.model, "motor.h", actual, error));
+    REQUIRE(generator.Generate(single.model, "motor.h", expected, error));
+    CHECK(actual.str() == expected.str());
+  }};
+  compare(prism::CppGenerator{});
+  compare(prism::SchemaGenerator{});
+}
+
 TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
   const auto result{
       prism::Compile("struct View { @finite @range(-2, 2) property f32 x; }")};

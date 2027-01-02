@@ -229,7 +229,8 @@ TEST_CASE(
   const auto& guard{property.guarded.front()};
   CHECK(guard.condition.qualifier == "Mode");
   CHECK(guard.condition.value == "Active");
-  const auto& constraint{guard.constraint};
+  REQUIRE(guard.constraints.size() == 1);
+  const auto& constraint{guard.constraints.front()};
   CHECK(constraint.message.text == "Must be > 0");
   CHECK(constraint.message.key == "value.min");
 
@@ -302,8 +303,9 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
   CHECK(first.condition.qualifier == "Mode");
   CHECK(first.condition.value == "Tracking");
   CHECK_FALSE(first.condition.negated);
-  CHECK(first.constraint.name == "positive");
-  CHECK(first.constraint.message.text == "Enter a range.");
+  REQUIRE(first.constraints.size() == 1);
+  CHECK(first.constraints.front().name == "positive");
+  CHECK(first.constraints.front().message.text == "Enter a range.");
   const auto& span{first.condition.span};
   CHECK(
       source.substr(span.start.offset, span.length) ==
@@ -313,7 +315,7 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
   CHECK(group.kind == prism::ConditionKind::All);
   CHECK(group.operands.at(0).negated);
   CHECK(group.operands.at(1).kind == prism::ConditionKind::Any);
-  CHECK(field.guarded.back().constraint.name == "required");
+  CHECK(field.guarded.back().constraints.at(0).name == "required");
 
   prism::Lexer index_lexer{source};
   prism::Parser index_parser{index_lexer};
@@ -322,25 +324,77 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
   CHECK(index.declarations.at(0).name == "Turret");
 }
 
+TEST_CASE(
+    "Closing a @when block restores the property scope", "[prism][parser]") {
+  constexpr std::string_view source{R"(
+    struct S {
+      @alias("speed")
+      @when(active && !paused) {
+        @required @message("Missing speed.")
+        @positive @message("Too slow.", "speed.low")
+      } @max(10)
+      @when(paused) @zero @finite
+      property f32 rate;
+    }
+  )"};
+  prism::Lexer lexer{source};
+  prism::Parser parser{lexer};
+  prism::CompilationUnit unit{};
+  std::vector<prism::Diagnostic> diagnostics{};
+  REQUIRE(parser.ParseCompilationUnit(unit, diagnostics));
+
+  const auto& field{unit.structures.at(0).properties.at(0)};
+  REQUIRE(field.guarded.size() == 2);
+  const auto& block{field.guarded.front()};
+  REQUIRE(block.constraints.size() == 2);
+  CHECK(block.condition.kind == prism::ConditionKind::All);
+  CHECK(block.constraints[0].name == "required");
+  CHECK(block.constraints[0].message.text == "Missing speed.");
+  CHECK(block.constraints[1].name == "positive");
+  CHECK(block.constraints[1].message.key == "speed.low");
+  CHECK(field.guarded.back().constraints.at(0).name == "zero");
+
+  CHECK_FALSE(field.authoring.is_required);
+  REQUIRE(field.type.constraints.size() == 2);
+  CHECK(field.type.constraints[0].name == "max");
+  CHECK(field.type.constraints[1].name == "finite");
+
+  prism::Lexer index_lexer{source};
+  prism::Parser index_parser{index_lexer};
+  prism::DeclarationIndex index{};
+  REQUIRE(index_parser.ParseDeclarationIndex(index, diagnostics));
+  CHECK(index.declarations.at(0).name == "S");
+}
+
 TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
-  for (const auto* source :
-       {"struct S { @when(x = 1) @positive property u8 n; }",
-        "struct S { @when(x & y) @positive property u8 n; }",
-        "struct S { @when(x | y) @positive property u8 n; }",
-        "struct S { @when(x &&) @positive property u8 n; }",
-        "struct S { @when(|| x) @positive property u8 n; }",
-        "struct S { @when(x || !) @positive property u8 n; }",
-        "struct S { @when(x && ()) @positive property u8 n; }",
-        "struct S { @when((x || y) @positive property u8 n; }",
-        "struct S { @when(x == y == 1) @positive property u8 n; }",
-        "struct S { @when(x ==) @positive property u8 n; }",
-        "struct S { @when(x == Mode.) @positive property u8 n; }",
-        "struct S { @when(x != 0) property u8 n; }",
-        "struct S { @when(x == 1) @when(y == 2) @positive property u8 n; }",
-        R"(struct S { @when(x == 1) @alias("a") property u8 n; })",
-        R"(struct S { @when(x == 1) @meta("x") property u8 n; })",
-        R"(struct S { @when(x == 1) @message("x") property u8 n; })",
-        "struct S { property List<@when(x == 1) @positive u8> values; }"}) {
+  for (
+      const auto* source :
+      {"struct S { @when(x = 1) @positive property u8 n; }",
+       "struct S { @when(x & y) @positive property u8 n; }",
+       "struct S { @when(x | y) @positive property u8 n; }",
+       "struct S { @when(x &&) @positive property u8 n; }",
+       "struct S { @when(|| x) @positive property u8 n; }",
+       "struct S { @when(x || !) @positive property u8 n; }",
+       "struct S { @when(x && ()) @positive property u8 n; }",
+       "struct S { @when((x || y) @positive property u8 n; }",
+       "struct S { @when(x == y == 1) @positive property u8 n; }",
+       "struct S { @when(x ==) @positive property u8 n; }",
+       "struct S { @when(x == Mode.) @positive property u8 n; }",
+       "struct S { @when(x != 0) property u8 n; }",
+       "struct S { @when(x) {} property u8 n; }",
+       "struct S { @when(x) { @positive property u8 n; }",
+       "struct S { @when(x) { @when(y) @zero } property u8 n; }",
+       "struct S { @when(x) { @when(y) { @zero } } property u8 n; }",
+       R"(struct S { @when(x) { @alias("a") } property u8 n; })",
+       R"(struct S { @when(x) { @meta("m") } property u8 n; })",
+       R"(struct S { @min(0) @when(x) { @message("x") } property u8 n; })",
+       R"(struct S { @when(x) { @min(0) } @message("x") property u8 n; })",
+       R"(struct S { @when(x) { @min(0) @message("x") @message("y") } property u8 n; })",
+       "struct S { @when(x == 1) @when(y == 2) @positive property u8 n; }",
+       R"(struct S { @when(x == 1) @alias("a") property u8 n; })",
+       R"(struct S { @when(x == 1) @meta("x") property u8 n; })",
+       R"(struct S { @when(x == 1) @message("x") property u8 n; })",
+       "struct S { property List<@when(x == 1) @positive u8> values; }"}) {
     CAPTURE(source);
     prism::Lexer lexer{source};
     prism::Parser parser{lexer};

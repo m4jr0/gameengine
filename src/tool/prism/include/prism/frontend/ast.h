@@ -35,10 +35,10 @@ struct ConditionExpression {
   SourceSpan span{};
 };
 
-// @when(mode == Mode.Tracking) guards exactly one following annotation.
-struct GuardedAnnotation {
+// Both @when forms share one condition across all rules in the group.
+struct GuardedAnnotations {
   ConditionExpression condition{};
-  ConstraintAnnotation constraint{};
+  std::vector<ConstraintAnnotation> constraints{};
 };
 
 struct TypeExpression {
@@ -70,7 +70,7 @@ struct PropertyDeclaration {
   bool default_is_identifier{false};
   bool default_is_constructor{false};
   std::vector<ConstraintAnnotation> relations{};
-  std::vector<GuardedAnnotation> guarded{};
+  std::vector<GuardedAnnotations> guarded{};
   PropertyAuthoring authoring{};
   Metadata metadata{};
 };
