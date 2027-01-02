@@ -22,6 +22,7 @@ struct CppNativeBinding {
   bool sequence{false};
   std::string measure_method{};
   bool serialized_elements{false};
+  std::string validation_method{};
 };
 
 struct CppBindings {

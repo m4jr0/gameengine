@@ -106,6 +106,13 @@ Layout ResolveContainer(Container container, const TypeReference& reference) {
     case Container::Utf8:
       if (args.empty()) return Text{};
       break;
+    case Container::TaggedUtf8:
+      if (args.size() == 1 && !args[0].value && args[0].definition &&
+          args[0].arguments.empty() && !reference.HasConstrainedArguments()) {
+        const auto kind{args[0].definition->kind};
+        if (kind == Kind::External || kind == Kind::Structure) return Text{};
+      }
+      break;
     case Container::Array:
       if (args.size() == 1 && !args[0].value) {
         return Sequence{args[0]};

@@ -32,6 +32,12 @@ struct Fixture {
       @sized extern type List<T>;
       @sized extern type Fixed<T, u64 N>;
       @sized extern type Label;
+      @sized extern type Tagged<T>;
+      extern type Marker;
+      struct TaggedPath {
+        @max_length(5) @max_length_bytes(6) property Tagged<Marker> path;
+      }
+      struct BadTag { property Tagged<u32> path; }
       @components(f32, w, x) extern type Pair;
       struct Tint { @finite @min(0) @message("Use nonnegative channels.") property Pair color; }
       extern type Id { constructor(u32); }
@@ -145,6 +151,35 @@ struct Fixture {
     codec.layouts["game.Label"] = Container::Utf8;
   }
 };
+
+TEST_CASE_METHOD(
+    Fixture, "A tagged string stores only text and needs no marker codec",
+    "[prism][value]") {
+  const auto& type{*registry.FindType("game.TaggedPath")};
+  constexpr auto* kJson{R"({"path":"caf\u00e9!"})"};
+  Value value{};
+  codec.layouts["game.Tagged"] = Container::Utf8;
+  CHECK_FALSE(codec.Parse(type, kJson, value, error));
+
+  codec.layouts["game.Tagged"] = Container::TaggedUtf8;
+  REQUIRE(codec.Parse(type, kJson, value, error));
+  Bytes bytes{};
+  REQUIRE(codec.Serialize(type, value, bytes, error));
+  const Bytes expected{6, 0, 0, 0, 0, 0, 0, 0, 'c', 'a', 'f', 0xc3, 0xa9, '!'};
+  CHECK(bytes == expected);
+
+  Value decoded{};
+  REQUIRE(codec.Deserialize(type, bytes, decoded, error));
+  CHECK(decoded == value);
+  bytes.pop_back();
+  CHECK_FALSE(codec.Deserialize(type, bytes, decoded, error));
+
+  CHECK_FALSE(codec.Parse(type, R"({"path":"abcdef"})", value, error));
+  CHECK_FALSE(codec.Parse(type, R"({"path":"caf\u00e9\u00e9"})", value, error));
+  const auto& bad_tag{*registry.FindType("game.BadTag")};
+  CHECK_FALSE(codec.Parse(bad_tag, kJson, value, error));
+  CHECK(error.find("incompatible layout") != std::string::npos);
+}
 
 TEST_CASE_METHOD(
     Fixture, "JSON integers use their value and the declared Prism width",

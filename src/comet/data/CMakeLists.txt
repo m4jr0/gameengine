@@ -20,6 +20,7 @@ set(COMET_DATA_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/animation/animation_id.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/animation/animation_set.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/animation/utils/animation_clip_utils.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/asset/asset_ref.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/asset/asset_type.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/geometry/mesh.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/comet/data/geometry/skeleton.h"

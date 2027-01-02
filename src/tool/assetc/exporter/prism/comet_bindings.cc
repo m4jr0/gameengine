@@ -18,6 +18,7 @@
 #include "asset.h"
 #include "comet/core/essentials.h"
 #include "comet/data/render/shader_types.h"
+#include "comet/data/resource/asset_path.h"
 #include "comet/data/resource/common.h"
 
 namespace comet {
@@ -115,9 +116,21 @@ Value ResolveDefault(const prism::schema::Property& property) {
   throw std::runtime_error("unbound constructor for " + name);
 }
 
+bool ValidateAssetRef(const Value& value, std::string& error) {
+  const auto& path{std::get<std::string>(value.data)};
+  if (path.empty() ||
+      resource::IsCanonicalAssetPath(path.data(), path.size())) {
+    return true;
+  }
+  error = "expected a canonical asset-relative path";
+  return false;
+}
+
 ValueCodec GenerateCometCodec() {
   ValueCodec codec{};
   codec.layouts["comet.TString"] = Container::Utf8;
+  codec.layouts["comet.AssetRef"] = prism::schema::NativeCodec{
+      .layout = Container::TaggedUtf8, .validate = ValidateAssetRef};
   codec.layouts["comet.resource.ModelNodeName"] = Container::Utf8;
   codec.layouts["comet.render.ShaderName"] =
       prism::schema::BoundedUtf8{render::kShaderNameMaxLen};
@@ -167,6 +180,8 @@ Json DescribeLayout(const prism::schema::NativeLayout& layout) {
     switch (std::get<Container>(layout)) {
       case Container::Utf8:
         return "utf8";
+      case Container::TaggedUtf8:
+        return "tagged_utf8";
       case Container::Array:
         return "array";
       case Container::FixedArray:

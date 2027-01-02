@@ -321,6 +321,12 @@ bool ValidateNativeTypes(
       return false;
     }
 
+    if (!native.validation_method.empty() &&
+        !IsCppIdentifier(native.validation_method)) {
+      error = Concatenate("invalid C++ validation method for ", name);
+      return false;
+    }
+
     if (native.serialized_elements && (!native.sequence ||
                                        !bindings.comet_reflection ||
                                        !native.measure_method.empty())) {

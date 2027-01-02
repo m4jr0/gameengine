@@ -105,25 +105,26 @@ bool ParseNativeEntry(
   if (const auto* entry{node.as_table()}) {
     if (!ValidateKeys(
             *entry, {kName, kInclude, "length", "sequence", "measure",
-                     "serialized_elements"}) ||
+                     "serialized_elements", "validate"}) ||
         !ReadOptionalNativeHeader(*entry, header)) {
       return false;
     }
 
-    if (entry->contains("length")) {
-      auto method{(*entry)["length"].value<std::string>()};
-      if (!is_type || !method || !cpp_detail::IsCppIdentifier(*method)) {
-        return false;
-      }
-      binding.length_method = std::move(*method);
-    }
+    const auto read_method{[&](std::string_view key, std::string& method) {
+      if (!entry->contains(key)) return true;
 
-    if (entry->contains("measure")) {
-      auto method{(*entry)["measure"].value<std::string>()};
-      if (!is_type || !method || !cpp_detail::IsCppIdentifier(*method)) {
+      auto value{(*entry)[key].value<std::string>()};
+      if (!is_type || !value || !cpp_detail::IsCppIdentifier(*value)) {
         return false;
       }
-      binding.measure_method = std::move(*method);
+      method = std::move(*value);
+      return true;
+    }};
+
+    if (!read_method("length", binding.length_method) ||
+        !read_method("measure", binding.measure_method) ||
+        !read_method("validate", binding.validation_method)) {
+      return false;
     }
 
     if (entry->contains("sequence")) {

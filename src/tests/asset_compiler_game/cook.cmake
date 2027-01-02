@@ -58,14 +58,20 @@ set(scene [=[
   "version": 1,
   "schemas": [
     "schemas/loadout.schema.json", "schemas/weapon.schema.json",
-    "schemas/native.schema.json", "schemas/tstring.schema.json"
+    "schemas/native.schema.json", "schemas/tstring.schema.json",
+    "schemas/array.schema.json", "schemas/asset.schema.json",
+    "schemas/asset_ref.schema.json"
   ],
   "entities": [{
     "id": "00000000-0000-0000-0000-000000000001",
     "components": {
       "game.Loadout": {
         "source": "axe.weapon",
-        "fallback": {"name": "Blade", "damage": 7, "rank": 10}
+        "fallback": {"name": "Blade", "damage": 7, "rank": 10},
+        "equipment": {
+          "preview": "sword.cdata",
+          "weapons": ["axe.weapon", "sword.cdata"]
+        }
       }
     }
   }]
@@ -111,7 +117,7 @@ run_tool(0)
 check_versions(2 1 1)
 check_game(120)
 
-# The scene tracks the .weapon source through its typed asset reference.
+# The scene tracks the .weapon source through its asset.ref metadata.
 file(APPEND "${assets}/axe.weapon" "\n")
 run_tool(0)
 check_versions(3 1 2)
@@ -129,6 +135,15 @@ expect_rejection("${assets}/sword.cdata" "${invalid}" "native buffer capacity")
 
 string(REPLACE [=["rank": 10]=] [=["rank": 111]=] invalid "${scene}")
 expect_rejection("${assets}/arena.cscene" "${invalid}" "weapon rank exceeds 10")
+
+string(REPLACE [=["axe.weapon", "sword.cdata"]=] [=["", "sword.cdata"]=] invalid "${scene}")
+expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a nonempty value")
+
+string(REPLACE [=["sword.cdata"]=] [=["../sword.cdata"]=] invalid "${scene}")
+expect_rejection("${assets}/arena.cscene" "${invalid}" "canonical asset-relative path")
+
+string(REPLACE [=["sword.cdata"]=] [=[{"path":"sword.cdata"}]=] invalid "${scene}")
+expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a string")
 
 string(REPLACE "axe.weapon" "balance.txt" invalid "${scene}")
 expect_rejection("${assets}/arena.cscene" "${invalid}" "expected a weapon asset")

@@ -214,6 +214,7 @@ const Json::array_t& Array(const Json& object, const char* key) {
 }
 
 const std::string& Text(const Json& value) {
+  if (!value.is_string()) throw std::runtime_error("expected a string");
   return value.get_ref<const std::string&>();
 }
 

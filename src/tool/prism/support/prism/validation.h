@@ -37,7 +37,8 @@ enum class ValidationRule : std::uint8_t {
 
   Required,  // Property must be explicitly authored.
   Equal,
-  NotEqual
+  NotEqual,
+  InvalidNativeValue
 };
 
 [[nodiscard]] constexpr bool IsEqualityRule(ValidationRule rule) noexcept {
@@ -241,6 +242,9 @@ struct Violation {
       case ValidationRule::Nonempty:
         append("expected a nonempty value");
         break;
+      case ValidationRule::InvalidNativeValue:
+        append("invalid native value");
+        break;
       case ValidationRule::InvalidMeasurement:
         append("could not measure the encoded value");
         break;
@@ -264,6 +268,7 @@ struct Violation {
 
     if (rule != ValidationRule::None &&
         rule != ValidationRule::InvalidMeasurement &&
+        rule != ValidationRule::InvalidNativeValue &&
         rule != ValidationRule::Required) {
       append(", got ");
       std::visit(number, actual);

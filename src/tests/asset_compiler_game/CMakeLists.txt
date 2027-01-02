@@ -27,6 +27,9 @@ comet_add_asset_compiler(
   ${game_types}
   SCHEMA_DIR "schemas/$<CONFIG>"
   SCHEMA_IMPORTS imports/native.prism
+    "${COMET_SOURCE_DIR}/src/comet/prism/types/array.prism"
+    "${COMET_SOURCE_DIR}/src/comet/prism/types/asset.prism"
+    "${COMET_SOURCE_DIR}/src/comet/prism/types/asset_ref.prism"
     "${COMET_SOURCE_DIR}/src/comet/prism/types/tstring.prism"
 )
 target_include_directories(comet_test_game_assetc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

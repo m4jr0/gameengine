@@ -804,6 +804,40 @@ constexpr auto kTurretType{
 
 `assetc` uses Prism's generated schemas to validate game components and writes the results into a binary scene resource. The scene's `schemas` array lists the files for its components and their imports. All paths are relative to the asset root.
 
+#### Typed asset paths
+
+An `AssetRef<T>` owns an asset-relative path. The type argument says what you expect to find at that path. For example, a turret can reference a model, several textures and a preview of any source type.
+
+```prism
+namespace game;
+
+import comet.Array;
+import comet.AssetRef;
+import comet.asset.Any;
+import comet.asset.Model;
+import comet.asset.Texture;
+
+struct Turret {
+  @required @nonempty property AssetRef<Model> model;
+  property Array<@nonempty AssetRef<Texture>> textures;
+  property AssetRef<Any> preview;
+}
+```
+
+```json
+{
+  "model": "models/turret.obj",
+  "textures": ["textures/metal.png"],
+  "preview": "previews/turret.png"
+}
+```
+
+The C++ field `turret.model.path` is a `TString`. Copying the reference copies its path. Loading and releasing resources remains the resource system's job. The generated C++ type and the schema retain the target type, so the binary payload needs only the usual UTF-8 string. A game record such as `Weapon` can also be a target.
+
+`AssetRef<Any>` corresponds to `comet::AssetRef<>`. Empty paths mean unset. Use `@required` for explicit presence and `@nonempty` to require a path. Nonempty paths must be canonical, such as `models/turret.obj`. Include the schemas for `asset_ref.prism`, `asset.prism` and any other imports when cooking.
+
+**Current scope.** Validation checks path syntax and declared constraints. Automatic discovery, file compatibility checks and dependency tracking for typed paths are pending. Existing projects can continue using the metadata below.
+
 #### Asset Dependencies
 
 Say a turret has a model and several firing sounds...

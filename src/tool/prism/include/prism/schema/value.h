@@ -30,7 +30,9 @@ struct Value {
   bool operator==(const Value&) const = default;
 };
 
-enum class Container { Utf8, Array, FixedArray };
+// TaggedUtf8 carries one named type argument in the schema. Its value
+// uses the same JSON string and wire bytes as Utf8, with no tag payload.
+enum class Container { Utf8, Array, FixedArray, TaggedUtf8 };
 
 struct ScalarTuple {
   PrimitiveType component{};

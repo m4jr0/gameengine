@@ -57,6 +57,7 @@ Quat = { name = "::comet::math::Quat", include = "comet/core/math/quaternion.h" 
 include = "comet/core/container/array.h"
 
 [native."comet".types]
+AssetRef = { name = "::comet::AssetRef", include = "comet/data/asset/asset_ref.h", length = "GetLength", measure = "MeasureText", validate = "IsValid" }
 TString = { name = "::comet::TString", include = "comet/core/string/tstring.h", length = "GetLength", measure = "MeasureText" }
 Array = { name = "::comet::Array", length = "GetSize", sequence = true, serialized_elements = true }
 Map = { name = "::comet::Map", include = "comet/core/container/map.h", length = "GetEntryCount" }
@@ -66,6 +67,18 @@ OrderedSet = { name = "::comet::OrderedSet", include = "comet/core/container/ord
 RingQueue = { name = "::comet::RingQueue", include = "comet/core/container/ring_queue.h", length = "GetSize" }
 Bitset = { name = "::comet::Bitset", include = "comet/core/container/bitset.h", length = "GetSize" }
 StaticArray = { name = "::comet::StaticArray", length = "GetSize", sequence = true, serialized_elements = true }
+
+[native."comet.asset"]
+include = "comet/data/asset/asset_ref.h"
+
+[native."comet.asset".types]
+Any = "::comet::asset::Any"
+Model = "::comet::asset::Model"
+Texture = "::comet::asset::Texture"
+Shader = "::comet::asset::Shader"
+ShaderModule = "::comet::asset::ShaderModule"
+Scene = "::comet::asset::Scene"
+Prefab = "::comet::asset::Prefab"
 
 [native."comet.geometry"]
 include = "comet/runtime/geometry/mesh.h"

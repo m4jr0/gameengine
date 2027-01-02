@@ -515,6 +515,8 @@ Limit = { name = "::game::kLimit", include = "limits.h" }
       "length = 'size()' }",
       "[native.other.types]\nItem = { name = 'Item', include = 'item.h', "
       "sequence = 'yes' }",
+      "[native.other.types]\nItem = { name = 'Item', include = 'item.h', "
+      "validate = 'IsValid()' }",
       "native = true",
       "[native.game]\ninclude = 42",
       "[native.game]\ninclude = 'game.h'\ntypes = []",

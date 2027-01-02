@@ -4,11 +4,24 @@
 
 namespace game;
 
+import comet.Array;
+import comet.AssetRef;
 import comet.TString;
+import comet.asset.Any;
+import comet.asset.Model;
+import comet.asset.Texture;
 import game.Weapon;
+
+struct Equipment {
+  property AssetRef<Model> model;
+  property AssetRef<Texture> icon;
+  @max_length(32) property AssetRef<Any> preview;
+  property Array<@nonempty AssetRef<Weapon>> weapons;
+}
 
 @meta("scene.component")
 struct Loadout {
   @meta("asset.ref", "weapon") @required property TString source;
   @required property Weapon fallback;
+  property Equipment equipment;
 }

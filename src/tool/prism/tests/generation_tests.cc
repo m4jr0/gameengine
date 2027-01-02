@@ -12,6 +12,7 @@
 #include "comet/core/serialization/serialization.h"
 #include "comet/core/serialization/string_serialization.h"
 #include "comet/core/string/fixed_text.h"
+#include "comet/data/asset/asset_ref.h"
 #include "comet/data/resource/resource_id_serialization.h"
 #include "generation_fixture.h"
 #include "generic_fixture.h"
@@ -876,6 +877,39 @@ TEST_CASE("Boolean arrays validate the byte count and individual values",
   CHECK(invalid.GetError() == ArchiveError::InvalidValue);
   REQUIRE(output.GetSize() == 2);
   CHECK_FALSE(output[1]);
+}
+
+TEST_CASE("Asset references own and serialize only their path",
+          "[prism][serialization]") {
+  using namespace comet;
+  using namespace comet::serialization;
+  using Ref = AssetRef<asset::Model>;
+  constexpr auto properties{reflection::ReflectionTraits<Ref>::GetProperties()};
+  static_assert(properties.Get<0>().member == &Ref::path);
+
+  Ref model{TString{COMET_TCHAR("models/characters/eve.fbx")}};
+  REQUIRE(model.IsValid());
+  u8 bytes[64]{};
+  BinaryWriter writer{bytes, sizeof(bytes)};
+  REQUIRE(Serialize(writer, model));
+  CHECK(writer.GetOffset() == sizeof(u64) + model.path.GetLength());
+
+  auto& allocator{memory::GetDefaultAllocator()};
+  BinaryReader plain{bytes, writer.GetOffset(), &allocator, 128, 128};
+  TString path{};
+  REQUIRE(Deserialize(plain, path));
+  CHECK(plain.GetRemainingSize() == 0);
+  CHECK(path == model.path);
+
+  Ref decoded{};
+  BinaryReader truncated{bytes, writer.GetOffset() - 1, &allocator, 128, 128};
+  CHECK_FALSE(Deserialize(truncated, decoded));
+  BinaryReader reader{bytes, writer.GetOffset(), &allocator, 128, 128};
+  REQUIRE(Deserialize(reader, decoded));
+  model.path[0] = COMET_TCHAR('/');
+  CHECK_FALSE(model.IsValid());
+  CHECK(decoded.path == path);
+  CHECK(decoded.IsValid());
 }
 
 TEST_CASE("Heap strings retain their decoding allocator",

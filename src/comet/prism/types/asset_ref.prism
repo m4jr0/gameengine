@@ -1,0 +1,8 @@
+// Copyright 2026 m4jr0. All Rights Reserved.
+// Use of this source code is governed by the MIT
+// license that can be found in the LICENSE file.
+
+namespace comet;
+
+// The argument identifies the source. Only the path is serialized.
+@sized extern type AssetRef<T>;

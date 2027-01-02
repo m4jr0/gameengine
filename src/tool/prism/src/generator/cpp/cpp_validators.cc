@@ -432,7 +432,14 @@ void WriteTypeChecks(const FieldCheck& check) {
     return;
   }
 
-  if (type.arguments.empty() || !check.Binding().sequence) return;
+  const auto& binding{check.Binding()};
+  if (!binding.validation_method.empty()) {
+    check.Emit(
+        {check.Expression(), ".", binding.validation_method, "()"},
+        "InvalidNativeValue", "0", {});
+  }
+
+  if (type.arguments.empty() || !binding.sequence) return;
 
   // Emit the element checks first so an unconstrained sequence costs no
   // loop. Even explicit rules can disappear (e.g. @min(0) on u8).

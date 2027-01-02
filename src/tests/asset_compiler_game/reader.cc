@@ -20,6 +20,14 @@ namespace {
 using namespace comet;
 using namespace comet::resource;
 using WeaponResource = PrismResource<game::Weapon>;
+using ModelRef = AssetRef<asset::Model>;
+static_assert(sizeof(ModelRef) == sizeof(TString));
+static_assert(reflection::Reflected<ModelRef>);
+static_assert(!is_same_v<ModelRef, AssetRef<asset::Texture>>);
+static_assert(ModelRef::GetAssetType() == asset::kModel);
+static_assert(AssetRef<game::Weapon>::GetAssetType() ==
+              asset::kPrismAssetType<game::Weapon>);
+static_assert(AssetRef<>::kIsUnrestricted);
 
 bool Read(RawResourceId id, memory::Allocator* allocator, ResourceFile& file) {
   tchar name[GetCharCount<RawResourceId>() + 1]{};
@@ -98,11 +106,28 @@ bool CheckScene(memory::Allocator* allocator) {
   serialization::BinaryReader reader{
       table.data.GetData(), size, allocator, GetPrismStorageBudget(size), size};
   game::Loadout loadout{};
-  return serialization::Deserialize(reader, loadout) &&
-         reader.GetRemainingSize() == 0 &&
-         game::ValidatePrism(loadout) &&
-         loadout.source == COMET_TCHAR("axe.weapon") &&
-         Matches(loadout.fallback, "Blade", 7, 10);
+  if (!serialization::Deserialize(reader, loadout) ||
+      reader.GetRemainingSize() != 0 ||
+      !game::ValidatePrism(loadout) ||
+      loadout.source != COMET_TCHAR("axe.weapon") ||
+      !Matches(loadout.fallback, "Blade", 7, 10)) {
+    return false;
+  }
+
+  auto& equipment{loadout.equipment};
+  auto& weapons{equipment.weapons};
+  if (!equipment.model.path.IsEmpty() || !equipment.icon.path.IsEmpty() ||
+      equipment.preview.path != COMET_TCHAR("sword.cdata") ||
+      weapons.GetSize() != 2 ||
+      weapons[0].path != COMET_TCHAR("axe.weapon") ||
+      weapons[1].path != COMET_TCHAR("sword.cdata")) {
+    return false;
+  }
+
+  weapons[1].path = COMET_TCHAR("../sword.cdata");
+  if (game::ValidatePrism(loadout)) return false;
+  weapons[1].path = COMET_TCHAR("");
+  return !game::ValidatePrism(loadout);
 }
 }  // namespace
 
