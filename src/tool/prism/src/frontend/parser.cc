@@ -712,12 +712,9 @@ bool Parser::ParseAnnotationArgument(
   return true;
 }
 
-bool Parser::ParseWhen(
+bool Parser::ParseComparison(
     ConditionExpression& condition, std::vector<Diagnostic>& diagnostics) {
-  condition.span.start = previous_.span.start;
-  Advance();
-  if (!Expect(TokenType::kLeftParen, "expected '(' after @when", diagnostics) ||
-      !Expect(
+  if (!Expect(
           TokenType::kIdentifier, "expected a property in @when",
           diagnostics)) {
     return false;
@@ -726,7 +723,10 @@ bool Parser::ParseWhen(
   condition.property = previous_.lexeme;
   condition.negated = Match(TokenType::kNotEqual);
   if (!condition.negated && !Match(TokenType::kEqualEqual)) {
-    return Error("expected '==' or '!=' in @when", diagnostics);
+    // A bare property means "property == true". Type checking rejects
+    // this shorthand for anything other than a Boolean.
+    condition.value = spelling::kTrue;
+    return true;
   }
 
   if (!IsLiteral(current_.type) && !Check(TokenType::kIdentifier)) {
@@ -744,11 +744,80 @@ bool Parser::ParseWhen(
   }
 
   condition.value = previous_.lexeme;
-  if (!Expect(
+  return true;
+}
+
+bool Parser::ParsePredicate(
+    ConditionExpression& condition, std::size_t depth,
+    std::vector<Diagnostic>& diagnostics) {
+  const auto start{current_.span.start};
+  bool negate{false};
+  while (Match(TokenType::kBang)) negate = !negate;
+
+  if (Match(TokenType::kLeftParen)) {
+    constexpr std::size_t kMaxConditionDepth{32};
+    if (depth >= kMaxConditionDepth) {
+      return Error("@when nesting limit exceeded", diagnostics);
+    }
+
+    if (!ParseCondition(
+            condition, ConditionKind::Any, depth + 1, diagnostics) ||
+        !Expect(
+            TokenType::kRightParen, "expected ')' after group", diagnostics)) {
+      return false;
+    }
+  } else if (!ParseComparison(condition, diagnostics)) {
+    return false;
+  }
+
+  if (negate) condition.negated = !condition.negated;
+  condition.span.start = start;
+  FinishSpan(condition.span);
+  return true;
+}
+
+bool Parser::ParseCondition(
+    ConditionExpression& condition, ConditionKind level, std::size_t depth,
+    std::vector<Diagnostic>& diagnostics) {
+  // A disjunction contains conjunctions, which in turn contain predicates.
+  // Parentheses restart parsing at the outermost precedence level.
+  const bool all{level == ConditionKind::All};
+  const auto separator{all ? TokenType::kAndAnd : TokenType::kOrOr};
+  const auto parse_operand{[&](ConditionExpression& operand) {
+    if (all) return ParsePredicate(operand, depth, diagnostics);
+    return ParseCondition(operand, ConditionKind::All, depth, diagnostics);
+  }};
+
+  if (!parse_operand(condition)) return false;
+  if (!Check(separator)) return true;
+
+  ConditionExpression group{.kind = level};
+  group.span.start = condition.span.start;
+  if (mode_ == Mode::kFull) group.operands.push_back(std::move(condition));
+  while (Match(separator)) {
+    ConditionExpression operand{};
+    if (!parse_operand(operand)) return false;
+    if (mode_ == Mode::kFull) group.operands.push_back(std::move(operand));
+  }
+
+  FinishSpan(group.span);
+  condition = std::move(group);
+  return true;
+}
+
+bool Parser::ParseWhen(
+    ConditionExpression& condition, std::vector<Diagnostic>& diagnostics) {
+  const auto start{previous_.span.start};
+  Advance();
+  if (!Expect(TokenType::kLeftParen, "expected '(' after @when", diagnostics) ||
+      !ParseCondition(condition, ConditionKind::Any, 0, diagnostics) ||
+      !Expect(
           TokenType::kRightParen, "expected ')' after condition",
           diagnostics)) {
     return false;
   }
+
+  condition.span.start = start;
   FinishSpan(condition.span);
 
   if (!Expect(
@@ -830,7 +899,7 @@ bool Parser::ParseAnnotations(
       previous = &skipped;
       if (mode_ == Mode::kFull) {
         auto& guarded{property->guarded.emplace_back()};
-        guarded.condition = condition;
+        guarded.condition = std::move(condition);
         previous = &guarded.constraint;
       }
       if (!ParseConstraint(*previous, diagnostics)) return false;

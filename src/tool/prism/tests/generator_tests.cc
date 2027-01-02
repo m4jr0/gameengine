@@ -714,7 +714,8 @@ TEST_CASE("Prism generates standalone validation", "[prism][generator]") {
 TEST_CASE("Generators never drop @when rules", "[prism][generator]") {
   const auto result{prism::Compile(
       "struct Turret { property bool enabled = false; "
-      "@when(enabled == true) @positive property f32 range = 0; }")};
+      "property bool paused; @when(enabled && !paused) @positive property f32 "
+      "range = 0; }")};
   REQUIRE(result.Succeeded());
 
   const prism::CppGenerator cpp{};

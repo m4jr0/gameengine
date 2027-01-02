@@ -12,6 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "prism/frontend/source_location.h"
+#include "prism/semantic/condition.h"
 #include "prism/semantic/constraint_message.h"
 #include "prism/semantic/metadata.h"
 #include "prism/semantic/property_authoring.h"
@@ -26,6 +27,8 @@ struct ConstraintAnnotation {
 };
 
 struct ConditionExpression {
+  ConditionKind kind{ConditionKind::Comparison};
+  std::vector<ConditionExpression> operands{};
   std::string_view property{};
   std::string_view qualifier{};
   std::string_view value{};

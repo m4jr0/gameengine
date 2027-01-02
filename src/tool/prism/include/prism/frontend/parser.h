@@ -6,6 +6,7 @@
 #define PRISM_FRONTEND_PARSER_H_
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -93,6 +94,14 @@ class Parser {
       std::vector<Diagnostic>& diagnostics);
   bool ParseAnnotationArgument(
       ConstraintAnnotation& annotation, std::vector<Diagnostic>& diagnostics);
+  bool ParseComparison(
+      ConditionExpression& condition, std::vector<Diagnostic>& diagnostics);
+  bool ParsePredicate(
+      ConditionExpression& condition, std::size_t depth,
+      std::vector<Diagnostic>& diagnostics);
+  bool ParseCondition(
+      ConditionExpression& condition, ConditionKind level, std::size_t depth,
+      std::vector<Diagnostic>& diagnostics);
   bool ParseWhen(
       ConditionExpression& condition, std::vector<Diagnostic>& diagnostics);
   bool ParseConstraint(

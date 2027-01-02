@@ -217,10 +217,26 @@ ConditionalRules& GetConditionalRules(
   return group;
 }
 
-bool AnalyzeGuardedRule(
-    const GuardedAnnotation& guarded, const Structure& record, Property& field,
+bool ResolveCondition(
+    const ConditionExpression& expression, const Structure& record,
+    const Property& field, PropertyCondition& condition,
     std::vector<Diagnostic>& diagnostics) {
-  const auto& expression{guarded.condition};
+  condition.kind = expression.kind;
+  condition.negated = expression.negated;
+  if (expression.kind != ConditionKind::Comparison) {
+    // Resolve every operand before evaluating defaults. Even a branch that
+    // short-circuits for the default record must be well typed.
+    condition.operands.reserve(expression.operands.size());
+    for (const auto& operand : expression.operands) {
+      if (!ResolveCondition(
+              operand, record, field, condition.operands.emplace_back(),
+              diagnostics)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   const auto* other{FindSibling(record, field, expression.property)};
   if (!other) {
     return ReportError(
@@ -228,12 +244,18 @@ bool AnalyzeGuardedRule(
         "expected another property in this record");
   }
 
-  PropertyCondition condition{
-      .property = std::string{expression.property},
-      .negated = expression.negated};
-  if (!ResolveConditionValue(
-          expression, other->type.definition, condition.value,
-          condition.enum_member, diagnostics)) {
+  condition.property = expression.property;
+  return ResolveConditionValue(
+      expression, other->type.definition, condition.value,
+      condition.enum_member, diagnostics);
+}
+
+bool AnalyzeGuardedRule(
+    const GuardedAnnotation& guarded, const Structure& record, Property& field,
+    std::vector<Diagnostic>& diagnostics) {
+  PropertyCondition condition{};
+  if (!ResolveCondition(
+          guarded.condition, record, field, condition, diagnostics)) {
     return false;
   }
 
@@ -254,8 +276,10 @@ bool AnalyzeGuardedRule(
 
   // Check literal defaults only if the condition is known to hold. The
   // rule itself must still be well typed when the condition is false.
-  const auto initial{GetLiteral(other->default_value)};
-  const bool active{initial && group.condition.Matches(*initial)};
+  const auto lookup{[&](std::string_view name) {
+    return GetLiteral(FindSibling(record, field, name)->default_value);
+  }};
+  const bool active{group.condition.Evaluate(lookup).value_or(false)};
   if (const auto* kind{FindRelation(rule.name)}) {
     return AnalyzeRelationship(
         rule, *kind, record, field, diagnostics, &group, active);

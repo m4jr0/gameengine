@@ -9,6 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // External. ///////////////////////////////////////////////////////////////////
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -274,7 +275,7 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
     struct Turret {
       @when(mode == Mode.Tracking) @positive @message("Enter a range.")
       @finite
-      @when(mode != Mode.Fixed) @required
+      @when(!(mode != Mode.Fixed && (enabled || paused))) @required
       property f32 range = 0;
     }
   )"};
@@ -300,7 +301,11 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
   CHECK(
       source.substr(span.start.offset, span.length) ==
       "@when(mode == Mode.Tracking)");
-  CHECK(field.guarded.back().condition.negated);
+  const auto& group{field.guarded.back().condition};
+  CHECK(group.negated);
+  CHECK(group.kind == prism::ConditionKind::All);
+  CHECK(group.operands.at(0).negated);
+  CHECK(group.operands.at(1).kind == prism::ConditionKind::Any);
   CHECK(field.guarded.back().constraint.name == "required");
 
   prism::Lexer index_lexer{source};
@@ -313,6 +318,14 @@ TEST_CASE("@when guards just the following constraint", "[prism][parser]") {
 TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
   for (const auto* source :
        {"struct S { @when(x = 1) @positive property u8 n; }",
+        "struct S { @when(x & y) @positive property u8 n; }",
+        "struct S { @when(x | y) @positive property u8 n; }",
+        "struct S { @when(x &&) @positive property u8 n; }",
+        "struct S { @when(|| x) @positive property u8 n; }",
+        "struct S { @when(x || !) @positive property u8 n; }",
+        "struct S { @when(x && ()) @positive property u8 n; }",
+        "struct S { @when((x || y) @positive property u8 n; }",
+        "struct S { @when(x == y == 1) @positive property u8 n; }",
         "struct S { @when(x ==) @positive property u8 n; }",
         "struct S { @when(x == Mode.) @positive property u8 n; }",
         "struct S { @when(x != 0) property u8 n; }",
@@ -337,4 +350,23 @@ TEST_CASE("Both parser modes reject malformed guards", "[prism][parser]") {
     CHECK_FALSE(index_parser.ParseDeclarationIndex(index, diagnostics));
     CHECK_FALSE(diagnostics.empty());
   }
+}
+
+TEST_CASE(
+    "Prism bounds group nesting independently of chain length",
+    "[prism][parser]") {
+  const auto parse{[](const std::string& guard) {
+    const auto source{
+        "struct S { @when(" + guard + ") @positive property u8 n; }"};
+    prism::Lexer lexer{source};
+    prism::Parser parser{lexer};
+    prism::CompilationUnit unit{};
+    std::vector<prism::Diagnostic> diagnostics{};
+    return parser.ParseCompilationUnit(unit, diagnostics);
+  }};
+
+  CHECK_FALSE(parse(std::string(100, '(') + "x" + std::string(100, ')')));
+  std::string chain{"x"};
+  for (int i{0}; i < 100; ++i) chain += " || x";
+  CHECK(parse(chain));
 }

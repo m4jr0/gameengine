@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -1082,7 +1083,13 @@ TEST_CASE(
   const auto& tracking{range.conditional.front()};
   CHECK(tracking.condition.property == "mode");
   CHECK(tracking.condition.enum_member == "Tracking");
-  CHECK(tracking.condition.Matches(std::uint64_t{2}));
+  const auto matches{[](const prism::PropertyCondition& condition,
+                        prism::PrimitiveValue value) {
+    return condition
+        .Evaluate([&](std::string_view) { return std::optional{value}; })
+        .value();
+  }};
+  CHECK(matches(tracking.condition, std::uint64_t{2}));
   CHECK(tracking.required.has_value());
   const auto& bounds{
       std::get<prism::NumericConstraints<float>>(tracking.constraints)};
@@ -1094,17 +1101,17 @@ TEST_CASE(
           .equal == 0);
 
   const auto& name{fields.at(1).conditional.at(0)};
-  CHECK(name.condition.Matches(true));
-  CHECK_FALSE(name.condition.Matches(false));
+  CHECK(matches(name.condition, true));
+  CHECK_FALSE(matches(name.condition, false));
   const auto& length{std::get<prism::LengthConstraints>(name.constraints)};
   CHECK(length.nonempty);
   CHECK(length.max_length == 12);
 
   const auto& offset{fields.at(2)};
   CHECK(offset.relations.empty());
-  CHECK(offset.conditional.at(0).condition.Matches(std::uint64_t{255}));
+  CHECK(matches(offset.conditional.at(0).condition, std::uint64_t{255}));
   CHECK(offset.conditional.at(0).relations.at(0).other == "range");
-  CHECK(fields.at(3).conditional.at(0).condition.Matches(0.5f));
+  CHECK(matches(fields.at(3).conditional.at(0).condition, 0.5f));
 }
 
 TEST_CASE(
@@ -1143,5 +1150,94 @@ TEST_CASE(
     CHECK_FALSE(result.Succeeded());
     CHECK_FALSE(result.diagnostics.empty());
     CHECK(result.model.structures.empty());
+  }
+}
+
+TEST_CASE(
+    "Prism evaluates grouped guards in precedence order", "[prism][compiler]") {
+  const auto result{prism::Compile(R"(
+    struct S {
+      property bool a;
+      property bool b;
+      property bool c;
+      @when(a || b && !c) @positive
+      @when((a || b) && !c) @max(12)
+      @when(!(a || b) && !!c) @zero
+      property s32 n;
+    }
+  )")};
+  REQUIRE(result.Succeeded());
+  const auto& groups{
+      result.model.structures.at(0).properties.at(3).conditional};
+  REQUIRE(groups.size() == 3);
+
+  for (unsigned mask{0}; mask < 8; ++mask) {
+    CAPTURE(mask);
+    const bool a{(mask & 1) != 0};
+    const bool b{(mask & 2) != 0};
+    const bool c{(mask & 4) != 0};
+    std::string reads{};
+    const auto lookup{
+        [&](std::string_view name) -> std::optional<prism::PrimitiveValue> {
+          reads += name;
+          if (name == "a") return a;
+          if (name == "b") return b;
+          if (name == "c") return c;
+          return std::nullopt;
+        }};
+
+    CHECK(groups[0].condition.Evaluate(lookup).value() == (a || (b && !c)));
+    CHECK(reads == (a ? "a" : b ? "abc" : "ab"));
+    CHECK(groups[1].condition.Evaluate(lookup).value() == ((a || b) && !c));
+    CHECK(groups[2].condition.Evaluate(lookup).value() == (!(a || b) && c));
+  }
+}
+
+TEST_CASE(
+    "Prism checks guarded defaults only for known true conditions",
+    "[prism][compiler]") {
+  const auto compile{[](std::string_view guard) {
+    return prism::Compile(
+        prism::Concatenate(
+            "enum Mode : u8 { Fixed = 1; Tracking = 2; } struct S { @when(",
+            guard,
+            ") @positive property f32 range = 0; "
+            "property Mode mode = Mode.Tracking; property bool paused = false; "
+            "property bool enabled; }"));
+  }};
+
+  CHECK(compile("!enabled").Succeeded());
+  CHECK(compile("enabled || paused").Succeeded());
+  CHECK(compile("!(enabled && mode == Mode.Tracking)").Succeeded());
+  CHECK(compile("!paused && mode != Mode.Tracking").Succeeded());
+
+  for (const auto* guard :
+       {"enabled || !paused", "!(enabled && paused)",
+        "mode == Mode.Tracking && !paused"}) {
+    CAPTURE(guard);
+    const auto result{compile(guard)};
+    REQUIRE_FALSE(result.Succeeded());
+    CHECK(
+        std::string_view{result.diagnostics.at(0).message} ==
+        "default value violates guarded constraint");
+  }
+}
+
+TEST_CASE(
+    "Prism type-checks short-circuited branches and groups equivalent guards",
+    "[prism][compiler]") {
+  for (const auto* rule :
+       {"@when(active || missing) @positive",
+        "@when(!active && n == 1) @positive", "@when(active || slot) @positive",
+        "@when(!active && slot == 256) @positive",
+        "@when(active || slot == 0) @min(4) "
+        "@when(!!active || !(slot != 0)) @max(3)"}) {
+    CAPTURE(rule);
+    const auto result{prism::Compile(
+        prism::Concatenate(
+            "struct S { property bool active = true; property u8 slot = 1; ",
+            rule, " property u8 n; }"))};
+    CHECK_FALSE(result.Succeeded());
+    CHECK_FALSE(result.diagnostics.empty());
   }
 }
